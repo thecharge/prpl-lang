@@ -264,3 +264,7 @@ pub(super) fn std_runtime_features(module: &PirModule) -> StdRuntimeFeatures {
         .fold(0, std::ops::BitOr::bitor);
     StdRuntimeFeatures::from_bits(bits)
 }
+
+#[cfg(test)]
+#[path = "features_tests.rs"]
+mod tests;

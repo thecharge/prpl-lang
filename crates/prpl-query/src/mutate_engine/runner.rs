@@ -11,6 +11,7 @@ use std::collections::VecDeque;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -32,8 +33,27 @@ struct ExecOutcome {
 struct WorkerEnv<'a> {
     root: &'a Path,
     base_rev: &'a str,
-    mutastic_workers: usize,
+    total_jobs: usize,
+    max_crate_workers: usize,
+    active_workers: AtomicUsize,
     z3_cfgs: Option<&'a (String, String)>,
+}
+
+const MIN_SHM_FREE_KB: u64 = 10 * 1024 * 1024;
+
+struct TempDirGuard {
+    path: Option<PathBuf>,
+    ephemeral: bool,
+}
+
+impl Drop for TempDirGuard {
+    fn drop(&mut self) {
+        if self.ephemeral
+            && let Some(dir) = self.path.as_deref()
+        {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
 }
 
 /// Run bundled-only Rust mutations on all crates changed since `base_rev`,
@@ -143,49 +163,57 @@ fn crate_worker_count(uncached_len: usize) -> usize {
         return 0;
     }
     let nproc = std::thread::available_parallelism().map_or(4, usize::from);
-    (nproc / 4).clamp(2, 4).min(uncached_len)
+    let max_concurrent = if nproc >= 4 { 2 } else { 1 };
+    max_concurrent.min(uncached_len)
 }
 
-fn prepare_worker_target_dir(worker_id: usize) -> Option<PathBuf> {
+fn dynamic_mutastic_workers(
+    total_jobs: usize,
+    remaining_crates: usize,
+    max_crate_workers: usize,
+) -> usize {
+    let effective_crates = remaining_crates.clamp(1, max_crate_workers.max(1));
+    let jobs = total_jobs.max(1);
+    (jobs / effective_crates).clamp(1, jobs)
+}
+
+fn shm_has_headroom(min_free_kb: u64) -> bool {
     let shm = Path::new("/dev/shm");
     if !shm.is_dir() {
-        return None;
+        return false;
     }
-    let base_dir = shm.join("prpl-mut-base");
-    let worker_dir = shm.join(format!("prpl-mut-worker-{worker_id}"));
-    if !worker_dir.exists() {
-        if base_dir.is_dir() {
-            let seeded = Command::new("cp")
-                .args(["-a", "--reflink=auto"])
-                .arg(&base_dir)
-                .arg(&worker_dir)
-                .status()
-                .is_ok_and(|s| s.success());
-            if !seeded {
-                let _ = std::fs::create_dir_all(&worker_dir);
-            }
-        } else {
-            let _ = std::fs::create_dir_all(&worker_dir);
-        }
+    let Ok(out) = Command::new("df").args(["-Pk", "/dev/shm"]).output() else {
+        return false;
+    };
+    if !out.status.success() {
+        return false;
     }
-    Some(worker_dir)
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .nth(1)
+        .and_then(|line| line.split_whitespace().nth(3))
+        .and_then(|avail| avail.parse::<u64>().ok())
+        .is_some_and(|avail_kb| avail_kb >= min_free_kb)
 }
 
-fn seed_base_target_if_missing(worker_dir: &Path) {
-    let base_dir = Path::new("/dev/shm/prpl-mut-base");
-    if base_dir.exists() || !worker_dir.is_dir() {
-        return;
+fn prepare_worker_target_dir(root: &Path, worker_id: usize) -> TempDirGuard {
+    let pid = std::process::id();
+    if shm_has_headroom(MIN_SHM_FREE_KB) {
+        let dir = Path::new("/dev/shm").join(format!("prpl-mut-worker-{pid}-{worker_id}"));
+        let _ = std::fs::create_dir_all(&dir);
+        return TempDirGuard {
+            path: Some(dir),
+            ephemeral: true,
+        };
     }
-    let tmp_base = Path::new("/dev/shm/prpl-mut-base.seeding");
-    let _ = std::fs::remove_dir_all(tmp_base);
-    let copied = Command::new("cp")
-        .args(["-a", "--reflink=auto"])
-        .arg(worker_dir)
-        .arg(tmp_base)
-        .status()
-        .is_ok_and(|s| s.success());
-    if copied && std::fs::rename(tmp_base, base_dir).is_err() {
-        let _ = std::fs::remove_dir_all(tmp_base);
+    let fallback = root
+        .join("target")
+        .join("mutastic-workers")
+        .join(format!("worker-{worker_id}"));
+    let _ = std::fs::create_dir_all(&fallback);
+    TempDirGuard {
+        path: Some(fallback),
+        ephemeral: false,
     }
 }
 
@@ -203,7 +231,9 @@ fn run_uncached_parallel(
     let env = WorkerEnv {
         root,
         base_rev,
-        mutastic_workers: (jobs / workers).max(1),
+        total_jobs: jobs.max(1),
+        max_crate_workers: workers,
+        active_workers: AtomicUsize::new(0),
         z3_cfgs: z3_cfgs.as_ref(),
     };
     let queue = Arc::new(Mutex::new(VecDeque::from(uncached)));
@@ -234,20 +264,21 @@ fn run_worker_loop(
     results: &Mutex<Vec<io::Result<ExecOutcome>>>,
     env: &WorkerEnv<'_>,
 ) {
-    let target_dir = prepare_worker_target_dir(worker_id);
-    let mut seeded_base = false;
+    let target_guard = prepare_worker_target_dir(env.root, worker_id);
     loop {
-        let next = queue.lock().ok().and_then(|mut q| q.pop_front());
-        let Some(job) = next else { break };
-        let outcome = exec_mutastic_job(env, job, target_dir.as_deref());
-        if !seeded_base
-            && worker_id == 0
-            && outcome.is_ok()
-            && let Some(dir) = target_dir.as_deref()
-        {
-            seed_base_target_if_missing(dir);
-            seeded_base = true;
-        }
+        let next = queue.lock().ok().and_then(|mut q| {
+            let job = q.pop_front()?;
+            Some((job, q.len()))
+        });
+        let Some((job, queued_after)) = next else {
+            break;
+        };
+        let active = env.active_workers.fetch_add(1, Ordering::AcqRel) + 1;
+        let remaining = queued_after + active;
+        let mutastic_workers =
+            dynamic_mutastic_workers(env.total_jobs, remaining, env.max_crate_workers);
+        let outcome = exec_mutastic_job(env, job, target_guard.path.as_deref(), mutastic_workers);
+        env.active_workers.fetch_sub(1, Ordering::AcqRel);
         if let Ok(mut guard) = results.lock() {
             guard.push(outcome);
         }
@@ -258,6 +289,7 @@ fn exec_mutastic_job(
     env: &WorkerEnv<'_>,
     job: UncachedJob,
     target_dir: Option<&Path>,
+    mutastic_workers: usize,
 ) -> io::Result<ExecOutcome> {
     let start = Instant::now();
     let crate_dir = format!("crates/{}", job.crate_name);
@@ -267,7 +299,7 @@ fn exec_mutastic_job(
     let _ = std::fs::remove_file(&report_path);
     let report_arg = format!("--report=json:{}", report_path.display());
     let since_arg = format!("--since={}", env.base_rev);
-    let workers_arg = format!("--workers={}", env.mutastic_workers);
+    let workers_arg = format!("--workers={mutastic_workers}");
 
     let mut cmd = Command::new(TOOL_CARGO_MUTASTIC);
     cmd.args([
@@ -385,3 +417,7 @@ fn prioritize_crates_by_survivors(store: &SqliteHyperGraph, crates: &mut [String
         cb.cmp(&ca).then_with(|| a.cmp(b))
     });
 }
+
+#[cfg(test)]
+#[path = "runner_tests.rs"]
+mod tests;

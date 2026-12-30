@@ -782,3 +782,7 @@ pub(super) fn shard_index(name: &str, shard_count: usize) -> usize {
     }
     usize::try_from(hash % u64::try_from(shard_count).unwrap_or(1)).unwrap_or(0)
 }
+
+#[cfg(test)]
+#[path = "shard_bridge_tests.rs"]
+mod tests;

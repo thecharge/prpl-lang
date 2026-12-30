@@ -21,6 +21,8 @@ pub mod fft;
 pub mod frame;
 pub mod grid;
 pub mod http_utils;
+#[cfg(test)]
+mod http_utils_tests;
 pub mod inference;
 pub mod integrate;
 pub mod interpolate;
@@ -30,6 +32,8 @@ pub mod math;
 pub mod ndimage;
 pub mod optimize;
 pub mod path;
+#[cfg(test)]
+mod path_tests;
 pub mod plot;
 pub mod pure_modules;
 pub mod regex_engine;

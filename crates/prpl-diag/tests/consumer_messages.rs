@@ -1,5 +1,5 @@
 //! Text consumed by proof reports, compiler targets and language editors.
-use prpl_diag::{expressions, native, range, spelling, syntax};
+use prpl_diag::{expressions, native, range, spelling, stdlib, syntax};
 
 #[test]
 fn bounded_proofs_report_the_actual_sample_count() {
@@ -50,4 +50,30 @@ fn spelling_edits_show_the_direction_of_the_change() {
         spelling::action_title("accont", "account"),
         "PRPL Spell (W010): Replace 'accont' with 'account'"
     );
+}
+
+#[test]
+fn ui_token_and_expected_name_diagnostics_format_context() {
+    assert_eq!(
+        stdlib::ui_expected_object("color"),
+        "expected JSON object at 'color'"
+    );
+    assert_eq!(
+        stdlib::ui_cyclic_alias("a.b"),
+        "cyclic design token alias 'a.b'"
+    );
+    assert_eq!(
+        stdlib::ui_unresolved_alias("x.y"),
+        "unresolved design token alias 'x.y'"
+    );
+    assert_eq!(
+        stdlib::ui_invalid_json(&"unexpected eof"),
+        "invalid DTCG JSON: unexpected eof"
+    );
+
+    let name_diag = syntax::expected_name("a.prpl", 3, "name", "42");
+    assert!(name_diag.fix.contains("if x is Enum.Variant(v)"));
+
+    let fn_diag = syntax::expected_name("a.prpl", 3, "function", "42");
+    assert_eq!(fn_diag.fix, "Write a valid function name.");
 }

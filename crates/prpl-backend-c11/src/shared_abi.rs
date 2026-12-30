@@ -99,6 +99,58 @@ fn format_param_list(params: &[(String, AbiTy)], ret: AbiTy) -> String {
     parts.join(", ")
 }
 
+fn emit_wrapper_return(out: &mut String, ret: AbiTy) {
+    match ret {
+        AbiTy::Int => {
+            out.push_str("    int64_t _out = _ret.tag == PV_INT ? _ret.as.i : 0;\n");
+            out.push_str("    prpl_arena_rewind(_mark);\n");
+            out.push_str("    return _out;\n");
+        }
+        AbiTy::Float => {
+            out.push_str("    double _out = _ret.tag == PV_FLOAT ? _ret.as.f : 0.0;\n");
+            out.push_str("    prpl_arena_rewind(_mark);\n");
+            out.push_str("    return _out;\n");
+        }
+        AbiTy::Bool => {
+            out.push_str("    bool _out = pv_truthy(_ret);\n");
+            out.push_str("    prpl_arena_rewind(_mark);\n");
+            out.push_str("    return _out;\n");
+        }
+        AbiTy::Text => {
+            out.push_str("    const char *_s = pv_to_str(_ret);\n");
+            out.push_str("    size_t _n = strlen(_s);\n");
+            out.push_str("    char *_copy = (char *)malloc(_n + 1u);\n");
+            out.push_str("    if (_copy) memcpy(_copy, _s, _n + 1u);\n");
+            out.push_str("    prpl_arena_rewind(_mark);\n");
+            out.push_str("    return _copy;\n");
+        }
+        AbiTy::IntList => {
+            out.push_str("    int64_t _out = 0;\n");
+            out.push_str("    if (_ret.tag == PV_LIST && _ret.as.list) {\n");
+            out.push_str("        int64_t _n = _ret.as.list->len;\n");
+            out.push_str(
+                "        if (_n > 0 && (uint64_t)_n <= PTRDIFF_MAX / sizeof(int32_t)) {\n",
+            );
+            out.push_str(
+                "            int32_t *_buf = (int32_t *)malloc((size_t)_n * sizeof(int32_t));\n",
+            );
+            out.push_str("            if (_buf) {\n");
+            out.push_str("                bool _ok = true;\n");
+            out.push_str("                for (int64_t _i = 0; _i < _n; _i++) { prpl_val_t _v = pv_at(_ret.as.list, _i); if (_v.tag != PV_INT || _v.as.i < INT32_MIN || _v.as.i > INT32_MAX) { _ok = false; break; } _buf[_i] = (int32_t)_v.as.i; }\n");
+            out.push_str("                if (_ok) { if (out_ids) *out_ids = _buf; _out = _n; } else { free(_buf); }\n");
+            out.push_str("            }\n");
+            out.push_str("        }\n");
+            out.push_str("    }\n");
+            out.push_str("    prpl_arena_rewind(_mark);\n");
+            out.push_str("    return _out;\n");
+        }
+        AbiTy::Void => {
+            out.push_str("    (void)_ret;\n");
+            out.push_str("    prpl_arena_rewind(_mark);\n");
+        }
+    }
+}
+
 fn emit_wrapper(out: &mut String, f: &PirFn, params: &[(String, AbiTy)], ret: AbiTy) {
     let plist = format_param_list(params, ret);
     let _ = writeln!(
@@ -114,6 +166,7 @@ fn emit_wrapper(out: &mut String, f: &PirFn, params: &[(String, AbiTy)], ret: Ab
         ),
         _ => out.push_str("    if (!prpl_try_init()) return 0;\n"),
     }
+    out.push_str("    prpl_arena_mark_t _mark = prpl_arena_save();\n");
     if params.is_empty() {
         let _ = writeln!(
             out,
@@ -149,30 +202,7 @@ fn emit_wrapper(out: &mut String, f: &PirFn, params: &[(String, AbiTy)], ret: Ab
             params.len()
         );
     }
-    match ret {
-        AbiTy::Int => out.push_str("    return _ret.tag == PV_INT ? _ret.as.i : 0;\n"),
-        AbiTy::Float => out.push_str("    return _ret.tag == PV_FLOAT ? _ret.as.f : 0.0;\n"),
-        AbiTy::Bool => out.push_str("    return pv_truthy(_ret);\n"),
-        AbiTy::Text => {
-            out.push_str("    const char *_s = pv_to_str(_ret);\n");
-            out.push_str("    size_t _n = strlen(_s);\n");
-            out.push_str("    char *_copy = (char *)malloc(_n + 1u);\n");
-            out.push_str("    if (_copy) memcpy(_copy, _s, _n + 1u);\n");
-            out.push_str("    return _copy;\n");
-        }
-        AbiTy::IntList => {
-            out.push_str("    if (_ret.tag != PV_LIST || !_ret.as.list) { if (out_ids) *out_ids = NULL; return 0; }\n");
-            out.push_str("    int64_t _n = _ret.as.list->len;\n");
-            out.push_str(
-                "    if (_n <= 0 || (uint64_t)_n > PTRDIFF_MAX / sizeof(int32_t)) return 0;\n",
-            );
-            out.push_str("    int32_t *_buf = (int32_t *)malloc((size_t)_n * sizeof(int32_t));\n");
-            out.push_str("    if (_buf) { for (int64_t _i = 0; _i < _n; _i++) { prpl_val_t _v = pv_at(_ret.as.list, _i); if (_v.tag != PV_INT || _v.as.i < INT32_MIN || _v.as.i > INT32_MAX) { free(_buf); return 0; } _buf[_i] = (int32_t)_v.as.i; } }\n");
-            out.push_str("    if (out_ids) *out_ids = _buf;\n");
-            out.push_str("    return _buf ? _n : 0;\n");
-        }
-        AbiTy::Void => out.push_str("    (void)_ret;\n"),
-    }
+    emit_wrapper_return(out, ret);
     out.push_str("}\n\n");
 }
 
@@ -269,14 +299,21 @@ pub fn compile_c11_to_shared(c_source: &str, out_lib: &Path) -> Result<(), Share
         "-fPIC",
         "-O3",
         "-std=c11",
+        "-fstack-protector-strong",
         "-Wno-unused-function",
         "-Wno-unused-variable",
         "-Wno-unused-parameter",
-    ])
-    .arg(&c_file)
-    .arg("-o")
-    .arg(&binary)
-    .args(["-lm", "-lpthread"]);
+    ]);
+    if cfg!(all(target_os = "linux", target_env = "gnu")) {
+        cmd.arg("-D_FORTIFY_SOURCE=2");
+    }
+    if cfg!(target_os = "linux") {
+        cmd.args(["-Wl,-z,relro,-z,now", "-Wl,-z,noexecstack"]);
+    }
+    cmd.arg(&c_file)
+        .arg("-o")
+        .arg(&binary)
+        .args(["-lm", "-lpthread"]);
     let out = cmd
         .output()
         .map_err(|e| SharedAbiError::Compile(format!("failed to launch {cc}: {e}")))?;

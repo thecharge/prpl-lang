@@ -20,6 +20,8 @@ pub mod release_plan;
 pub mod repo_index;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod sqlite_store;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod unified_analyzer;
 pub mod vector_embed;
 
 pub use graph::{HyperEdge, HyperGraph, QueryStore};

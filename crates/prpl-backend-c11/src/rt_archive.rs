@@ -131,10 +131,11 @@ pub fn build_rt_archive_to(archive_path: &Path) -> Result<(), String> {
 }
 
 fn compile_rt_object(c_path: &Path, obj_path: &Path) -> Result<(), String> {
-    let flags = [
+    let mut flags = vec![
         "-std=c11",
         "-O2",
         "-fPIC",
+        "-fstack-protector-strong",
         "-ffunction-sections",
         "-fdata-sections",
         "-Wall",
@@ -142,10 +143,13 @@ fn compile_rt_object(c_path: &Path, obj_path: &Path) -> Result<(), String> {
         "-Werror",
         "-c",
     ];
+    if cfg!(all(target_os = "linux", target_env = "gnu")) {
+        flags.push("-D_FORTIFY_SOURCE=2");
+    }
     for tool in ["cc", "gcc", "clang"] {
         if let Ok(mut cmd) = toolchain::command(tool) {
             let output = cmd
-                .args(flags)
+                .args(&flags)
                 .arg(c_path)
                 .arg("-o")
                 .arg(obj_path)
@@ -165,7 +169,7 @@ fn compile_rt_object(c_path: &Path, obj_path: &Path) -> Result<(), String> {
         .map_err(|e| format!(prpl_diag::error_text!(rt_missing_c_compiler), e))?;
     let output = zig
         .arg("cc")
-        .args(flags)
+        .args(&flags)
         .arg(c_path)
         .arg("-o")
         .arg(obj_path)
@@ -239,8 +243,11 @@ pub fn link_cranelift_object(
         .arg(rt_archive)
         .arg("-o")
         .arg(out_bin)
-        .arg("-Wl,--gc-sections")
-        .arg("-lm");
+        .arg("-Wl,--gc-sections");
+    if cfg!(target_os = "linux") {
+        cmd.args(["-pie", "-Wl,-z,relro,-z,now", "-Wl,-z,noexecstack"]);
+    }
+    cmd.arg("-lm");
     let output = cmd
         .output()
         .map_err(|e| format!(prpl_diag::error_text!(rt_invoke_linker), label, e))?;

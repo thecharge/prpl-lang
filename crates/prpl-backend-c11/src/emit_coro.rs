@@ -624,3 +624,7 @@ fn collect_gen_vars<'a>(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "emit_coro_tests.rs"]
+mod tests;

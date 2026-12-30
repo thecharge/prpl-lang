@@ -375,4 +375,20 @@ mod tests {
         assert_ne!(haa, hab);
         assert_eq!(haa, hxx);
     }
+
+    #[test]
+    fn fnv1a_skip_quoted_and_whitespace_token_boundaries() {
+        // Distinct byte orderings must hash differently (kills removing wrapping_mul).
+        assert_ne!(fnv1a_32(b"ab"), fnv1a_32(b"ba"));
+
+        // Trailing backslash at EOF inside quote must terminate cleanly at bytes.len().
+        let trailing_bs = b"\"abc\\";
+        assert_eq!(skip_quoted(trailing_bs, 0, b'"'), trailing_bs.len());
+        let escaped_quote = b"\"a\\\"b\"x";
+        assert_eq!(skip_quoted(escaped_quote, 0, b'"'), 6);
+
+        // Whitespace yields (None, i + 1).
+        let mut bindings = HashMap::new();
+        assert_eq!(next_norm_token(" a", b" a", 0, &mut bindings), (None, 1));
+    }
 }

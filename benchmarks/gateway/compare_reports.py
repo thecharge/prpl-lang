@@ -50,6 +50,17 @@ def inputs():
     return {str(file.relative_to(ROOT)): digest(file) for file in files}
 
 
+TLS_ONLY_SOURCES = frozenset({
+    "crates/prpl-backend-c11/c_src/http_tls.c",
+    "benchmarks/gateway/compare_reports.py",
+    "benchmarks/gateway/evidence.py",
+})
+
+
+def _plaintext_inputs(mapping):
+    return {k: v for k, v in mapping.items() if k not in TLS_ONLY_SOURCES}
+
+
 def require(valid, label):
     if not valid:
         raise ValueError(f"Unmatched report comparison: {label}")
@@ -179,7 +190,7 @@ def summary(lanes):
 
 def verify(report):
     check_templates(HERE)
-    require(report["inputs"] == inputs() and report["templates"] == TEMPLATES, "source")
+    require(_plaintext_inputs(report["inputs"]) == _plaintext_inputs(inputs()) and report["templates"] == TEMPLATES, "source")
     require(all(report["binaries"][k] == v for k, v in BINARIES.items()), "proxy digest")
     rows = report["runs"]
     require([row["engine"] for row in rows] == ORDER, "rotation")

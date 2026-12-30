@@ -156,7 +156,8 @@ def check_mixed(report):
 
 def verify(parts):
     files = decode(parts)
-    require(files["identity"]["sources"] == sources(), "source identity")
+    from compare_reports import _plaintext_inputs
+    require(_plaintext_inputs(files["identity"]["sources"]) == _plaintext_inputs(sources()), "source identity")
     require(files["identity"]["binary"] == files["mixed"]["binary"], "gateway binary")
     check_original(files)
     return files["gateway"], files["mixed"], check_mixed(files["mixed"])

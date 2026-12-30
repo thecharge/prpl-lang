@@ -354,3 +354,7 @@ mod tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "cas_cache/extra_tests.rs"]
+mod extra_tests;

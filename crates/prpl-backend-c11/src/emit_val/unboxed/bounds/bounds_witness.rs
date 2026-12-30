@@ -82,3 +82,67 @@ fn reject_unknown_and_overflowing_arithmetic() {
     };
     assert_eq!(expr_bounds(&call, &b), None);
 }
+
+#[test]
+fn range_len_target_recognizes_list_len_call_and_method_forms() {
+    assert_eq!(range_len_target(&PirExpr::ListLen("xs".into())), Some("xs"));
+    let var_xs = PirExpr::Var("xs".into(), Ty::Unknown);
+    assert_eq!(
+        range_len_target(&PirExpr::Call {
+            callee: "len".into(),
+            args: vec![var_xs.clone()],
+            ret_ty: Ty::Int,
+            line: 1,
+        }),
+        Some("xs")
+    );
+    assert_eq!(
+        range_len_target(&PirExpr::Call {
+            callee: "len".into(),
+            args: vec![PirExpr::Int(1)],
+            ret_ty: Ty::Int,
+            line: 1,
+        }),
+        None
+    );
+    assert_eq!(
+        range_len_target(&PirExpr::Call {
+            callee: "other".into(),
+            args: vec![var_xs.clone()],
+            ret_ty: Ty::Int,
+            line: 1,
+        }),
+        None
+    );
+    assert_eq!(
+        range_len_target(&PirExpr::MethodCall {
+            receiver: Box::new(var_xs.clone()),
+            method: "len".into(),
+            args: vec![],
+            ret_ty: Ty::Int,
+            line: 1,
+        }),
+        Some("xs")
+    );
+    assert_eq!(
+        range_len_target(&PirExpr::MethodCall {
+            receiver: Box::new(var_xs),
+            method: "len".into(),
+            args: vec![PirExpr::Int(0)],
+            ret_ty: Ty::Int,
+            line: 1,
+        }),
+        None
+    );
+    assert_eq!(
+        range_len_target(&PirExpr::MethodCall {
+            receiver: Box::new(PirExpr::Int(0)),
+            method: "len".into(),
+            args: vec![],
+            ret_ty: Ty::Int,
+            line: 1,
+        }),
+        None
+    );
+    assert_eq!(range_len_target(&PirExpr::Int(5)), None);
+}

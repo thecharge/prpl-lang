@@ -64,12 +64,60 @@ void prpl_rt_print_text(void *raw) {
 
 void prpl_rt_print_newline(void) { (void)putchar('\n'); }
 
+enum { PRPL_RT_MIN_LIST_CAP = 4, PRPL_RT_GROWTH_FACTOR = 2 };
+
+static size_t prpl_rt_checked_mul_size(size_t count, size_t elem_size) {
+    if (elem_size != 0u && count > SIZE_MAX / elem_size) {
+        prpl_rt_oom();
+    }
+    return count * elem_size;
+}
+
+static int64_t prpl_rt_checked_add_len(int64_t a, int64_t b) {
+    if (a < 0) {
+        a = 0;
+    }
+    if (b < 0) {
+        b = 0;
+    }
+    if (a > INT64_MAX - b) {
+        prpl_rt_oom();
+    }
+    int64_t total = a + b;
+    if ((uint64_t)total >= SIZE_MAX) {
+        prpl_rt_oom();
+    }
+    return total;
+}
+
+static int64_t prpl_rt_checked_mul_i64(int64_t a, int64_t b) {
+    int64_t out = 0;
+#if defined(__GNUC__) || defined(__clang__)
+    if (__builtin_mul_overflow(a, b, &out)) {
+        fputs("F002: integer overflow\n", stderr);
+        exit(1);
+    }
+    return out;
+#else
+    if ((a > 0 && b > 0 && a > INT64_MAX / b) || (a > 0 && b < 0 && b < INT64_MIN / a) ||
+        (a < 0 && b > 0 && a < INT64_MIN / b) || (a < 0 && b < 0 && a < INT64_MAX / b)) {
+        fputs("F002: integer overflow\n", stderr);
+        exit(1);
+    }
+    out = a * b;
+    return out;
+#endif
+}
+
 void *prpl_rt_text_new(const char *ptr, int64_t len) {
     if (len < 0) {
         len = 0;
     }
+    if ((uint64_t)len >= SIZE_MAX) {
+        prpl_rt_oom();
+    }
     prpl_rt_text_t *t = (prpl_rt_text_t *)prpl_rt_alloc(sizeof(prpl_rt_text_t));
-    char *buf = (char *)prpl_rt_alloc((size_t)len + 1);
+    char *buf = (char *)prpl_rt_alloc((size_t)len + 1u);
     if (ptr && len > 0) {
         memcpy(buf, ptr, (size_t)len);
     }
@@ -82,15 +130,15 @@ void *prpl_rt_text_new(const char *ptr, int64_t len) {
 void *prpl_rt_text_concat(void *a_raw, void *b_raw) {
     prpl_rt_text_t *a = (prpl_rt_text_t *)a_raw;
     prpl_rt_text_t *b = (prpl_rt_text_t *)b_raw;
-    int64_t alen = a ? a->len : 0;
-    int64_t blen = b ? b->len : 0;
-    int64_t total = alen + blen;
+    int64_t alen = (a && a->len > 0) ? a->len : 0;
+    int64_t blen = (b && b->len > 0) ? b->len : 0;
+    int64_t total = prpl_rt_checked_add_len(alen, blen);
     prpl_rt_text_t *out = (prpl_rt_text_t *)prpl_rt_alloc(sizeof(prpl_rt_text_t));
-    char *buf = (char *)prpl_rt_alloc((size_t)total + 1);
-    if (alen > 0) {
+    char *buf = (char *)prpl_rt_alloc((size_t)total + 1u);
+    if (alen > 0 && a->data) {
         memcpy(buf, a->data, (size_t)alen);
     }
-    if (blen > 0) {
+    if (blen > 0 && b->data) {
         memcpy(buf + alen, b->data, (size_t)blen);
     }
     buf[total] = '\0';
@@ -180,11 +228,15 @@ int64_t prpl_rt_text_len(void *raw) {
 }
 
 void *prpl_rt_list_new(int64_t cap) {
-    if (cap < 4) {
-        cap = 4;
+    if (cap < PRPL_RT_MIN_LIST_CAP) {
+        cap = PRPL_RT_MIN_LIST_CAP;
     }
+    if ((uint64_t)cap > SIZE_MAX) {
+        prpl_rt_oom();
+    }
+    size_t bytes = prpl_rt_checked_mul_size((size_t)cap, sizeof(int64_t));
     prpl_rt_list_t *list = (prpl_rt_list_t *)prpl_rt_alloc(sizeof(prpl_rt_list_t));
-    list->items = (int64_t *)prpl_rt_alloc((size_t)cap * sizeof(int64_t));
+    list->items = (int64_t *)prpl_rt_alloc(bytes);
     list->len = 0;
     list->cap = cap;
     return list;
@@ -192,9 +244,19 @@ void *prpl_rt_list_new(int64_t cap) {
 
 void prpl_rt_list_push(void *raw, int64_t elem) {
     prpl_rt_list_t *list = (prpl_rt_list_t *)raw;
+    if (!list) {
+        return;
+    }
     if (list->len >= list->cap) {
-        int64_t next_cap = list->cap * 2;
-        int64_t *next = (int64_t *)realloc(list->items, (size_t)next_cap * sizeof(int64_t));
+        if (list->cap <= 0 || list->cap > INT64_MAX / PRPL_RT_GROWTH_FACTOR) {
+            prpl_rt_oom();
+        }
+        int64_t next_cap = list->cap * PRPL_RT_GROWTH_FACTOR;
+        if ((uint64_t)next_cap > SIZE_MAX) {
+            prpl_rt_oom();
+        }
+        size_t bytes = prpl_rt_checked_mul_size((size_t)next_cap, sizeof(int64_t));
+        int64_t *next = (int64_t *)realloc(list->items, bytes);
         if (!next) {
             prpl_rt_oom();
         }
@@ -242,8 +304,13 @@ void *prpl_rt_rec_new(int64_t field_count) {
     if (field_count < 0) {
         field_count = 0;
     }
+    int64_t alloc_count = field_count > 0 ? field_count : 1;
+    if ((uint64_t)alloc_count > SIZE_MAX) {
+        prpl_rt_oom();
+    }
+    (void)prpl_rt_checked_mul_size((size_t)alloc_count, sizeof(int64_t));
     prpl_rt_rec_t *rec = (prpl_rt_rec_t *)prpl_rt_alloc(sizeof(prpl_rt_rec_t));
-    rec->fields = (int64_t *)calloc((size_t)(field_count > 0 ? field_count : 1), sizeof(int64_t));
+    rec->fields = (int64_t *)calloc((size_t)alloc_count, sizeof(int64_t));
     if (!rec->fields) {
         prpl_rt_oom();
     }
@@ -299,21 +366,11 @@ int64_t prpl_rt_pow_i64(int64_t base, int64_t exp) {
     uint64_t e = (uint64_t)exp;
     while (e > 0) {
         if (e & 1u) {
-            __int128 prod = (__int128)result * (__int128)cur;
-            if (prod < INT64_MIN || prod > INT64_MAX) {
-                fputs("F002: integer overflow\n", stderr);
-                exit(1);
-            }
-            result = (int64_t)prod;
+            result = prpl_rt_checked_mul_i64(result, cur);
         }
         e >>= 1u;
         if (e > 0) {
-            __int128 sq = (__int128)cur * (__int128)cur;
-            if (sq < INT64_MIN || sq > INT64_MAX) {
-                fputs("F002: integer overflow\n", stderr);
-                exit(1);
-            }
-            cur = (int64_t)sq;
+            cur = prpl_rt_checked_mul_i64(cur, cur);
         }
     }
     return result;

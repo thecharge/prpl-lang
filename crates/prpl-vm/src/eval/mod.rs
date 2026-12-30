@@ -321,7 +321,7 @@ pub(crate) struct Vm<'a> {
     pub(crate) files: BTreeMap<usize, Box<dyn std::io::BufRead + Send + Sync>>,
     pub(crate) stdin_cursor: usize,
     pub(crate) next_handle: usize,
-    stdout: String,
+    pub(crate) stdout: String,
     output: Option<&'a mut dyn std::io::Write>,
     pub(crate) stderr: String,
     pub(crate) round_sleep_ms: u64,
@@ -549,7 +549,7 @@ impl<'a> Vm<'a> {
     }
 
     #[allow(clippy::too_many_lines)]
-    fn new(cfg: &'a VmConfig) -> Self {
+    pub(crate) fn new(cfg: &'a VmConfig) -> Self {
         let (otel_trace_id, otel_root_parent) = cfg.trace_context();
         let current_file = cfg
             .source_file

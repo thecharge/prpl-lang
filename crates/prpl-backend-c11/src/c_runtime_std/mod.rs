@@ -76,8 +76,13 @@ impl StdRuntimeFeatures {
         Self(bits)
     }
 
-    const fn has(self, bit: u32) -> bool {
+    pub(crate) const fn has(self, bit: u32) -> bool {
         (self.0 & bit) != 0
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn bits(self) -> u32 {
+        self.0
     }
 }
 

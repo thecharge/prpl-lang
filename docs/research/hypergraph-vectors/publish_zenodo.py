@@ -44,6 +44,7 @@ REQUIRED_PROOFS = (
     "10_evidence_lattice_fail_closed.smt2",
     "11_vector_interning_exact_equivalence.smt2",
     "12_proof_carrying_opt_soundness.smt2",
+    "13_unified_multi_domain_analysis_soundness.smt2",
 )
 ZENODO_URLS = {
     "sandbox": "https://sandbox.zenodo.org/api/deposit/depositions",

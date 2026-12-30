@@ -134,17 +134,19 @@ fn fill_random_bytes(out: &mut [u8]) {
     #[cfg(unix)]
     {
         use std::io::Read as _;
-        if let Ok(mut f) = std::fs::File::open("/dev/urandom")
-            && f.read_exact(out).is_ok()
-        {
-            return;
-        }
+        let mut f = std::fs::File::open("/dev/urandom")
+            .expect("OS CSPRNG (/dev/urandom) unavailable; refusing predictable fallback");
+        f.read_exact(out)
+            .expect("OS CSPRNG (/dev/urandom) read failed; refusing predictable fallback");
     }
-    let mut seed =
-        u64::try_from(crate::time::monotonic_ns().max(1)).unwrap_or(1) ^ 0x9E37_79B9_7F4A_7C15;
-    for byte in out.iter_mut() {
-        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
-        *byte = (seed >> 56) as u8;
+    #[cfg(not(unix))]
+    {
+        let mut seed =
+            u64::try_from(crate::time::monotonic_ns().max(1)).unwrap_or(1) ^ 0x9E37_79B9_7F4A_7C15;
+        for byte in out.iter_mut() {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            *byte = (seed >> 56) as u8;
+        }
     }
 }
 

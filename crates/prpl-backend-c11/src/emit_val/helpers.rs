@@ -976,3 +976,7 @@ mod helpers_tests {
         assert!(!is_known_c11_builtin("not_a_real_prpl_builtin_xyz"));
     }
 }
+
+#[cfg(test)]
+#[path = "helpers_tests.rs"]
+mod extra_tests;

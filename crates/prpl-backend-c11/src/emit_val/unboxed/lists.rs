@@ -812,3 +812,7 @@ pub(super) fn has_packed_int_dot(stmts: &[PirStmt]) -> bool {
         _ => false,
     })
 }
+
+#[cfg(test)]
+#[path = "lists_tests.rs"]
+mod list_mutation_tests;

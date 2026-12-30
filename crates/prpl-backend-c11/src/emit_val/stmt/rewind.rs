@@ -321,3 +321,7 @@ impl Rewind {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "rewind_tests.rs"]
+mod tests;

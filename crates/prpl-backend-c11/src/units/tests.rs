@@ -135,3 +135,54 @@ fn separate_functions_import_dependencies_and_execute_in_source_order() {
     assert_eq!(result.stdout, b"42\n");
     assert!(result.stderr.is_empty());
 }
+
+#[test]
+fn entry_compile_flags_switches_o3_to_os_and_strips_mllvm_only_for_sharded_o3() {
+    let driver = super::Driver {
+        command: Command::new("zig"),
+        flags: vec![
+            "cc".into(),
+            "-std=c11".into(),
+            "-O3".into(),
+            "-mllvm".into(),
+            "-inline-threshold=15".into(),
+            "-Wl,--gc-sections".into(),
+        ],
+        program: "zig",
+        is_linux_musl: true,
+    };
+    let o3 = BuildOptions {
+        opt_level: 3,
+        ..BuildOptions::default()
+    };
+    let sharded = driver.entry_compile_flags(&o3, true);
+    assert!(sharded.contains(&"-Os".to_owned()));
+    assert!(!sharded.contains(&"-O3".to_owned()));
+    assert!(!sharded.contains(&"-mllvm".to_owned()));
+    assert!(!sharded.contains(&"-inline-threshold=15".to_owned()));
+    assert!(!sharded.contains(&"-Wl,--gc-sections".to_owned()));
+
+    let unsharded = driver.entry_compile_flags(&o3, false);
+    assert!(unsharded.contains(&"-O3".to_owned()));
+    assert!(unsharded.contains(&"-mllvm".to_owned()));
+
+    for opts in [
+        BuildOptions {
+            opt_level: 2,
+            ..o3.clone()
+        },
+        BuildOptions {
+            small: true,
+            ..o3.clone()
+        },
+        BuildOptions {
+            sanitize: true,
+            ..o3.clone()
+        },
+        BuildOptions { tsan: true, ..o3 },
+    ] {
+        let flags = driver.entry_compile_flags(&opts, true);
+        assert!(flags.contains(&"-O3".to_owned()), "{opts:?}");
+        assert!(flags.contains(&"-mllvm".to_owned()), "{opts:?}");
+    }
+}

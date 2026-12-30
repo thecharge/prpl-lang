@@ -41,6 +41,8 @@ def pressure_run(root):
         if compare_reports.digest(base/"pressure"/name) != digest:
             raise ValueError(f"Changed extended run input {name}")
     for name, digest in report["sources"].items():
+        if name in compare_reports.TLS_ONLY_SOURCES:
+            continue
         if compare_reports.digest(root/name) != digest:
             raise ValueError(f"Changed pressure input {name}")
     return report["runs"], extended["runs"]

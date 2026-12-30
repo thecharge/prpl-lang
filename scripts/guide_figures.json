@@ -3,7 +3,7 @@
     "question": "Which build creates each tool?",
     "diagram": "b7ce797735d91f10e465dfbb1b30a161dc14d79fce7a20f11325c75e1b907eb5",
     "sources": {
-      "scripts/package_release.sh": "6b6c80de2d816a5b5f1e23f717a50d6f3fa060be789bb23dd69c94437e6ec456",
+      "scripts/package_release.sh": "674b73ec3534b6f1f91fe28f1e062e923b8451f3e6908d08a142304517474f55",
       "scripts/pack_cli_archive.sh": "323a632afa8ac940ab666f536610ea8bd7ffdc4d4afde612f2cc7c043a50172d",
       "examples/prpl_jq/main.prpl": "e250e38967e4286a3784b29b66ec6cd417530efec83e8845ecd05701e0d3cab1",
       "examples/prpl_task/main.prpl": "4fd91675bc89ff06f85558c0a9aeb99c3cc74ca018774d03a8ac57caf6c28ef3",
@@ -66,7 +66,7 @@
     "sources": {
       "crates/prpl-query/src/release_plan.rs": "41a2e61e74347caf4e177a913041521a7803200f1cf438d4a8049552e6f6b04d",
       "scripts/release_pipeline.py": "7c8285f877d9f31e89d8a863f483dcc15b5ba14be46ac6a56190678e79091b41",
-      "Taskfile.yml": "6b120540eefd062aa0d91d1c84a28874ef93c17b91c061085c3db6f8cc1d485c"
+      "Taskfile.yml": "6fdd1cded4bee10ee3988e6d036f123dcd450860089cd8d21256b6bbcfc08a70"
     }
   },
   "stdlib-reference": {

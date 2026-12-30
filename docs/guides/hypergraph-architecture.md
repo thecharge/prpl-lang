@@ -106,3 +106,39 @@ let hit = graph.affected(csr, [n1])
 - Runs inside `mem.limit` arenas with flat memory usage.
 - Programs that do not import `std/graph` link **zero** graph runtime code (`StdRuntimeFeatures::GRAPH`).
 - See the complete runnable example in `examples/hypergraph_flow/`.
+
+## 8. Unified Multi-Domain Analysis (`prpl graph analyze`)
+
+PRPL turns the same hypergraph and `HyperVec` index into an extensible program analyzer.
+One shared `AnalysisContext` loads SQLite, Packed CSR, and SQ8 vectors once.
+Each registered `AnalysisStrategy` borrows that context without repeating traversals.
+
+```bash
+prpl graph analyze --json
+prpl graph analyze --domain sast_cxast --strict
+prpl graph analyze --config pkg.toml
+```
+
+| Strategy ID | Domain | What It Checks |
+| :--- | :--- | :--- |
+| `sast_cxast` | Security | Secret sinks, cross-crate env-to-sink paths, `unsafe` policy, and dynamic `STRIDE` test links |
+| `memory_leaks` | Memory | Transitive non-rewinding loop leaks, allocation hotspots, and C11 memory sinks |
+| `perf_clones` | Performance | High-complexity or high-fan-out functions and `HyperVec` Type-2/Type-3 clones |
+| `mutant_test_gaps` | Quality | Production files with mutable sites and zero unit tests before mutation runs |
+| `spec_traceability` | Specs | Requirement-to-code and test links across configured Markdown spec directories |
+
+### Configure Without OpenSpec or Hardcoded Rules
+
+Add an optional `[analysis]` section to `pkg.toml` to tune thresholds, sinks, or spec directories:
+
+```toml
+[analysis]
+spec_dirs = ["specs", "docs/requirements"]
+disabled_strategies = []
+fail_on_severity = "High"
+critical_c11_sinks = ["system", "popen", "dlopen"]
+```
+
+- Projects without spec folders emit zero false positives.
+- Adding new `STRIDE` controls to `stride_controls.toml` works automatically after `prpl graph index`.
+- Rust extensions implement `AnalysisStrategy` and register it with `AnalysisRegistry::with_builtins()`.

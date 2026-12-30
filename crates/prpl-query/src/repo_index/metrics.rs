@@ -572,3 +572,71 @@ fn count_branch_tokens(line: &str) -> u64 {
     }
     count
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn strip_quoted_strings_and_control_flow_nesting_boundaries() {
+        assert_eq!(
+            strip_quoted_strings("let a = \"hi\\\"x\"; let c = 'z'; let e = '\\n';"),
+            "let a = ; let c = ; let e = ;"
+        );
+        // Short trailing quote without closing char must not panic or skip out of bounds.
+        assert_eq!(strip_quoted_strings("a 'x"), "a 'x");
+        assert!(is_control_flow_header("} else {"));
+        assert!(!is_control_flow_header("let x = } else "));
+
+        let mut active = ActiveFn {
+            name: "f".to_owned(),
+            code_lines: 0,
+            cc: 1,
+            entry_depth: 0,
+            cf_depth: 0,
+            max_nest: 0,
+            cf_stack: Vec::new(),
+            body_lines: Vec::new(),
+        };
+        // opens == 0 must not push; opens == 1 pushes; new_depth == d pops.
+        update_control_flow_nesting(&mut active, "if x", 1, 1, 0);
+        assert_eq!(active.max_nest, 0);
+        update_control_flow_nesting(&mut active, "if x {", 1, 2, 1);
+        assert_eq!(active.max_nest, 1);
+        update_control_flow_nesting(&mut active, "}", 2, 1, 0);
+        assert_eq!(active.cf_depth, 0);
+    }
+
+    #[test]
+    fn language_helpers_extractors_and_python_metrics_boundaries() {
+        assert!(!is_brace_lang("python"));
+        assert!(is_brace_lang("rust"));
+        assert_eq!(detect_unit("crates/foo/src/lib.rs"), "crate:foo");
+        assert_eq!(detect_unit("scripts/a.py"), "dir:scripts");
+
+        assert_eq!(
+            extract_rust_fn("pub fn alpha<T>() {}"),
+            Some("alpha".to_owned())
+        );
+        assert_eq!(extract_rust_fn("let x = 1;"), None);
+        assert_eq!(
+            extract_js_fn("export const go = () => 1;"),
+            Some("go".to_owned())
+        );
+        assert_eq!(extract_js_fn("const not_fn = 42;"), None);
+        assert_eq!(extract_c_fn("int add(int a) {"), Some("add".to_owned()));
+        assert_eq!(extract_c_fn("if (x) {"), None);
+
+        let py = "def f(x):\n    if x:\n        return 1\nasync def g():\n    return 2\n";
+        let mut graph = HyperGraph::new();
+        let mut vecs = Vec::new();
+        let ctx = FileCtx {
+            rel: "scripts/m.py",
+            file_key: "file:scripts/m.py",
+            lang: "python",
+            unit: "dir:scripts",
+        };
+        index_python_metrics(&mut graph, &mut vecs, &ctx, py);
+        assert_eq!(vecs.len(), 2);
+    }
+}

@@ -210,3 +210,7 @@ impl ValEmitter<'_> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "words_tests.rs"]
+mod tests;

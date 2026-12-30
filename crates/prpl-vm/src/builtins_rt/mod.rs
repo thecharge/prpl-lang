@@ -52,6 +52,14 @@ mod state_calls;
 mod std_calls;
 mod temporal;
 mod testing_calls;
+#[cfg(test)]
+mod tests_net_http;
+#[cfg(test)]
+mod tests_os_graph_fs;
+#[cfg(test)]
+mod tests_wave_b2;
+#[cfg(test)]
+mod tests_wave_c3;
 mod wave_b2_calls;
 mod wave_c3_calls;
 

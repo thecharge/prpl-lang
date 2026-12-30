@@ -203,7 +203,10 @@ impl NativeLowerer<'_, '_> {
             ),
         };
         self.call_rt(self.env.rt.rt_exit, &[code, msg]);
-        let cty = clif_type(&self.ret_ty, self.env.ptr_ty);
+        let cty = self.builder.func.signature.returns.first().map_or_else(
+            || clif_type(&self.ret_ty, self.env.ptr_ty),
+            |p| p.value_type,
+        );
         let zero = self.zero_value(cty);
         self.builder.ins().return_(&[zero]);
         Ok(true)
@@ -294,7 +297,12 @@ impl NativeLowerer<'_, '_> {
             PirExpr::Index {
                 base, index, ty, ..
             } => {
-                let (base_val, _) = self.lower_expr(base)?;
+                let (base_val, base_ty) = self.lower_expr(base)?;
+                if let (Ty::Record(rec_name), PirExpr::Text(field)) = (&base_ty, index.as_ref()) {
+                    let (slot, field_ty) = self.lookup_record_slot(rec_name, field, ty)?;
+                    self.assign_record_slot(base_val, slot, &field_ty, op, rhs, &rhs_ty);
+                    return Ok(());
+                }
                 let (idx_val, _) = self.lower_expr(index)?;
                 let eff_ty = if matches!(ty, Ty::Unknown) {
                     &rhs_ty

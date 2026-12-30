@@ -18,3 +18,45 @@ exclude-tests:
     reason: Release exit-gate E2E harness kills 0 prpl-backend-c11 mutants; verified in release rehearsal.
   - test: wasm_digits
     reason: Browser/WASM E2E harness kills 0 prpl-backend-c11 mutants; verified in gate-wasm-browser.
+  - test: alpha87_parity_and_perf
+    reason: External zig cc + 50k perf E2E harness; covered by fast unit/codegen tests and gate-rust.
+  - test: alpha88_memory_and_u256
+    reason: External zig cc E2E harness; covered by fast unit/codegen tests and gate-rust.
+  - test: binary_cache
+    reason: Subprocess + external zig cc cache E2E harness; covered by cas_cache unit tests and gate-rust.
+  - test: device_groups
+    reason: Exercises prpl-backend-gpu host groups, not prpl-backend-c11 codegen; verified in gate-rust.
+  - test: native_launch
+    reason: Subprocess /bin/sh busy-retry E2E harness; verified in gate-rust.
+  - test: native_output
+    reason: Subprocess timeout E2E harness; verified in gate-rust.
+  - test: sort_and_search
+    reason: External zig cc + VM parity E2E harness; covered by fast unit/codegen tests and gate-rust.
+  - test: toolchain_selection
+    reason: Subprocess PATH-isolation E2E harness; covered by cross unit tests and gate-rust.
+  - test: c_runtime_std::tests::track2_c11_native_e2e_parity
+    reason: 14s external zig cc E2E test inside lib; covered by fast c_runtime_std unit tests and gate-rust.
+  - test: emit_val::tests::stage_failure_recovers_and_csv_columns_use_their_declared_types
+    reason: 8s external zig cc E2E test inside lib; verified in gate-rust.
+  - test: emit_val::tests::generation_marks_only_fuse_matching_keys_and_preserve_negative_indices
+    reason: 8s external zig cc E2E test inside lib; verified in gate-rust.
+  - test: emit_val::tests::spread_checks_the_final_field_before_printing
+    reason: 6s external zig cc E2E test inside lib; verified in gate-rust.
+  - test: emit_val::tests::suspended_generators_retain_nested_record_and_stream_cursors
+    reason: 4.5s external zig cc E2E test inside lib; verified in gate-rust.
+  - test: emit_val::tests::value_exit_stops_before_the_next_statement
+    reason: 4.2s external zig cc E2E test inside lib; verified in gate-rust.
+  - test: emit_val::tests::windows::suspended_generators_keep_their_rows_across_consumer_rewinds
+    reason: 4.1s external zig cc E2E test inside lib; verified in gate-rust.
+  - test: units::tests::separate_functions_import_dependencies_and_execute_in_source_order
+    reason: 3s external zig cc E2E test inside lib; verified in gate-rust.
+  - test: c11_codegen_unit::shared_bpe_concurrent_reloads_under_sanitizers
+    reason: 7.5s external cc ASan/UBSan test; verified in gate-rust.
+  - test: c11_codegen_unit::shared_buffers_preserve_signed_strides_and_recover_under_sanitizers
+    reason: 5.5s external cc ASan/UBSan test; verified in gate-rust.
+  - test: c11_codegen_unit::byte_operations_drop_unused_case_tables_and_restore_unicode_on_demand
+    reason: 4.3s external zig cc test; verified in gate-rust.
+  - test: c11_codegen_unit::emit_val_coro_and_ext_comprehensive_single_binary_semantics
+    reason: 4.2s external zig cc test; verified in gate-rust.
+  - test: c11_codegen_unit::text_slice_methods_clamp_forward_bounds_and_preserve_zero_bytes
+    reason: 2s external zig cc test; verified in gate-rust.

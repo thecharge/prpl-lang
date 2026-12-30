@@ -66,3 +66,8 @@ unsat
 unsat
  :time                        0.00
  :total-time                  0.01)
+
+--- 13_unified_multi_domain_analysis_soundness.smt2 ---
+unsat
+ :time                        0.02
+ :total-time                  0.03)

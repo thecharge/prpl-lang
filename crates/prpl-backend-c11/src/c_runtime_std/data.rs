@@ -146,3 +146,7 @@ pub(super) fn emit(out: &mut String, features: StdRuntimeFeatures) {
         out.push_str(TAIL_DATA);
     }
 }
+
+#[cfg(test)]
+#[path = "data_tests.rs"]
+mod tests;

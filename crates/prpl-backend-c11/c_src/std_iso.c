@@ -5,6 +5,9 @@
     !defined(__wasm__)
 #include <arpa/inet.h>
 #endif
+#if defined(__linux__) && !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__)
+#include <sys/syscall.h>
+#endif
 
 static void pv_iso_trim(const char *raw, const char **start, size_t *len) {
     const char *s = raw ? raw : "";
@@ -132,21 +135,45 @@ static prpl_val_t pv_iso_iban(const char *raw) {
     return pv_text(prpl_rt_strdup(clean));
 }
 
-static void pv_iso_fill_rand(uint8_t *buf, size_t n) {
+#if defined(__linux__) && !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__) &&                  \
+    defined(SYS_getrandom)
+static bool pv_iso_getrandom_linux(uint8_t *buf, size_t n) {
+    size_t off = 0u;
+    while (off < n) {
+        long rc = syscall(SYS_getrandom, buf + off, n - off, 0u);
+        if (rc > 0) {
+            off += (size_t)rc;
+            continue;
+        }
+        if (rc < 0 && errno == EINTR)
+            continue;
+        return false;
+    }
+    return true;
+}
+#endif
+
+static bool pv_iso_fill_rand(uint8_t *buf, size_t n) {
 #if !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__) && !defined(_WIN32)
     static _Thread_local uint8_t s_pool[4096];
     static _Thread_local size_t s_pos = sizeof(s_pool);
-    size_t out_off = 0;
+    size_t out_off = 0u;
     while (out_off < n) {
         if (s_pos >= sizeof(s_pool)) {
-            FILE *f = fopen("/dev/urandom", "rb");
-            if (!f)
-                break;
-            size_t got = fread(s_pool, 1u, sizeof(s_pool), f);
-            fclose(f);
-            if (got < sizeof(s_pool))
-                break;
-            s_pos = 0;
+            bool refilled = false;
+#if defined(__linux__) && defined(SYS_getrandom)
+            refilled = pv_iso_getrandom_linux(s_pool, sizeof(s_pool));
+#endif
+            if (!refilled) {
+                FILE *f = fopen("/dev/urandom", "rb");
+                if (!f)
+                    return false;
+                size_t got = fread(s_pool, 1u, sizeof(s_pool), f);
+                fclose(f);
+                if (got < sizeof(s_pool))
+                    return false;
+            }
+            s_pos = 0u;
         }
         size_t avail = sizeof(s_pool) - s_pos;
         size_t take = (n - out_off) < avail ? (n - out_off) : avail;
@@ -154,15 +181,12 @@ static void pv_iso_fill_rand(uint8_t *buf, size_t n) {
         s_pos += take;
         out_off += take;
     }
-    if (out_off == n)
-        return;
+    return true;
+#else
+    (void)buf;
+    (void)n;
+    return false;
 #endif
-    static _Thread_local uint64_t s_seed = UINT64_C(0x9E3779B97F4A7C15);
-    s_seed ^= (uint64_t)pv_monotonic_now_ns();
-    for (size_t i = 0; i < n; i++) {
-        s_seed = s_seed * UINT64_C(6364136223846793005) + 1u;
-        buf[i] = (uint8_t)(s_seed >> 56);
-    }
 }
 
 static prpl_val_t pv_iso_fmt_uuid(const uint8_t b[16]) {
@@ -183,7 +207,8 @@ static prpl_val_t pv_iso_uuid_v7(void) {
     int64_t ms_signed = pv_utc_now_ns() / 1000000LL;
     uint64_t ms = ms_signed > 0 ? (uint64_t)ms_signed : 0u;
     uint8_t r[10], b[16];
-    pv_iso_fill_rand(r, sizeof(r));
+    if (!pv_iso_fill_rand(r, sizeof(r)))
+        return pv_err("ValidationError", PRPL_MSG_INVALID_UUID);
     b[0] = (uint8_t)((ms >> 40) & 0xFFu);
     b[1] = (uint8_t)((ms >> 32) & 0xFFu);
     b[2] = (uint8_t)((ms >> 24) & 0xFFu);
@@ -199,7 +224,8 @@ static prpl_val_t pv_iso_uuid_v7(void) {
 
 static prpl_val_t pv_iso_uuid_v4(void) {
     uint8_t b[16];
-    pv_iso_fill_rand(b, sizeof(b));
+    if (!pv_iso_fill_rand(b, sizeof(b)))
+        return pv_err("ValidationError", PRPL_MSG_INVALID_UUID);
     b[6] = (uint8_t)(0x40u | (b[6] & 0x0Fu));
     b[8] = (uint8_t)(0x80u | (b[8] & 0x3Fu));
     return pv_iso_fmt_uuid(b);

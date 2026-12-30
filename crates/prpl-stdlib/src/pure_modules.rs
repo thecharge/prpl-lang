@@ -20,6 +20,16 @@ mod pqc_slhdsa;
 pub mod protocols_device;
 pub mod protocols_net;
 pub mod rpc_frame;
+#[cfg(test)]
+mod tests_compress_iso_cert;
+#[cfg(test)]
+mod tests_crypto_asn1;
+#[cfg(test)]
+mod tests_mutants_kill;
+#[cfg(test)]
+mod tests_protocols;
+#[cfg(test)]
+mod tests_ui_tokens;
 pub mod ui_tokens;
 
 use crate::builtins::{sort_f64, tree_sum_f64};

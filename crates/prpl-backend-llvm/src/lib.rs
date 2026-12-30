@@ -373,6 +373,21 @@ impl LlvmOptConfig {
         }
     }
 
+    fn add_hardening_flags(&self, flags: &mut Vec<String>, host_os: &str) {
+        if host_os != "linux" {
+            return;
+        }
+        flags.extend([
+            "-fstack-protector-strong".to_owned(),
+            "-Wl,-z,relro,-z,now".to_owned(),
+            "-Wl,-z,noexecstack".to_owned(),
+            "-Wl,--build-id=none".to_owned(),
+        ]);
+        if self.simd_isa == SimdIsa::Auto {
+            flags.extend(["-fPIE".to_owned(), "-pie".to_owned()]);
+        }
+    }
+
     /// Compiler flags used for the native binary and its isolated benchmark kernels.
     pub fn native_flags(&self) -> Vec<String> {
         self.native_flags_for_units(false)
@@ -402,6 +417,7 @@ impl LlvmOptConfig {
             flags.push("-static".to_owned());
         }
         flags.push(if self.opt_level_3 { "-O3" } else { "-O2" }.to_owned());
+        self.add_hardening_flags(&mut flags, std::env::consts::OS);
         self.add_release_flags(&mut flags, std::env::consts::OS);
         if self.lto {
             flags.push(if multi_tu { "-flto=thin" } else { "-flto" }.to_owned());

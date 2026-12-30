@@ -130,36 +130,80 @@ JQ_SHA="$(sha256sum "$OUT_DIR/$JQ_ARCHIVE" | awk '{print $1}')"
 GREP_SHA="$(sha256sum "$OUT_DIR/$GREP_ARCHIVE" | awk '{print $1}')"
 TASK_SHA="$(sha256sum "$OUT_DIR/$TASK_ARCHIVE" | awk '{print $1}')"
 
-# 4. Generate CycloneDX 1.5 SBOM with exact Cargo.lock z3-sys version & author Radoslav Sandov
+# 4. Generate CycloneDX 1.5 SBOM with SPDX license IDs and vendored C libraries
 python3 - "$ROOT/Cargo.lock" "$OUT_DIR/prpl-v${VERSION}.sbom.cdx.json" "$VERSION" "$ARCHIVE_SHA" <<'PY'
 import json, pathlib, sys, tomllib
 
 lock_path, out_path, version, archive_sha = sys.argv[1:5]
 lock = tomllib.loads(pathlib.Path(lock_path).read_text(encoding="utf-8"))
+known_licenses = {
+    "z3-src": "MIT",
+    "z3-sys": "MIT",
+    "libsqlite3-sys": "MIT",
+    "openssl-src": "Apache-2.0",
+}
+vendored_vers = {}
 components = []
-z3_sys_ver = "unknown"
 for pkg in lock.get("package", []):
     name = pkg.get("name", "")
     ver = pkg.get("version", "")
-    if name == "z3-sys":
-        z3_sys_ver = ver
+    if name in known_licenses:
+        vendored_vers[name] = ver
     entry = {
         "type": "library",
         "name": name,
         "version": ver,
         "purl": f"pkg:cargo/{name}@{ver}",
     }
+    if name.startswith("prpl-"):
+        entry["licenses"] = [{"license": {"id": "MIT"}}]
+    elif name in known_licenses:
+        entry["licenses"] = [{"license": {"id": known_licenses[name]}}]
     if "checksum" in pkg:
         entry["hashes"] = [{"alg": "SHA-256", "content": pkg["checksum"]}]
     components.append(entry)
 
-components.append({
-    "type": "library",
-    "name": "z3-vendored",
-    "version": f"z3-sys-{z3_sys_ver}",
-    "licenses": [{"license": {"id": "MIT"}}],
-    "description": "Statically linked MIT Z3 SMT solver compiled via z3-sys vendored feature",
-})
+components.extend([
+    {
+        "type": "library",
+        "name": "libyaml",
+        "version": "0.2.5",
+        "purl": "pkg:generic/libyaml@0.2.5",
+        "licenses": [{"license": {"id": "MIT"}}],
+        "description": "Vendored C11 YAML 1.1 parser/emitter in crates/prpl-backend-c11/vendor/libyaml",
+    },
+    {
+        "type": "library",
+        "name": "z3-vendored",
+        "version": f"z3-sys-{vendored_vers.get('z3-sys', 'unknown')}",
+        "licenses": [{"license": {"id": "MIT"}}],
+        "description": "Statically linked MIT Z3 SMT solver compiled via z3-src/z3-sys vendored feature",
+    },
+    {
+        "type": "library",
+        "name": "z3-src",
+        "version": vendored_vers.get("z3-src", "unknown"),
+        "purl": f"pkg:cargo/z3-src@{vendored_vers.get('z3-src', 'unknown')}",
+        "licenses": [{"license": {"id": "MIT"}}],
+        "description": "Vendored Z3 C++ source crate",
+    },
+    {
+        "type": "library",
+        "name": "libsqlite3-sys",
+        "version": vendored_vers.get("libsqlite3-sys", "unknown"),
+        "purl": f"pkg:cargo/libsqlite3-sys@{vendored_vers.get('libsqlite3-sys', 'unknown')}",
+        "licenses": [{"license": {"id": "blessing"}}],
+        "description": "Bundled SQLite C library via libsqlite3-sys",
+    },
+    {
+        "type": "library",
+        "name": "openssl-src",
+        "version": vendored_vers.get("openssl-src", "unknown"),
+        "purl": f"pkg:cargo/openssl-src@{vendored_vers.get('openssl-src', 'unknown')}",
+        "licenses": [{"license": {"id": "Apache-2.0"}}],
+        "description": "Vendored OpenSSL C library via openssl-src",
+    },
+])
 
 sbom = {
     "bomFormat": "CycloneDX",

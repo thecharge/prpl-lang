@@ -237,3 +237,7 @@ mod tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "object_tests.rs"]
+mod extra_tests;

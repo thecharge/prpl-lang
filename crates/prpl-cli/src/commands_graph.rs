@@ -53,6 +53,9 @@ pub fn cmd_graph(args: &[String]) -> u8 {
         return EXIT_COMPILE;
     };
     let root = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    if sub == "analyze" {
+        return crate::commands_graph_analyze::cmd_graph_analyze(&root, rest);
+    }
     let opts = match parse_opts(&root, rest) {
         Ok(opts) => opts,
         Err(msg) => {

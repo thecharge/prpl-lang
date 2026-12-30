@@ -124,6 +124,28 @@ impl CrossTarget {
             Self::LinuxX86_64 | Self::LinuxAarch64 | Self::LinuxArmv7 | Self::LinuxRiscv64
         ) || (matches!(self, Self::HostNative) && cfg!(target_os = "linux"))
     }
+
+    /// True if this target emits an ELF binary.
+    pub const fn is_elf(self) -> bool {
+        self.is_linux_musl()
+            || matches!(
+                self,
+                Self::FreebsdX86_64
+                    | Self::FreebsdAarch64
+                    | Self::NetbsdX86_64
+                    | Self::OpenbsdX86_64
+            )
+    }
+
+    /// True if this Linux musl target supports `-fPIE -pie` alongside `-static` in `zig cc`.
+    const fn supports_musl_pie(self) -> bool {
+        matches!(self, Self::LinuxX86_64 | Self::LinuxAarch64)
+            || (matches!(self, Self::HostNative)
+                && cfg!(all(
+                    target_os = "linux",
+                    any(target_arch = "x86_64", target_arch = "aarch64")
+                )))
+    }
 }
 
 /// Build options for compiling emitted ISO C11 via `zig cc`.
@@ -328,6 +350,25 @@ fn push_opt_and_small_flags(
     }
 }
 
+fn push_hardening_flags(program: &str, args: &mut Vec<String>, opts: &BuildOptions, any_san: bool) {
+    if any_san {
+        return;
+    }
+    args.push("-fstack-protector-strong".into());
+    if program != "zig" && cfg!(all(target_os = "linux", target_env = "gnu")) && opts.opt_level >= 1
+    {
+        args.push("-D_FORTIFY_SOURCE=2".into());
+    }
+    if opts.target.is_elf() {
+        args.extend(["-Wl,-z,relro,-z,now".into(), "-Wl,-z,noexecstack".into()]);
+    }
+    if (program == "zig" && opts.target.supports_musl_pie())
+        || (program != "zig" && cfg!(target_os = "linux"))
+    {
+        args.extend(["-fPIE".into(), "-pie".into()]);
+    }
+}
+
 pub(crate) fn driver_flags(
     c_path: &Path,
     opts: &BuildOptions,
@@ -335,6 +376,7 @@ pub(crate) fn driver_flags(
     let any_san = opts.uses_sanitizer();
     let (program, mut args) = compiler_for(opts)?;
     push_opt_and_small_flags(program, &mut args, opts, any_san);
+    push_hardening_flags(program, &mut args, opts, any_san);
     if cfg!(test) || any_san {
         args.push("-Werror".into());
     }
@@ -734,3 +776,7 @@ mod cross_pthread_tests {
         assert!(args.iter().any(|a| a == "-ldl"));
     }
 }
+
+#[cfg(test)]
+#[path = "cross_tests.rs"]
+mod extra_tests;

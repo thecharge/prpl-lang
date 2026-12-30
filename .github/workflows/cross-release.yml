@@ -65,7 +65,7 @@ jobs:
             archive: zip
     runs-on: ${{ matrix.os }}
     env:
-      SOURCE_DATE_EPOCH: "0"
+      SOURCE_DATE_EPOCH: "1704067200"
       CARGO_BUILD_JOBS: ${{ runner.os == 'macOS' && '2' || '4' }}
       CMAKE_BUILD_PARALLEL_LEVEL: ${{ runner.os == 'macOS' && '2' || '4' }}
     steps:
@@ -97,7 +97,14 @@ jobs:
 
       - name: Build prpl-cli release binary
         shell: bash
-        run: cargo build --release --locked --target ${{ matrix.target }} -p prpl-cli
+        run: |
+          REMAP_FLAGS="--remap-path-prefix=${PWD}=/prpl --remap-path-prefix=${HOME:-$USERPROFILE}=/home/builder"
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            export RUSTFLAGS="${REMAP_FLAGS} -C link-arg=-Wl,--build-id=none"
+          else
+            export RUSTFLAGS="${REMAP_FLAGS}"
+          fi
+          cargo build --release --locked --target ${{ matrix.target }} -p prpl-cli
 
       - name: Ad-hoc Mach-O code signing ($0 OSS tier)
         if: runner.os == 'macOS'
@@ -131,8 +138,10 @@ jobs:
           cp LICENSE "$STAGE/"
           if [ "${{ matrix.archive }}" = "zip" ]; then
             python3 -m zipfile -c "${NAME}.zip" "$STAGE"
+          elif [ "${{ runner.os }}" = "Linux" ]; then
+            tar --sort=name --mtime="@${SOURCE_DATE_EPOCH:-1704067200}" --owner=0 --group=0 --numeric-owner               -C dist-stage -cf - "$NAME" | gzip -n > "${NAME}.tar.gz"
           else
-            tar -czf "${NAME}.tar.gz" -C dist-stage "$NAME"
+            COPYFILE_DISABLE=1 tar -C dist-stage -cf - "$NAME" | gzip -n > "${NAME}.tar.gz"
           fi
 
       - name: Run native platform smoke tests (prpl --version, check, run, prpl-task --help)
@@ -204,6 +213,90 @@ jobs:
             --checksums release-assets/SHA256SUMS.txt \
             --out-dir release-assets/packaging
 
+      - name: Generate CycloneDX 1.5 SBOM
+        shell: bash
+        run: |
+          python3 - Cargo.lock "release-assets/prpl-${{ steps.meta.outputs.tag }}.sbom.cdx.json" "${{ steps.meta.outputs.tag }}" <<'PY'
+          import json, pathlib, sys, tomllib
+          lock_path, out_path, tag = sys.argv[1:4]
+          version = tag.lstrip("v")
+          lock = tomllib.loads(pathlib.Path(lock_path).read_text(encoding="utf-8"))
+          known_licenses = {
+              "z3-src": "MIT",
+              "z3-sys": "MIT",
+              "libsqlite3-sys": "MIT",
+              "openssl-src": "Apache-2.0",
+          }
+          vendored_vers = {}
+          components = []
+          for pkg in lock.get("package", []):
+              name = pkg.get("name", "")
+              ver = pkg.get("version", "")
+              if name in known_licenses:
+                  vendored_vers[name] = ver
+              entry = {
+                  "type": "library",
+                  "name": name,
+                  "version": ver,
+                  "purl": f"pkg:cargo/{name}@{ver}",
+              }
+              if name.startswith("prpl-"):
+                  entry["licenses"] = [{"license": {"id": "MIT"}}]
+              elif name in known_licenses:
+                  entry["licenses"] = [{"license": {"id": known_licenses[name]}}]
+              if "checksum" in pkg:
+                  entry["hashes"] = [{"alg": "SHA-256", "content": pkg["checksum"]}]
+              components.append(entry)
+          components.extend([
+              {
+                  "type": "library",
+                  "name": "libyaml",
+                  "version": "0.2.5",
+                  "purl": "pkg:generic/libyaml@0.2.5",
+                  "licenses": [{"license": {"id": "MIT"}}],
+                  "description": "Vendored C11 YAML 1.1 parser/emitter in crates/prpl-backend-c11/vendor/libyaml",
+              },
+              {
+                  "type": "library",
+                  "name": "z3-vendored",
+                  "version": f"z3-src-{vendored_vers.get('z3-src', vendored_vers.get('z3-sys', 'unknown'))}",
+                  "licenses": [{"license": {"id": "MIT"}}],
+                  "description": "Statically linked MIT Z3 SMT solver compiled via z3-src/z3-sys",
+              },
+              {
+                  "type": "library",
+                  "name": "sqlite-bundled",
+                  "version": vendored_vers.get("libsqlite3-sys", "unknown"),
+                  "licenses": [{"license": {"id": "blessing"}}],
+                  "description": "Bundled SQLite C library via libsqlite3-sys",
+              },
+              {
+                  "type": "library",
+                  "name": "openssl-vendored",
+                  "version": vendored_vers.get("openssl-src", "unknown"),
+                  "licenses": [{"license": {"id": "Apache-2.0"}}],
+                  "description": "Vendored OpenSSL C library via openssl-src",
+              },
+          ])
+          sbom = {
+              "bomFormat": "CycloneDX",
+              "specVersion": "1.5",
+              "version": 1,
+              "metadata": {
+                  "authors": [{"name": "Radoslav Sandov"}],
+                  "component": {
+                      "type": "application",
+                      "name": "prpl",
+                      "version": version,
+                      "author": "Radoslav Sandov",
+                      "licenses": [{"license": {"id": "MIT"}}],
+                  },
+              },
+              "components": components,
+          }
+          pathlib.Path(out_path).write_text(json.dumps(sbom, indent=2) + "\n", encoding="utf-8")
+          PY
+
       - name: Generate free GitHub Artifact Attestations (SLSA provenance)
         uses: actions/attest-build-provenance@v2
         with:
@@ -211,6 +304,14 @@ jobs:
             release-assets/prpl-*.tar.gz
             release-assets/prpl-*.zip
             release-assets/SHA256SUMS.txt
+
+      - name: Generate free GitHub SBOM Attestation (CycloneDX 1.5)
+        uses: actions/attest-sbom@v2
+        with:
+          subject-path: |
+            release-assets/prpl-*.tar.gz
+            release-assets/prpl-*.zip
+          sbom-path: release-assets/prpl-${{ steps.meta.outputs.tag }}.sbom.cdx.json
 
       - uses: actions/upload-artifact@v4
         with:
@@ -224,8 +325,8 @@ jobs:
           TAG: ${{ steps.meta.outputs.tag }}
         shell: bash
         run: |
-          gh release upload "$TAG" release-assets/prpl-*.tar.gz release-assets/prpl-*.zip release-assets/SHA256SUMS.txt --clobber \
-            || gh release create "$TAG" release-assets/prpl-*.tar.gz release-assets/prpl-*.zip release-assets/SHA256SUMS.txt \
+          gh release upload "$TAG" release-assets/prpl-*.tar.gz release-assets/prpl-*.zip release-assets/prpl-*.sbom.cdx.json release-assets/SHA256SUMS.txt --clobber \
+            || gh release create "$TAG" release-assets/prpl-*.tar.gz release-assets/prpl-*.zip release-assets/prpl-*.sbom.cdx.json release-assets/SHA256SUMS.txt \
               --title "PRPL ${TAG}" --generate-notes
 
   publish-homebrew-tap:
