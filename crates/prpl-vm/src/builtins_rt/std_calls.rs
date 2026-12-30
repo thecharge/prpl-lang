@@ -532,7 +532,7 @@ impl Vm<'_> {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    fn http_available(&self) -> u64 {
+    pub(super) fn http_available(&self) -> u64 {
         self.boundaries.iter().fold(
             self.cfg
                 .global_mem_budget
@@ -546,7 +546,7 @@ impl Vm<'_> {
     fn reply_http(
         &mut self,
         stream: std::net::TcpStream,
-        resp: Value,
+        mut resp: Value,
         limits: super::http_input::Limits<'_>,
         line: usize,
     ) -> Result<(), Control> {
@@ -561,6 +561,25 @@ impl Vm<'_> {
             && let Some(Value::Text(leaf) | Value::JsonText(leaf)) = fields.get("download")
         {
             self.download(stream, limits.downloads, leaf, line)?;
+        } else if let Some((op, head, is_chunked)) =
+            super::http_helpers::take_live_stream_response(&mut resp, http_status_reason)
+        {
+            use std::io::Write;
+            let mut writer = PollingStream::new(&stream, HTTP_IO_TIMEOUT);
+            let _ = writer
+                .write_all(head.as_bytes())
+                .and_then(|()| writer.flush());
+            if let Ok(c) = stream.try_clone() {
+                let s = if is_chunked {
+                    crate::eval::StreamHttpSink::Chunked(c)
+                } else {
+                    crate::eval::StreamHttpSink::Sse(c)
+                };
+                self.stream_to_http(op, s)?;
+            }
+            if is_chunked {
+                let _ = writer.write_all(b"0\r\n\r\n").and_then(|()| writer.flush());
+            }
         } else {
             send_response(&stream, resp);
         }
@@ -676,7 +695,7 @@ fn handler_failed(result: &Result<Value, Control>) -> bool {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn response_headers(resp: &Value) -> String {
+pub(super) fn response_headers(resp: &Value) -> String {
     use std::fmt::Write;
     let mut lines = String::new();
     let Value::Record(fields) = resp else {
@@ -686,8 +705,7 @@ fn response_headers(resp: &Value) -> String {
         return lines;
     };
     for (name, value) in headers {
-        if name.is_empty()
-            || !name.bytes().all(|b| b.is_ascii_graphic() && b != b':')
+        if !super::http_input::valid_token(name)
             || matches!(
                 name.to_ascii_lowercase().as_str(),
                 "connection" | "transfer-encoding" | "content-type" | "content-length"
@@ -696,7 +714,7 @@ fn response_headers(resp: &Value) -> String {
             continue;
         }
         let value = show_value(value);
-        if !value.contains(['\r', '\n', '\0']) {
+        if super::http_input::valid_header_value(&value) {
             let _ = write!(lines, "{name}: {value}\r\n");
         }
     }
@@ -778,17 +796,18 @@ fn send_response(stream: &std::net::TcpStream, resp: Value) {
                 Some(Value::Int(s)) => *s,
                 _ => 200,
             };
-            let wire = super::http_helpers::format_sse_wire(sse);
-            let head = format!(
-                "HTTP/1.1 {status} {}\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n",
-                http_status_reason(status)
-            );
-            let _ = writer.write_all(head.as_bytes());
-            let _ = writer.write_all(wire.as_bytes());
-            let _ = writer.flush();
-            return;
-        }
-        if let Some(chunks) = fields.get("stream") {
+            if (100..=599).contains(&status) {
+                let wire = super::http_helpers::format_sse_wire(sse);
+                let head = format!(
+                    "HTTP/1.1 {status} {}\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n",
+                    http_status_reason(status)
+                );
+                let _ = writer.write_all(head.as_bytes());
+                let _ = writer.write_all(wire.as_bytes());
+                let _ = writer.flush();
+                return;
+            }
+        } else if let Some(chunks) = fields.get("stream") {
             let status = match fields.get("status") {
                 Some(Value::Int(s)) => *s,
                 _ => 200,
@@ -797,15 +816,17 @@ fn send_response(stream: &std::net::TcpStream, resp: Value) {
                 Some(Value::Text(s) | Value::JsonText(s)) if !s.is_empty() => s.as_str(),
                 _ => "application/octet-stream",
             };
-            let wire = super::http_helpers::format_chunked_wire(chunks);
-            let head = format!(
-                "HTTP/1.1 {status} {}\r\nContent-Type: {ct}\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n",
-                http_status_reason(status)
-            );
-            let _ = writer.write_all(head.as_bytes());
-            let _ = writer.write_all(wire.as_bytes());
-            let _ = writer.flush();
-            return;
+            if (100..=599).contains(&status) && super::http_input::valid_header_value(ct) {
+                let wire = super::http_helpers::format_chunked_wire(chunks);
+                let head = format!(
+                    "HTTP/1.1 {status} {}\r\nContent-Type: {ct}\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n",
+                    http_status_reason(status)
+                );
+                let _ = writer.write_all(head.as_bytes());
+                let _ = writer.write_all(wire.as_bytes());
+                let _ = writer.flush();
+                return;
+            }
         }
     }
     let (status, content_type, resp_body, headers) = extract_http_response(resp);
@@ -834,7 +855,7 @@ fn module_metadata(name: &str) -> Option<Value> {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn extract_http_response(resp: Value) -> (i64, String, Vec<u8>, String) {
+pub(super) fn extract_http_response(resp: Value) -> (i64, String, Vec<u8>, String) {
     let headers = response_headers(&resp);
     match resp {
         Value::Record(m) => {
@@ -854,7 +875,8 @@ fn extract_http_response(resp: Value) -> (i64, String, Vec<u8>, String) {
                 ),
             };
             if let Some(bytes) = body
-                && !ct.contains(['\r', '\n', '\0'])
+                && (100..=599).contains(&st)
+                && super::http_input::valid_header_value(&ct)
             {
                 (st, ct, bytes, headers)
             } else {

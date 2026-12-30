@@ -170,21 +170,30 @@ fn method_bounds(
     }
 }
 
+fn bit_and_bounds(
+    left: &PirExpr,
+    right: &PirExpr,
+    bounds: &BTreeMap<String, (i64, i64)>,
+) -> Option<(i64, i64)> {
+    let nonneg_const = |expr: &PirExpr| {
+        expr_bounds(expr, bounds).and_then(|(lo, hi)| (lo == hi && lo >= 0).then_some((0, lo)))
+    };
+    nonneg_const(right).or_else(|| nonneg_const(left))
+}
+
 fn binary_bounds(
     op: BinOp,
     left: &PirExpr,
     right: &PirExpr,
     bounds: &BTreeMap<String, (i64, i64)>,
 ) -> Option<(i64, i64)> {
-    let (la, ha) = expr_bounds(left, bounds)?;
-    if op == BinOp::Rem {
-        return match right {
-            PirExpr::Int(c) if la >= 0 && *c > 0 => Some((0, c - 1)),
-            _ => None,
-        };
+    if op == BinOp::Bit(prpl_syntax::bitwise::BitOp::And) {
+        return bit_and_bounds(left, right, bounds);
     }
+    let (la, ha) = expr_bounds(left, bounds)?;
     let (lb, hb) = expr_bounds(right, bounds)?;
     match op {
+        BinOp::Rem if la >= 0 && lb == hb && lb > 0 => Some((0, lb - 1)),
         BinOp::Add => Some((la.checked_add(lb)?, ha.checked_add(hb)?)),
         BinOp::Sub => Some((la.checked_sub(hb)?, ha.checked_sub(lb)?)),
         _ => None,

@@ -223,12 +223,12 @@ class PackagingManifestTests(unittest.TestCase):
 
         wf = yaml.safe_load((ROOT / ".github/workflows/cross-release.yml").read_text(encoding="utf-8"))
         triggers = wf.get("on", wf.get(True))
-        self.assertEqual(set(triggers.keys()), {"push", "workflow_dispatch"})
-        self.assertEqual(triggers["push"]["tags"], ["v*"])
+        self.assertEqual(set(triggers.keys()), {"workflow_dispatch"})
         wf_text = (ROOT / ".github/workflows/cross-release.yml").read_text(encoding="utf-8")
         for bundled in ("prpl-task", "prpl-jq", "prpl-grep", "man/prpl.1"):
             self.assertIn(bundled, wf_text)
-        self.assertIn("publish-homebrew-tap", wf["jobs"])
+        self.assertNotIn("publish-homebrew-tap", wf["jobs"])
+        self.assertNotIn("gh release upload", wf_text)
 
     def test_drift_check_fails_closed_when_workflow_or_manifest_changes(self):
         script = ROOT / "scripts/render_package_manifests.py"

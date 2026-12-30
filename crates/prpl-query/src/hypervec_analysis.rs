@@ -234,7 +234,7 @@ fn run_laplacian_diffusion(
             .total_cmp(&a.diffused_risk)
             .then_with(|| a.node_key.cmp(&b.node_key))
     });
-    out.truncate(limit.max(1));
+    out.truncate(limit);
     out
 }
 

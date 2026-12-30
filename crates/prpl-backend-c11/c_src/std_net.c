@@ -27,17 +27,41 @@ typedef struct {
 } prpl_net_slot;
 
 static prpl_net_slot g_prpl_net_slots[PRPL_NET_SLOTS];
+static pthread_mutex_t g_prpl_net_mu = PTHREAD_MUTEX_INITIALIZER;
+
+static int prpl_net_socket(int family, int socktype, int proto) {
+#ifdef SOCK_CLOEXEC
+    return socket(family, socktype | SOCK_CLOEXEC, proto);
+#else
+    int s = socket(family, socktype, proto);
+    if (s >= 0) {
+        int fl = fcntl(s, F_GETFD, 0);
+        if (fl >= 0)
+            (void)fcntl(s, F_SETFD, fl | FD_CLOEXEC);
+    }
+    return s;
+#endif
+}
+
+static void prpl_net_set_cloexec(int fd) {
+    int fl = fcntl(fd, F_GETFD, 0);
+    if (fl >= 0)
+        (void)fcntl(fd, F_SETFD, fl | FD_CLOEXEC);
+}
 
 static int prpl_net_alloc_slot(int fd, int kind) {
+    pthread_mutex_lock(&g_prpl_net_mu);
     for (int i = 1; i < PRPL_NET_SLOTS; ++i) {
         if (g_prpl_net_slots[i].kind == 0) {
             g_prpl_net_slots[i].fd = fd;
             g_prpl_net_slots[i].kind = kind;
             g_prpl_net_slots[i].tls_ssl = NULL;
             g_prpl_net_slots[i].tls_ctx = NULL;
+            pthread_mutex_unlock(&g_prpl_net_mu);
             return i;
         }
     }
+    pthread_mutex_unlock(&g_prpl_net_mu);
     close(fd);
     return -1;
 }
@@ -45,10 +69,11 @@ static int prpl_net_alloc_slot(int fd, int kind) {
 static int prpl_net_get_fd(int64_t handle, int expected_kind) {
     if (handle <= 0 || handle >= PRPL_NET_SLOTS)
         return -1;
+    pthread_mutex_lock(&g_prpl_net_mu);
     prpl_net_slot *s = &g_prpl_net_slots[handle];
-    if (expected_kind != 0 && s->kind != expected_kind)
-        return -1;
-    return s->kind != 0 ? s->fd : -1;
+    int fd = (s->kind != 0 && (expected_kind == 0 || s->kind == expected_kind)) ? s->fd : -1;
+    pthread_mutex_unlock(&g_prpl_net_mu);
+    return fd;
 }
 
 static bool prpl_net_is_stream_kind(int kind) { return kind == 2 || kind == 5 || kind == 6; }
@@ -56,21 +81,20 @@ static bool prpl_net_is_stream_kind(int kind) { return kind == 2 || kind == 5 ||
 static void prpl_net_close_slot(int64_t handle) {
     if (handle <= 0 || handle >= PRPL_NET_SLOTS)
         return;
-    prpl_net_slot *s = &g_prpl_net_slots[handle];
-    if (s->kind != 0) {
+    pthread_mutex_lock(&g_prpl_net_mu);
+    prpl_net_slot copy = g_prpl_net_slots[handle];
+    g_prpl_net_slots[handle] = (prpl_net_slot){.fd = -1, .kind = 0};
+    pthread_mutex_unlock(&g_prpl_net_mu);
+    if (copy.kind != 0) {
 #if defined(PRPL_ENABLE_HTTP) && (defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__))
-        if (s->tls_ssl && g_prpl_tls.ok) {
-            g_prpl_tls.ssl_shutdown(s->tls_ssl);
-            g_prpl_tls.ssl_free(s->tls_ssl);
+        if (copy.tls_ssl && g_prpl_tls.ok) {
+            g_prpl_tls.ssl_shutdown(copy.tls_ssl);
+            g_prpl_tls.ssl_free(copy.tls_ssl);
         }
-        if (s->tls_ctx && g_prpl_tls.ok)
-            g_prpl_tls.ctx_free(s->tls_ctx);
+        if (copy.tls_ctx && g_prpl_tls.ok)
+            g_prpl_tls.ctx_free(copy.tls_ctx);
 #endif
-        s->tls_ssl = NULL;
-        s->tls_ctx = NULL;
-        close(s->fd);
-        s->fd = -1;
-        s->kind = 0;
+        close(copy.fd);
     }
 }
 
@@ -138,7 +162,7 @@ static prpl_val_t prpl_net_tcp_listen(const char *addr) {
         return prpl_net_err(PRPL_MSG_HTTP_CLIENT_UNAVAILABLE);
     int fd = -1;
     for (struct addrinfo *it = res; it; it = it->ai_next) {
-        int s = socket(it->ai_family, it->ai_socktype, it->ai_protocol);
+        int s = prpl_net_socket(it->ai_family, it->ai_socktype, it->ai_protocol);
         if (s < 0)
             continue;
         int yes = 1;
@@ -157,27 +181,53 @@ static prpl_val_t prpl_net_tcp_listen(const char *addr) {
     return slot > 0 ? pv_int(slot) : prpl_net_err(PRPL_MSG_HTTP_CLIENT_UNAVAILABLE);
 }
 
-static prpl_val_t prpl_net_tcp_accept(int64_t handle) {
+static int prpl_net_wait_accept(int lfd, int64_t timeout_ms) {
+    if (timeout_ms > 0)
+        return prpl_net_wait_io(lfd, EPOLLIN, timeout_ms);
+    for (;;) {
+#if PRPL_ASYNC_FIBERS
+        if (g_prpl_reactor && g_prpl_reactor->current) {
+            if (g_prpl_reactor->closing)
+                return -1;
+            if (prpl_net_wait_io(lfd, EPOLLIN, 5000))
+                return 1;
+            continue;
+        }
+#endif
+        struct pollfd pfd = {.fd = lfd, .events = POLLIN};
+        int rc = poll(&pfd, 1, -1);
+        if (rc > 0)
+            return 1;
+        if (rc < 0 && errno == EINTR)
+            continue;
+        return -1;
+    }
+}
+
+static prpl_val_t prpl_net_tcp_accept(int64_t handle, int64_t timeout_ms) {
     int lfd = prpl_net_get_fd(handle, 1);
     if (lfd < 0)
-        return prpl_net_err(PRPL_MSG_HTTP_CLIENT_UNAVAILABLE);
+        return prpl_net_err("invalid tcp listener handle");
     for (;;) {
         int cfd = accept(lfd, NULL, NULL);
         if (cfd >= 0) {
+            prpl_net_set_cloexec(cfd);
             prpl_net_set_nonblock(cfd);
             int yes = 1;
             setsockopt(cfd, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof(yes));
             int slot = prpl_net_alloc_slot(cfd, 2);
-            return slot > 0 ? pv_int(slot) : prpl_net_err(PRPL_MSG_HTTP_CLIENT_UNAVAILABLE);
+            return slot > 0 ? pv_int(slot) : prpl_net_err("too many open network handles");
         }
         if (errno == EINTR)
             continue;
         if (errno == EAGAIN || errno == EWOULDBLOCK) {
-            if (!prpl_net_wait_io(lfd, EPOLLIN, 5000))
-                return prpl_net_err(PRPL_MSG_HTTP_CLIENT_UNAVAILABLE);
-            continue;
+            int w = prpl_net_wait_accept(lfd, timeout_ms);
+            if (w > 0)
+                continue;
+            return prpl_net_err(w == 0 ? "tcp_accept timed out" : "tcp_accept failed");
         }
-        return prpl_net_err(PRPL_MSG_HTTP_CLIENT_UNAVAILABLE);
+        const char *reason = strerror(errno);
+        return prpl_net_err(reason && reason[0] ? reason : "tcp_accept failed");
     }
 }
 
@@ -194,7 +244,7 @@ static prpl_val_t prpl_net_tcp_connect(const char *addr, int64_t timeout_ms) {
     int64_t ms = timeout_ms > 0 ? timeout_ms : 5000;
     int fd = -1;
     for (struct addrinfo *it = res; it; it = it->ai_next) {
-        int s = socket(it->ai_family, it->ai_socktype, it->ai_protocol);
+        int s = prpl_net_socket(it->ai_family, it->ai_socktype, it->ai_protocol);
         if (s < 0)
             continue;
         prpl_net_set_nonblock(s);
@@ -220,11 +270,16 @@ static prpl_val_t prpl_net_tcp_connect(const char *addr, int64_t timeout_ms) {
     return slot > 0 ? pv_int(slot) : prpl_net_err(PRPL_MSG_HTTP_CLIENT_UNAVAILABLE);
 }
 
-static prpl_net_slot *prpl_net_get_stream_slot(int64_t handle) {
+static bool prpl_net_get_stream_slot(int64_t handle, prpl_net_slot *out) {
     if (handle <= 0 || handle >= PRPL_NET_SLOTS)
-        return NULL;
-    prpl_net_slot *s = &g_prpl_net_slots[handle];
-    return prpl_net_is_stream_kind(s->kind) ? s : NULL;
+        return false;
+    pthread_mutex_lock(&g_prpl_net_mu);
+    prpl_net_slot s = g_prpl_net_slots[handle];
+    pthread_mutex_unlock(&g_prpl_net_mu);
+    if (!prpl_net_is_stream_kind(s.kind))
+        return false;
+    *out = s;
+    return true;
 }
 
 static ssize_t prpl_net_fd_recv(int fd, uint8_t *buf, size_t cap) {
@@ -241,16 +296,16 @@ static ssize_t prpl_net_fd_recv(int fd, uint8_t *buf, size_t cap) {
 }
 
 static ssize_t prpl_net_stream_read_raw(int64_t handle, uint8_t *buf, size_t cap) {
-    prpl_net_slot *s = prpl_net_get_stream_slot(handle);
-    if (!s)
+    prpl_net_slot s;
+    if (!prpl_net_get_stream_slot(handle, &s))
         return -1;
 #if defined(PRPL_ENABLE_HTTP) && (defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__))
-    if (s->kind == 6 && s->tls_ssl && g_prpl_tls.ok) {
-        int n = g_prpl_tls.ssl_read(s->tls_ssl, buf, (int)(cap > 65536u ? 65536u : cap));
+    if (s.kind == 6 && s.tls_ssl && g_prpl_tls.ok) {
+        int n = g_prpl_tls.ssl_read(s.tls_ssl, buf, (int)(cap > 65536u ? 65536u : cap));
         return n >= 0 ? (ssize_t)n : -1;
     }
 #endif
-    return prpl_net_fd_recv(s->fd, buf, cap);
+    return prpl_net_fd_recv(s.fd, buf, cap);
 }
 
 static bool prpl_net_stream_read_exact(int64_t handle, uint8_t *buf, size_t len) {
@@ -283,18 +338,18 @@ static ssize_t prpl_net_fd_send(int fd, const uint8_t *data, size_t len) {
 }
 
 static ssize_t prpl_net_stream_write_raw(int64_t handle, const uint8_t *data, size_t len) {
-    prpl_net_slot *s = prpl_net_get_stream_slot(handle);
-    if (!s)
+    prpl_net_slot s;
+    if (!prpl_net_get_stream_slot(handle, &s))
         return -1;
     if (!len)
         return 0;
 #if defined(PRPL_ENABLE_HTTP) && (defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__))
-    if (s->kind == 6 && s->tls_ssl && g_prpl_tls.ok) {
-        int n = g_prpl_tls.ssl_write(s->tls_ssl, data, (int)(len > 65536u ? 65536u : len));
+    if (s.kind == 6 && s.tls_ssl && g_prpl_tls.ok) {
+        int n = g_prpl_tls.ssl_write(s.tls_ssl, data, (int)(len > 65536u ? 65536u : len));
         return n >= 0 ? (ssize_t)n : -1;
     }
 #endif
-    return prpl_net_fd_send(s->fd, data, len);
+    return prpl_net_fd_send(s.fd, data, len);
 }
 
 static bool prpl_net_stream_write_all(int64_t handle, const uint8_t *data, size_t len) {
@@ -308,6 +363,14 @@ static bool prpl_net_stream_write_all(int64_t handle, const uint8_t *data, size_
     return true;
 }
 
+static prpl_val_t prpl_net_copy_bytes(const char *buf, size_t n) {
+    char *copy = (char *)prpl_rt_alloc(n + 1u);
+    if (n > 0u)
+        memcpy(copy, buf, n);
+    copy[n] = '\0';
+    return pv_text_n(copy, n);
+}
+
 static prpl_val_t prpl_net_tcp_read(int64_t handle, int64_t max_bytes) {
     size_t cap = (max_bytes > 0 && max_bytes <= 4194304) ? (size_t)max_bytes : 65536u;
     char *buf = (char *)malloc(cap + 1u);
@@ -318,8 +381,7 @@ static prpl_val_t prpl_net_tcp_read(int64_t handle, int64_t max_bytes) {
         free(buf);
         return prpl_net_err(PRPL_MSG_HTTP_CLIENT_UNAVAILABLE);
     }
-    buf[n] = '\0';
-    prpl_val_t out = pv_text_n(prpl_rt_strdup(buf), (size_t)n);
+    prpl_val_t out = prpl_net_copy_bytes(buf, (size_t)n);
     free(buf);
     return out;
 }
@@ -342,7 +404,7 @@ static prpl_val_t prpl_net_tcp_set_nodelay(int64_t handle, bool enabled) {
 static prpl_val_t prpl_net_unix_listen(const char *path) {
     if (!path || !path[0] || strlen(path) >= sizeof(((struct sockaddr_un *)0)->sun_path))
         return prpl_net_err(PRPL_MSG_HTTP_CLIENT_UNAVAILABLE);
-    int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    int fd = prpl_net_socket(AF_UNIX, SOCK_STREAM, 0);
     if (fd < 0)
         return prpl_net_err(PRPL_MSG_HTTP_CLIENT_UNAVAILABLE);
     struct sockaddr_un addr;
@@ -365,6 +427,7 @@ static prpl_val_t prpl_net_unix_accept(int64_t handle) {
     for (;;) {
         int cfd = accept(lfd, NULL, NULL);
         if (cfd >= 0) {
+            prpl_net_set_cloexec(cfd);
             prpl_net_set_nonblock(cfd);
             int slot = prpl_net_alloc_slot(cfd, 5);
             return slot > 0 ? pv_int(slot) : prpl_net_err(PRPL_MSG_HTTP_CLIENT_UNAVAILABLE);
@@ -383,7 +446,7 @@ static prpl_val_t prpl_net_unix_accept(int64_t handle) {
 static prpl_val_t prpl_net_unix_connect(const char *path) {
     if (!path || !path[0] || strlen(path) >= sizeof(((struct sockaddr_un *)0)->sun_path))
         return prpl_net_err(PRPL_MSG_HTTP_CLIENT_UNAVAILABLE);
-    int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    int fd = prpl_net_socket(AF_UNIX, SOCK_STREAM, 0);
     if (fd < 0)
         return prpl_net_err(PRPL_MSG_HTTP_CLIENT_UNAVAILABLE);
     struct sockaddr_un addr;
@@ -409,10 +472,13 @@ static int prpl_net_dial_host_port(const char *host, const char *port) {
         return -1;
     int fd = -1;
     for (struct addrinfo *it = res; it; it = it->ai_next) {
-        int s = socket(it->ai_family, it->ai_socktype, it->ai_protocol);
+        int s = prpl_net_socket(it->ai_family, it->ai_socktype, it->ai_protocol);
         if (s < 0)
             continue;
-        if (connect(s, it->ai_addr, it->ai_addrlen) == 0) {
+        struct timeval tv = {.tv_sec = 5, .tv_usec = 0};
+        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+        setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+        if (prpl_connect_nonblock(s, it->ai_addr, it->ai_addrlen, 5000)) {
             fd = s;
             break;
         }
@@ -423,40 +489,21 @@ static int prpl_net_dial_host_port(const char *host, const char *port) {
 }
 
 static prpl_val_t prpl_net_tls_handshake(int fd, const char *sni, const char *ca_path) {
-    void *ctx = g_prpl_tls.ctx_new(g_prpl_tls.client_method());
-    if (!ctx) {
-        close(fd);
-        return prpl_net_err(PRPL_MSG_HTTP_CLIENT_UNAVAILABLE);
-    }
-    if (ca_path && ca_path[0])
-        g_prpl_tls.ctx_load_verify(ctx, ca_path, NULL);
-    else
-        g_prpl_tls.ctx_default_paths(ctx);
-    g_prpl_tls.ctx_set_verify(ctx, 1, NULL);
-    void *ssl = g_prpl_tls.ssl_new(ctx);
-    if (!ssl) {
-        g_prpl_tls.ctx_free(ctx);
-        close(fd);
-        return prpl_net_err(PRPL_MSG_HTTP_CLIENT_UNAVAILABLE);
-    }
-    g_prpl_tls.ssl_set_fd(ssl, fd);
-    g_prpl_tls.ssl_ctrl(ssl, 55, 0, (void *)sni);
-    if (g_prpl_tls.ssl_set1_host)
-        g_prpl_tls.ssl_set1_host(ssl, sni);
-    if (g_prpl_tls.ssl_connect(ssl) != 1) {
-        g_prpl_tls.ssl_free(ssl);
-        g_prpl_tls.ctx_free(ctx);
+    void *ssl = NULL, *ctx = NULL;
+    const char *bundle = (ca_path && ca_path[0]) ? ca_path : NULL;
+    if (!prpl_tls_client_open(fd, sni, bundle, &ssl, &ctx)) {
         close(fd);
         return prpl_net_err(PRPL_MSG_HTTP_CLIENT_UNAVAILABLE);
     }
     int slot = prpl_net_alloc_slot(fd, 6);
     if (slot <= 0) {
-        g_prpl_tls.ssl_free(ssl);
-        g_prpl_tls.ctx_free(ctx);
+        prpl_tls_close(ssl, ctx);
         return prpl_net_err(PRPL_MSG_HTTP_CLIENT_UNAVAILABLE);
     }
+    pthread_mutex_lock(&g_prpl_net_mu);
     g_prpl_net_slots[slot].tls_ssl = ssl;
     g_prpl_net_slots[slot].tls_ctx = ctx;
+    pthread_mutex_unlock(&g_prpl_net_mu);
     return pv_int(slot);
 }
 #endif
@@ -493,7 +540,7 @@ static prpl_val_t prpl_net_udp_bind(const char *addr) {
         return prpl_net_err(PRPL_MSG_HTTP_CLIENT_UNAVAILABLE);
     int fd = -1;
     for (struct addrinfo *it = res; it; it = it->ai_next) {
-        int s = socket(it->ai_family, it->ai_socktype, it->ai_protocol);
+        int s = prpl_net_socket(it->ai_family, it->ai_socktype, it->ai_protocol);
         if (s < 0)
             continue;
         if (bind(s, it->ai_addr, it->ai_addrlen) == 0) {
@@ -523,7 +570,11 @@ static prpl_val_t prpl_net_udp_send_to(int64_t handle, const char *addr, const c
     hints.ai_socktype = SOCK_DGRAM;
     if (getaddrinfo(host, port, &hints, &res) != 0 || !res)
         return prpl_net_err(PRPL_MSG_HTTP_CLIENT_UNAVAILABLE);
+#ifdef MSG_NOSIGNAL
+    ssize_t n = sendto(fd, data, strlen(data), MSG_NOSIGNAL, res->ai_addr, res->ai_addrlen);
+#else
     ssize_t n = sendto(fd, data, strlen(data), 0, res->ai_addr, res->ai_addrlen);
+#endif
     freeaddrinfo(res);
     return n >= 0 ? pv_int((int64_t)n) : prpl_net_err(PRPL_MSG_HTTP_CLIENT_UNAVAILABLE);
 }
@@ -559,11 +610,10 @@ static prpl_val_t prpl_net_udp_recv_from(int64_t handle, int64_t max_bytes) {
     for (;;) {
         ssize_t n = recvfrom(fd, buf, cap, 0, (struct sockaddr *)&peer, &plen);
         if (n >= 0) {
-            buf[n] = '\0';
             char addr_buf[128];
             prpl_net_format_sockaddr(&peer, addr_buf, sizeof(addr_buf));
             prpl_val_t rec = pv_rec_new();
-            pv_rec_set_mut(rec.as.rec, "data", pv_text(prpl_rt_strdup(buf)));
+            pv_rec_set_mut(rec.as.rec, "data", prpl_net_copy_bytes(buf, (size_t)n));
             pv_rec_set_mut(rec.as.rec, "addr", pv_text(prpl_rt_strdup(addr_buf)));
             free(buf);
             return rec;
@@ -659,7 +709,7 @@ static prpl_val_t pv_std_net_tcp(const char *method, int64_t h, int argc, const 
     if (!strcmp(method, "tcp_listen") && argc >= 1)
         return prpl_net_tcp_listen(pv_to_str(argv[0]));
     if (!strcmp(method, "tcp_accept") && argc >= 1)
-        return prpl_net_tcp_accept(h);
+        return prpl_net_tcp_accept(h, (argc >= 2 && argv[1].tag == PV_INT) ? argv[1].as.i : 0);
     if (!strcmp(method, "tcp_connect") && argc >= 1)
         return prpl_net_tcp_connect(pv_to_str(argv[0]),
                                     (argc >= 2 && argv[1].tag == PV_INT) ? argv[1].as.i : 5000);

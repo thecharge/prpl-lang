@@ -7,7 +7,15 @@ fn rejected_bit_operations_and_void_arguments_have_safe_placeholders() {
     let env = BTreeMap::new();
     let mut allocs = false;
     assert_eq!(
-        algo::check_method_call(&var("bits"), "missing", &[], &env, &sigs, &mut allocs),
+        algo::check_method_call(
+            &var("bits"),
+            "missing",
+            &[],
+            &env,
+            &sigs,
+            &BTreeMap::new(),
+            &mut allocs,
+        ),
         None
     );
     assert_eq!(
@@ -229,7 +237,14 @@ fn signed_remainders_survive_local_reassignment() {
         let f = mk_fn("remainder", vec![], Ty::Int, body);
         let sig = candidate_signature(&f, &BTreeSet::new()).unwrap();
         let mut out = String::new();
-        emit_native_body(&mut out, &f, &sig, &BTreeMap::new(), false);
+        emit_native_body(
+            &mut out,
+            &f,
+            &sig,
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            false,
+        );
         out
     };
     assert!(source(false).contains("% UINT64_C(3)"));
@@ -361,7 +376,15 @@ fn typed_search_pairs_use_the_matching_native_kernel() {
             let args = [var("xs"), var("key")];
             let search = var("search");
             assert_eq!(
-                algo::check_method_call(&search, method, &args, &env, &sigs, &mut allocates),
+                algo::check_method_call(
+                    &search,
+                    method,
+                    &args,
+                    &env,
+                    &sigs,
+                    &BTreeMap::new(),
+                    &mut allocates,
+                ),
                 Some(UTy::Int)
             );
             assert_eq!(
@@ -373,7 +396,15 @@ fn typed_search_pairs_use_the_matching_native_kernel() {
             );
             let bad = [var("xs"), PirExpr::Bool(true)];
             assert_eq!(
-                algo::check_method_call(&search, method, &bad, &env, &sigs, &mut allocates),
+                algo::check_method_call(
+                    &search,
+                    method,
+                    &bad,
+                    &env,
+                    &sigs,
+                    &BTreeMap::new(),
+                    &mut allocates,
+                ),
                 None
             );
             assert!(!allocates);

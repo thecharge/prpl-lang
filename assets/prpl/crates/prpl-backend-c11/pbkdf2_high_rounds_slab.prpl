@@ -1,0 +1,13 @@
+use `std/crypto`
+
+fn main() {
+    let h1 = crypto.pbkdf2_sha256(`password`, `salt`, 1, 32) or exit `fail1`
+    let h2 = crypto.pbkdf2_sha256(`password`, `salt`, 2, 32) or exit `fail2`
+    let h600k = crypto.pbkdf2_sha256(`margherita`, `0a0b0c0d`, 600000, 32) or exit `fail600k`
+    let long_key = `0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef_extra`
+    let h_long = crypto.pbkdf2_sha256(long_key, `salt`, 2, 40) or exit `fail_long`
+    print(h1)
+    print(h2)
+    print(h600k)
+    print(h_long)
+}

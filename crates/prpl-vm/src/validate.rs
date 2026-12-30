@@ -5,6 +5,7 @@ use crate::value::{Value, show_value};
 use indexmap::IndexMap;
 use prpl_stdlib::{data, json};
 
+pub(crate) mod checks;
 pub(crate) mod guards;
 mod limits;
 use crate::value::Bindings;
@@ -247,11 +248,11 @@ impl Vm<'_> {
             }
             let pushed = !type_env.is_empty();
             if pushed {
-                self.scopes.push(type_env);
+                self.push_scope(type_env);
             }
             let out = self.validate(val, &td.ty, input);
             if pushed {
-                self.scopes.pop();
+                self.pop_scope();
             }
             return out;
         }
@@ -284,9 +285,9 @@ impl Vm<'_> {
         }
         let mut scope = Bindings::default();
         scope.insert(param.to_owned(), coerced.clone());
-        self.scopes.push(scope);
+        self.push_scope(scope);
         let ok = matches!(self.eval_expr(cond), Ok(Value::Bool(true)));
-        self.scopes.pop();
+        self.pop_scope();
         if ok {
             coerced
         } else {

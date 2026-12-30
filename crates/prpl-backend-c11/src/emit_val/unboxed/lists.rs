@@ -1,4 +1,5 @@
 //! Unboxed list indexing assignments and `for x in list` loops.
+use super::consts::ModuleConst;
 use super::{UEmitCtx, UTy, UnboxedSig, check_binary_ty, check_block, check_expr, indexed_item};
 use prpl_pir::visit::{Visitor, walk_expr};
 use prpl_pir::{PirExpr, PirStmt};
@@ -12,6 +13,7 @@ pub(super) fn check_assign_target(
     value: &PirExpr,
     env: &BTreeMap<String, UTy>,
     sigs: &BTreeMap<String, UnboxedSig>,
+    consts: &BTreeMap<String, ModuleConst>,
     allocs: &mut bool,
 ) -> bool {
     let PirExpr::Index { base, index, .. } = target else {
@@ -23,10 +25,10 @@ pub(super) fn check_assign_target(
     let Some(&ty @ (UTy::IntList | UTy::FloatList | UTy::BoolList)) = env.get(bname) else {
         return false;
     };
-    let Some(item) = indexed_item(ty, index, env, sigs, allocs) else {
+    let Some(item) = indexed_item(ty, index, env, sigs, consts, allocs) else {
         return false;
     };
-    item.accepts_assignment(op, check_expr(value, env, sigs, allocs))
+    item.accepts_assignment(op, check_expr(value, env, sigs, consts, allocs))
 }
 
 pub(super) fn unary_code(op: UnaryOp, ic: &str, it: UTy, line: usize) -> String {
@@ -98,15 +100,16 @@ pub(super) fn check_for_each(
     body: &[PirStmt],
     env: &BTreeMap<String, UTy>,
     sigs: &BTreeMap<String, UnboxedSig>,
+    consts: &BTreeMap<String, ModuleConst>,
     allocs: &mut bool,
 ) -> bool {
     if let Some(rl_args) = read_lines_args(iter) {
         let types_ok = match rl_args {
-            [p] => check_expr(p, env, sigs, allocs) == Some(UTy::Text),
+            [p] => check_expr(p, env, sigs, consts, allocs) == Some(UTy::Text),
             [p, s, t] => {
-                check_expr(p, env, sigs, allocs) == Some(UTy::Text)
-                    && check_expr(s, env, sigs, allocs) == Some(UTy::Int)
-                    && check_expr(t, env, sigs, allocs) == Some(UTy::Int)
+                check_expr(p, env, sigs, consts, allocs) == Some(UTy::Text)
+                    && check_expr(s, env, sigs, consts, allocs) == Some(UTy::Int)
+                    && check_expr(t, env, sigs, consts, allocs) == Some(UTy::Int)
             }
             _ => false,
         };
@@ -115,9 +118,9 @@ pub(super) fn check_for_each(
         }
         let mut loop_env = env.clone();
         loop_env.insert(var.to_owned(), UTy::Text);
-        return check_block(body, &mut loop_env, sigs, allocs);
+        return check_block(body, &mut loop_env, sigs, consts, allocs);
     }
-    let Some(iter_ty) = check_expr(iter, env, sigs, allocs) else {
+    let Some(iter_ty) = check_expr(iter, env, sigs, consts, allocs) else {
         return false;
     };
     let Some((elem_ty, _)) = iter_ty.list_accessor() else {
@@ -125,13 +128,14 @@ pub(super) fn check_for_each(
     };
     let mut loop_env = env.clone();
     loop_env.insert(var.to_owned(), elem_ty);
-    check_block(body, &mut loop_env, sigs, allocs)
+    check_block(body, &mut loop_env, sigs, consts, allocs)
 }
 
 pub(super) fn check_loop_stmt(
     stmt: &PirStmt,
     env: &mut BTreeMap<String, UTy>,
     sigs: &BTreeMap<String, UnboxedSig>,
+    consts: &BTreeMap<String, ModuleConst>,
     allocs: &mut bool,
 ) -> bool {
     match stmt {
@@ -146,8 +150,8 @@ pub(super) fn check_loop_stmt(
             loop_env.insert(var.clone(), UTy::Int);
             [start, end]
                 .into_iter()
-                .all(|e| check_expr(e, env, sigs, allocs) == Some(UTy::Int))
-                && check_block(body, &mut loop_env, sigs, allocs)
+                .all(|e| check_expr(e, env, sigs, consts, allocs) == Some(UTy::Int))
+                && check_block(body, &mut loop_env, sigs, consts, allocs)
         }
         PirStmt::ForEach {
             pat_names,
@@ -155,13 +159,13 @@ pub(super) fn check_loop_stmt(
             body,
             cap: None,
         } => {
-            matches!(pat_names.as_slice(), [var] if check_for_each(var, iter, body, env, sigs, allocs))
+            matches!(pat_names.as_slice(), [var] if check_for_each(var, iter, body, env, sigs, consts, allocs))
         }
         PirStmt::While { cond, body } => {
-            check_expr(cond, env, sigs, allocs) == Some(UTy::Bool)
-                && check_block(body, env, sigs, allocs)
+            check_expr(cond, env, sigs, consts, allocs) == Some(UTy::Bool)
+                && check_block(body, env, sigs, consts, allocs)
         }
-        PirStmt::Forever { body } => check_block(body, env, sigs, allocs),
+        PirStmt::Forever { body } => check_block(body, env, sigs, consts, allocs),
         _ => false,
     }
 }
@@ -172,13 +176,14 @@ pub(super) fn check_ternary(
     else_expr: &PirExpr,
     env: &BTreeMap<String, UTy>,
     sigs: &BTreeMap<String, UnboxedSig>,
+    consts: &BTreeMap<String, ModuleConst>,
     allocs: &mut bool,
 ) -> Option<UTy> {
-    if check_expr(cond, env, sigs, allocs) != Some(UTy::Bool) {
+    if check_expr(cond, env, sigs, consts, allocs) != Some(UTy::Bool) {
         return None;
     }
-    let tt = check_expr(then_expr, env, sigs, allocs)?;
-    (check_expr(else_expr, env, sigs, allocs) == Some(tt)).then_some(tt)
+    let tt = check_expr(then_expr, env, sigs, consts, allocs)?;
+    (check_expr(else_expr, env, sigs, consts, allocs) == Some(tt)).then_some(tt)
 }
 
 pub(super) fn emit_index_assignment(
@@ -309,9 +314,10 @@ pub(super) fn check_print_parts(
     parts: &[prpl_pir::PirPrintPart],
     env: &BTreeMap<String, UTy>,
     sigs: &BTreeMap<String, UnboxedSig>,
+    consts: &BTreeMap<String, ModuleConst>,
     allocs: &mut bool,
 ) -> bool {
-    if matches!(parts, [prpl_pir::PirPrintPart::Expr(e, _)] if check_expr(e, env, sigs, allocs) == Some(UTy::Int))
+    if matches!(parts, [prpl_pir::PirPrintPart::Expr(e, _)] if check_expr(e, env, sigs, consts, allocs) == Some(UTy::Int))
     {
         return true;
     }
@@ -320,7 +326,7 @@ pub(super) fn check_print_parts(
         && parts.iter().all(|part| match part {
             prpl_pir::PirPrintPart::Lit(_) => true,
             prpl_pir::PirPrintPart::Expr(expr, _) => matches!(
-                check_expr(expr, env, sigs, allocs),
+                check_expr(expr, env, sigs, consts, allocs),
                 Some(UTy::Int | UTy::Float | UTy::Bool | UTy::Text)
             ),
         })
@@ -370,12 +376,13 @@ pub(super) fn check_int_list(
     items: &[(bool, PirExpr)],
     env: &BTreeMap<String, UTy>,
     sigs: &BTreeMap<String, UnboxedSig>,
+    consts: &BTreeMap<String, ModuleConst>,
     allocs: &mut bool,
 ) -> Option<UTy> {
     let ok = !items.is_empty()
-        && items
-            .iter()
-            .all(|(spread, e)| !spread && check_expr(e, env, sigs, allocs) == Some(UTy::Int));
+        && items.iter().all(|(spread, e)| {
+            !spread && check_expr(e, env, sigs, consts, allocs) == Some(UTy::Int)
+        });
     if ok {
         *allocs = true;
         Some(UTy::IntList)
@@ -404,10 +411,52 @@ pub(super) fn check_len_expr(
     base: &PirExpr,
     env: &BTreeMap<String, UTy>,
     sigs: &BTreeMap<String, UnboxedSig>,
+    consts: &BTreeMap<String, ModuleConst>,
     allocs: &mut bool,
 ) -> Option<UTy> {
-    let ty = check_expr(base, env, sigs, allocs)?;
+    let ty = check_expr(base, env, sigs, consts, allocs)?;
     (ty == UTy::Text || ty.list_accessor().is_some()).then_some(UTy::Int)
+}
+
+pub(super) fn emit_loop_stmt(
+    ctx: &mut UEmitCtx<'_>,
+    out: &mut String,
+    pad: &str,
+    stmt: &PirStmt,
+    env: &mut BTreeMap<String, UTy>,
+    indent: usize,
+) {
+    match stmt {
+        PirStmt::ForRange {
+            var,
+            start,
+            end,
+            inclusive,
+            body,
+        } => ctx.emit_for_range(out, var, (start, end, *inclusive), body, env, indent),
+        PirStmt::ForEach {
+            pat_names,
+            iter,
+            body,
+            cap: None,
+        } => {
+            if let [var] = pat_names.as_slice() {
+                emit_for_each(ctx, out, var, iter, body, env, indent);
+            }
+        }
+        PirStmt::While { cond, body } => {
+            let (cc, _) = ctx.emit_expr(cond, env);
+            let _ = writeln!(out, "{pad}while ((bool)({cc})) {{");
+            ctx.emit_block(out, body, env, indent + 1);
+            let _ = writeln!(out, "{pad}}}");
+        }
+        PirStmt::Forever { body } => {
+            let _ = writeln!(out, "{pad}for (;;) {{");
+            ctx.emit_block(out, body, env, indent + 1);
+            let _ = writeln!(out, "{pad}}}");
+        }
+        _ => {}
+    }
 }
 
 pub(super) fn emit_for_each(
@@ -727,6 +776,14 @@ pub(super) fn emit_index_expr(
         .expect("unboxed index has a checked list type");
     if matches!(bt, UTy::IntList | UTy::FloatList) && ctx.is_index_proven_in_bounds(base, index) {
         if let PirExpr::Var(bname, _) = base {
+            if !env.contains_key(bname)
+                && let Some(direct) = ctx
+                    .module_consts
+                    .get(bname)
+                    .and_then(|mc| mc.emit_unchecked_index(bname, &ic))
+            {
+                return direct;
+            }
             let ptr = ctx.vec_data_ptr(bname);
             if bt == UTy::IntList && !ptr.starts_with("prpl_ud_") {
                 (format!("prpl_uvec_i64_get({bc}, {ic})"), et)

@@ -1,0 +1,110 @@
+use `std/text`
+
+let SCALE = 17
+let NEG_BIAS = -3
+let MASK = 15
+let DERIVED = (SCALE * 2) + NEG_BIAS
+let SHIFTED = (1 << 4) | (MASK ^ 5)
+let HALF = 0.5
+let NEG_QUARTER = -0.25
+let RATIO = HALF / 2.0
+let ENABLED = true
+let DISABLED = !ENABLED
+let TAG = `v1`
+let WEIGHTS: i8[] = [-128, -93, -45, -12, 0, 7, 18, 33, 55, 78, 89, 101, 112, 120, 125, 127]
+let BIG = [1000, -2000, 300000, -9223372036854775807]
+let COEFFS = [0.25, -0.5, 1.5, 2.75]
+let mut COUNTER = 10
+
+fn scalar_mix(x: int): int {
+    if ENABLED && !DISABLED {
+        return (x * SCALE) + NEG_BIAS + DERIVED + SHIFTED
+    }
+    return 0
+}
+
+fn float_mix(x: float): float {
+    return (x * HALF) + NEG_QUARTER + RATIO
+}
+
+fn text_const_check(): int {
+    let ok = TAG == `v1`
+    let base = text.byte_len(TAG) + text.byte_at(TAG, 0) + TAG.len
+    return ok ? base : -1
+}
+
+fn sum_weights(n: int): int {
+    let mut acc = 0
+    for i in 0..n {
+        acc += WEIGHTS[i & MASK]
+    }
+    for i in 0..WEIGHTS.len {
+        acc += WEIGHTS[i]
+    }
+    for w in WEIGHTS {
+        acc += w
+    }
+    return acc + WEIGHTS[-1]
+}
+
+fn sum_big_and_coeffs(): int {
+    let mut total = 0
+    for i in 0..BIG.len {
+        if i < 3 {
+            total += BIG[i]
+        }
+    }
+    let mut fsum = 0.0
+    for i in 0..COEFFS.len {
+        fsum += COEFFS[i]
+    }
+    return total + int(fsum * 100.0)
+}
+
+fn helper_sum(xs: int[]): int {
+    let mut s = 0
+    for i in 0..xs.len {
+        s += xs[i]
+    }
+    return s
+}
+
+fn pass_table_to_helper(): int {
+    let buf = fill(MASK, SCALE)
+    return helper_sum(WEIGHTS) + helper_sum(buf)
+}
+
+fn shadow_param(SCALE: int): int {
+    return SCALE + 1
+}
+
+fn shadow_local(): int {
+    let SCALE = SCALE + 5
+    return SCALE
+}
+
+fn shadow_loop(): int {
+    let mut acc = 0
+    for SCALE in 0..4 {
+        acc += SCALE
+    }
+    return acc + SCALE
+}
+
+fn bump_counter(delta: int): int {
+    COUNTER += delta
+    return COUNTER
+}
+
+let a = scalar_mix(4)
+let b = float_mix(8.0)
+let c = text_const_check()
+let d = sum_weights(32)
+let e = sum_big_and_coeffs()
+let f = pass_table_to_helper()
+let g = shadow_param(100)
+let h = shadow_local()
+let i = shadow_loop()
+let j = bump_counter(5)
+let k = bump_counter(7)
+print(a, b, c, d, e, f, g, h, i, j, k)

@@ -11,7 +11,18 @@ impl Checker<'_> {
                 continue;
             };
             match (value, schema) {
-                (Expr::Record { fields, .. }, TypeExpr::Record(decls)) => {
+                (Expr::Record { fields, line, .. }, TypeExpr::Record(decls)) => {
+                    if let Some(message) = rules
+                        .into_iter()
+                        .rev()
+                        .find_map(|rule| record_check_error(fields, rule))
+                    {
+                        self.result
+                            .diags
+                            .push(prpl_diag::statements::text_constraint(
+                                self.file, *line, message,
+                            ));
+                    }
                     for field in fields {
                         if let RecordFieldInit::Field { name, value } = field
                             && let Some(decl) = decls.iter().find(|f| f.name == *name)
@@ -131,4 +142,56 @@ fn regex_rejects(cond: &Expr, param: &str, text: &str) -> bool {
     literal(parts).is_some_and(|pattern| {
         !prpl_stdlib::Regex::compile(pattern, false).is_ok_and(|re| re.is_match(text))
     })
+}
+
+fn record_check_error(fields: &[RecordFieldInit], ty: &TypeExpr) -> Option<String> {
+    let TypeExpr::Check {
+        param,
+        cond,
+        message,
+        ..
+    } = ty
+    else {
+        return None;
+    };
+    let Expr::Binary {
+        op, left, right, ..
+    } = cond.as_ref()
+    else {
+        return None;
+    };
+    let lhs = const_record_int(left, param, fields)?;
+    let rhs = const_record_int(right, param, fields)?;
+    let holds = match op {
+        prpl_syntax::ast::BinOp::Lt => lhs < rhs,
+        prpl_syntax::ast::BinOp::Le => lhs <= rhs,
+        prpl_syntax::ast::BinOp::Gt => lhs > rhs,
+        prpl_syntax::ast::BinOp::Ge => lhs >= rhs,
+        prpl_syntax::ast::BinOp::Eq => lhs == rhs,
+        prpl_syntax::ast::BinOp::Ne => lhs != rhs,
+        _ => return None,
+    };
+    (!holds).then(|| message.clone())
+}
+
+fn const_record_int(expr: &Expr, param: &str, fields: &[RecordFieldInit]) -> Option<i64> {
+    match expr {
+        Expr::Int { value, .. } => Some(*value),
+        Expr::Field { value, field, .. } => {
+            let Expr::Ident { name, .. } = value.as_ref() else {
+                return None;
+            };
+            if name != param {
+                return None;
+            }
+            fields.iter().find_map(|init| match init {
+                RecordFieldInit::Field {
+                    name: fname,
+                    value: Expr::Int { value, .. },
+                } if fname == field => Some(*value),
+                _ => None,
+            })
+        }
+        _ => None,
+    }
 }

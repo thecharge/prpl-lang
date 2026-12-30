@@ -1,0 +1,7 @@
+let WEIGHTS: i8[] = [-128, -93, 18, 89, 78, 127]
+
+fn read_at(idx: int): int {
+    return WEIGHTS[idx]
+}
+
+print(read_at(99))

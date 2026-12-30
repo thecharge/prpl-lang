@@ -112,6 +112,12 @@ fn resolve_prpl_bin(): text {
     if fs.is_file(`target/debug/prpl`) {
         return `target/debug/prpl`
     }
+    if fs.is_file(`../../target/release/prpl`) {
+        return `../../target/release/prpl`
+    }
+    if fs.is_file(`../../target/debug/prpl`) {
+        return `../../target/debug/prpl`
+    }
     return `prpl`
 }
 
@@ -141,10 +147,6 @@ fn serialized_vars(vars: any): text {
     return json.format(items)
 }
 
-fn is_redirect_token(tok: text): bool {
-    return tok == `>` || tok == `>>` || tok == `1>` || tok == `2>` || tok == `&>` || tok == `1>>` || tok == `2>>`
-}
-
 fn is_generated_path(candidate: text, generates: text[], vars: any, dir: text): bool {
     for g in generates {
         if resolve_source_path(render_template(g, vars), dir) == candidate {
@@ -154,28 +156,18 @@ fn is_generated_path(candidate: text, generates: text[], vars: any, dir: text): 
     return false
 }
 
-fn hash_cmd_token(part: text, generates: text[], vars: any, dir: text, seen: Board<text>) {
-    let tok = text.trim(text.replace(text.replace(part, `'`, ``), `"`, ``))
-    if tok.len == 0 || text.starts_with(tok, `-`) {
-        return
+fn collect_cmd_entry_hashes(raw: text, generates: text[], vars: any, dir: text, seen: Board<text>, visited: Board<text>): bool {
+    let rendered = render_template(raw, vars)
+    let ctx = {
+        script_dir: dir,
+        work_dir: dir,
+        generates: generates,
+        vars: vars,
+        seen: seen,
+        visited: visited,
+        depth: 0,
     }
-    let candidate = resolve_source_path(tok, dir)
-    if is_generated_path(candidate, generates, vars, dir) {
-        return
-    }
-    if fs.is_file(candidate) {
-        board.put(seen, hash_source_path(candidate), `1`)
-    }
-}
-
-fn collect_cmd_entry_hashes(raw: text, generates: text[], vars: any, dir: text, seen: Board<text>) {
-    let parts = text.split(render_template(raw, vars), ` `)
-    for i in 0..parts.len {
-        let prev_redir = i > 0 && is_redirect_token(text.trim(parts[i - 1]))
-        if !prev_redir && !is_redirect_token(text.trim(parts[i])) {
-            hash_cmd_token(parts[i], generates, vars, dir, seen)
-        }
-    }
+    return scan_shell_text(rendered, ctx)
 }
 
 fn cmd_step_shell_text(step: CmdStep): text {
@@ -191,27 +183,46 @@ fn cmd_step_shell_text(step: CmdStep): text {
     return ``
 }
 
-fn collect_cmd_step_hashes(steps: CmdStep[], generates: text[], vars: any, dir: text, seen: Board<text>) {
+fn collect_cmd_step_hashes(steps: CmdStep[], generates: text[], vars: any, dir: text, seen: Board<text>, visited: Board<text>): bool {
     for step in steps {
         let raw = cmd_step_shell_text(step)
-        if raw.len > 0 {
-            collect_cmd_entry_hashes(raw, generates, vars, dir, seen)
+        if raw.len > 0 && !collect_cmd_entry_hashes(raw, generates, vars, dir, seen, visited) {
+            return false
         }
     }
+    return true
 }
 
-fn collect_status_hashes(entries: text[], generates: text[], vars: any, dir: text, seen: Board<text>) {
+fn collect_status_hashes(entries: text[], generates: text[], vars: any, dir: text, seen: Board<text>, visited: Board<text>): bool {
     for entry in entries {
-        if entry.len > 0 {
-            collect_cmd_entry_hashes(entry, generates, vars, dir, seen)
+        if entry.len > 0 && !collect_cmd_entry_hashes(entry, generates, vars, dir, seen, visited) {
+            return false
         }
     }
+    return true
+}
+
+fn collect_precondition_hashes(preconds: Precondition[], generates: text[], vars: any, dir: text, seen: Board<text>, visited: Board<text>): bool {
+    for p in preconds {
+        if p.sh.len > 0 && !collect_cmd_entry_hashes(p.sh, generates, vars, dir, seen, visited) {
+            return false
+        }
+    }
+    return true
 }
 
 fn compute_cmd_scripts_digest(task: TaskSpec, vars: any, dir: text): text {
     let seen: Board<text> = board.open()
-    collect_cmd_step_hashes(task.cmds, task.generates, vars, dir, seen)
-    collect_status_hashes(task.status, task.generates, vars, dir, seen)
+    let visited: Board<text> = board.open()
+    if !collect_cmd_step_hashes(task.cmds, task.generates, vars, dir, seen, visited) {
+        return ``
+    }
+    if !collect_status_hashes(task.status, task.generates, vars, dir, seen, visited) {
+        return ``
+    }
+    if !collect_precondition_hashes(task.preconditions, task.generates, vars, dir, seen, visited) {
+        return ``
+    }
     return crypto.sha256(json.format(sort(board.keys(seen))))
 }
 
@@ -271,6 +282,9 @@ fn compute_verifier_digest(path: text, task: TaskSpec, vars: any, dir: text): te
     let guard = render_template(task.guard, vars)
     let preconds = json.format(render_preconditions(task.preconditions, vars))
     let scripts = compute_cmd_scripts_digest(task, vars, dir)
+    if scripts.len == 0 {
+        return ``
+    }
     return crypto.sha256(json.format([path, cmds, status, guard, preconds, scripts]))
 }
 
@@ -287,6 +301,9 @@ fn compute_toolchain_digest(): text {
 }
 
 fn task_checksum_with_digests(task: TaskSpec, vars: any, method: CacheMethod, dir: text, verifier_digest: text, env_digest: text, toolchain_digest: text): text {
+    if verifier_digest.len == 0 {
+        return ``
+    }
     if method == `hypergraph` {
         let closure = hypergraph_sources_digest(task.sources, vars, dir)
         if closure.len == 0 {
@@ -494,8 +511,12 @@ fn evaluate_sources_cache(ctx: record): record {
         let ok = gen_m >= src_m && gen_m > 0
         return { up_to_date: ok, reason: ok? `timestamp_hit`: `timestamp_miss` }
     }
-    if verify_stored_receipt(ctx.name, ctx.meta) == `tampered` {
-        return { up_to_date: false, reason: `receipt_tampered` }
+    if ctx.meta.verifier_digest.len == 0 || ctx.sum.len == 0 {
+        return { up_to_date: false, reason: `uncacheable_verifier` }
+    }
+    let receipt_status = verify_stored_receipt(ctx.name, ctx.meta)
+    if receipt_status != `valid` {
+        return { up_to_date: false, reason: receipt_status == `absent`? `receipt_absent`: `receipt_tampered` }
     }
     if ctx.method == `hypergraph` {
         let ok = check_hypergraph_up_to_date(ctx.name, ctx.sum)

@@ -90,7 +90,7 @@ fn main() {{
     print(`{{r2.ok}}|{{r2.status}}|{{r2.status_text}}|{{r2.body}}`)
     print(`{{r3.ok}}|{{r3.status}}|{{r3.redirected}}|{{r3.body}}`)
     print(`{{r4.ok}}|{{r4.status}}|{{r4.redirected}}|{{r5_err}}`)
-    print(lines)
+    print(collect(lines))
 }}
 "
     );

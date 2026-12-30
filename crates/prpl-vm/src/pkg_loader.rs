@@ -284,11 +284,11 @@ impl Vm<'_> {
             let saved_recs = std::mem::replace(&mut self.records, mod_obj.records.clone());
             let saved_mods = std::mem::replace(&mut self.modules, mod_obj.deps.clone());
             let previous = std::mem::replace(&mut self.globals_index, self.scopes.len());
-            self.scopes.push(Bindings::default());
+            self.push_scope(Bindings::default());
             for s in &stmts {
                 let _ = self.exec_stmt(s);
             }
-            let scope_vals = self.scopes.pop().unwrap_or_default();
+            let scope_vals = self.pop_scope().unwrap_or_default();
             self.globals_index = previous;
             mod_obj.globals = scope_vals;
             self.functions = saved_fns;

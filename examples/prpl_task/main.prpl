@@ -1,5 +1,6 @@
 // prpl-task: Full Taskfile v3 runner with strict PRPL typing, hypergraph caching, OTel & live HTML dashboard.
 use `std/board`
+use `std/fs`
 use `std/os`
 use `std/text`
 use `std/time`
@@ -184,6 +185,128 @@ test `rendered command digest invalidates on referenced var and ignores unrelate
     assert(d_base == d_unrelated, `unrelated global var does not invalidate verifier digest`)
     assert(d_base != d_used, `referenced var change invalidates verifier digest`)
     assert(task_checksum(doc, task, v_base, `Taskfile.yml`, `checksum`, ``, env_map) == ``, `missing source never hashes as valid closure`)
+}
+
+test `shell word tokenizer parses quotes, escapes, redirects, comments, and dynamic tokens` {
+    let sq = split_shell_commands(parse_shell_tokens(`sh 'script with space.sh' > output.txt`))
+    assert(sq.len == 1 && sq[0].len == 2, `single-quoted space path and stripped redirect`)
+    assert(sq[0][0].val == `sh` && sq[0][1].val == `script with space.sh` && !sq[0][1].dynamic, `single-quoted token exact`)
+
+    let dq = split_shell_commands(parse_shell_tokens(`FOO=1 env bash "script with space.sh" >> output.txt`))
+    assert(dq.len == 1 && find_cmd_head_rec(dq[0], 0) == 2, `skips env assignment and env wrapper`)
+    assert(dq[0][2].val == `bash` && dq[0][3].val == `script with space.sh`, `double-quoted token exact`)
+
+    let esc = split_shell_commands(parse_shell_tokens(`sh script\\ with\\ space.sh >output.txt`))
+    assert(esc.len == 1 && esc[0].len == 2 && esc[0][1].val == `script with space.sh`, `backslash-escaped space path`)
+
+    let dyn_dq = split_shell_commands(parse_shell_tokens(`sh "$TARGET"`))
+    assert(dyn_dq[0][1].dynamic, `double-quoted var expansion marked dynamic`)
+
+    let lit_sq = split_shell_commands(parse_shell_tokens(`sh '$TARGET'`))
+    assert(!lit_sq[0][1].dynamic, `single-quoted dollar literal is not dynamic`)
+
+    let bt = split_shell_commands(parse_shell_tokens(`sh \`which inner.sh\``))
+    assert(bt[0][1].dynamic, `backtick command substitution marked dynamic`)
+
+    let commented = split_shell_commands(parse_shell_tokens(`# sh ignored.sh\nif true; then sh inner.sh; fi`))
+    assert(commented.len == 3 && commented[1][0].val == `then` && find_cmd_head_rec(commented[1], 0) == 1, `skips comments and control prefixes`)
+}
+
+@integration
+test `transitive script closure invalidates nested, quoted-space, and cyclic scripts in checksum and hypergraph modes` {
+    let mk = os.run(`mktemp`, [`-d`])
+    assert(mk.exit == 0, `mktemp succeeded`)
+    let tmp = text.trim(mk.stdout)
+    let _ = write(`{tmp}/input.txt`, `unchanged\n`)
+    let _ = write(`{tmp}/outer.sh`, `#!/bin/sh\n. helper.sh\nsh inner.sh\n`)
+    let _ = write(`{tmp}/helper.sh`, `#!/bin/sh\nsh leaf.sh\n`)
+    let _ = write(`{tmp}/leaf.sh`, `#!/bin/sh\necho LEAF1\n`)
+    let _ = write(`{tmp}/inner.sh`, `#!/bin/sh\necho GOOD\n`)
+    let _ = write(`{tmp}/script with space.sh`, `#!/bin/sh\necho GOOD\n`)
+    let _ = write(`{tmp}/cyc_a.sh`, `#!/bin/sh\nsh cyc_b.sh\n`)
+    let _ = write(`{tmp}/cyc_b.sh`, `#!/bin/sh\nsh cyc_a.sh\n`)
+
+    let yml = `version: '3'\ntasks:\n  nested:\n    sources: [input.txt]\n    generates: [output.txt]\n    cmds:\n      - sh outer.sh > output.txt\n  quoted:\n    sources: [input.txt]\n    generates: [output.txt]\n    cmds:\n      - sh 'script with space.sh' > output.txt\n  escaped:\n    sources: [input.txt]\n    generates: [output.txt]\n    cmds:\n      - sh script\\ with\\ space.sh > output.txt\n  cyclic:\n    sources: [input.txt]\n    cmds:\n      - sh cyc_a.sh\n`
+    let doc = parse_taskfile_text(yml, `{tmp}/Taskfile.yml`) or exit `parse failed`
+    let env_map: Board<text> = board.open()
+    let vars = resolve_task_vars(doc, doc.tasks.nested, parse_cli_vars([]))
+
+    let n_cs_1 = task_checksum(doc, doc.tasks.nested, vars, `{tmp}/Taskfile.yml`, `checksum`, tmp, env_map)
+    let n_hg_1 = task_checksum(doc, doc.tasks.nested, vars, `{tmp}/Taskfile.yml`, `hypergraph`, tmp, env_map)
+    let _ = write(`{tmp}/inner.sh`, `#!/bin/sh\necho BAD; exit 13\n`)
+    let n_cs_2 = task_checksum(doc, doc.tasks.nested, vars, `{tmp}/Taskfile.yml`, `checksum`, tmp, env_map)
+    let n_hg_2 = task_checksum(doc, doc.tasks.nested, vars, `{tmp}/Taskfile.yml`, `hypergraph`, tmp, env_map)
+    assert(n_cs_1.len > 0 && n_cs_1 != n_cs_2, `nested inner.sh edit invalidates checksum`)
+    assert(n_hg_1.len > 0 && n_hg_1 != n_hg_2, `nested inner.sh edit invalidates hypergraph`)
+
+    let _ = write(`{tmp}/leaf.sh`, `#!/bin/sh\necho LEAF2\n`)
+    let n_cs_3 = task_checksum(doc, doc.tasks.nested, vars, `{tmp}/Taskfile.yml`, `checksum`, tmp, env_map)
+    assert(n_cs_3 != n_cs_2, `3-level sourced helper -> leaf.sh edit invalidates checksum`)
+
+    let q_cs_1 = task_checksum(doc, doc.tasks.quoted, vars, `{tmp}/Taskfile.yml`, `checksum`, tmp, env_map)
+    let q_hg_1 = task_checksum(doc, doc.tasks.quoted, vars, `{tmp}/Taskfile.yml`, `hypergraph`, tmp, env_map)
+    let e_cs_1 = task_checksum(doc, doc.tasks.escaped, vars, `{tmp}/Taskfile.yml`, `checksum`, tmp, env_map)
+    let _ = write(`{tmp}/script with space.sh`, `#!/bin/sh\necho BAD; exit 13\n`)
+    let q_cs_2 = task_checksum(doc, doc.tasks.quoted, vars, `{tmp}/Taskfile.yml`, `checksum`, tmp, env_map)
+    let q_hg_2 = task_checksum(doc, doc.tasks.quoted, vars, `{tmp}/Taskfile.yml`, `hypergraph`, tmp, env_map)
+    let e_cs_2 = task_checksum(doc, doc.tasks.escaped, vars, `{tmp}/Taskfile.yml`, `checksum`, tmp, env_map)
+    assert(q_cs_1.len > 0 && q_cs_1 != q_cs_2, `quoted-space script edit invalidates checksum`)
+    assert(q_hg_1.len > 0 && q_hg_1 != q_hg_2, `quoted-space script edit invalidates hypergraph`)
+    assert(e_cs_1.len > 0 && e_cs_1 != e_cs_2, `escaped-space script edit invalidates checksum`)
+
+    let cyc_d = compute_verifier_digest(`{tmp}/Taskfile.yml`, doc.tasks.cyclic, vars, tmp)
+    assert(cyc_d.len > 0, `cyclic script references terminate safely`)
+    let _ = os.run(`rm`, [`-rf`, tmp])
+}
+
+@integration
+test `dynamic script dispatch fails closed and missing or tampered receipts reject cache hits` {
+    let mk = os.run(`mktemp`, [`-d`])
+    assert(mk.exit == 0, `mktemp succeeded`)
+    let tmp = text.trim(mk.stdout)
+    let _ = write(`{tmp}/input.txt`, `unchanged\n`)
+    let _ = write(`{tmp}/output.txt`, `GOOD\n`)
+    let _ = write(`{tmp}/dyn_outer.sh`, `#!/bin/sh\nsh "$TARGET"\n`)
+    let _ = write(`{tmp}/eval_outer.sh`, `#!/bin/sh\neval "echo hi"\n`)
+
+    let yml = `version: '3'\ntasks:\n  dyn:\n    sources: [input.txt]\n    generates: [output.txt]\n    cmds:\n      - sh dyn_outer.sh > output.txt\n  ev:\n    sources: [input.txt]\n    generates: [output.txt]\n    cmds:\n      - sh eval_outer.sh > output.txt\n  static_ok:\n    sources: [input.txt]\n    generates: [output.txt]\n    cmds:\n      - echo GOOD > output.txt\n`
+    let doc = parse_taskfile_text(yml, `{tmp}/Taskfile.yml`) or exit `parse failed`
+    let env_map: Board<text> = board.open()
+    let vars = resolve_task_vars(doc, doc.tasks.static_ok, parse_cli_vars([]))
+
+    assert(compute_verifier_digest(`{tmp}/Taskfile.yml`, doc.tasks.dyn, vars, tmp) == ``, `dynamic sh "$TARGET" fails closed`)
+    assert(compute_verifier_digest(`{tmp}/Taskfile.yml`, doc.tasks.ev, vars, tmp) == ``, `eval in script fails closed`)
+    assert(task_checksum(doc, doc.tasks.dyn, vars, `{tmp}/Taskfile.yml`, `checksum`, tmp, env_map) == ``, `dynamic dispatch uncacheable in checksum`)
+    assert(task_checksum(doc, doc.tasks.dyn, vars, `{tmp}/Taskfile.yml`, `hypergraph`, tmp, env_map) == ``, `dynamic dispatch uncacheable in hypergraph`)
+
+    let tname = `__audit_receipt_{time.utc_now_ns()}`
+    let task: TaskSpec = doc.tasks.static_ok
+    let v_dig = compute_verifier_digest(`{tmp}/Taskfile.yml`, task, vars, tmp)
+    let e_dig = compute_env_digest(env_map, ``)
+    let tc_dig = compute_toolchain_digest()
+    let base_sum = task_checksum_with_digests(task, vars, `checksum`, tmp, v_dig, e_dig, tc_dig)
+    let final_sum = with_products(base_sum, task, vars, tmp)
+    let meta = build_task_meta(`tested`, final_sum, v_dig, e_dig, tc_dig, ``, [])
+    save_checksum(tname, final_sum)
+    let missing_cs = evaluate_sources_cache({ name: tname, task: task, method: `checksum`, vars: vars, dir: tmp, sum: final_sum, meta: meta })
+    let missing_hg = evaluate_sources_cache({ name: tname, task: task, method: `hypergraph`, vars: vars, dir: tmp, sum: final_sum, meta: meta })
+    assert(!missing_cs.up_to_date && missing_cs.reason == `receipt_absent`, `absent receipt rejected in checksum mode`)
+    assert(!missing_hg.up_to_date && missing_hg.reason == `receipt_absent`, `absent receipt rejected in hypergraph mode`)
+
+    save_task_receipt({ name: tname, method: `checksum`, verifier_digest: v_dig, env_digest: e_dig, toolchain_digest: tc_dig, inventory: [] }, final_sum)
+    let valid_cs = evaluate_sources_cache({ name: tname, task: task, method: `checksum`, vars: vars, dir: tmp, sum: final_sum, meta: meta })
+    assert(valid_cs.up_to_date && valid_cs.reason == `checksum_hit`, `valid receipt permits checksum cache hit`)
+
+    let rpath = fs.safe_path(`.task/receipts`, `{checksum_file_name(tname)}.json`) or exit `safe_path failed`
+    let _ = write(rpath, `\{"tampered":true}`)
+    let tamp_cs = evaluate_sources_cache({ name: tname, task: task, method: `checksum`, vars: vars, dir: tmp, sum: final_sum, meta: meta })
+    let tamp_hg = evaluate_sources_cache({ name: tname, task: task, method: `hypergraph`, vars: vars, dir: tmp, sum: final_sum, meta: meta })
+    assert(!tamp_cs.up_to_date && tamp_cs.reason == `receipt_tampered`, `tampered receipt rejected in checksum mode`)
+    assert(!tamp_hg.up_to_date && tamp_hg.reason == `receipt_tampered`, `tampered receipt rejected in hypergraph mode`)
+
+    let _ = os.run(`rm`, [`-f`, rpath, `.task/checksum/{checksum_file_name(tname)}`])
+    let _ = os.run(`rmdir`, [`.task/receipts`, `.task/checksum`, `.task`])
+    let _ = os.run(`rm`, [`-rf`, tmp])
 }
 
 export fn main(args: text[]) {

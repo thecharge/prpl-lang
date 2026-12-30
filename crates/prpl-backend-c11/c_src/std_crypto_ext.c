@@ -160,11 +160,13 @@ static void prpl_crypto_sha512_raw(const uint8_t *data, size_t len, uint8_t out[
         0x510e527fade682d1ULL, 0x9b05688c2b3e6c1fULL, 0x1f83d9abfb41bd6bULL, 0x5be0cd19137e2179ULL,
     };
     size_t padded = ((len + 17u + 127u) / 128u) * 128u;
-    uint8_t *buf = (uint8_t *)calloc(padded, 1u);
+    uint8_t sbuf[512];
+    uint8_t *buf = (padded <= sizeof(sbuf)) ? sbuf : (uint8_t *)malloc(padded);
     if (!buf) {
         memset(out, 0, 64u);
         return;
     }
+    memset(buf, 0, padded);
     if (len > 0u) {
         memcpy(buf, data, len);
     }
@@ -176,7 +178,9 @@ static void prpl_crypto_sha512_raw(const uint8_t *data, size_t len, uint8_t out[
     for (size_t off = 0; off < padded; off += 128u) {
         prpl_sha512_compress(st, buf + off);
     }
-    free(buf);
+    if (buf != sbuf) {
+        free(buf);
+    }
     for (int i = 0; i < 8; i++) {
         for (int b = 0; b < 8; b++) {
             out[i * 8 + b] = (uint8_t)((st[i] >> ((7 - b) * 8)) & 0xffu);
@@ -215,13 +219,16 @@ static bool prpl_crypto_pbkdf2_sha256(const uint8_t *pass, size_t plen, const ui
     if (iters <= 0 || dk_len == 0u) {
         return false;
     }
-    uint8_t *sb = (uint8_t *)malloc(slen + 4u);
+    uint8_t sb_stack[128];
+    uint8_t *sb = (slen <= sizeof(sb_stack) - 4u) ? sb_stack : (uint8_t *)malloc(slen + 4u);
     if (!sb) {
         return false;
     }
     if (slen > 0u) {
         memcpy(sb, salt, slen);
     }
+    uint32_t ist[8], ost[8];
+    pv_hmac_sha256_init(pass, plen, ist, ost);
     size_t pos = 0;
     for (uint32_t blk = 1; pos < dk_len; blk++) {
         sb[slen] = (uint8_t)(blk >> 24);
@@ -229,10 +236,10 @@ static bool prpl_crypto_pbkdf2_sha256(const uint8_t *pass, size_t plen, const ui
         sb[slen + 2] = (uint8_t)(blk >> 8);
         sb[slen + 3] = (uint8_t)blk;
         uint8_t u[32], t[32];
-        pv_hmac_sha256_raw(pass, plen, sb, slen + 4u, u);
+        pv_hmac_sha256_eval(ist, ost, sb, slen + 4u, u);
         memcpy(t, u, 32u);
         for (int it = 1; it < iters; it++) {
-            pv_hmac_sha256_raw(pass, plen, u, 32u, u);
+            pv_hmac_sha256_eval(ist, ost, u, 32u, u);
             for (int j = 0; j < 32; j++) {
                 t[j] ^= u[j];
             }
@@ -241,7 +248,11 @@ static bool prpl_crypto_pbkdf2_sha256(const uint8_t *pass, size_t plen, const ui
         memcpy(dk + pos, t, take);
         pos += take;
     }
-    free(sb);
+    pv_crypto_zeroize(ist, sizeof(ist));
+    pv_crypto_zeroize(ost, sizeof(ost));
+    if (sb != sb_stack) {
+        free(sb);
+    }
     return true;
 }
 

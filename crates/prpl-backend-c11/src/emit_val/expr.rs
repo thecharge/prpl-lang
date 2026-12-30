@@ -284,6 +284,9 @@ impl ValEmitter<'_> {
     }
 
     fn emit_list_lit(&mut self, out: &mut String, pad: &str, items: &[(bool, PirExpr)]) -> String {
+        if let Some(lv) = super::const_table::try_emit(self, out, pad, items) {
+            return lv;
+        }
         let lv = self.fresh("lst");
         let _ = writeln!(out, "{pad}prpl_val_t {lv} = pv_list_new();");
         for (spread, item) in items {
@@ -519,6 +522,9 @@ impl ValEmitter<'_> {
         args: &[PirExpr],
         line: usize,
     ) -> String {
+        if callee == prpl_pir::CHECK_TYPE_GUARD {
+            return self.emit_type_guard_call(out, pad, args, line);
+        }
         if let Some(special) = self.emit_intrinsic(callee, args, line) {
             return special;
         }

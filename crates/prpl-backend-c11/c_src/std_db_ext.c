@@ -26,10 +26,10 @@ static prpl_val_t prpl_pg_copy_in(const char *dsn_raw, const char *copy_sql, con
     const char *err_msg = PRPL_MSG_DB_PROTOCOL_ERROR;
     prpl_pg_conn conn = {.fd = -1, .ssl = NULL, .ssl_ctx = NULL};
     int slot = -1;
-    if (!prpl_pg_pool_checkout(dsn_raw, &dsn, &conn, &slot, &err_msg))
+    if (!prpl_pg_pool_checkout_mode(dsn_raw, &dsn, &conn, &slot, true, NULL, &err_msg))
         return pv_err("DbError", err_msg);
     if (!prpl_pg_send_frame(&conn, 'Q', (const uint8_t *)copy_sql, strlen(copy_sql) + 1u)) {
-        prpl_pg_pool_release(&conn, slot, false);
+        prpl_pg_pool_release_mode(&conn, slot, false, true);
         return pv_err("DbError", PRPL_MSG_DB_QUERY_FAILED);
     }
     for (;;) {
@@ -37,7 +37,7 @@ static prpl_val_t prpl_pg_copy_in(const char *dsn_raw, const char *copy_sql, con
         size_t len = 0;
         uint8_t *body = prpl_pg_read_frame(&conn, &tag, &len);
         if (!body) {
-            prpl_pg_pool_release(&conn, slot, false);
+            prpl_pg_pool_release_mode(&conn, slot, false, true);
             return pv_err("DbError", PRPL_MSG_DB_PROTOCOL_ERROR);
         }
         if (tag == 'G') {
@@ -47,7 +47,7 @@ static prpl_val_t prpl_pg_copy_in(const char *dsn_raw, const char *copy_sql, con
         if (tag == 'E') {
             err_msg = prpl_pg_err_text(body, len);
             free(body);
-            prpl_pg_pool_release(&conn, slot, false);
+            prpl_pg_pool_release_mode(&conn, slot, false, true);
             return pv_err("DbError", err_msg);
         }
         free(body);
@@ -56,17 +56,17 @@ static prpl_val_t prpl_pg_copy_in(const char *dsn_raw, const char *copy_sql, con
     for (size_t off = 0u; off < dlen; off += 65536u) {
         size_t chunk = (dlen - off) > 65536u ? 65536u : (dlen - off);
         if (!prpl_pg_send_frame(&conn, 'd', (const uint8_t *)(data + off), chunk)) {
-            prpl_pg_pool_release(&conn, slot, false);
+            prpl_pg_pool_release_mode(&conn, slot, false, true);
             return pv_err("DbError", PRPL_MSG_DB_QUERY_FAILED);
         }
     }
     if (!prpl_pg_send_frame(&conn, 'c', NULL, 0u)) {
-        prpl_pg_pool_release(&conn, slot, false);
+        prpl_pg_pool_release_mode(&conn, slot, false, true);
         return pv_err("DbError", PRPL_MSG_DB_QUERY_FAILED);
     }
     bool conn_ok = false;
-    prpl_val_t res = prpl_pg_collect(&conn, false, &conn_ok);
-    prpl_pg_pool_release(&conn, slot, conn_ok);
+    prpl_val_t res = prpl_pg_collect(&conn, false, &conn_ok, NULL);
+    prpl_pg_pool_release_mode(&conn, slot, conn_ok, true);
     return res;
 }
 
@@ -111,12 +111,12 @@ static prpl_val_t prpl_pg_listen(const char *dsn_raw, const char *channel, int64
     const char *err_msg = PRPL_MSG_DB_PROTOCOL_ERROR;
     prpl_pg_conn conn = {.fd = -1, .ssl = NULL, .ssl_ctx = NULL};
     int slot = -1;
-    if (!prpl_pg_pool_checkout(dsn_raw, &dsn, &conn, &slot, &err_msg))
+    if (!prpl_pg_pool_checkout_mode(dsn_raw, &dsn, &conn, &slot, false, NULL, &err_msg))
         return pv_err("DbError", err_msg);
     char q[160];
     int qn = snprintf(q, sizeof(q), "LISTEN %s", channel);
     if (qn <= 0 || !prpl_pg_send_frame(&conn, 'Q', (const uint8_t *)q, (size_t)qn + 1u)) {
-        prpl_pg_pool_release(&conn, slot, false);
+        prpl_pg_pool_release_mode(&conn, slot, false, false);
         return pv_err("DbError", PRPL_MSG_DB_QUERY_FAILED);
     }
     prpl_val_t out = pv_list_new();
@@ -125,7 +125,7 @@ static prpl_val_t prpl_pg_listen(const char *dsn_raw, const char *channel, int64
         size_t len = 0;
         uint8_t *body = prpl_pg_read_frame(&conn, &tag, &len);
         if (!body) {
-            prpl_pg_pool_release(&conn, slot, false);
+            prpl_pg_pool_release_mode(&conn, slot, false, false);
             return pv_err("DbError", PRPL_MSG_DB_PROTOCOL_ERROR);
         }
         if (tag == 'A')
@@ -133,7 +133,7 @@ static prpl_val_t prpl_pg_listen(const char *dsn_raw, const char *channel, int64
         else if (tag == 'E') {
             err_msg = prpl_pg_err_text(body, len);
             free(body);
-            prpl_pg_pool_release(&conn, slot, false);
+            prpl_pg_pool_release_mode(&conn, slot, false, false);
             return pv_err("DbError", err_msg);
         }
         free(body);
@@ -141,7 +141,7 @@ static prpl_val_t prpl_pg_listen(const char *dsn_raw, const char *channel, int64
             break;
     }
     prpl_pg_poll_notifies(&conn, out, timeout_ms);
-    prpl_pg_pool_release(&conn, slot, false);
+    prpl_pg_pool_release_mode(&conn, slot, false, false);
     return out;
 }
 

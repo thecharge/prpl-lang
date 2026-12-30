@@ -841,6 +841,9 @@ impl ValEmitter<'_> {
         if matches!(
             value,
             PirExpr::CheckContract { .. } | PirExpr::CheckRange { .. }
+        ) || matches!(
+            value,
+            PirExpr::Call { callee, .. } if callee == prpl_pir::CHECK_TYPE_GUARD
         ) {
             let tmp = self.fresh("checked");
             let _ = writeln!(out, "{pad}prpl_val_t {tmp} = {rv};");

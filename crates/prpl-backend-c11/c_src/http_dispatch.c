@@ -38,6 +38,7 @@ static const char *prpl_http_status_reason(int64_t code) {
 #if !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__) && !defined(_WIN32)
 static bool prpl_http_send_all(int fd, const char *buf, size_t len) {
     size_t sent = 0;
+    int64_t deadline = pv_monotonic_now_ns() + PRPL_HTTP_IDLE * INT64_C(1000000000);
     while (sent < len) {
 #ifdef MSG_NOSIGNAL
         ssize_t n = send(fd, buf + sent, len - sent, MSG_NOSIGNAL);
@@ -47,6 +48,15 @@ static bool prpl_http_send_all(int fd, const char *buf, size_t len) {
         if (n < 0) {
             if (errno == EINTR)
                 continue;
+            if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                int64_t left = deadline - pv_monotonic_now_ns();
+                if (left <= 0)
+                    return false;
+                int ms = (int)((left + 999999) / 1000000);
+                struct pollfd pfd = {.fd = fd, .events = POLLOUT};
+                if (poll(&pfd, 1, ms) > 0)
+                    continue;
+            }
             return false;
         }
         if (n == 0)
@@ -54,6 +64,12 @@ static bool prpl_http_send_all(int fd, const char *buf, size_t len) {
         sent += (size_t)n;
     }
     return true;
+}
+
+static void prpl_http_set_cloexec(int fd) {
+    int flags = fcntl(fd, F_GETFD, 0);
+    if (flags >= 0)
+        (void)fcntl(fd, F_SETFD, flags | FD_CLOEXEC);
 }
 
 static const char *prpl_http_listen(const char *addr, int *srv) {
@@ -79,9 +95,16 @@ static const char *prpl_http_listen(const char *addr, int *srv) {
     }
     *srv = -1;
     for (struct addrinfo *ai = res; ai; ai = ai->ai_next) {
+#ifdef SOCK_CLOEXEC
+        int s = socket(ai->ai_family, ai->ai_socktype | SOCK_CLOEXEC, ai->ai_protocol);
+#else
         int s = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
+#endif
         if (s < 0)
             continue;
+#ifndef SOCK_CLOEXEC
+        prpl_http_set_cloexec(s);
+#endif
         int one = 1;
         setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
         if (bind(s, ai->ai_addr, ai->ai_addrlen) == 0 && listen(s, 64) == 0) {
@@ -187,16 +210,24 @@ static bool prpl_http_query_params(const char *cur, prpl_val_t req) {
 }
 
 static prpl_val_t prpl_http_request(const prpl_http_input *input, prpl_val_t body) {
+    if (!input || input->header < 4u || input->header > PRPL_HTTP_HEAD)
+        return pv_null();
     const char *buf = input->bytes;
     size_t hdr_end = input->header;
     char method[PRPL_HTTP_METHOD + 1u] = {0};
     char target[PRPL_HTTP_TARGET + 1u] = {0};
-    // The framing pass checked both separators and lengths before dispatch.
     const char *fl_end = strstr(buf, "\r\n");
-    const char *space = strchr(buf, ' ');
+    if (!fl_end || fl_end >= buf + hdr_end)
+        return pv_null();
+    const char *space = memchr(buf, ' ', (size_t)(fl_end - buf));
+    if (!space || space == buf || (size_t)(space - buf) > PRPL_HTTP_METHOD)
+        return pv_null();
     const char *start = space + 1;
+    const char *space2 = memchr(start, ' ', (size_t)(fl_end - start));
+    if (!space2 || space2 == start || (size_t)(space2 - start) > PRPL_HTTP_TARGET)
+        return pv_null();
     memcpy(method, buf, (size_t)(space - buf));
-    memcpy(target, start, (size_t)(strchr(start, ' ') - start));
+    memcpy(target, start, (size_t)(space2 - start));
     char *qmark = strchr(target, '?');
     const char *path_str = target;
     const char *query_str = "";
@@ -282,7 +313,7 @@ static bool prpl_http_send_response(int fd, char *head, size_t n, const char *bo
 
 typedef struct {
     int fd;
-    char head[512];
+    char head[4096];
     prpl_http_tail *tail;
     int length;
     const char *body;
@@ -291,6 +322,8 @@ typedef struct {
 
 static void prpl_http_reply(void *context) {
     prpl_http_output *out = context;
+    if (out->length < 0)
+        return;
     bool sent = false;
     if (out->length > 0 && (size_t)out->length < sizeof(out->head))
         sent = prpl_http_send_response(out->fd, out->head, (size_t)out->length, out->body,
@@ -304,15 +337,41 @@ static bool prpl_http_prepare_special(prpl_http_output *out, prpl_val_t resp, in
 
 static bool prpl_http_hdr_has_crlf(const char *s) {
     for (; s && *s; ++s) {
-        if (*s == '\r' || *s == '\n')
+        unsigned char c = (unsigned char)*s;
+        if (c == '\r' || c == '\n' || (c < 0x20u && c != '\t') || c == 0x7Fu)
             return true;
     }
     return false;
 }
 
+static bool prpl_http_val_has_ctl(prpl_val_t v) {
+    if (v.tag == PV_TEXT) {
+        if (!v.as.s)
+            return false;
+        size_t len = pv_text_bytes(v);
+        if (memchr(v.as.s, 0, len) != NULL)
+            return true;
+        return prpl_http_hdr_has_crlf(v.as.s);
+    }
+    return prpl_http_hdr_has_crlf(pv_to_str(v));
+}
+
 static bool prpl_http_reserved_header(const char *k) {
     return strcasecmp(k, "content-type") == 0 || strcasecmp(k, "content-length") == 0 ||
            strcasecmp(k, "connection") == 0 || strcasecmp(k, "transfer-encoding") == 0;
+}
+
+static bool prpl_http_headers_valid(prpl_val_t hv) {
+    if (hv.tag != PV_REC || !hv.as.rec)
+        return true;
+    for (int64_t i = 0; i < hv.as.rec->len; ++i) {
+        const char *k = hv.as.rec->entries[i].key;
+        if (!k || !k[0] || !prpl_http_key(k, k + strlen(k)))
+            return false;
+        if (prpl_http_val_has_ctl(hv.as.rec->entries[i].val))
+            return false;
+    }
+    return true;
 }
 
 static size_t prpl_http_append_headers(char *buf, size_t cap, size_t pos, prpl_val_t hv) {
@@ -321,9 +380,7 @@ static size_t prpl_http_append_headers(char *buf, size_t cap, size_t pos, prpl_v
     for (int64_t i = 0; i < hv.as.rec->len; ++i) {
         const char *k = hv.as.rec->entries[i].key;
         const char *v = pv_to_str(hv.as.rec->entries[i].val);
-        if (!k || !k[0] || !v || prpl_http_hdr_has_crlf(k) || prpl_http_hdr_has_crlf(v))
-            continue;
-        if (prpl_http_reserved_header(k) || strchr(k, ':') || !prpl_http_key(k, k + strlen(k)))
+        if (!k || !k[0] || !v || prpl_http_reserved_header(k))
             continue;
         int n = snprintf(buf + pos, cap - pos, "%s: %s\r\n", k, v);
         if (n > 0 && (size_t)n < cap - pos)
@@ -339,7 +396,7 @@ static const char *prpl_http_header_ctype(prpl_val_t hv, const char *fallback) {
         const char *k = hv.as.rec->entries[i].key;
         if (k && strcasecmp(k, "content-type") == 0) {
             const char *v = pv_to_str(hv.as.rec->entries[i].val);
-            if (v && v[0] && !prpl_http_hdr_has_crlf(v))
+            if (v && v[0] && !prpl_http_val_has_ctl(hv.as.rec->entries[i].val))
                 return v;
         }
     }
@@ -363,22 +420,39 @@ static bool prpl_http_body_out(prpl_http_output *out, prpl_val_t resp) {
     return true;
 }
 
+static bool prpl_http_extract_meta(prpl_val_t resp, int64_t *status, const char **ctype,
+                                   prpl_val_t *hv) {
+    prpl_val_t sv = pv_rec_get_field(resp, "status");
+    if (sv.tag == PV_INT) {
+        if (sv.as.i < 100 || sv.as.i > 599)
+            return false;
+        *status = sv.as.i;
+    }
+    prpl_val_t cv = pv_rec_get_field(resp, "content_type");
+    if (cv.tag == PV_TEXT && cv.as.s && cv.as.s[0]) {
+        if (prpl_http_val_has_ctl(cv))
+            return false;
+        *ctype = cv.as.s;
+    }
+    *hv = pv_rec_get_field(resp, "headers");
+    if (!prpl_http_headers_valid(*hv))
+        return false;
+    *ctype = prpl_http_header_ctype(*hv, *ctype);
+    return true;
+}
+
 static void prpl_http_prepare(prpl_http_output *out, prpl_val_t resp, bool reuse) {
     int64_t status = 200;
     const char *ctype = "application/json";
     prpl_val_t hv = pv_null();
     if (resp.tag == PV_REC && resp.as.rec) {
         prpl_val_t sv = pv_rec_get_field(resp, "status");
-        if (sv.tag == PV_INT)
-            status = sv.as.i;
-        if (prpl_http_prepare_special(out, resp, status, reuse))
+        int64_t sp_st = (sv.tag == PV_INT && sv.as.i >= 100 && sv.as.i <= 599) ? sv.as.i : 200;
+        if (prpl_http_prepare_special(out, resp, sp_st, reuse))
             return;
-        prpl_val_t cv = pv_rec_get_field(resp, "content_type");
-        if (cv.tag == PV_TEXT && cv.as.s && cv.as.s[0] && !prpl_http_hdr_has_crlf(cv.as.s))
-            ctype = cv.as.s;
-        hv = pv_rec_get_field(resp, "headers");
-        ctype = prpl_http_header_ctype(hv, ctype);
-        if (!prpl_http_body_out(out, resp) || strlen(ctype) > sizeof(out->head) / 2u) {
+        bool ok = prpl_http_extract_meta(resp, &status, &ctype, &hv) &&
+                  prpl_http_body_out(out, resp) && strlen(ctype) <= sizeof(out->head) / 2u;
+        if (!ok) {
             hv = pv_null();
             status = 500;
             ctype = "text/plain";

@@ -81,7 +81,7 @@ fn only_plain_floats_use_the_scalar_bridge() {
     scalar.name = "scalar".into();
     quantity.has_quantity_signature = true;
     let module = mk_mod(vec![quantity, scalar]);
-    let sigs = analyze_unboxed_fns(&module, &BTreeSet::new());
+    let sigs = analyze_unboxed_fns(&module, &BTreeSet::new(), &BTreeMap::new());
     assert!(sigs.contains_key("scalar"));
     assert!(!sigs.contains_key("distance"));
 }
@@ -117,7 +117,7 @@ fn test_analyze_unboxed_eligibility_filters() {
     ]);
     let mut overloaded = BTreeSet::new();
     overloaded.insert("ovl".to_owned());
-    let sigs = analyze_unboxed_fns(&m, &overloaded);
+    let sigs = analyze_unboxed_fns(&m, &overloaded, &BTreeMap::new());
     assert!(sigs.contains_key("ok"));
     for rejected in ["gen", "iso", "rest", "dec", "chk", "vp", "ovl$1"] {
         assert!(!sigs.contains_key(rejected), "{rejected} must be rejected");
@@ -145,6 +145,7 @@ fn test_check_assign_target_matrix() {
         &PirExpr::Int(5),
         &env,
         &sigs,
+        &BTreeMap::new(),
         &mut allocs
     ));
     assert!(check_assign_target(
@@ -153,6 +154,7 @@ fn test_check_assign_target_matrix() {
         &PirExpr::Int(5),
         &env,
         &sigs,
+        &BTreeMap::new(),
         &mut allocs
     ));
     assert!(!check_assign_target(
@@ -161,6 +163,7 @@ fn test_check_assign_target_matrix() {
         &PirExpr::Int(5),
         &env,
         &sigs,
+        &BTreeMap::new(),
         &mut allocs
     ));
     let bad_base = PirExpr::Index {
@@ -175,6 +178,7 @@ fn test_check_assign_target_matrix() {
         &PirExpr::Int(5),
         &env,
         &sigs,
+        &BTreeMap::new(),
         &mut allocs
     ));
     let bad_idx = PirExpr::Index {
@@ -189,6 +193,7 @@ fn test_check_assign_target_matrix() {
         &PirExpr::Int(5),
         &env,
         &sigs,
+        &BTreeMap::new(),
         &mut allocs
     ));
     assert!(!check_assign_target(
@@ -197,11 +202,13 @@ fn test_check_assign_target_matrix() {
         &var("f"),
         &env,
         &sigs,
+        &BTreeMap::new(),
         &mut allocs
     ));
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn test_check_stmt_let_and_assign() {
     let mut sigs = BTreeMap::new();
     sigs.insert(
@@ -219,6 +226,7 @@ fn test_check_stmt_let_and_assign() {
         ("b".to_owned(), UTy::Bool),
         ("xs".to_owned(), UTy::IntList),
     ]);
+    let empty = BTreeMap::new();
     let mut allocs = false;
     let ok_let = PirStmt::Let {
         input: None,
@@ -239,8 +247,8 @@ fn test_check_stmt_let_and_assign() {
             ret_ty: Ty::Void,
         },
     };
-    assert!(check_stmt(&ok_let, &mut env, &sigs, &mut allocs));
-    assert!(!check_stmt(&bad_let, &mut env, &sigs, &mut allocs));
+    assert!(check_stmt(&ok_let, &mut env, &sigs, &empty, &mut allocs));
+    assert!(!check_stmt(&bad_let, &mut env, &sigs, &empty, &mut allocs));
 
     let assign_cases = [
         ("a", AssignOp::Set, PirExpr::Int(2), true),
@@ -260,7 +268,10 @@ fn test_check_stmt_let_and_assign() {
             op,
             value,
         };
-        assert_eq!(check_stmt(&st, &mut env, &sigs, &mut allocs), expect);
+        assert_eq!(
+            check_stmt(&st, &mut env, &sigs, &empty, &mut allocs),
+            expect
+        );
     }
     let target_ok = PirStmt::AssignTarget {
         guard: None,
@@ -275,7 +286,13 @@ fn test_check_stmt_let_and_assign() {
         op: AssignOp::Set,
         value: PirExpr::Int(9),
     };
-    assert!(check_stmt(&target_ok, &mut env, &sigs, &mut allocs));
+    assert!(check_stmt(
+        &target_ok,
+        &mut env,
+        &sigs,
+        &BTreeMap::new(),
+        &mut allocs
+    ));
 }
 
 #[test]
@@ -344,7 +361,10 @@ fn test_check_stmt_control_flow() {
         (PirStmt::Expr(PirExpr::Int(0)), true),
     ];
     for (st, expect) in cases {
-        assert_eq!(check_stmt(&st, &mut env, &sigs, &mut allocs), expect);
+        assert_eq!(
+            check_stmt(&st, &mut env, &sigs, &BTreeMap::new(), &mut allocs),
+            expect
+        );
     }
 }
 
@@ -448,8 +468,9 @@ fn test_check_expr_matrix() {
             Some(UTy::Int),
         ),
     ];
+    let empty = BTreeMap::new();
     for (e, expect) in cases {
-        assert_eq!(check_expr(&e, &env, &sigs, &mut allocs), expect);
+        assert_eq!(check_expr(&e, &env, &sigs, &empty, &mut allocs), expect);
     }
 }
 
@@ -492,9 +513,15 @@ fn test_check_call_matrix() {
         ("add1", vec![PirExpr::Float(1.0)], None),
     ];
     for (callee, args, expect) in cases {
-        assert_eq!(check_call(callee, &args, &env, &sigs, &mut allocs), expect);
+        assert_eq!(
+            check_call(callee, &args, &env, &sigs, &BTreeMap::new(), &mut allocs),
+            expect
+        );
     }
-    assert_eq!(check_call("add1", &[], &env, &sigs, &mut allocs), None);
+    assert_eq!(
+        check_call("add1", &[], &env, &sigs, &BTreeMap::new(), &mut allocs),
+        None
+    );
     assert!(allocs);
 }
 
@@ -525,7 +552,15 @@ fn test_check_method_call_matrix() {
     ];
     for (m, f, args, expect) in cases {
         assert_eq!(
-            algo::check_method_call(&var(m), f, &args, &env, &sigs, &mut allocs),
+            algo::check_method_call(
+                &var(m),
+                f,
+                &args,
+                &env,
+                &sigs,
+                &BTreeMap::new(),
+                &mut allocs,
+            ),
             expect
         );
     }
@@ -617,8 +652,11 @@ fn statements_with_branches() -> Vec<PirStmt> {
 }
 
 fn test_context(sigs: &BTreeMap<String, UnboxedSig>) -> UEmitCtx<'_> {
+    static NO_CONSTS: std::sync::LazyLock<BTreeMap<String, consts::ModuleConst>> =
+        std::sync::LazyLock::new(BTreeMap::new);
     UEmitCtx {
         sigs,
+        module_consts: &NO_CONSTS,
         ret: UTy::Int,
         has_mark: false,
         has_cd: true,
@@ -803,7 +841,8 @@ fn print_specialization_supports_interpolated_scalars_and_rejects_empty_or_null(
             },
         ] {
             let function = mk_fn("show", vec![], Ty::Void, vec![body]);
-            let signatures = analyze_unboxed_fns(&mk_mod(vec![function]), &BTreeSet::new());
+            let signatures =
+                analyze_unboxed_fns(&mk_mod(vec![function]), &BTreeSet::new(), &BTreeMap::new());
             assert_eq!(signatures.contains_key("show"), allowed, "{print:?}");
         }
     }
@@ -842,10 +881,10 @@ fn bitwise_infix_and_complement_stay_unboxed() {
         }))];
         let f = mk_fn("mix", vec![("a", Ty::Int), ("b", Ty::Int)], Ty::Int, body);
         let m = mk_mod(vec![f.clone()]);
-        let sigs = analyze_unboxed_fns(&m, &BTreeSet::new());
+        let sigs = analyze_unboxed_fns(&m, &BTreeSet::new(), &BTreeMap::new());
         assert!(sigs.contains_key("mix"), "{op:?} must stay unboxed");
         let mut out = String::new();
-        emit_native_body(&mut out, &f, &sigs["mix"], &sigs, false);
+        emit_native_body(&mut out, &f, &sigs["mix"], &sigs, &BTreeMap::new(), false);
         assert!(out.contains("prpl_ufn_mix"), "{out}");
         assert!(out.contains("prpl_pattern(~(uint64_t)"), "{out}");
         assert!(out.contains(symbol), "missing {symbol}: {out}");

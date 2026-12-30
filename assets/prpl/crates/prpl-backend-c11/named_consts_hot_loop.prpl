@@ -1,0 +1,16 @@
+let SCALE = 17
+let BIAS = 3
+let MASK = 15
+let WEIGHTS: i8[] = [-128, -93, -45, -12, 0, 7, 18, 33, 55, 78, 89, 101, 112, 120, 125, 127]
+
+fn score_hot(n: int): int {
+    let mut acc = 0
+    for i in 0..n {
+        let w = WEIGHTS[i & MASK]
+        acc += w * SCALE + BIAS
+    }
+    return acc
+}
+
+let total = score_hot(50000000)
+print(total)

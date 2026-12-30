@@ -12,17 +12,59 @@ explicitly requested by the operator.
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable
+import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
+import tempfile
 import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_RECEIPTS_PATH = ROOT / "target" / "delivery" / "release-receipts.jsonl"
-REQUIRED_PROVED_GATES = frozenset({"gate-formal", "gate-standards"})
-VALID_EVIDENCE = frozenset({"proved", "bounded", "tested", "unknown", "failed"})
+MANDATORY_GATE_POLICY: dict[str, str] = {
+    "gate-standards": "proved",
+    "gate-security": "tested",
+    "gate-formal": "proved",
+    "gate-docs-site": "tested",
+    "gate-wasm-browser": "tested",
+    "gate-agent-skills": "tested",
+    "gate-coverage": "tested",
+    "gate-mutations": "tested",
+    "gate-rust": "tested",
+    "gate-runtime-c11": "tested",
+    "gate-conformance-examples": "tested",
+    "gate-embedded-gpu-cluster": "tested",
+    "gate-perf": "tested",
+}
+MANDATORY_GATES = frozenset(MANDATORY_GATE_POLICY)
+REQUIRED_PROVED_GATES = frozenset(k for k, v in MANDATORY_GATE_POLICY.items() if v == "proved")
+EVIDENCE_RANK: dict[str, int] = {
+    "failed": 0,
+    "unknown": 1,
+    "tested": 2,
+    "bounded": 3,
+    "proved": 4,
+}
+VALID_EVIDENCE = frozenset(EVIDENCE_RANK)
+PASSING_STATUSES = frozenset({"passed", "ok", "up-to-date"})
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+REQUIRED_DIGEST_SPECS = (
+    ("closure_digest", ("closure_digest", "input_closure_sha256", "input_digest")),
+    ("verifier_digest", ("verifier_digest",)),
+    ("env_digest", ("env_digest",)),
+    ("toolchain_digest", ("toolchain_digest",)),
+)
+RELEASE_TARGETS: tuple[str, ...] = (
+    "linux-x86_64",
+    "linux-aarch64",
+    "macos-aarch64",
+    "macos-x86_64",
+    "windows-x86_64",
+)
 
 
 def evidence_satisfies(actual: str, required: str) -> bool:
@@ -54,32 +96,103 @@ def _receipt_str(receipt: dict, *keys: str) -> str:
     return ""
 
 
-def _missing_receipt_fields(receipt: dict, task: str) -> list[str]:
-    checks = (
-        ("evidence", _receipt_str(receipt, "evidence")),
-        ("closure_digest", _receipt_str(receipt, "closure_digest", "input_digest")),
-        ("verifier_digest", _receipt_str(receipt, "verifier_digest")),
-        ("env_digest", _receipt_str(receipt, "env_digest")),
-        ("toolchain_digest", _receipt_str(receipt, "toolchain_digest")),
-    )
-    return [f"{task}: missing required receipt field '{field}'" for field, val in checks if not val]
+def _is_valid_sha256(value: str) -> bool:
+    return bool(SHA256_RE.match(value))
+
+
+def _validate_digest_fields(receipt: dict, task: str, candidate_sha256: str | None) -> list[str]:
+    errors: list[str] = []
+    for field, keys in REQUIRED_DIGEST_SPECS:
+        val = _receipt_str(receipt, *keys)
+        if not val:
+            errors.append(f"{task}: missing required receipt field '{field}'")
+        elif not _is_valid_sha256(val):
+            errors.append(f"{task}: invalid sha256 digest for '{field}'")
+    for key, raw_val in receipt.items():
+        if not isinstance(key, str) or not key.endswith(("_digest", "_sha256")):
+            continue
+        if raw_val is None or not isinstance(raw_val, str) or not _is_valid_sha256(raw_val.strip()):
+            errors.append(f"{task}: invalid sha256 digest for '{key}'")
+    if candidate_sha256 is not None:
+        compiler_sha = _receipt_str(receipt, "compiler_sha256")
+        if not compiler_sha:
+            errors.append(f"{task}: missing required receipt field 'compiler_sha256'")
+        elif compiler_sha != candidate_sha256:
+            errors.append(f"{task}: compiler_sha256 '{compiler_sha}' does not match candidate '{candidate_sha256}'")
+    return errors
+
+
+def _validate_execution_status(receipt: dict, task: str, cold: bool) -> list[str]:
+    errors: list[str] = []
+    if "exit_code" in receipt and receipt["exit_code"] is not None:
+        code = receipt["exit_code"]
+        if isinstance(code, bool) or not isinstance(code, int) or code != 0:
+            errors.append(f"{task}: non-zero or invalid exit_code ({code!r})")
+    for key in ("status", "task_status"):
+        if key not in receipt or receipt[key] is None:
+            continue
+        val = str(receipt[key]).strip().lower()
+        if val not in PASSING_STATUSES:
+            errors.append(f"{task}: non-passing {key} '{val}'")
+        elif cold and val == "up-to-date":
+            errors.append(f"{task}: cold mode forbids cache reuse ({key}={val})")
+    return errors
+
+
+def _validate_cold_mode(receipt: dict, task: str, cold: bool) -> list[str]:
+    if not cold:
+        return []
+    reason = _receipt_str(receipt, "cache_reason")
+    cold_exec = receipt.get("cold") is True or receipt.get("cache_bypass") is True
+    if reason and is_cache_hit_reason(reason):
+        return [f"{task}: cold mode forbids cache reuse (cache_reason={reason})"]
+    if not reason and not cold_exec:
+        return [f"{task}: cold mode requires explicit non-empty cache_reason"]
+    return []
+
+
+def _validate_evidence_level(
+    receipt: dict,
+    task: str,
+    required_proved: frozenset[str],
+) -> list[str]:
+    errors: list[str] = []
+    policy_req = "proved" if task in required_proved else MANDATORY_GATE_POLICY.get(task, "tested")
+    effective_req = policy_req
+    claimed_req = _receipt_str(receipt, "required_evidence").lower()
+    if claimed_req:
+        if claimed_req not in VALID_EVIDENCE or claimed_req == "failed":
+            errors.append(f"{task}: invalid required_evidence '{claimed_req}'")
+        elif EVIDENCE_RANK[claimed_req] < EVIDENCE_RANK[policy_req]:
+            errors.append(
+                f"{task}: receipt required_evidence '{claimed_req}' cannot downgrade policy '{policy_req}'"
+            )
+        else:
+            effective_req = claimed_req
+    evidence = _receipt_str(receipt, "evidence").lower()
+    if not evidence:
+        errors.append(f"{task}: missing required receipt field 'evidence'")
+    elif not evidence_satisfies(evidence, effective_req):
+        errors.append(f"{task}: evidence '{evidence}' does not satisfy required '{effective_req}'")
+    return errors
 
 
 def validate_single_receipt(
     receipt: dict,
     required_proved: frozenset[str] = REQUIRED_PROVED_GATES,
     cold: bool = False,
+    candidate_sha256: str | None = None,
 ) -> list[str]:
-    task = _receipt_str(receipt, "task", "kind") or "unknown"
-    errors = _missing_receipt_fields(receipt, task)
-    reason = _receipt_str(receipt, "cache_reason")
-    if cold and is_cache_hit_reason(reason):
-        errors.append(f"{task}: cold mode forbids cache reuse (cache_reason={reason})")
-    evidence = _receipt_str(receipt, "evidence")
-    default_req = "proved" if task in required_proved else "tested"
-    required = _receipt_str(receipt, "required_evidence") or default_req
-    if evidence and not evidence_satisfies(evidence, required):
-        errors.append(f"{task}: evidence '{evidence}' does not satisfy required '{required}'")
+    if not isinstance(receipt, dict):
+        return ["malformed receipt record: expected JSON object"]
+    task = _receipt_str(receipt, "task", "kind")
+    if not task:
+        return ["malformed receipt record: missing task name"]
+    errors: list[str] = []
+    errors.extend(_validate_digest_fields(receipt, task, candidate_sha256))
+    errors.extend(_validate_execution_status(receipt, task, cold))
+    errors.extend(_validate_cold_mode(receipt, task, cold))
+    errors.extend(_validate_evidence_level(receipt, task, required_proved))
     return errors
 
 
@@ -87,12 +200,37 @@ def verify_evidence_receipts(
     receipts: list[dict],
     required_proved: frozenset[str] = REQUIRED_PROVED_GATES,
     cold: bool = False,
+    candidate_sha256: str | None = None,
+    mandatory_gates: frozenset[str] = MANDATORY_GATES,
 ) -> list[str]:
     if not receipts:
         return ["no evidence receipts found for release authorization"]
     errors: list[str] = []
+    if candidate_sha256 is not None and not _is_valid_sha256(candidate_sha256):
+        errors.append("invalid candidate_sha256: expected 64-char lowercase hex SHA-256")
+    seen: set[str] = set()
     for receipt in receipts:
-        errors.extend(validate_single_receipt(receipt, required_proved=required_proved, cold=cold))
+        if not isinstance(receipt, dict):
+            errors.append("malformed receipt record: expected JSON object")
+            continue
+        task = _receipt_str(receipt, "task", "kind")
+        if not task:
+            errors.append("malformed receipt record: missing task name")
+            continue
+        if task in seen:
+            errors.append(f"{task}: duplicate gate receipt")
+            continue
+        seen.add(task)
+        errors.extend(
+            validate_single_receipt(
+                receipt,
+                required_proved=required_proved,
+                cold=cold,
+                candidate_sha256=candidate_sha256,
+            )
+        )
+    for gate in sorted(mandatory_gates - seen):
+        errors.append(f"{gate}: missing mandatory gate receipt")
     return errors
 
 
@@ -100,8 +238,16 @@ def authorize_release_receipts(
     receipts: list[dict],
     required_proved: frozenset[str] = REQUIRED_PROVED_GATES,
     cold: bool = False,
+    candidate_sha256: str | None = None,
+    mandatory_gates: frozenset[str] = MANDATORY_GATES,
 ) -> None:
-    errors = verify_evidence_receipts(receipts, required_proved=required_proved, cold=cold)
+    errors = verify_evidence_receipts(
+        receipts,
+        required_proved=required_proved,
+        cold=cold,
+        candidate_sha256=candidate_sha256,
+        mandatory_gates=mandatory_gates,
+    )
     if errors:
         detail = "\n  - ".join(errors)
         raise SystemExit(f"Release evidence authorization failed:\n  - {detail}")
@@ -112,7 +258,10 @@ def _extract_json_receipts(parsed: object) -> list[dict]:
         return [r for r in parsed if isinstance(r, dict)]
     if isinstance(parsed, dict) and isinstance(parsed.get("receipts"), list):
         return [r for r in parsed["receipts"] if isinstance(r, dict)]
-    return [parsed] if isinstance(parsed, dict) else []
+    if isinstance(parsed, dict):
+        item = _extract_jsonl_receipt(parsed)
+        return [item] if item is not None else []
+    return []
 
 
 def _extract_jsonl_receipt(row: object) -> dict | None:
@@ -124,7 +273,9 @@ def _extract_jsonl_receipt(row: object) -> dict | None:
         item = dict(attrs)
         item.setdefault("task", name.removeprefix("task."))
         return item
-    return row if "evidence" in row else None
+    if name and isinstance(attrs, dict) and "task" not in row and "evidence" not in row:
+        return None
+    return row
 
 
 def load_receipts_file(path: Path) -> list[dict]:
@@ -135,16 +286,111 @@ def load_receipts_file(path: Path) -> list[dict]:
     raw = path.read_text(encoding="utf-8").strip()
     if not raw:
         return []
-    if raw.startswith("[") or raw.startswith("{"):
+    try:
         return _extract_json_receipts(json.loads(raw))
-    items = (_extract_jsonl_receipt(json.loads(line)) for line in raw.splitlines() if line.strip())
-    return [item for item in items if item is not None]
+    except json.JSONDecodeError:
+        items = (_extract_jsonl_receipt(json.loads(line)) for line in raw.splitlines() if line.strip())
+        return [item for item in items if item is not None]
 
 
-def enforce_release_receipts(receipts_arg: str | None, cold: bool = False) -> None:
+def _candidate_sha256(path: Path) -> str | None:
+    if path.is_symlink() or not path.is_file():
+        return None
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def enforce_release_receipts(
+    receipts_arg: str | None,
+    cold: bool = False,
+    candidate_sha256: str | None = None,
+) -> list[dict]:
     path = Path(receipts_arg) if receipts_arg else DEFAULT_RECEIPTS_PATH
     receipts = load_receipts_file(path)
-    authorize_release_receipts(receipts, cold=cold)
+    authorize_release_receipts(receipts, cold=cold, candidate_sha256=candidate_sha256)
+    return receipts
+
+
+def target_identity(candidate_sha256: str, target: str) -> str:
+    return hashlib.sha256(f"{candidate_sha256}:{target}".encode("utf-8")).hexdigest()
+
+
+def _is_verified_target_record(rec: object, candidate_sha256: str, target: str) -> bool:
+    if not isinstance(rec, dict):
+        return False
+    if rec.get("target") != target or rec.get("candidate_sha256") != candidate_sha256:
+        return False
+    if rec.get("identity_sha256") != target_identity(candidate_sha256, target):
+        return False
+    if rec.get("status") != "passed" or rec.get("exit_code") != 0:
+        return False
+    return _is_valid_sha256(str(rec.get("artifact_sha256") or ""))
+
+
+def plan_target_collection(
+    candidate_sha256: str,
+    existing_artifacts: dict[str, dict],
+    targets: tuple[str, ...] = RELEASE_TARGETS,
+    cold: bool = False,
+) -> tuple[list[str], dict[str, dict]]:
+    if cold:
+        return list(targets), {}
+    to_build: list[str] = []
+    reused: dict[str, dict] = {}
+    for target in targets:
+        rec = existing_artifacts.get(target)
+        if _is_verified_target_record(rec, candidate_sha256, target):
+            reused[target] = rec
+        else:
+            to_build.append(target)
+    return to_build, reused
+
+
+def _write_json_atomic(path: Path, payload: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=".targets.", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, indent=2, sort_keys=True)
+            handle.write("\n")
+        os.replace(tmp_name, path)
+    except BaseException:
+        Path(tmp_name).unlink(missing_ok=True)
+        raise
+
+
+def _load_target_store(store_path: Path) -> dict[str, dict]:
+    if not store_path.is_file():
+        return {}
+    raw = json.loads(store_path.read_text(encoding="utf-8"))
+    return raw if isinstance(raw, dict) else {}
+
+
+def collect_target_artifacts(
+    candidate_sha256: str,
+    store_path: Path,
+    build_fn: Callable[[str], dict],
+    targets: tuple[str, ...] = RELEASE_TARGETS,
+    cold: bool = False,
+) -> dict[str, dict]:
+    if not _is_valid_sha256(candidate_sha256):
+        raise SystemExit("Release target collection failed: invalid candidate_sha256")
+    existing = _load_target_store(store_path)
+    to_build, reused = plan_target_collection(candidate_sha256, existing, targets=targets, cold=cold)
+    collected = dict(reused)
+    failed: list[str] = []
+    for target in to_build:
+        entry = dict(build_fn(target))
+        entry["target"] = target
+        entry["candidate_sha256"] = candidate_sha256
+        entry["identity_sha256"] = target_identity(candidate_sha256, target)
+        collected[target] = entry
+        _write_json_atomic(store_path, collected)
+        if not _is_verified_target_record(entry, candidate_sha256, target):
+            failed.append(target)
+    if failed:
+        raise SystemExit(f"Release target collection failed for: {', '.join(failed)}")
+    return collected
 
 
 def apply_cold_mode(plan: dict) -> dict:
@@ -324,12 +570,12 @@ def prepare_artifacts(args: argparse.Namespace, prpl_bin: str, plan: dict, tag: 
     refresh_derived_artifacts(args, prpl_bin, plan)
 
 
-def seal_local_qualification() -> None:
+def seal_local_qualification(receipts_arg: str | None = None) -> None:
     candidate = ROOT / "target" / "release" / "prpl"
     if not candidate.is_file():
         return
     head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
-    run([
+    cmd = [
         "python3",
         "-B",
         "scripts/release_receipts.py",
@@ -340,7 +586,11 @@ def seal_local_qualification() -> None:
         head,
         "--candidate",
         str(candidate),
-    ])
+    ]
+    receipts_path = Path(receipts_arg) if receipts_arg else DEFAULT_RECEIPTS_PATH
+    if receipts_path.is_file():
+        cmd.extend(["--receipts", str(receipts_path)])
+    run(cmd)
 
 
 def push_release_refs(tag: str, direct: bool) -> None:
@@ -356,7 +606,7 @@ def publish_artifacts(args: argparse.Namespace, prpl_bin: str, plan: dict, tag: 
     run([prpl_bin, "graph", "snapshot", tag], check=False)
 
     if not args.direct:
-        seal_local_qualification()
+        seal_local_qualification(args.receipts)
     push_release_refs(tag, args.direct)
 
     notes = ROOT / "dist" / tag / f"RELEASE_NOTES_{tag}.md"
@@ -385,15 +635,17 @@ def main(argv: list[str] | None = None) -> int:
     plan = query_release_plan(prpl_bin, args.base)
     if cold:
         plan = apply_cold_mode(plan)
-    if args.receipts:
-        enforce_release_receipts(args.receipts, cold=cold)
     print(json.dumps(plan, indent=2))
     if args.dry_run:
+        if args.receipts:
+            enforce_release_receipts(args.receipts, cold=cold)
         return 0 if plan["gates_passed"] else 1
 
-    # Mandatory fail-closed evidence receipt gate on every non-dry-run release.
-    enforce_release_receipts(args.receipts, cold=cold)
+    # Build candidate and run dirty/cold gates FIRST, then verify evidence receipts
+    # against the produced candidate/store before publishing and sealing.
     prepare_artifacts(args, prpl_bin, plan, tag, cold=cold)
+    candidate_sha = _candidate_sha256(ROOT / "target" / "release" / "prpl")
+    enforce_release_receipts(args.receipts, cold=cold, candidate_sha256=candidate_sha)
     publish_artifacts(args, prpl_bin, plan, tag)
     print(f"Release {tag} completed cleanly.")
     return 0

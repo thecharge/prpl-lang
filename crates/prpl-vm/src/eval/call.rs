@@ -25,14 +25,14 @@ impl Vm<'_> {
         }
         self.call_depth += 1;
         let previous = std::mem::replace(&mut self.call_base, self.scopes.len());
-        self.scopes.push(env);
+        self.push_scope(env);
         Ok(previous)
     }
 
     fn pop_call(&mut self, previous: usize) -> Bindings<Value> {
         self.call_depth -= 1;
         self.call_base = previous;
-        self.scopes.pop().expect("active call")
+        self.pop_scope().expect("active call")
     }
 
     pub(super) fn eval_call_values(
@@ -160,9 +160,9 @@ impl Vm<'_> {
         let mut module = self.modules.remove(mod_name).expect("resolved module");
         self.swap_namespace(&mut module);
         let previous = std::mem::replace(&mut self.globals_index, self.scopes.len());
-        self.scopes.push(module.globals.clone());
+        self.push_scope(module.globals.clone());
         let res = self.invoke_fn(&fd, args, line);
-        self.scopes.pop();
+        self.pop_scope();
         self.globals_index = previous;
         self.swap_namespace(&mut module);
         self.modules.insert(mod_name.to_owned(), module);
@@ -229,6 +229,23 @@ impl Vm<'_> {
             .all(|f| f.optional || f.default.is_some() || map.contains_key(&f.name))
     }
 
+    fn eval_argument_value(
+        &mut self,
+        param: &prpl_syntax::ast::Param,
+        args: &[Value],
+        idx: usize,
+    ) -> Result<Value, Control> {
+        if param.is_rest {
+            Ok(Value::List(args.get(idx..).unwrap_or_default().to_vec()))
+        } else if let Some(v) = args.get(idx) {
+            Ok(v.clone())
+        } else if let Some(def) = &param.default {
+            self.eval_expr(def)
+        } else {
+            Ok(Value::Null)
+        }
+    }
+
     fn bind_arguments(
         &mut self,
         fd: &FnDecl,
@@ -236,18 +253,11 @@ impl Vm<'_> {
         symbols: &mut BTreeMap<String, usize>,
     ) -> Result<(), Control> {
         for (idx, param) in fd.params.iter().enumerate() {
-            let val = if param.is_rest {
-                Value::List(args.get(idx..).unwrap_or_default().to_vec())
-            } else if let Some(v) = args.get(idx) {
-                v.clone()
-            } else if let Some(def) = &param.default {
-                self.eval_expr(def)?
-            } else {
-                Value::Null
-            };
+            let val = self.eval_argument_value(param, args, idx)?;
             if let TypeExpr::Array { dims, .. } = &param.ty {
                 super::arrays::constrain(&val, dims, param.line, symbols)?;
             }
+            let pty = self.check_param_contract(param, &val)?;
             let lookup = |name: &str| self.records.get(name);
             let limits = prpl_syntax::aliases::parameter_limits(param, lookup);
             let nullable = prpl_syntax::aliases::optional_parameter_limits(param, lookup);
@@ -271,6 +281,9 @@ impl Vm<'_> {
                 self.bind_annotated(&param.pat, val, Some(&param.ty));
                 self.retain_guard(&param.pat, guard);
             }
+            if let Some(checked_ty) = pty {
+                self.record_check_binding(&param.pat, &checked_ty, param.is_mut);
+            }
         }
         Ok(())
     }
@@ -284,16 +297,16 @@ impl Vm<'_> {
         let Control::Return(value, line) = control else {
             return control;
         };
-        if fd.ret.as_ref().is_some_and(|r| r.err_ty.is_some())
-            && (matches!(value, Value::Err { .. })
-                || matches!(&value, Value::Enum { enum_name, .. } if enum_name.ends_with("Error")))
-        {
+        if is_fallible_error_return(fd, &value) {
             return Control::Return(value.share_batch(), line);
         }
         if let Some(ret) = &fd.ret
             && let TypeExpr::Array { dims, .. } = &ret.ok_ty
             && let Err(fault) = super::arrays::constrain(&value, dims, line, symbols)
         {
+            return fault;
+        }
+        if let Err(fault) = self.check_return_contract(fd, &value, line) {
             return fault;
         }
         let Some(limits) =
@@ -625,15 +638,20 @@ impl Vm<'_> {
             return Ok(Value::Null);
         };
         self.step(line)?;
-        for ((_, plan), arg) in params.iter().zip(&args) {
-            if let Some(guard) = plan {
+        for ((_, plan, check_ty), arg) in params.iter().zip(&args) {
+            if let Some(ty) = check_ty {
+                self.check_type_contract(arg, ty, declaration)?;
+            } else if let Some(guard) = plan {
                 crate::validate::guards::check(guard, arg, &[], declaration)?;
             }
         }
         let previous = self.push_call(*env, line)?;
-        for ((pat, plan), arg) in params.into_iter().zip(args) {
+        for ((pat, plan, check_ty), arg) in params.into_iter().zip(args) {
             self.bind_pattern(&pat, arg);
             self.retain_guard(&pat, plan);
+            if let Some(ty) = check_ty {
+                self.record_check_binding(&pat, &ty, false);
+            }
         }
         let prev_tco = self.tail_call_eligible;
         self.tail_call_eligible = false;
@@ -726,4 +744,27 @@ fn block_has_defer(block: &prpl_syntax::ast::Block) -> bool {
     let mut finder = DeferFinder(false);
     walk_block(&mut finder, block);
     finder.0
+}
+
+fn is_fallible_error_return(fd: &FnDecl, value: &Value) -> bool {
+    let Some(err_ty) = fd.ret.as_ref().and_then(|r| r.err_ty.as_ref()) else {
+        return false;
+    };
+    if matches!(value, Value::Err { .. }) {
+        return true;
+    }
+    let Value::Enum { enum_name, .. } = value else {
+        return false;
+    };
+    enum_name.ends_with("Error") || matches_named_type(err_ty, enum_name)
+}
+
+fn matches_named_type(ty: &prpl_syntax::ast::TypeExpr, name: &str) -> bool {
+    match ty {
+        prpl_syntax::ast::TypeExpr::Named { path, .. } => path.last().is_some_and(|p| p == name),
+        prpl_syntax::ast::TypeExpr::Union(items) => {
+            items.iter().any(|item| matches_named_type(item, name))
+        }
+        _ => false,
+    }
 }

@@ -1,5 +1,7 @@
 //! Lazy stream pipelines, generators, file line/chunk streaming, and `yield`.
 
+#[cfg(not(target_arch = "wasm32"))]
+use super::StreamHttpSink;
 use super::{Control, StreamConsumer, StreamStage, Vm};
 use crate::value::Bindings;
 use crate::value::{StreamOp, Value, size_deep_value};
@@ -20,6 +22,16 @@ impl Vm<'_> {
         self.drive_stream(op, None)
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn stream_to_http(
+        &mut self,
+        op: StreamOp,
+        sink: StreamHttpSink,
+    ) -> Result<(), Control> {
+        self.drive_stream_with_sink(op, None, Some(sink))?;
+        Ok(())
+    }
+
     pub(super) fn eval_for_stream(
         &mut self,
         op: StreamOp,
@@ -35,13 +47,16 @@ impl Vm<'_> {
         &mut self,
         stages: Vec<StreamStage>,
         for_loop: Option<(Pattern, Block, usize)>,
+        #[cfg(not(target_arch = "wasm32"))] http_sink: Option<StreamHttpSink>,
         yield_guard: Option<prpl_syntax::range_guard::Guard>,
+        yield_check_ty: Option<prpl_syntax::ast::TypeExpr>,
     ) {
         let parent = self.stream_consumer.take();
         self.stream_consumer = Some(Box::new(StreamConsumer {
             level: parent.as_ref().map_or(0, |p| p.level + 1),
             parent,
             yield_guard,
+            yield_check_ty,
             returned: None,
             caller_base: self.call_base,
             caller_depth: self.scopes.len(),
@@ -49,6 +64,8 @@ impl Vm<'_> {
             stages,
             out: Vec::new(),
             for_loop,
+            #[cfg(not(target_arch = "wasm32"))]
+            http_sink,
         }));
     }
 
@@ -71,18 +88,47 @@ impl Vm<'_> {
         op: StreamOp,
         for_loop: Option<(Pattern, Block, usize)>,
     ) -> Result<Vec<Value>, Control> {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.drive_stream_with_sink(op, for_loop, None)
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.drive_stream_with_sink(op, for_loop)
+        }
+    }
+
+    fn drive_stream_with_sink(
+        &mut self,
+        op: StreamOp,
+        for_loop: Option<(Pattern, Block, usize)>,
+        #[cfg(not(target_arch = "wasm32"))] http_sink: Option<StreamHttpSink>,
+    ) -> Result<Vec<Value>, Control> {
         let mut stages = Vec::new();
         let mut cur = op;
         loop {
             match cur {
                 StreamOp::Gen { fd, args, line } => {
                     stages.reverse();
-                    let plan = fd.ret.as_ref().and_then(|ret| {
-                        prpl_syntax::range_guard::Guard::compile(&ret.ok_ty, |key| {
-                            self.records.get(key)
+                    let yield_check_ty = fd.ret.as_ref().and_then(|ret| {
+                        crate::validate::checks::has_check_predicate(&ret.ok_ty, &|k| {
+                            self.records.get(k)
                         })
+                        .then(|| ret.ok_ty.clone())
                     });
-                    self.begin_stream(stages, for_loop, plan);
+                    let plan = if yield_check_ty.is_some() {
+                        None
+                    } else {
+                        fd.ret.as_ref().and_then(|ret| {
+                            prpl_syntax::range_guard::Guard::compile(&ret.ok_ty, |key| {
+                                self.records.get(key)
+                            })
+                        })
+                    };
+                    #[cfg(not(target_arch = "wasm32"))]
+                    self.begin_stream(stages, for_loop, http_sink, plan, yield_check_ty);
+                    #[cfg(target_arch = "wasm32")]
+                    self.begin_stream(stages, for_loop, plan, yield_check_ty);
                     let ctrl = self.run_fn_body(&fd, &args, line);
                     return self.finish_stream(ctrl.err());
                 }
@@ -109,6 +155,8 @@ impl Vm<'_> {
                         virtual_content.as_deref(),
                         stages,
                         for_loop,
+                        #[cfg(not(target_arch = "wasm32"))]
+                        http_sink,
                     );
                 }
                 StreamOp::FileChunks {
@@ -123,7 +171,16 @@ impl Vm<'_> {
                         chunk_bytes,
                         stages,
                         for_loop,
+                        #[cfg(not(target_arch = "wasm32"))]
+                        http_sink,
                     );
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                StreamOp::HttpLines { reader } => {
+                    stages.reverse();
+                    self.begin_stream(stages, for_loop, http_sink, None, None);
+                    let term = self.feed_http_lines(&reader);
+                    return self.finish_stream(term);
                 }
             }
         }
@@ -135,8 +192,12 @@ impl Vm<'_> {
         virtual_content: Option<&str>,
         stages: Vec<StreamStage>,
         for_loop: Option<(Pattern, Block, usize)>,
+        #[cfg(not(target_arch = "wasm32"))] http_sink: Option<StreamHttpSink>,
     ) -> Result<Vec<Value>, Control> {
-        self.begin_stream(stages, for_loop, None);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.begin_stream(stages, for_loop, http_sink, None, None);
+        #[cfg(target_arch = "wasm32")]
+        self.begin_stream(stages, for_loop, None, None);
         let term = if let Some(raw) = virtual_content {
             self.feed_virtual_lines(raw)
         } else if path == Some(Path::new("-")) {
@@ -151,6 +212,22 @@ impl Vm<'_> {
             None
         };
         self.finish_stream(term)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn feed_http_lines(
+        &mut self,
+        reader: &std::sync::Arc<
+            std::sync::Mutex<crate::builtins_rt::http_client_vm::HttpStreamReader>,
+        >,
+    ) -> Option<Control> {
+        loop {
+            let line = reader.lock().ok().and_then(|mut guard| guard.next_line())?;
+            let ctrl = self.feed_stream_consumer(Value::Text(line));
+            if !matches!(ctrl, Control::Next) {
+                return Some(ctrl);
+            }
+        }
     }
 
     fn feed_virtual_lines(&mut self, raw: &str) -> Option<Control> {
@@ -187,8 +264,12 @@ impl Vm<'_> {
         chunk_bytes: usize,
         stages: Vec<StreamStage>,
         for_loop: Option<(Pattern, Block, usize)>,
+        #[cfg(not(target_arch = "wasm32"))] http_sink: Option<StreamHttpSink>,
     ) -> Result<Vec<Value>, Control> {
-        self.begin_stream(stages, for_loop, None);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.begin_stream(stages, for_loop, http_sink, None, None);
+        #[cfg(target_arch = "wasm32")]
+        self.begin_stream(stages, for_loop, None, None);
         let term = if let Some(raw) = virtual_content {
             self.feed_reader_chunks(raw.as_bytes(), chunk_bytes)
         } else if let Some(p) = path
@@ -265,7 +346,11 @@ impl Vm<'_> {
             Err(c) => return c,
         };
         if let Some(consumer) = &self.stream_consumer {
-            if let Some(plan) = &consumer.yield_guard
+            if let Some(check_ty) = consumer.yield_check_ty.clone() {
+                if let Err(failure) = self.check_type_contract(&val, &check_ty, line) {
+                    return failure;
+                }
+            } else if let Some(plan) = &consumer.yield_guard
                 && let Err(failure) = crate::validate::guards::check(plan, &val, &[], line)
             {
                 return failure;
@@ -331,7 +416,7 @@ impl Vm<'_> {
             if let Err(control) = self.step(*line) {
                 return control;
             }
-            self.scopes.push(Bindings::default());
+            self.push_scope(Bindings::default());
             self.push_mem_scope();
             self.bind_pattern(pat, value);
             // The body belongs to the caller. A yield here forwards one
@@ -340,7 +425,7 @@ impl Vm<'_> {
             let result = self.exec_block(body);
             consumer.parent = self.stream_consumer.take();
             self.pop_mem_scope(0);
-            self.scopes.pop();
+            self.pop_scope();
             return match result {
                 Control::Next | Control::Skip => next,
                 Control::Stop => Control::StopGenerator(consumer.level),
@@ -351,10 +436,43 @@ impl Vm<'_> {
                 other => other,
             };
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(sink) = &mut consumer.http_sink {
+            return if write_http_stream_item(sink, &value) {
+                next
+            } else {
+                Control::StopGenerator(consumer.level)
+            };
+        }
         // Transfer collected bytes to the parent scope before the generator resumes.
         self.regions
             .promote(self.live_bytes, 1, size_deep_value(&value));
         consumer.out.push(value);
         next
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn write_http_stream_item(sink: &mut StreamHttpSink, value: &Value) -> bool {
+    use std::io::Write;
+    match sink {
+        StreamHttpSink::Chunked(tcp) => {
+            let owned;
+            let text = match value {
+                Value::Text(s) | Value::JsonText(s) => s.as_str(),
+                other => {
+                    owned = crate::value::show_value(other);
+                    owned.as_str()
+                }
+            };
+            if text.is_empty() {
+                return true;
+            }
+            write!(tcp, "{:x}\r\n{text}\r\n", text.len()).is_ok() && tcp.flush().is_ok()
+        }
+        StreamHttpSink::Sse(tcp) => {
+            let wire = crate::builtins_rt::http_helpers::format_sse_wire(value);
+            tcp.write_all(wire.as_bytes()).is_ok() && tcp.flush().is_ok()
+        }
     }
 }

@@ -101,6 +101,7 @@ fn typed_methods_reject_invalid_specializations_without_allocating() {
             &args,
             &env,
             &BTreeMap::new(),
+            &BTreeMap::new(),
             &mut allocates,
         );
         assert_eq!((ty, allocates), (None, false), "{module}.{method}");
@@ -168,17 +169,18 @@ fn list_length_text_length_and_record_fields_are_distinct() {
         field: name.into(),
         ty: Ty::Int,
     };
-    assert_eq!(algo::emit_leaf_expr(&field("size"), &env), None);
-    let (length, ty) = algo::emit_leaf_expr(&field("len"), &env).unwrap();
+    let no_consts = BTreeMap::new();
+    assert_eq!(algo::emit_leaf_expr(&field("size"), &env, &no_consts), None);
+    let (length, ty) = algo::emit_leaf_expr(&field("len"), &env, &no_consts).unwrap();
     assert_eq!(ty, UTy::Int);
     assert!(length.contains("prpl_utf8_len") && length.contains("prpl_uv_s"));
     let list = PirExpr::ListLen("xs".into());
     assert_eq!(
-        algo::emit_leaf_expr(&list, &env),
+        algo::emit_leaf_expr(&list, &env, &no_consts),
         Some(("prpl_uv_xs.len".into(), UTy::Int))
     );
     let literal = PirExpr::Text("abc".into());
-    let (text, ty) = algo::emit_leaf_expr(&literal, &env).unwrap();
+    let (text, ty) = algo::emit_leaf_expr(&literal, &env, &no_consts).unwrap();
     assert_eq!(ty, UTy::Text);
     assert!(text.contains("\"abc\", 3"));
 }
@@ -245,6 +247,7 @@ fn check_method_call_returns_none_when_argument_cannot_unbox() {
             &recv,
             "byte_len",
             &[PirExpr::Null],
+            &BTreeMap::new(),
             &BTreeMap::new(),
             &BTreeMap::new(),
             &mut allocs,

@@ -13,7 +13,7 @@ impl Vm<'_> {
         )
     }
 
-    pub(in crate::eval) fn result_type(&self, n: &str) -> Option<&prpl_syntax::ast::RetType> {
+    pub(crate) fn result_type(&self, n: &str) -> Option<&prpl_syntax::ast::RetType> {
         if self.lexical_value(n).is_some() {
             return None;
         }
@@ -108,7 +108,11 @@ impl Vm<'_> {
             return fault;
         }
         fields.insert(key, next);
-        self.assign_var(name, Value::Record(fields));
+        let updated = Value::Record(fields);
+        if let Err(fault) = self.check_assign_contract(name, &updated, line) {
+            return fault;
+        }
+        self.assign_var(name, updated);
         Control::Next
     }
 
@@ -163,7 +167,11 @@ impl Vm<'_> {
         if let Err(fault) = self.check_store(name, &[Value::Int(idx_val)], &xs[u_idx], line) {
             return fault;
         }
-        self.assign_var(name, Value::List(xs));
+        let updated = Value::List(xs);
+        if let Err(fault) = self.check_assign_contract(name, &updated, line) {
+            return fault;
+        }
+        self.assign_var(name, updated);
         Control::Next
     }
 }

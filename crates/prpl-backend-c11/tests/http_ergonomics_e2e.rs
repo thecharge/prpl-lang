@@ -326,3 +326,149 @@ fn check_tls_server(compile: fn(&str, &str, &std::path::Path) -> std::path::Path
     );
     assert_eq!(String::from_utf8_lossy(&out.stdout), "1\n");
 }
+
+fn assert_live_sse_fetch_stream(port: u16, dir: &std::path::Path) {
+    let client_src = [
+        "use `std/http`",
+        "use `std/time`",
+        "fn main() {",
+        "    let start = time.utc_now_ms()",
+        &format!(
+            "    let lines = http.fetch_stream(`http://127.0.0.1:{port}/gen-sse`, {{ method: `GET` }}) or exit `no`"
+        ),
+        "    for l in lines {",
+        "        if l != `` { print(`{time.utc_now_ms() - start}:{l}`) }",
+        "    }",
+        "}",
+    ]
+    .join("\n");
+    let cbin = compile_prpl_bin(&client_src, "live_fetch_cli.prpl", dir);
+    let cout = std::process::Command::new(&cbin)
+        .output()
+        .expect("run c11 fetch_stream");
+    assert!(
+        cout.status.success(),
+        "{}",
+        String::from_utf8_lossy(&cout.stderr)
+    );
+    let clines: Vec<String> = String::from_utf8_lossy(&cout.stdout)
+        .lines()
+        .map(ToOwned::to_owned)
+        .collect();
+    assert_eq!(clines.len(), 2, "clines={clines:?}");
+    let (t0_s, l0) = clines[0].split_once(':').expect("t0:l0");
+    let (t1_s, l1) = clines[1].split_once(':').expect("t1:l1");
+    assert_eq!((l0, l1), ("data: ev-0", "data: ev-1"));
+    let t0: i64 = t0_s.parse().expect("t0");
+    let t1: i64 = t1_s.parse().expect("t1");
+    assert!(
+        t1 - t0 >= 90,
+        "expected live incremental SSE arrival, got t0={t0}ms t1={t1}ms"
+    );
+}
+
+#[test]
+fn live_fetch_stream_and_generator_stream_routes_vm_c11_parity() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let port = free_loopback_port();
+    let server_src = [
+        "use `std/http`",
+        "use `std/time`",
+        "@stream(`/numbers`)",
+        "fn numbers(req: record): yield text {",
+        "    for i in 0..3 { yield `line {i}\\n` }",
+        "}",
+        "@stream(`POST`, `/gen-post`)",
+        "fn gen_post(req: record): yield text {",
+        "    yield `got:{req.body}`",
+        "}",
+        "@sse(`/gen-sse`)",
+        "fn gen_sse(req: record): yield text {",
+        "    yield `ev-0`",
+        "    let t0 = time.utc_now_ms()",
+        "    for _ in 0..10000000 {",
+        "        if time.utc_now_ms() - t0 >= 140 { stop }",
+        "    }",
+        "    yield `ev-1`",
+        "}",
+        "fn main() {",
+        &format!("    let n = http.serve(`127.0.0.1:{port}`, http.app(), 3) or exit `no`"),
+        "    print(n)",
+        "}",
+    ]
+    .join("\n");
+    let bin = compile_prpl_bin(&server_src, "gen_stream_srv.prpl", tmp.path());
+    let child = std::process::Command::new(&bin)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("spawn");
+    std::thread::sleep(std::time::Duration::from_millis(120));
+
+    let r_get = raw_http_exchange(
+        port,
+        "GET /numbers HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n",
+    );
+    assert!(
+        r_get.contains("200 OK")
+            && r_get.contains("Transfer-Encoding: chunked")
+            && r_get.contains("line 0\n")
+            && r_get.contains("line 2\n"),
+        "r_get={r_get}"
+    );
+    let r_post = raw_http_exchange(
+        port,
+        "POST /gen-post HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 4\r\nConnection: close\r\n\r\nping",
+    );
+    assert!(
+        r_post.contains("200 OK") && r_post.contains("got:ping"),
+        "r_post={r_post}"
+    );
+    assert_live_sse_fetch_stream(port, tmp.path());
+    let out = child.wait_with_output().expect("wait");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "3\n");
+}
+
+#[test]
+fn tcp_accept_blocking_and_diagnostics_c11() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let port = free_loopback_port();
+    let src = [
+        "use `std/net`",
+        "fn main() {",
+        "    let bad = net.tcp_accept(999)",
+        "    print(bad)",
+        &format!("    let door = net.tcp_listen(`127.0.0.1:{port}`) or exit `listen`"),
+        "    let conn = net.tcp_accept(door) or exit `accept`",
+        "    print(conn > 0)",
+        "    net.tcp_close(conn)",
+        "    net.tcp_close(door)",
+        "}",
+    ]
+    .join("\n");
+    let bin = compile_prpl_bin(&src, "tcp_accept_diag.prpl", tmp.path());
+    let child = std::process::Command::new(&bin)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("spawn tcp_accept_diag");
+    std::thread::sleep(std::time::Duration::from_millis(120));
+    let _client = std::net::TcpStream::connect(("127.0.0.1", port)).expect("connect");
+    let out = child.wait_with_output().expect("wait");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(!text.contains("HTTP GET"), "bogus HTTP GET error: {text}");
+    assert!(
+        text.contains("invalid tcp listener handle") && text.contains("true"),
+        "unexpected tcp_accept diagnostics: {text}"
+    );
+}

@@ -708,7 +708,7 @@ static inline void prpl_enter_frame(prpl_unwind_frame_t *frame) {
     g_prpl_unwind = frame;
 }
 
-#if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
+#if defined(PRPL_HAS_SETJMP)
 static void prpl_jump_to_handler(prpl_unwind_frame_t *frame, int status) {
 #ifdef PRPL_PACKAGE_COUNT
     prpl_package_id = frame->package;
@@ -750,7 +750,7 @@ static void prpl_unwind_raise(const char *code, const char *msg, int line) {
         g_prpl_fault_code = code;
         snprintf(g_prpl_fault_msg, sizeof(g_prpl_fault_msg), "%s", msg ? msg : "");
         g_prpl_fault_line = line;
-#if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
+#if defined(PRPL_HAS_SETJMP)
         prpl_jump_to_handler(g_prpl_unwind, 1);
 #else
         return;
@@ -763,7 +763,7 @@ static void prpl_rethrow_fault(void) {
     if (!g_prpl_in_fault)
         return;
     if (g_prpl_unwind) {
-#if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
+#if defined(PRPL_HAS_SETJMP)
         prpl_jump_to_handler(g_prpl_unwind, 1);
 #else
         return;
@@ -838,7 +838,7 @@ static void pv_mem_account(int64_t bytes) {
             g_prpl_fault_code = "MEM_FULL";
             snprintf(g_prpl_fault_msg, sizeof(g_prpl_fault_msg), "memory is full");
             g_prpl_fault_line = g_prpl_allocation_line;
-#if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
+#if defined(PRPL_HAS_SETJMP)
             if (g_prpl_unwind)
                 prpl_jump_to_handler(g_prpl_unwind, 2);
             longjmp(b->jb, 2);

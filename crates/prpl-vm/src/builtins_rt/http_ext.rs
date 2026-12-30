@@ -8,13 +8,21 @@ use prpl_stdlib::http_utils;
 use std::collections::BTreeMap;
 
 #[cfg(not(target_arch = "wasm32"))]
-use native_tls::{Identity, TlsAcceptor};
+use native_tls::{Identity, Protocol, TlsAcceptor};
 #[cfg(not(target_arch = "wasm32"))]
 use std::io::{Read, Write};
 #[cfg(not(target_arch = "wasm32"))]
 use std::net::TcpListener;
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
+
+const MAX_HTTP_FILE_BYTES: u64 = 64 * 1024 * 1024;
+#[cfg(not(target_arch = "wasm32"))]
+const MAX_WS_FRAME_BYTES: usize = 4 * 1024 * 1024;
+
+fn valid_ct_value(s: &str) -> bool {
+    !s.bytes().any(|b| (b < 0x20 && b != b'\t') || b == 0x7F)
+}
 
 fn http_err(msg: impl Into<String>) -> Value {
     Value::Err {
@@ -85,25 +93,46 @@ impl Vm<'_> {
             return http_err("http.file is disabled in unit tests");
         }
         let path = sarg(args, 0);
+        if path.is_empty() || path.contains('\0') {
+            return http_err("invalid file path");
+        }
         let explicit_ct = sarg(args, 1);
         let content_type = if explicit_ct.is_empty() {
             http_utils::guess_mime_type(&path).to_owned()
-        } else {
+        } else if valid_ct_value(&explicit_ct) {
             explicit_ct
+        } else {
+            return http_err("invalid content_type header");
         };
-        match std::fs::read(&path) {
-            Ok(bytes) => {
-                let size = i64::try_from(bytes.len()).unwrap_or(0);
-                let body = String::from_utf8_lossy(&bytes).into_owned();
-                let mut rec = IndexMap::new();
-                rec.insert("status".to_owned(), Value::Int(200));
-                rec.insert("content_type".to_owned(), Value::Text(content_type));
-                rec.insert("body".to_owned(), Value::Text(body));
-                rec.insert("size".to_owned(), Value::Int(size));
-                Value::Record(rec)
-            }
-            Err(e) => http_err(e.to_string()),
+        let meta = match std::fs::metadata(&path) {
+            Ok(m) => m,
+            Err(e) => return http_err(e.to_string()),
+        };
+        if !meta.is_file() {
+            return http_err("http.file requires a regular file");
         }
+        if meta.len() > MAX_HTTP_FILE_BYTES {
+            return http_err("file exceeds maximum size limit");
+        }
+        let mut bytes = Vec::new();
+        let file = match std::fs::File::open(&path) {
+            Ok(f) => f,
+            Err(e) => return http_err(e.to_string()),
+        };
+        if let Err(e) = std::io::Read::take(file, MAX_HTTP_FILE_BYTES + 1).read_to_end(&mut bytes) {
+            return http_err(e.to_string());
+        }
+        if bytes.len() as u64 > MAX_HTTP_FILE_BYTES {
+            return http_err("file exceeds maximum size limit");
+        }
+        let size = i64::try_from(bytes.len()).unwrap_or(0);
+        let body = String::from_utf8_lossy(&bytes).into_owned();
+        let mut rec = IndexMap::new();
+        rec.insert("status".to_owned(), Value::Int(200));
+        rec.insert("content_type".to_owned(), Value::Text(content_type));
+        rec.insert("body".to_owned(), Value::Text(body));
+        rec.insert("size".to_owned(), Value::Int(size));
+        Value::Record(rec)
     }
 
     fn eval_ws_upgrade(&mut self, args: &[Value]) -> Value {
@@ -146,6 +175,31 @@ impl Vm<'_> {
         }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    fn read_ws_payload_len(
+        &mut self,
+        conn: i64,
+        len7: usize,
+        raw: &mut Vec<u8>,
+    ) -> Result<usize, String> {
+        let payload_len = if len7 == 126 {
+            let b = self.net_state.read_exact_bytes(conn, 2)?;
+            raw.extend_from_slice(&b);
+            usize::from(u16::from_be_bytes([b[0], b[1]]))
+        } else if len7 == 127 {
+            let b = self.net_state.read_exact_bytes(conn, 8)?;
+            raw.extend_from_slice(&b);
+            let n = u64::from_be_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]);
+            if (n >> 63) != 0 || n > MAX_WS_FRAME_BYTES as u64 {
+                return Err(prpl_diag::native::HTTP_INVALID_LIMITS.to_owned());
+            }
+            usize::try_from(n).map_err(|_| prpl_diag::native::HTTP_INVALID_LIMITS.to_owned())?
+        } else {
+            len7
+        };
+        Ok(payload_len)
+    }
+
     fn eval_ws_recv(&mut self, args: &[Value]) -> Value {
         #[cfg(target_arch = "wasm32")]
         {
@@ -162,28 +216,13 @@ impl Vm<'_> {
             let mut raw = hdr.clone();
             let masked = (hdr[1] & 0x80) != 0;
             let len7 = usize::from(hdr[1] & 0x7f);
-            let payload_len = if len7 == 126 {
-                match self.net_state.read_exact_bytes(conn, 2) {
-                    Ok(b) => {
-                        raw.extend_from_slice(&b);
-                        usize::from(u16::from_be_bytes([b[0], b[1]]))
-                    }
-                    Err(e) => return http_err(e),
-                }
-            } else if len7 == 127 {
-                match self.net_state.read_exact_bytes(conn, 8) {
-                    Ok(b) => {
-                        raw.extend_from_slice(&b);
-                        let n =
-                            u64::from_be_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]);
-                        usize::try_from(n).unwrap_or(0)
-                    }
-                    Err(e) => return http_err(e),
-                }
-            } else {
-                len7
+            let payload_len = match self.read_ws_payload_len(conn, len7, &mut raw) {
+                Ok(n) => n,
+                Err(e) => return http_err(e),
             };
-            let rest_len = payload_len + if masked { 4 } else { 0 };
+            let Some(rest_len) = payload_len.checked_add(if masked { 4 } else { 0 }) else {
+                return http_err("WebSocket frame size overflow");
+            };
             if rest_len > 0 {
                 match self.net_state.read_exact_bytes(conn, rest_len) {
                     Ok(b) => raw.extend_from_slice(&b),
@@ -262,7 +301,9 @@ impl Vm<'_> {
             Ok(id) => id,
             Err(e) => return Ok(http_err(format!("invalid TLS identity: {e}"))),
         };
-        let acceptor = match TlsAcceptor::new(identity) {
+        let mut tls_builder = TlsAcceptor::builder(identity);
+        tls_builder.min_protocol_version(Some(Protocol::Tlsv12));
+        let acceptor = match tls_builder.build() {
             Ok(a) => a,
             Err(e) => return Ok(http_err(format!("TLS acceptor error: {e}"))),
         };
@@ -270,6 +311,8 @@ impl Vm<'_> {
             Ok(l) => l,
             Err(e) => return Ok(http_err(e.to_string())),
         };
+        let limits = super::http_input::Limits::default_limits();
+        let mut rows = crate::float_row::LiveRows::default();
         let mut served = 0i64;
         while max_req <= 0 || served < max_req {
             let Ok((tcp, _)) = listener.accept() else {
@@ -280,14 +323,16 @@ impl Vm<'_> {
             let Ok(mut tls) = acceptor.accept(tcp) else {
                 continue;
             };
-            let mut buf = vec![0u8; 65536];
-            let Ok(n) = tls.read(&mut buf) else {
-                continue;
-            };
-            if n == 0 {
-                continue;
-            }
-            let req = parse_simple_http_req(&buf[..n]);
+            let available = self.http_available();
+            let (req, _reserved, _upload) =
+                match super::http_input::request(&mut rows, &mut tls, limits, available) {
+                    Ok(parsed) => parsed,
+                    Err(err_resp) => {
+                        let _ = tls.write_all(err_resp.as_bytes());
+                        let _ = tls.flush();
+                        continue;
+                    }
+                };
             let resp = self.invoke_value(handler.clone(), vec![req], line)?;
             let raw_resp = format_simple_http_resp(&resp);
             let _ = tls.write_all(raw_resp.as_bytes());
@@ -318,34 +363,6 @@ fn resolve_tls_pem(opts: &IndexMap<String, Value>) -> Result<(Vec<u8>, Vec<u8>),
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn parse_simple_http_req(raw: &[u8]) -> Value {
-    let text = String::from_utf8_lossy(raw);
-    let (head, body) = text.split_once("\r\n\r\n").unwrap_or((text.as_ref(), ""));
-    let mut lines = head.lines();
-    let first = lines.next().unwrap_or("");
-    let mut parts = first.split_whitespace();
-    let method = parts.next().unwrap_or("GET");
-    let full_path = parts.next().unwrap_or("/");
-    let (path, query) = full_path.split_once('?').unwrap_or((full_path, ""));
-    let mut headers = IndexMap::new();
-    for line in lines {
-        if let Some((k, v)) = line.split_once(':') {
-            headers.insert(
-                k.trim().to_ascii_lowercase(),
-                Value::Text(v.trim().to_owned()),
-            );
-        }
-    }
-    let mut rec = IndexMap::new();
-    rec.insert("method".to_owned(), Value::Text(method.to_owned()));
-    rec.insert("path".to_owned(), Value::Text(path.to_owned()));
-    rec.insert("query".to_owned(), Value::Text(query.to_owned()));
-    rec.insert("headers".to_owned(), Value::Record(headers));
-    rec.insert("body".to_owned(), Value::Text(body.to_owned()));
-    Value::Record(rec)
-}
-
-#[cfg(not(target_arch = "wasm32"))]
 fn format_simple_http_resp(resp: &Value) -> String {
     let (status, ct, body) = match resp {
         Value::Record(r) => {
@@ -365,8 +382,134 @@ fn format_simple_http_resp(resp: &Value) -> String {
             show_value(other),
         ),
     };
+    if !(100..=599).contains(&status) || !valid_ct_value(&ct) {
+        return "HTTP/1.1 500 Internal Server Error\r\nContent-Type: text/plain\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_owned();
+    }
+    let reason = super::http_client_vm::status_reason(status);
     format!(
-        "HTTP/1.1 {status} OK\r\nContent-Type: {ct}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        "HTTP/1.1 {status} {reason}\r\nContent-Type: {ct}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     )
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+    use crate::VmConfig;
+
+    #[test]
+    fn owasp_f05_f11_f18_file_and_response_hardening() {
+        let cfg = VmConfig::default();
+        let vm = Vm::new(&cfg);
+
+        let dir_path = std::env::temp_dir().to_string_lossy().into_owned();
+        for (args, needle) in [
+            (vec![Value::Text(String::new())], "invalid file path"),
+            (
+                vec![Value::Text("bad\0path".to_owned())],
+                "invalid file path",
+            ),
+            (vec![Value::Text(dir_path)], "regular file"),
+            (
+                vec![
+                    Value::Text("/etc/hosts".to_owned()),
+                    Value::Text("text/plain\r\nX-Evil: 1".to_owned()),
+                ],
+                "invalid content_type",
+            ),
+            (
+                vec![
+                    Value::Text("/etc/hosts".to_owned()),
+                    Value::Text("text/plain\x7f".to_owned()),
+                ],
+                "invalid content_type",
+            ),
+        ] {
+            let res = vm.eval_http_file(&args);
+            assert!(
+                matches!(res, Value::Err { ref kind, ref message, .. } if kind == "HttpError" && message.contains(needle)),
+                "expected {needle} for {args:?}, got {res:?}"
+            );
+        }
+        assert!(valid_ct_value("text/plain\t"));
+
+        // format_simple_http_resp rejects out-of-range status and CRLF content_type.
+        for (st, ct) in [
+            (99, "text/plain"),
+            (600, "text/plain"),
+            (200, "text/plain\r\nX-Evil: 1"),
+            (200, "text/plain\x00"),
+        ] {
+            let mut rec = IndexMap::new();
+            rec.insert("status".to_owned(), Value::Int(st));
+            rec.insert("content_type".to_owned(), Value::Text(ct.to_owned()));
+            rec.insert("body".to_owned(), Value::Text("hi".to_owned()));
+            let raw = format_simple_http_resp(&Value::Record(rec));
+            assert!(raw.starts_with("HTTP/1.1 500 Internal Server Error\r\n"));
+            assert!(raw.contains("Content-Length: 0\r\n"));
+        }
+
+        let mut ok_rec = IndexMap::new();
+        ok_rec.insert("status".to_owned(), Value::Int(599));
+        ok_rec.insert(
+            "content_type".to_owned(),
+            Value::Text("text/plain".to_owned()),
+        );
+        ok_rec.insert("body".to_owned(), Value::Text("ok".to_owned()));
+        let ok_raw = format_simple_http_resp(&Value::Record(ok_rec));
+        assert!(ok_raw.starts_with("HTTP/1.1 599 "));
+        assert!(ok_raw.ends_with("\r\n\r\nok"));
+    }
+
+    #[test]
+    fn owasp_f07_ws_recv_rejects_msb_and_oversized_64bit_frames() {
+        let cfg = VmConfig::default();
+        let mut vm = Vm::new(&cfg);
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let addr = listener.local_addr().expect("addr").to_string();
+        let srv = std::thread::spawn(move || {
+            // Frame 1: MSB set (RFC 6455 violation).
+            let (mut s1, _) = listener.accept().expect("a1");
+            let mut f1 = vec![0x81u8, 127u8];
+            f1.extend_from_slice(&0x8000_0000_0000_0005u64.to_be_bytes());
+            let _ = s1.write_all(&f1);
+            // Frame 2: > 4 MiB cap.
+            let (mut s2, _) = listener.accept().expect("a2");
+            let mut f2 = vec![0x81u8, 127u8];
+            f2.extend_from_slice(&((MAX_WS_FRAME_BYTES as u64) + 1).to_be_bytes());
+            let _ = s2.write_all(&f2);
+            // Frame 3: Valid 64-bit length (5 bytes).
+            let (mut s3, _) = listener.accept().expect("a3");
+            let mut f3 = vec![0x81u8, 127u8];
+            f3.extend_from_slice(&5u64.to_be_bytes());
+            f3.extend_from_slice(b"hello");
+            let _ = s3.write_all(&f3);
+            // Frame 4: Truncated 126-length frame.
+            let (mut s4, _) = listener.accept().expect("a4");
+            let _ = s4.write_all(&[0x81u8, 126u8]);
+            // Frame 5: Truncated 127-length frame.
+            let (mut s5, _) = listener.accept().expect("a5");
+            let _ = s5.write_all(&[0x81u8, 127u8]);
+        });
+
+        for expect_ok in [false, false, true, false, false] {
+            let conn = vm
+                .eval_std_net_call(
+                    "tcp_connect",
+                    &[Value::Text(addr.clone()), Value::Int(2000)],
+                )
+                .expect("connect");
+            let res = vm.eval_ws_recv(std::slice::from_ref(&conn));
+            if expect_ok {
+                let Value::Record(rec) = res else {
+                    panic!("expected valid frame, got {res:?}");
+                };
+                assert_eq!(rec.get("payload"), Some(&Value::Text("hello".to_owned())));
+            } else {
+                assert!(matches!(res, Value::Err { ref kind, .. } if kind == "HttpError"));
+            }
+            vm.eval_std_net_call("tcp_close", &[conn]);
+        }
+        srv.join().expect("srv");
+    }
 }

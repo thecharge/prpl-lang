@@ -141,41 +141,7 @@ fn emit_node(out: &mut String, name: &str, nodes: &[Node], node: &Node) {
             }
             let _ = writeln!(out, "        return {};", next(child));
         }
-        Node::Items(child) => {
-            let _ = writeln!(
-                out,
-                "        if (count) return keys->tag == PV_INT ? {name}(v, {child}, count - 1, keys + 1, depth + 1) : PRPL_MSG_INDEX_MUST_BE_INT;"
-            );
-            let _ = writeln!(
-                out,
-                "        if (v.tag != PV_LIST || !v.as.list) return PRPL_MSG_EXPECTED_LIST;"
-            );
-            match nodes.get(*child) {
-                Some(Node::Kind(Entry::Float)) => {
-                    out.push_str(
-                        "        if (v.as.list->numbers || v.as.list->singles) return NULL;\n",
-                    );
-                }
-                Some(Node::Kind(Entry::Int)) => {
-                    out.push_str(
-                        "        if (v.as.list->integers || v.as.list->signed_bytes) return NULL;\n",
-                    );
-                }
-                Some(Node::Kind(Entry::Bool)) => {
-                    out.push_str("        if (v.as.list->marks) return NULL;\n");
-                }
-                _ => {}
-            }
-            let _ = writeln!(
-                out,
-                "        for (int64_t i = 0; i < v.as.list->len; i++) {{"
-            );
-            let _ = writeln!(
-                out,
-                "            const char *why = {name}(pv_at(v.as.list, i), {child}, 0, NULL, depth + 1);"
-            );
-            out.push_str("            if (why) return why;\n        }\n        return NULL;\n");
-        }
+        Node::Items(child) => emit_items_node(out, name, nodes, *child),
         Node::Fields(fields, other) => emit_fields(out, name, fields, *other),
         Node::Union(branches) => {
             for child in branches {
@@ -184,6 +150,56 @@ fn emit_node(out: &mut String, name: &str, nodes: &[Node], node: &Node) {
             out.push_str("        return PRPL_MSG_NO_MATCHING_UNION_MEMBER;\n");
         }
     }
+}
+
+fn is_signed_byte_node(node: Option<&Node>) -> bool {
+    matches!(node, Some(Node::Word(format)) if format.signed && width_code(*format) == "8")
+}
+
+fn emit_items_node(out: &mut String, name: &str, nodes: &[Node], child: usize) {
+    let _ = writeln!(
+        out,
+        "        if (count) return keys->tag == PV_INT ? {name}(v, {child}, count - 1, keys + 1, depth + 1) : PRPL_MSG_INDEX_MUST_BE_INT;"
+    );
+    let _ = writeln!(
+        out,
+        "        if (v.tag != PV_LIST || !v.as.list) return PRPL_MSG_EXPECTED_LIST;"
+    );
+    let target = nodes.get(child);
+    match target {
+        Some(Node::Kind(Entry::Float)) => {
+            out.push_str("        if (v.as.list->numbers || v.as.list->singles) return NULL;\n");
+        }
+        Some(Node::Kind(Entry::Int)) => {
+            out.push_str(
+                "        if (v.as.list->integers || v.as.list->signed_bytes) return NULL;\n",
+            );
+        }
+        Some(Node::Kind(Entry::Bool)) => {
+            out.push_str("        if (v.as.list->marks) return NULL;\n");
+        }
+        _ if is_signed_byte_node(target) => {
+            out.push_str(
+                "        if (v.as.list->signed_bytes || v.as.list->packing == PRPL_PACK_I8) return NULL;\n",
+            );
+        }
+        _ => {}
+    }
+    let _ = writeln!(
+        out,
+        "        for (int64_t i = 0; i < v.as.list->len; i++) {{"
+    );
+    let _ = writeln!(
+        out,
+        "            const char *why = {name}(pv_at(v.as.list, i), {child}, 0, NULL, depth + 1);"
+    );
+    out.push_str("            if (why) return why;\n        }\n");
+    if is_signed_byte_node(target) {
+        out.push_str(
+            "        if (v.as.list->packing == PRPL_PACK_U8) v.as.list->packing = PRPL_PACK_I8;\n",
+        );
+    }
+    out.push_str("        return NULL;\n");
 }
 
 fn emit_fields(out: &mut String, name: &str, fields: &[Field], index: Option<usize>) {

@@ -85,9 +85,8 @@ static void pv_sha256_compress(uint32_t st[8], const uint8_t blk[64]) {
     st[7] += h;
 }
 
-static void pv_sha256_raw(const uint8_t *data, size_t len, uint8_t out[32]) {
-    uint32_t st[8] = {0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au,
-                      0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u};
+static void pv_sha256_finish(uint32_t st[8], uint64_t prefix_bytes, const uint8_t *data, size_t len,
+                             uint8_t out[32]) {
     size_t i = 0;
     for (; i + 64u <= len; i += 64u)
         pv_sha256_compress(st, data + i);
@@ -98,7 +97,7 @@ static void pv_sha256_raw(const uint8_t *data, size_t len, uint8_t out[32]) {
         memcpy(pad, data + i, rem);
     pad[rem] = 0x80u;
     size_t total = (rem < 56u) ? 64u : 128u;
-    uint64_t bits = (uint64_t)len * 8u;
+    uint64_t bits = (prefix_bytes + (uint64_t)len) * 8u;
     for (int k = 0; k < 8; k++)
         pad[total - 1u - (size_t)k] = (uint8_t)((bits >> (k * 8)) & 0xFFu);
     pv_sha256_compress(st, pad);
@@ -110,6 +109,12 @@ static void pv_sha256_raw(const uint8_t *data, size_t len, uint8_t out[32]) {
         out[k * 4 + 2] = (uint8_t)(st[k] >> 8);
         out[k * 4 + 3] = (uint8_t)(st[k] & 0xFFu);
     }
+}
+
+static void pv_sha256_raw(const uint8_t *data, size_t len, uint8_t out[32]) {
+    uint32_t st[8] = {0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au,
+                      0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u};
+    pv_sha256_finish(st, 0u, data, len, out);
 }
 
 static prpl_val_t pv_crypto_to_hex(const uint8_t *buf, size_t n) {
@@ -143,26 +148,45 @@ static int pv_crypto_from_hex(const char *raw, uint8_t *out, size_t max_out, siz
     return 1;
 }
 
-static void pv_hmac_sha256_raw(const uint8_t *key, size_t klen, const uint8_t *data, size_t dlen,
-                               uint8_t out[32]) {
+static void pv_hmac_sha256_init(const uint8_t *key, size_t klen, uint32_t ist[8], uint32_t ost[8]) {
+    static const uint32_t iv[8] = {0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au,
+                                   0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u};
     uint8_t k[64];
     memset(k, 0, sizeof(k));
     if (klen > 64u)
         pv_sha256_raw(key, klen, k);
     else if (klen > 0u)
         memcpy(k, key, klen);
-    uint8_t *inner = (uint8_t *)prpl_rt_alloc(64u + dlen);
+    uint8_t blk[64];
+    memcpy(ist, iv, sizeof(iv));
     for (int i = 0; i < 64; i++)
-        inner[i] = k[i] ^ 0x36u;
-    if (dlen > 0u)
-        memcpy(inner + 64u, data, dlen);
+        blk[i] = (uint8_t)(k[i] ^ 0x36u);
+    pv_sha256_compress(ist, blk);
+    memcpy(ost, iv, sizeof(iv));
+    for (int i = 0; i < 64; i++)
+        blk[i] = (uint8_t)(k[i] ^ 0x5cu);
+    pv_sha256_compress(ost, blk);
+    pv_crypto_zeroize(k, sizeof(k));
+    pv_crypto_zeroize(blk, sizeof(blk));
+}
+
+static void pv_hmac_sha256_eval(const uint32_t ist[8], const uint32_t ost[8], const uint8_t *data,
+                                size_t dlen, uint8_t out[32]) {
+    uint32_t st[8];
     uint8_t ih[32];
-    pv_sha256_raw(inner, 64u + dlen, ih);
-    uint8_t outer[96];
-    for (int i = 0; i < 64; i++)
-        outer[i] = k[i] ^ 0x5cu;
-    memcpy(outer + 64, ih, 32);
-    pv_sha256_raw(outer, 96u, out);
+    memcpy(st, ist, sizeof(st));
+    pv_sha256_finish(st, 64u, data, dlen, ih);
+    memcpy(st, ost, sizeof(st));
+    pv_sha256_finish(st, 64u, ih, 32u, out);
+}
+
+static void pv_hmac_sha256_raw(const uint8_t *key, size_t klen, const uint8_t *data, size_t dlen,
+                               uint8_t out[32]) {
+    uint32_t ist[8], ost[8];
+    pv_hmac_sha256_init(key, klen, ist, ost);
+    pv_hmac_sha256_eval(ist, ost, data, dlen, out);
+    pv_crypto_zeroize(ist, sizeof(ist));
+    pv_crypto_zeroize(ost, sizeof(ost));
 }
 
 static prpl_val_t pv_hkdf_sha256(const char *ikm, const char *salt, const char *info,

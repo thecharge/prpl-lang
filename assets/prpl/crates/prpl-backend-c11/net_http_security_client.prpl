@@ -1,0 +1,33 @@
+use `std/http`
+
+fn main() {
+    let url_a = `__URL_A__`
+    let url_same = `__URL_SAME__`
+    let url_bad_scheme = `__URL_BAD_SCHEME__`
+    let url_notchunked = `__URL_NOTCHUNKED__`
+
+    print(`crlf_hdr`, is_err(http.fetch(url_a, { headers: { `X-Evil`: `a\r\nInjected: 1` } })))
+    print(`bad_method`, is_err(http.fetch(url_a, { method: `GET /evil HTTP/1.1` })))
+
+    let cross = http.fetch(url_a, {
+        headers: {
+            `Authorization`: `Bearer topsecret`,
+            `Cookie`: `sid=secret`,
+            `Api-Key`: `key123`,
+            `X-Safe`: `keepme`,
+        },
+    }) or exit `cross failed`
+    print(`cross_ok`, cross.status, cross.body)
+
+    let same = http.fetch(url_same, {
+        headers: {
+            `Authorization`: `Bearer samesecret`,
+        },
+    }) or exit `same failed`
+    print(`same_ok`, same.status, same.body)
+
+    print(`bad_scheme`, is_err(http.fetch(url_bad_scheme, {})))
+
+    let nc = http.fetch(url_notchunked, {}) or exit `notchunked failed`
+    print(`notchunked_ok`, nc.status, nc.body)
+}

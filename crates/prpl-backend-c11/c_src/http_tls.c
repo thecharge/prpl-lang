@@ -310,9 +310,22 @@ static void *prpl_tls_make_server_ctx(prpl_val_t opts) {
     return ctx;
 }
 
+static bool prpl_tls_arg_safe(const char *s) {
+    if (!s || !s[0] || s[0] == '-')
+        return false;
+    for (const unsigned char *p = (const unsigned char *)s; *p; ++p) {
+        if (*p <= 0x20u || *p >= 0x7Fu)
+            return false;
+    }
+    return true;
+}
+
 static bool prpl_tls_read_request(void *ssl, char *buf, size_t cap, size_t *out_len) {
     size_t len = 0;
+    int64_t deadline = pv_monotonic_now_ns() + PRPL_HTTP_IDLE * INT64_C(1000000000);
     while (len + 1u < cap) {
+        if (pv_monotonic_now_ns() >= deadline)
+            return false;
         int n = g_prpl_tls.ssl_read(ssl, buf + len, (int)(cap - len - 1u));
         if (n <= 0)
             break;
@@ -327,18 +340,38 @@ static bool prpl_tls_read_request(void *ssl, char *buf, size_t cap, size_t *out_
     return false;
 }
 
+static int prpl_tls_prepare_input(prpl_http_input *in, const char *buf, size_t len,
+                                  const char **sep_out) {
+    const char *sep = strstr(buf, "\r\n\r\n");
+    if (!sep)
+        return 400;
+    size_t hlen = (size_t)(sep - buf) + 4u;
+    if (hlen >= sizeof(in->bytes))
+        return 413;
+    memcpy(in->bytes, buf, hlen);
+    in->bytes[hlen] = '\0';
+    in->size = hlen;
+    prpl_http_limits limits = {.body = PRPL_HTTP_BODY, .chunk = PRPL_STREAM_CHUNK};
+    int status = prpl_http_validate_head(in, in->bytes + (size_t)(sep - buf), &limits);
+    if (status)
+        return status;
+    in->bytes[in->header - 1u] = '\0';
+    *sep_out = sep;
+    (void)len;
+    return 0;
+}
+
 static bool prpl_tls_dispatch_buf(void *ssl, int cfd, prpl_val_t handler, const char *buf,
                                   size_t len) {
     prpl_http_input in = {0};
-    const char *sep = strstr(buf, "\r\n\r\n");
-    size_t hlen = sep ? (size_t)(sep - buf) + 4u : len;
-    if (hlen >= sizeof(in.bytes))
+    const char *sep = NULL;
+    int status = prpl_tls_prepare_input(&in, buf, len, &sep);
+    if (status) {
+        const char *err = status == 413 ? PRPL_HTTP_TOO_LARGE : PRPL_HTTP_BAD_REQUEST;
+        prpl_tls_write_all(ssl, err, strlen(err));
         return false;
-    memcpy(in.bytes, buf, hlen);
-    in.bytes[hlen] = '\0';
-    in.header = hlen;
-    in.size = hlen;
-    prpl_val_t req = prpl_http_request(&in, pv_text(sep ? sep + 4u : ""));
+    }
+    prpl_val_t req = prpl_http_request(&in, pv_text(sep + 4u));
     if (req.tag != PV_REC) {
         prpl_tls_write_all(ssl, PRPL_HTTP_BAD_REQUEST, strlen(PRPL_HTTP_BAD_REQUEST));
         return false;
@@ -394,17 +427,42 @@ static const char *prpl_tls_resolve_openssl(void) {
 #ifdef __linux__
 #include <sys/syscall.h>
 
+static bool prpl_tls_helper_prep(const char *host, const char *port, const char *bundle,
+                                 char *target, size_t cap) {
+    if (!prpl_tls_arg_safe(host) || !prpl_tls_arg_safe(port))
+        return false;
+    if (bundle && !prpl_tls_arg_safe(bundle))
+        return false;
+    int tlen = snprintf(target, cap, "%s:%s", host, port);
+    return tlen > 0 && (size_t)tlen < cap;
+}
+
+static void prpl_tls_child_close_fds(void) {
+#ifdef SYS_close_range
+    if (syscall(SYS_close_range, 3u, ~0u, 0u) == 0)
+        return;
+#endif
+    long cap = sysconf(_SC_OPEN_MAX);
+    if (cap < 0)
+        _exit(PRPL_TLS_EXEC_FAIL);
+    for (long i = 3; i < cap; ++i)
+        close((int)i);
+}
+
+static bool prpl_tls_is_ip_literal(const char *host) {
+    struct in_addr ip4;
+    struct in6_addr ip6;
+    return inet_pton(AF_INET, host, &ip4) == 1 || inet_pton(AF_INET6, host, &ip6) == 1;
+}
+
 // Static Linux binaries cannot load libssl. Keep a single verified OpenSSL stream
 // behind a socket, so both clients use the same framing, timeouts and idle limits.
 static int prpl_tls_helper(const char *host, const char *port, const char *bundle, pid_t *child) {
     const char *openssl_bin = prpl_tls_resolve_openssl();
-    if (!openssl_bin)
-        return -1;
     char target[280];
-    snprintf(target, sizeof(target), "%s:%s", host, port);
-    struct in_addr address;
-    bool ip = inet_pton(AF_INET, host, &address) == 1;
-    const char *verify = ip ? "-verify_ip" : "-verify_hostname";
+    if (!openssl_bin || !prpl_tls_helper_prep(host, port, bundle, target, sizeof(target)))
+        return -1;
+    const char *verify = prpl_tls_is_ip_literal(host) ? "-verify_ip" : "-verify_hostname";
     int pair[2];
     if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, pair))
         return -1;
@@ -415,16 +473,7 @@ static int prpl_tls_helper(const char *host, const char *port, const char *bundl
         int silence = open("/dev/null", O_WRONLY);
         if (silence < 0 || dup2(silence, STDERR_FILENO) < 0)
             _exit(PRPL_TLS_EXEC_FAIL);
-#ifdef SYS_close_range
-        if (syscall(SYS_close_range, 3u, ~0u, 0u))
-#endif
-        {
-            long cap = sysconf(_SC_OPEN_MAX);
-            if (cap < 0)
-                _exit(PRPL_TLS_EXEC_FAIL);
-            for (long i = 3; i < cap; ++i)
-                close((int)i);
-        }
+        prpl_tls_child_close_fds();
         char *argv[] = {(char *)openssl_bin,
                         (char *)"s_client",
                         (char *)"-quiet",
@@ -470,30 +519,31 @@ static void prpl_tls_dispatch_pipe(int write_fd, prpl_val_t handler, const char 
     prpl_scope scope;
     prpl_scope_begin(&scope);
     prpl_http_input in = {0};
-    const char *sep = strstr(buf, "\r\n\r\n");
-    size_t hlen = sep ? (size_t)(sep - buf) + 4u : len;
-    if (hlen < sizeof(in.bytes)) {
-        memcpy(in.bytes, buf, hlen);
-        in.bytes[hlen] = '\0';
-        in.header = hlen;
-        in.size = hlen;
-        prpl_val_t req = prpl_http_request(&in, pv_text(sep ? sep + 4u : ""));
-        if (req.tag != PV_REC) {
-            ssize_t w = write(write_fd, PRPL_HTTP_BAD_REQUEST, strlen(PRPL_HTTP_BAD_REQUEST));
-            (void)w;
-            prpl_scope_end(&scope, pv_null(), true);
-            return;
-        }
-        prpl_val_t resp = pv_call_val(handler, 1, &req);
-        prpl_http_output out = {.fd = -1};
-        prpl_http_prepare(&out, resp, false);
-        if (out.length > 0) {
-            ssize_t w1 = write(write_fd, out.head, (size_t)out.length);
-            (void)w1;
-            if (out.size > 0) {
-                ssize_t w2 = write(write_fd, out.body, out.size);
-                (void)w2;
-            }
+    const char *sep = NULL;
+    int status = prpl_tls_prepare_input(&in, buf, len, &sep);
+    if (status) {
+        const char *err = status == 413 ? PRPL_HTTP_TOO_LARGE : PRPL_HTTP_BAD_REQUEST;
+        ssize_t w = write(write_fd, err, strlen(err));
+        (void)w;
+        prpl_scope_end(&scope, pv_null(), true);
+        return;
+    }
+    prpl_val_t req = prpl_http_request(&in, pv_text(sep + 4u));
+    if (req.tag != PV_REC) {
+        ssize_t w = write(write_fd, PRPL_HTTP_BAD_REQUEST, strlen(PRPL_HTTP_BAD_REQUEST));
+        (void)w;
+        prpl_scope_end(&scope, pv_null(), true);
+        return;
+    }
+    prpl_val_t resp = pv_call_val(handler, 1, &req);
+    prpl_http_output out = {.fd = -1};
+    prpl_http_prepare(&out, resp, false);
+    if (out.length > 0) {
+        ssize_t w1 = write(write_fd, out.head, (size_t)out.length);
+        (void)w1;
+        if (out.size > 0) {
+            ssize_t w2 = write(write_fd, out.body, out.size);
+            (void)w2;
         }
     }
     prpl_scope_end(&scope, pv_null(), true);
@@ -513,19 +563,39 @@ static size_t prpl_pipe_read_head(int fd, char *buf, size_t cap) {
     return len;
 }
 
-static int prpl_tls_sserver_once(const char *addr, const char *cert, const char *key,
-                                 prpl_val_t handler) {
-    const char *openssl_bin = prpl_tls_resolve_openssl();
-    if (!openssl_bin)
-        return -1;
-    int in_p[2], out_p[2];
+static bool prpl_tls_pipe_pair(int in_p[2], int out_p[2]) {
     if (pipe(in_p) < 0)
-        return -1;
+        return false;
     if (pipe(out_p) < 0) {
         close(in_p[0]);
         close(in_p[1]);
-        return -1;
+        return false;
     }
+    prpl_http_set_cloexec(in_p[0]);
+    prpl_http_set_cloexec(in_p[1]);
+    prpl_http_set_cloexec(out_p[0]);
+    prpl_http_set_cloexec(out_p[1]);
+    return true;
+}
+
+static int prpl_tls_wait_child(pid_t pid) {
+    int st = 0;
+    pid_t waited;
+    do {
+        waited = waitpid(pid, &st, 0);
+    } while (waited < 0 && errno == EINTR);
+    return (waited == pid && WIFEXITED(st) && WEXITSTATUS(st) == 0) ? 0 : -1;
+}
+
+static int prpl_tls_sserver_once(const char *addr, const char *cert, const char *key,
+                                 prpl_val_t handler) {
+    const char *openssl_bin = prpl_tls_resolve_openssl();
+    if (!openssl_bin || !prpl_tls_arg_safe(addr) || !prpl_tls_arg_safe(cert) ||
+        !prpl_tls_arg_safe(key))
+        return -1;
+    int in_p[2], out_p[2];
+    if (!prpl_tls_pipe_pair(in_p, out_p))
+        return -1;
     pid_t pid = fork();
     if (pid == 0) {
         dup2(in_p[0], STDIN_FILENO);
@@ -570,12 +640,7 @@ static int prpl_tls_sserver_once(const char *addr, const char *cert, const char 
     free(buf);
     close(in_p[1]);
     close(out_p[0]);
-    int st = 0;
-    pid_t waited;
-    do {
-        waited = waitpid(pid, &st, 0);
-    } while (waited < 0 && errno == EINTR);
-    if (waited != pid || !WIFEXITED(st) || WEXITSTATUS(st) != 0)
+    if (prpl_tls_wait_child(pid) != 0)
         return -1;
     return len > 0 ? 1 : 0;
 }
@@ -632,6 +697,7 @@ static prpl_val_t pv_std_http_serve_tls(const char *addr, prpl_val_t tls_opts, p
                 continue;
             break;
         }
+        prpl_http_set_cloexec(cfd);
         if (prpl_tls_handle_conn(ctx, cfd, handler))
             served++;
     }

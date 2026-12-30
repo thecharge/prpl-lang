@@ -198,7 +198,15 @@ static void pv_hmac_sha1_raw(const uint8_t *key, size_t klen, const uint8_t *dat
         memcpy(kpad, key, klen);
     }
     uint8_t inner_buf[192];
+    if (dlen > SIZE_MAX - 64u) {
+        memset(out, 0, 20u);
+        return;
+    }
     uint8_t *ibuf = (64u + dlen <= sizeof(inner_buf)) ? inner_buf : (uint8_t *)malloc(64u + dlen);
+    if (!ibuf) {
+        memset(out, 0, 20u);
+        return;
+    }
     for (size_t i = 0u; i < 64u; i++) {
         ibuf[i] = (uint8_t)(kpad[i] ^ 0x36u);
     }

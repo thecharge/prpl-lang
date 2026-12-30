@@ -1,0 +1,155 @@
+use `std/regex`
+
+type LowerName = text(3, 20) check(v => regex.is_match(`^[a-z]+$`, v), `lowercase only`)
+type SeatCount = int(1, 100)
+type Account = { name: LowerName, seats: SeatCount }
+type Window = { start: int(0, 23), finish: int(1, 24) } check(w => w.start < w.finish, `start must precede finish`)
+type NameOrInt = LowerName | int
+
+fn get_name(x: LowerName): text {
+    return x
+}
+
+fn make_name(raw: text): LowerName {
+    return raw
+}
+
+fn produce_window(a: int, b: int): Window {
+    return { start: a, finish: b }
+}
+
+fn accept_window(w: Window): int {
+    return w.finish - w.start
+}
+
+fn identity_window(w: Window): Window {
+    return w
+}
+
+fn build_account(raw: text, seats: SeatCount): Account {
+    let n: LowerName = raw
+    let acc: Account = { name: n, seats: seats }
+    return acc
+}
+
+@isolate
+fn iso_let_name(raw: text): text or Fault {
+    let n: LowerName = raw
+    return n
+}
+
+@isolate
+fn iso_call_name(raw: text): text or Fault {
+    return get_name(raw)
+}
+
+@isolate
+fn iso_return_name(raw: text): text or Fault {
+    let n = make_name(raw)
+    return n
+}
+
+@isolate
+fn iso_record_field(raw: text, seats: int): text or Fault {
+    let acc: Account = { name: raw, seats: seats }
+    return acc.name
+}
+
+@isolate
+fn iso_mut_reassign(raw: text): text or Fault {
+    let mut n: LowerName = `good`
+    n = raw
+    return n
+}
+
+@isolate
+fn iso_mut_record_field(raw: text): text or Fault {
+    let mut acc: Account = { name: `good`, seats: 5 }
+    acc.name = raw
+    return acc.name
+}
+
+@isolate
+fn iso_list_elem(raw: text): int or Fault {
+    let xs: LowerName[] = [raw]
+    return xs.len
+}
+
+@isolate
+fn iso_optional_name(raw: text?): text or Fault {
+    let opt: LowerName? = raw
+    return opt or `none`
+}
+
+@isolate
+fn iso_union_name(raw: text): text or Fault {
+    let u: NameOrInt = raw
+    return `ok`
+}
+
+@isolate
+fn iso_lambda_name(raw: text): text or Fault {
+    let f = (x: LowerName) => x
+    return f(raw)
+}
+
+@isolate
+fn iso_let_window(a: int, b: int): int or Fault {
+    let raw = { start: a, finish: b }
+    let w: Window = raw
+    return accept_window(w)
+}
+
+@isolate
+fn iso_return_window(a: int, b: int): int or Fault {
+    let w = produce_window(a, b)
+    let same = identity_window(w)
+    return accept_window(same)
+}
+
+@isolate
+fn iso_call_window(a: int(0, 23), b: int(1, 24)): int or Fault {
+    return accept_window({ start: a, finish: b })
+}
+
+@isolate
+fn iso_mut_window(next_start: int(0, 23)): int or Fault {
+    let mut w: Window = { start: 9, finish: 17 }
+    w.start = next_start
+    return accept_window(w)
+}
+
+test `named text check enforced at let, call, return, record, list, optional, union, lambda, and mutation` {
+    assert((iso_let_name(`good`) or ``) == `good`, `valid let passes`)
+    assert(is_err(iso_let_name(`BAD!`)), `invalid let faults`)
+    assert((iso_call_name(`good`) or ``) == `good`, `valid call passes`)
+    assert(is_err(iso_call_name(`BAD!`)), `invalid call faults`)
+    assert((iso_return_name(`good`) or ``) == `good`, `valid return passes`)
+    assert(is_err(iso_return_name(`BAD!`)), `invalid return faults`)
+    assert((iso_record_field(`good`, 10) or ``) == `good`, `valid record field passes`)
+    assert(is_err(iso_record_field(`BAD!`, 10)), `invalid record field faults`)
+    assert((iso_mut_reassign(`alpha`) or ``) == `alpha`, `valid mut reassign passes`)
+    assert(is_err(iso_mut_reassign(`BAD!`)), `invalid mut reassign faults`)
+    assert((iso_mut_record_field(`alpha`) or ``) == `alpha`, `valid mut field passes`)
+    assert(is_err(iso_mut_record_field(`BAD!`)), `invalid mut field faults`)
+    assert((iso_list_elem(`good`) or -1) == 1, `valid list element passes`)
+    assert(is_err(iso_list_elem(`BAD!`)), `invalid list element faults`)
+    assert((iso_optional_name(null) or ``) == `none`, `null optional passes`)
+    assert((iso_optional_name(`good`) or ``) == `good`, `valid optional passes`)
+    assert(is_err(iso_optional_name(`BAD!`)), `invalid optional faults`)
+    assert((iso_union_name(`good`) or ``) == `ok`, `valid union member passes`)
+    assert(is_err(iso_union_name(`BAD!`)), `invalid union member faults`)
+    assert((iso_lambda_name(`good`) or ``) == `good`, `valid lambda param passes`)
+    assert(is_err(iso_lambda_name(`BAD!`)), `invalid lambda param faults`)
+}
+
+test `multi-field record check enforced at let, call, return, and field mutation` {
+    assert((iso_let_window(9, 17) or -1) == 8, `valid window let passes`)
+    assert(is_err(iso_let_window(17, 9)), `invalid window let faults`)
+    assert((iso_return_window(9, 17) or -1) == 8, `valid window return passes`)
+    assert(is_err(iso_return_window(17, 9)), `invalid window return faults`)
+    assert((iso_call_window(9, 17) or -1) == 8, `valid window call passes`)
+    assert(is_err(iso_call_window(17, 9)), `invalid window call faults`)
+    assert((iso_mut_window(10) or -1) == 7, `valid window mutation passes`)
+    assert(is_err(iso_mut_window(20)), `invalid window mutation faults`)
+}

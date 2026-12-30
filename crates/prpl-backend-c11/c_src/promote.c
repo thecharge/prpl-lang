@@ -25,7 +25,7 @@ static prpl_vrec_t *prpl_promote_record(prpl_vrec_t *source) {
 static prpl_vlist_t *prpl_promote_list(prpl_vlist_t *source) {
     if (!source)
         return NULL;
-#if !defined(PRPL_EMBEDDED_NO_STD) && !defined(PRPL_WASM_FREESTANDING)
+#if !defined(PRPL_WASM_FREESTANDING)
     if (source->packing) {
         prpl_vlist_t *copy = pv_list_alloc(0);
         copy->packing = source->packing;
@@ -227,17 +227,61 @@ static void prpl_commit_handles(prpl_change *changes) {
     }
 }
 
+#ifdef PRPL_EMBEDDED_NO_STD
+static bool prpl_val_is_scalar(prpl_val_t v) {
+    return v.tag == PV_NULL || v.tag == PV_INT || v.tag == PV_UINT || v.tag == PV_FLOAT ||
+           v.tag == PV_BOOL || v.tag == PV_QTY;
+}
+
+static prpl_val_t prpl_embedded_scope_commit(prpl_scope *scope, prpl_val_t result) {
+    if (scope->changes) {
+        prpl_restore_handles(scope->changes);
+        return result;
+    }
+    size_t mark_used = scope->parent.mark.used;
+    size_t before = prpl_slab_offset;
+    if (before <= mark_used)
+        return result;
+    if (prpl_val_is_scalar(result)) {
+        prpl_arena_rewind(scope->parent.mark);
+        return result;
+    }
+    prpl_unwind_frame_t guard = {.prev = g_prpl_unwind};
+    prpl_enter_frame(&guard);
+    prpl_val_t staged = result;
+    if (setjmp(guard.jb) == 0)
+        staged = prpl_promote(result);
+    g_prpl_unwind = guard.prev;
+    if (g_prpl_in_fault) {
+        prpl_arena_rewind(scope->parent.mark);
+        prpl_rethrow_fault();
+        return pv_null();
+    }
+    size_t after = prpl_slab_offset;
+    size_t kept = after > before ? after - before : 0u;
+    if (kept == 0u) {
+        prpl_arena_rewind(scope->parent.mark);
+        return staged;
+    }
+    if (mark_used + kept <= before) {
+        prpl_arena_rewind(scope->parent.mark);
+        return prpl_promote(staged);
+    }
+    return staged;
+}
+#endif
+
 static prpl_val_t prpl_scope_end(prpl_scope *scope, prpl_val_t result, bool commit) {
     prpl_current_scope = scope->outer;
     prpl_active_scope_ptr = prpl_current_scope;
     --prpl_depth;
     prpl_restore_handles(scope->changes);
 #ifdef PRPL_EMBEDDED_NO_STD
-    if (!commit)
+    if (!commit) {
         prpl_arena_rewind(scope->parent.mark);
-    else
-        prpl_restore_handles(scope->changes);
-    return result;
+        return result;
+    }
+    return prpl_embedded_scope_commit(scope, result);
 #else
     prpl_storage child = prpl_storage_take();
     prpl_storage_restore(scope->parent);

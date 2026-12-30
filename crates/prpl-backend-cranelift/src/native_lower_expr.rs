@@ -1,6 +1,7 @@
 //! Expression, builtin, and `std/*` method lowering into Cranelift CLIF SSA.
 
 use crate::native_abi::clif_type;
+use crate::native_consts::NativeConst;
 use crate::native_lower::NativeLowerer;
 use cranelift_codegen::ir::condcodes::{FloatCC, IntCC};
 use cranelift_codegen::ir::{InstBuilder, TrapCode, Value, types};
@@ -20,7 +21,7 @@ impl NativeLowerer<'_, '_> {
             )),
             PirExpr::Text(s) => self.lower_text_lit(s),
             PirExpr::Format(parts) => self.lower_format(parts),
-            PirExpr::Var(name, ty) => Ok(self.lower_var(name, ty)),
+            PirExpr::Var(name, ty) => self.lower_var(name, ty),
             PirExpr::Unary { op, expr, .. } => self.lower_unary(*op, expr),
             PirExpr::Binary {
                 op,
@@ -114,14 +115,27 @@ impl NativeLowerer<'_, '_> {
         Ok((result, Ty::Text))
     }
 
-    fn lower_var(&mut self, name: &str, ty: &Ty) -> (Value, Ty) {
+    fn lower_var(&mut self, name: &str, ty: &Ty) -> Result<(Value, Ty), String> {
+        if !self.vars.contains_key(name)
+            && let Some(mc) = self.env.module_consts.get(name)
+        {
+            return match mc {
+                NativeConst::Int(n) => Ok((self.builder.ins().iconst(types::I64, *n), Ty::Int)),
+                NativeConst::Float(f) => Ok((self.builder.ins().f64const(*f), Ty::Float)),
+                NativeConst::Bool(b) => Ok((
+                    self.builder.ins().iconst(types::I64, i64::from(*b)),
+                    Ty::Bool,
+                )),
+                NativeConst::Text(s) => self.lower_text_lit(s),
+            };
+        }
         let eff_ty = self
             .var_tys
             .get(name)
             .cloned()
             .unwrap_or_else(|| ty.clone());
         let var = self.var_for(name, &eff_ty);
-        (self.builder.use_var(var), eff_ty)
+        Ok((self.builder.use_var(var), eff_ty))
     }
 
     fn lower_unary(&mut self, op: UnaryOp, expr: &PirExpr) -> Result<(Value, Ty), String> {

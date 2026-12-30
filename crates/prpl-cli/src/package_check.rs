@@ -19,6 +19,7 @@ struct PackagePolicy {
     memory: Option<(String, prpl_pkg::MemoryContract)>,
     level: u8,
     hatches: Vec<(PathBuf, usize)>,
+    mutation_hatches: Vec<(PathBuf, usize)>,
 }
 
 struct SourceChecks {
@@ -77,6 +78,7 @@ impl SourceChecks {
                 memory: manifest.as_ref().and_then(memory_contract),
                 level,
                 hatches: Vec::new(),
+                mutation_hatches: Vec::new(),
             }
         });
         let file = source.path.display().to_string();
@@ -94,11 +96,14 @@ impl SourceChecks {
         self.permissions.collect(owner, declarations, &file);
         let (meta, issues) = check_declarations(declarations, &policy.config, policy.level, &file);
         self.diags.extend(issues);
-        policy.hatches.extend(
-            meta.escape_hatches
-                .into_iter()
-                .map(|h| (source.path.to_path_buf(), h.line)),
-        );
+        for hatch in meta.escape_hatches {
+            let entry = (source.path.to_path_buf(), hatch.line);
+            if hatch.kind == "allow_mutation" {
+                policy.mutation_hatches.push(entry);
+            } else {
+                policy.hatches.push(entry);
+            }
+        }
     }
 
     fn link(
@@ -131,13 +136,15 @@ impl SourceChecks {
         self.diags.extend(self.permissions.finish());
         for policy in self.policies.into_values() {
             let max = policy.config.max_escape_hatches;
-            if let Some((path, line)) = policy.hatches.get(max) {
-                self.diags.push(prpl_diag::compliance::escape_limit(
-                    path.display().to_string(),
-                    *line,
-                    policy.hatches.len(),
-                    max,
-                ));
+            for bucket in [&policy.hatches, &policy.mutation_hatches] {
+                if let Some((path, line)) = bucket.get(max) {
+                    self.diags.push(prpl_diag::compliance::escape_limit(
+                        path.display().to_string(),
+                        *line,
+                        bucket.len(),
+                        max,
+                    ));
+                }
             }
         }
         self.diags
@@ -253,6 +260,7 @@ fn build_entry_checks(
         config: config.clone(),
         memory,
         hatches: Vec::new(),
+        mutation_hatches: Vec::new(),
     };
     let checks = SourceChecks {
         permissions,

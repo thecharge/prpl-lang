@@ -1,4 +1,10 @@
 /* Pure RFC 3986 URL, query, cookie, CORS, and RFC 6455 WebSocket helpers for std/http. */
+#if !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__) && !defined(_WIN32)
+#include <fcntl.h>
+#if defined(__linux__)
+#include <sys/syscall.h>
+#endif
+#endif
 
 #ifdef __wasm__
 static const char *prpl_url_memchr(const void *s, int c, size_t n) {
@@ -165,9 +171,27 @@ static void prpl_url_lower_scheme(const char *raw, const char *sep, prpl_sbuf_t 
     }
 }
 
+static bool prpl_url_is_alpha(unsigned char c) {
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+}
+
+static bool prpl_url_is_scheme_cont(unsigned char c) {
+    return prpl_url_is_alpha(c) || (c >= '0' && c <= '9') || c == '+' || c == '-' || c == '.';
+}
+
+static bool prpl_url_scheme_ok(const char *raw, const char *sep) {
+    if (sep <= raw || !prpl_url_is_alpha((unsigned char)raw[0]))
+        return false;
+    for (const char *p = raw + 1; p < sep; ++p) {
+        if (!prpl_url_is_scheme_cont((unsigned char)*p))
+            return false;
+    }
+    return true;
+}
+
 static prpl_val_t prpl_http_url_parse(const char *raw) {
     const char *sep = strstr(raw, "://");
-    if (!sep || sep == raw)
+    if (!sep || !prpl_url_scheme_ok(raw, sep))
         return prpl_http_util_err();
     prpl_sbuf_t scheme = {0}, user = {0}, pass = {0}, host = {0}, path = {0}, query = {0},
                 frag = {0};
@@ -375,56 +399,108 @@ static prpl_val_t prpl_http_parse_cookies(const char *hdr) {
     return rec;
 }
 
+static bool prpl_http_field_ctl_bad(prpl_val_t v, bool reject_semi) {
+    const char *s = pv_to_str(v);
+    size_t len = (v.tag == PV_TEXT && v.as.s) ? pv_text_bytes(v) : strlen(s);
+    for (size_t i = 0u; i < len; ++i) {
+        unsigned char c = (unsigned char)s[i];
+        if (c == '\0' || c == '\r' || c == '\n' || c == 0x7Fu)
+            return true;
+        if (reject_semi && (c < 0x20u || c == ';'))
+            return true;
+        if (!reject_semi && c < 0x20u && c != '\t')
+            return true;
+    }
+    return false;
+}
+
+static bool prpl_cookie_name_ok(prpl_val_t v) {
+    const char *s = pv_to_str(v);
+    size_t len = (v.tag == PV_TEXT && v.as.s) ? pv_text_bytes(v) : strlen(s);
+    if (len == 0u)
+        return false;
+    for (size_t i = 0u; i < len; ++i) {
+        unsigned char c = (unsigned char)s[i];
+        if (c <= 0x20u || c >= 0x7Fu || c == ';' || c == '=')
+            return false;
+    }
+    return true;
+}
+
+static bool prpl_cookie_append_opt(prpl_sbuf_t *out, prpl_val_t o, const char *key,
+                                   const char *prefix) {
+    prpl_val_t v = pv_rec_get_field(o, key);
+    if (v.tag != PV_TEXT || !v.as.s || !v.as.s[0])
+        return true;
+    if (prpl_http_field_ctl_bad(v, true))
+        return false;
+    sb_append(out, prefix);
+    sb_append(out, v.as.s);
+    return true;
+}
+
+static bool prpl_cookie_append_attrs(prpl_sbuf_t *out, prpl_val_t o) {
+    if (!prpl_cookie_append_opt(out, o, "path", "; Path=") ||
+        !prpl_cookie_append_opt(out, o, "domain", "; Domain="))
+        return false;
+    prpl_val_t ma = pv_rec_get_field(o, "max_age");
+    if (ma.tag == PV_INT) {
+        char b[32];
+        snprintf(b, sizeof(b), "; Max-Age=%" PRId64, ma.as.i);
+        sb_append(out, b);
+    }
+    if (pv_truthy(pv_rec_get_field(o, "http_only")))
+        sb_append(out, "; HttpOnly");
+    if (pv_truthy(pv_rec_get_field(o, "secure")))
+        sb_append(out, "; Secure");
+    return prpl_cookie_append_opt(out, o, "same_site", "; SameSite=");
+}
+
 static prpl_val_t prpl_http_set_cookie(int argc, const prpl_val_t *argv) {
+    if (argc < 1 || !prpl_cookie_name_ok(argv[0]))
+        return prpl_http_util_err();
+    if (argc >= 2 && prpl_http_field_ctl_bad(argv[1], true))
+        return prpl_http_util_err();
     prpl_sbuf_t out = {0};
-    sb_append(&out, argc >= 1 ? pv_to_str(argv[0]) : "");
+    sb_append(&out, pv_to_str(argv[0]));
     sb_append_n(&out, "=", 1u);
     sb_append(&out, argc >= 2 ? pv_to_str(argv[1]) : "");
-    if (argc >= 3 && argv[2].tag == PV_REC && argv[2].as.rec) {
-        prpl_val_t o = argv[2];
-        const char *path = prpl_rec_str_or(o, "path", "");
-        if (path[0]) {
-            sb_append(&out, "; Path=");
-            sb_append(&out, path);
-        }
-        const char *dom = prpl_rec_str_or(o, "domain", "");
-        if (dom[0]) {
-            sb_append(&out, "; Domain=");
-            sb_append(&out, dom);
-        }
-        prpl_val_t ma = pv_rec_get_field(o, "max_age");
-        if (ma.tag == PV_INT) {
-            char b[32];
-            snprintf(b, sizeof(b), "; Max-Age=%" PRId64, ma.as.i);
-            sb_append(&out, b);
-        }
-        if (pv_truthy(pv_rec_get_field(o, "http_only")))
-            sb_append(&out, "; HttpOnly");
-        if (pv_truthy(pv_rec_get_field(o, "secure")))
-            sb_append(&out, "; Secure");
-        const char *ss = prpl_rec_str_or(o, "same_site", "");
-        if (ss[0]) {
-            sb_append(&out, "; SameSite=");
-            sb_append(&out, ss);
-        }
-    }
+    if (argc >= 3 && argv[2].tag == PV_REC && argv[2].as.rec &&
+        !prpl_cookie_append_attrs(&out, argv[2]))
+        return prpl_http_util_err();
     return pv_text(out.data ? out.data : "");
+}
+
+static bool prpl_cors_opt_str(prpl_val_t o, const char *key, const char *def, const char **out) {
+    *out = def;
+    if (o.tag != PV_REC || !o.as.rec)
+        return true;
+    prpl_val_t v = pv_rec_get_field(o, key);
+    if (v.tag != PV_TEXT || !v.as.s || !v.as.s[0])
+        return true;
+    if (prpl_http_field_ctl_bad(v, false))
+        return false;
+    *out = v.as.s;
+    return true;
 }
 
 static prpl_val_t prpl_http_cors_headers(int argc, const prpl_val_t *argv) {
     prpl_val_t o = (argc >= 1 && argv[0].tag == PV_REC) ? argv[0] : pv_null();
-    const char *origin = o.tag == PV_REC ? prpl_rec_str_or(o, "origin", "*") : "*";
-    const char *methods =
-        o.tag == PV_REC ? prpl_rec_str_or(o, "methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-                        : "GET, POST, PUT, PATCH, DELETE, OPTIONS";
-    const char *headers = o.tag == PV_REC
-                              ? prpl_rec_str_or(o, "headers", "Content-Type, Authorization")
-                              : "Content-Type, Authorization";
+    const char *origin = "*";
+    const char *methods = "GET, POST, PUT, PATCH, DELETE, OPTIONS";
+    const char *headers = "Content-Type, Authorization";
+    if (!prpl_cors_opt_str(o, "origin", "*", &origin) ||
+        !prpl_cors_opt_str(o, "methods", methods, &methods) ||
+        !prpl_cors_opt_str(o, "headers", headers, &headers))
+        return prpl_http_util_err();
+    bool creds = o.tag == PV_REC && pv_truthy(pv_rec_get_field(o, "credentials"));
+    if (creds && strcmp(origin, "*") == 0)
+        return prpl_http_util_err();
     prpl_val_t rec = pv_rec_new();
     pv_rec_set_mut(rec.as.rec, "Access-Control-Allow-Origin", pv_text(prpl_rt_strdup(origin)));
     pv_rec_set_mut(rec.as.rec, "Access-Control-Allow-Methods", pv_text(prpl_rt_strdup(methods)));
     pv_rec_set_mut(rec.as.rec, "Access-Control-Allow-Headers", pv_text(prpl_rt_strdup(headers)));
-    if (o.tag == PV_REC && pv_truthy(pv_rec_get_field(o, "credentials")))
+    if (creds)
         pv_rec_set_mut(rec.as.rec, "Access-Control-Allow-Credentials", pv_text("true"));
     return rec;
 }
@@ -517,6 +593,31 @@ static prpl_val_t prpl_http_ws_accept_key(const char *key) {
     return pv_text(prpl_rt_strdup(out));
 }
 
+static void prpl_ws_random_mask(uint8_t key[4]) {
+#if defined(__linux__) && !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__)
+    ssize_t got = syscall(SYS_getrandom, key, 4u, 0u);
+    if (got == 4)
+        return;
+#endif
+#if !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__) && !defined(_WIN32)
+    int fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+    if (fd >= 0) {
+        ssize_t n = read(fd, key, 4u);
+        close(fd);
+        if (n == 4)
+            return;
+    }
+#endif
+    static uint32_t fallback_state = 0x9E3779B9u;
+    fallback_state ^= fallback_state << 13;
+    fallback_state ^= fallback_state >> 17;
+    fallback_state ^= fallback_state << 5;
+    key[0] = (uint8_t)(fallback_state & 0xFFu);
+    key[1] = (uint8_t)((fallback_state >> 8) & 0xFFu);
+    key[2] = (uint8_t)((fallback_state >> 16) & 0xFFu);
+    key[3] = (uint8_t)((fallback_state >> 24) & 0xFFu);
+}
+
 static prpl_val_t prpl_http_ws_frame_encode(int argc, const prpl_val_t *argv) {
     uint8_t op = (argc >= 1 && argv[0].tag == PV_INT) ? (uint8_t)(argv[0].as.i & 0x0F) : 1u;
     const char *payload = argc >= 2 ? pv_to_str(argv[1]) : "";
@@ -536,8 +637,9 @@ static prpl_val_t prpl_http_ws_frame_encode(int argc, const prpl_val_t *argv) {
         for (int s = 56; s >= 0; s -= 8)
             pv_list_push_mut(list.as.list, pv_int((int64_t)(((uint64_t)plen >> s) & 0xFFu)));
     }
-    static const uint8_t key[4] = {0x37u, 0xFAu, 0x21u, 0x3Du};
     if (masked) {
+        uint8_t key[4];
+        prpl_ws_random_mask(key);
         for (int i = 0; i < 4; ++i)
             pv_list_push_mut(list.as.list, pv_int((int64_t)key[i]));
         for (size_t i = 0u; i < plen; ++i)

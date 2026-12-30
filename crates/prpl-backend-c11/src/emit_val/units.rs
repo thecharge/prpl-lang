@@ -139,7 +139,7 @@ fn dependencies(emitter: &ValEmitter<'_>) -> BTreeMap<String, BTreeSet<String>> 
     }
 }
 
-const MIN_SHARD_FUNCTIONS: usize = 12;
+const MIN_SHARD_FUNCTIONS: usize = 64;
 
 pub(super) fn finalize_boxed_shards(
     emitter: &mut ValEmitter<'_>,
@@ -222,8 +222,18 @@ pub(crate) fn emit_units(module: &PirModule) -> Result<NativeUnits, String> {
             let signature = unboxed::signature(name, &emitter.unboxed_sigs[name], true);
             let _ = writeln!(source, "{signature};");
         }
+        let mut unit_tables = BTreeSet::new();
+        unboxed::consts::used_tables_in_fn(function, &emitter.module_consts, &mut unit_tables);
+        unboxed::consts::emit_extern_decls(&mut source, &emitter.module_consts, &unit_tables);
         let sig = &emitter.unboxed_sigs[&function.name];
-        unboxed::emit_native_body(&mut source, function, sig, &emitter.unboxed_sigs, true);
+        unboxed::emit_native_body(
+            &mut source,
+            function,
+            sig,
+            &emitter.unboxed_sigs,
+            &emitter.module_consts,
+            true,
+        );
         functions.push((function.name.clone(), source));
     }
     let mut entry = emitter.emit_all(None, HOSTED_HEADERS, false)?;
@@ -423,13 +433,13 @@ fn weight(x: int): int { return adjust(x) }
     #[test]
     fn boxed_functions_shard_deterministically_and_isolate_single_function_edits() {
         let mut src = String::new();
-        for i in 0..16 {
+        for i in 0..70 {
             let _ = writeln!(
                 src,
                 "fn fmt_{i}(x: text): text {{\n    let items = [x, `v{i}`]\n    return items[0] + `:` + items[1]\n}}"
             );
         }
-        src.push_str("print(fmt_0(`a`) + `,` + fmt_15(`b`))\n");
+        src.push_str("print(fmt_0(`a`) + `,` + fmt_69(`b`))\n");
         let emit = |code: &str| {
             let parsed = prpl_syntax::parse(code, "sharded.prpl");
             assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
@@ -462,5 +472,28 @@ fn weight(x: int): int { return adjust(x) }
             1,
             "expected 1 changed shard, got {changed:?}"
         );
+    }
+
+    #[test]
+    fn typical_medium_programs_stay_single_tu_without_sharding() {
+        let mut src = String::from("let shared = 7\n");
+        for i in 0..24 {
+            let _ = writeln!(
+                src,
+                "fn helper_{i}(x: text): text {{ return x + `:{i}` + text(shared) }}"
+            );
+        }
+        src.push_str("print(helper_0(`ok`) + helper_23(`done`))\n");
+        let parsed = prpl_syntax::parse(&src, "medium.prpl");
+        assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+        let checked = prpl_check::check_program(&parsed.program, "medium.prpl");
+        assert!(checked.diags.is_empty(), "{:?}", checked.diags);
+        let pir = prpl_pir::lower_program(&parsed.program, &checked);
+        let units = emit_units(&pir).unwrap();
+        assert!(
+            !units.functions.iter().any(|(n, _)| n.starts_with("shard_")),
+            "24-fn program must not split into boxed shards"
+        );
+        assert!(units.entry.contains("static prpl_val_t prpl_v_shared;"));
     }
 }

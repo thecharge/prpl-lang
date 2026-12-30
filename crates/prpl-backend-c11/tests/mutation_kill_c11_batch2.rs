@@ -40,7 +40,7 @@ fn emit_units_shards_std_bridged_calls_and_inlines_below_threshold() {
     assert!(small.entry.contains("sm_0"));
 
     let mut large_src = String::from("use `std/json`\n");
-    for i in 0..24 {
+    for i in 0..72 {
         let _ = writeln!(
             large_src,
             "fn lg_{i}(x: text): text {{ return json.format(x) }}"
@@ -386,14 +386,14 @@ fn unicode_case_inline_vs_separate_units() {
 #[test]
 fn sharded_units_exact_threshold_and_bridges() {
     let mut below = String::from("let shared = 1\n");
-    for i in 0..11 {
+    for i in 0..63 {
         let _ = writeln!(
             below,
             "fn b_{i}(x: text): text {{ return x + `!` + text(shared) }}"
         );
     }
     below.push_str("print(b_0(`a`))\n");
-    let u_below = emit_units_src(&below, "below_12.prpl");
+    let u_below = emit_units_src(&below, "below_64.prpl");
     assert!(
         !u_below
             .functions
@@ -405,20 +405,20 @@ fn sharded_units_exact_threshold_and_bridges() {
     let mut exact = String::from(
         "use `std/json`\nlet shared = 1\nfn ov(x: int): int { return x + shared }\nfn ov(x: text): text { return x + `!` }\n",
     );
-    for i in 0..10 {
+    for i in 0..62 {
         let _ = writeln!(
             exact,
             "fn s_{i}(x: text): text {{ return json.format(x) + text(shared) }}"
         );
     }
     exact.push_str("print(s_0(`a`), ov(1), ov(`b`))\n");
-    let u_exact = emit_units_src(&exact, "exact_12.prpl");
+    let u_exact = emit_units_src(&exact, "exact_64.prpl");
     let shards: Vec<&(String, String)> = u_exact
         .functions
         .iter()
         .filter(|(n, _)| n.starts_with("shard_"))
         .collect();
-    assert_eq!(shards.len(), 2, "12 fns must produce exactly 2 shards");
+    assert_eq!(shards.len(), 2, "64 fns must produce exactly 2 shards");
     for marker in [
         "\nprpl_val_t prpl_v_shared;\n",
         "\nprpl_val_t prpl_fn_ov(prpl_vrec_t *_env",
@@ -447,22 +447,22 @@ fn sharded_units_exact_threshold_and_bridges() {
 fn sharded_units_non_shardable_drain_and_lambdas() {
     let mut drained =
         String::from("fn gen0(): yield int { yield 1 }\nfn gen1(): yield int { yield 2 }\n");
-    for i in 0..10 {
+    for i in 0..62 {
         let _ = writeln!(drained, "fn d_{i}(x: text): text {{ return x + `!` }}");
     }
     drained.push_str("print(d_0(`a`))\n");
-    let u_drained = emit_units_src(&drained, "drained_10.prpl");
+    let u_drained = emit_units_src(&drained, "drained_62.prpl");
     assert!(
         !u_drained
             .functions
             .iter()
             .any(|(n, _)| n.starts_with("shard_")),
-        "10 shardable fns (< 12) must drain back into entry"
+        "62 shardable fns (< 64) must drain back into entry"
     );
     assert!(u_drained.entry.contains("prpl_fn_d_0"));
 
     let mut with_lam = String::new();
-    for i in 0..12 {
+    for i in 0..64 {
         let _ = writeln!(
             with_lam,
             "fn l_{i}(x: text): text {{\nlet f = (s: text) => s + `!`\nreturn f(x)\n}}"
@@ -592,7 +592,7 @@ fn record_guard_and_yield_loop_rewind_distinguish_scratch() {
 #[test]
 fn sharded_cap_workers_use_unique_function_prefixed_names() {
     let mut src = String::new();
-    for i in 0..10 {
+    for i in 0..62 {
         let _ = writeln!(src, "fn pad_{i}(x: int): int {{ return x + {i} }}");
     }
     src.push_str(

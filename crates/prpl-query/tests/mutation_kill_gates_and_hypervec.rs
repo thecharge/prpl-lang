@@ -347,7 +347,14 @@ fn fail_closed_triage_combines_fuzz_crashes_advisories_and_non_trivial_clones() 
         )
         .unwrap();
     record_over_cc_fn(&store, "src/big.rs");
-    for (name, lines) in [("small1", 7), ("large1", 12), ("large2", 12)] {
+    for (name, cc, lines) in [
+        ("small1", 2, 7),
+        ("oneline1", 2, 1),
+        ("wrapper1", 1, 14),
+        ("wrapper2", 1, 14),
+        ("large1", 2, 8),
+        ("large2", 2, 8),
+    ] {
         store
             .record_edge(
                 &[
@@ -358,7 +365,7 @@ fn fail_closed_triage_combines_fuzz_crashes_advisories_and_non_trivial_clones() 
                     "fnlen_bucket:ok",
                     "nesting_bucket:ok",
                 ],
-                1,
+                cc,
                 lines,
             )
             .unwrap();
@@ -371,6 +378,9 @@ fn fail_closed_triage_combines_fuzz_crashes_advisories_and_non_trivial_clones() 
     store
         .flush_vectors(&[
             vec_rec("fn:src/c.rs::small1", v1, "hs1"),
+            vec_rec("fn:src/c.rs::oneline1", v1, "ho1"),
+            vec_rec("fn:src/c.rs::wrapper1", v1, "hw1"),
+            vec_rec("fn:src/c.rs::wrapper2", v1, "hw2"),
             vec_rec("fn:src/c.rs::large1", v1, "hl1"),
             vec_rec("fn:src/c.rs::large2", v2, "hl2"),
         ])
@@ -392,11 +402,14 @@ fn fail_closed_triage_combines_fuzz_crashes_advisories_and_non_trivial_clones() 
     assert!(triage.iter().any(|e| {
         e.rule == "clone_candidate" && e.subject.contains("large1") && e.subject.contains("large2")
     }));
-    assert!(
-        !triage
-            .iter()
-            .any(|e| e.rule == "clone_candidate" && e.subject.contains("small1"))
-    );
+    for excluded in ["small1", "oneline1", "wrapper1", "wrapper2"] {
+        assert!(
+            !triage
+                .iter()
+                .any(|e| e.rule == "clone_candidate" && e.subject.contains(excluded)),
+            "trivial helper {excluded} leaked into triage: {triage:?}"
+        );
+    }
 }
 
 #[test]
@@ -464,4 +477,73 @@ fn perf_strategy_caps_complexity_fanout_and_type2_clusters() {
         .collect();
     assert_eq!(t2.len(), 1);
     assert!(t2[0].detail.contains("3 alpha-normalized"));
+}
+
+#[test]
+fn triage_filters_trivial_wrappers_before_topk_clone_scoring() {
+    let (ws, mut store) = setup_gate_ws("triage_trivial_filter");
+    let mut v_triv = [0i8; HYPERVEC_DIM];
+    v_triv[0] = 100;
+    let mut v_real_a = [0i8; HYPERVEC_DIM];
+    v_real_a[2] = 100;
+    let mut v_real_b = [0i8; HYPERVEC_DIM];
+    v_real_b[2] = 100;
+    v_real_b[3] = 5;
+
+    let mut vecs = Vec::new();
+    for i in 0..20 {
+        let key = format!("fn:crates/prpl-diag/src/m.rs::diag_{i}");
+        let lines = if i % 2 == 0 { 1 } else { 14 };
+        store
+            .record_edge(
+                &[
+                    EDGE_IDX_FN,
+                    "file:crates/prpl-diag/src/m.rs",
+                    &key,
+                    "cc_bucket:ok",
+                    "fnlen_bucket:ok",
+                    "nesting_bucket:ok",
+                ],
+                1,
+                lines,
+            )
+            .unwrap();
+        vecs.push(vec_rec(&key, v_triv, &format!("h_diag_{i}")));
+    }
+    for (name, vec, hash) in [
+        ("real_a", v_real_a, "h_real_a"),
+        ("real_b", v_real_b, "h_real_b"),
+    ] {
+        let key = format!("fn:crates/real/src/lib.rs::{name}");
+        store
+            .record_edge(
+                &[
+                    EDGE_IDX_FN,
+                    "file:crates/real/src/lib.rs",
+                    &key,
+                    "cc_bucket:ok",
+                    "fnlen_bucket:ok",
+                    "nesting_bucket:ok",
+                ],
+                3,
+                12,
+            )
+            .unwrap();
+        vecs.push(vec_rec(&key, vec, hash));
+    }
+    store.flush_vectors(&vecs).unwrap();
+
+    let triage = store
+        .query_fail_closed_triage(ws.path(), "comp1", 10)
+        .unwrap();
+    let clones: Vec<_> = triage
+        .iter()
+        .filter(|e| e.rule == "clone_candidate")
+        .collect();
+    assert_eq!(clones.len(), 1, "expected only real clone: {clones:?}");
+    assert!(
+        clones[0].subject.contains("real_a") && clones[0].subject.contains("real_b"),
+        "unexpected clone subject: {:?}",
+        clones[0]
+    );
 }

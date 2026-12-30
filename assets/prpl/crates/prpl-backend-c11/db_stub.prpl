@@ -1,0 +1,5 @@
+use `std/db`
+
+fn main() {
+    let _ = db.exec(`invalid`, `SELECT 1`)
+}

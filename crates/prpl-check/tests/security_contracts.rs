@@ -93,3 +93,50 @@ fn static_rules_still_cover_dead_code() {
         ["E035"]
     );
 }
+
+#[test]
+fn level3_escape_hatch_budget_separates_allow_mutation_from_extern_ffi() {
+    use prpl_check::compliance::check_compliance_and_security_at_level;
+
+    let build_src = |extern_count: usize, mut_count: usize| -> String {
+        let mut lines = Vec::new();
+        for i in 0..extern_count {
+            lines.push(format!("@allow_unsafe(`audited ffi call {i}`)"));
+            lines.push(format!("extern fn ffi_{i}(x: i64): i64"));
+        }
+        for i in 0..mut_count {
+            lines.push(format!("@allow_mutation(`bounded loop sum {i}`)"));
+            lines.push(format!(
+                "fn sum_{i}(n: int): int {{ let mut acc = 0\n    for k in 0..n {{ acc += k }}\n    return acc }}"
+            ));
+        }
+        lines.join("\n")
+    };
+
+    let check_l3 = |extern_count: usize, mut_count: usize| -> Vec<String> {
+        let src = build_src(extern_count, mut_count);
+        let parsed = prpl_syntax::parse(&src, "ffi_l3.prpl");
+        assert!(parsed.diags.is_empty(), "{src}\n{:?}", parsed.diags);
+        check_compliance_and_security_at_level(
+            &parsed.program,
+            &ComplianceConfig::default(),
+            3,
+            "ffi_l3.prpl",
+        )
+        .1
+        .into_iter()
+        .map(|d| d.code)
+        .collect()
+    };
+
+    // 3 extern fn + 1 @allow_mutation loop sum passes Level 3.
+    assert!(check_l3(3, 1).is_empty());
+    // Exact boundary: 3 extern fn + 3 @allow_mutation passes Level 3.
+    assert!(check_l3(3, 3).is_empty());
+    // 4 extern fn exceeds the Level 3 unsafe escape-hatch budget of 3.
+    assert_eq!(check_l3(4, 0), ["E019"]);
+    // 3 extern fn + 4 @allow_mutation exceeds the Level 3 mutation budget of 3.
+    assert_eq!(check_l3(3, 4), ["E019"]);
+    // 4 of each reports E019 for both independent budgets.
+    assert_eq!(check_l3(4, 4), ["E019", "E019"]);
+}

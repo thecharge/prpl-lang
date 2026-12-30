@@ -284,9 +284,16 @@ pub(crate) enum StreamStage {
     Map { func: Value, line: usize },
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) enum StreamHttpSink {
+    Chunked(std::net::TcpStream),
+    Sse(std::net::TcpStream),
+}
+
 pub(crate) struct StreamConsumer {
     parent: Option<Box<StreamConsumer>>,
     yield_guard: Option<prpl_syntax::range_guard::Guard>,
+    yield_check_ty: Option<prpl_syntax::ast::TypeExpr>,
     // A return in the consuming loop belongs to its caller, outside the generator.
     returned: Option<Control>,
     level: usize,
@@ -296,6 +303,8 @@ pub(crate) struct StreamConsumer {
     pub(crate) stages: Vec<StreamStage>,
     pub(crate) out: Vec<Value>,
     pub(crate) for_loop: Option<(Pattern, Block, usize)>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) http_sink: Option<StreamHttpSink>,
 }
 
 pub(crate) struct Vm<'a> {
@@ -306,8 +315,9 @@ pub(crate) struct Vm<'a> {
     pub(crate) modules: BTreeMap<String, LoadedModule>,
     pub(crate) standard_receivers: BTreeMap<String, std::collections::BTreeSet<prpl_syntax::Span>>,
     pub(crate) scopes: Vec<Bindings<Value>>,
+    pub(crate) check_types: Vec<BTreeMap<String, crate::validate::checks::CheckBinding>>,
     // The first local scope of this call. Callers' parameters are not lexical bindings.
-    call_base: usize,
+    pub(crate) call_base: usize,
     call_depth: usize,
     pub(crate) globals_index: usize,
     pub(crate) yield_buf: Option<Vec<Value>>,
@@ -566,6 +576,7 @@ impl<'a> Vm<'a> {
             modules: BTreeMap::new(),
             standard_receivers: BTreeMap::new(),
             scopes: vec![Bindings::default()],
+            check_types: vec![BTreeMap::new()],
             call_base: 0,
             call_depth: 0,
             globals_index: 0,

@@ -232,3 +232,70 @@ fn websocket_frames_all_lengths_and_multipart_edge_cases() {
         ("k", "val", "text/plain")
     );
 }
+
+#[test]
+fn owasp_f13_ws_random_mask() {
+    use crate::http_utils::ws_frame_encode_with_mask;
+
+    let mut distinct = std::collections::BTreeSet::new();
+    for _ in 0..8 {
+        let f = ws_frame_encode(1, b"hello", true);
+        let dec = ws_frame_decode(&f).expect("decode");
+        assert!(dec.masked && dec.payload == "hello");
+        distinct.insert([f[2], f[3], f[4], f[5]]);
+    }
+    assert!(distinct.len() > 1, "mask keys must be randomly generated");
+
+    let det = ws_frame_encode_with_mask(1, b"hi", Some([0x11, 0x22, 0x33, 0x44]));
+    assert_eq!(&det[2..6], &[0x11, 0x22, 0x33, 0x44]);
+    assert_eq!(ws_frame_decode(&det).expect("det").payload, "hi");
+}
+
+#[test]
+fn owasp_f16_f17_cookie_and_cd_param() {
+    use crate::http_utils::set_cookie_checked;
+
+    let ok_opts = CookieOpts::default();
+    assert_eq!(
+        set_cookie_checked("sid", "a b", &ok_opts),
+        Ok("sid=a b".into())
+    );
+    for (n, v) in [
+        ("sid\r\nX: 1", "v"),
+        ("a b", "v"),
+        ("a\x7f", "v"),
+        ("sid", "v\r\nSet-Cookie: a=b"),
+        ("sid", "v; Path=/evil"),
+        ("sid", "v\x00"),
+        ("sid", "v\x7f"),
+        ("", "v"),
+        ("a=b", "v"),
+    ] {
+        assert!(set_cookie_checked(n, v, &ok_opts).is_err());
+    }
+    let bad_path = CookieOpts {
+        path: Some("/\r\nEvil: 1".into()),
+        ..CookieOpts::default()
+    };
+    let bad_dom = CookieOpts {
+        domain: Some("a.com\r\n".into()),
+        ..CookieOpts::default()
+    };
+    let bad_ss = CookieOpts {
+        same_site: Some("Lax;x".into()),
+        ..CookieOpts::default()
+    };
+    assert!(set_cookie_checked("sid", "1", &bad_path).is_err());
+    assert!(set_cookie_checked("sid", "1", &bad_dom).is_err());
+    assert!(set_cookie_checked("sid", "1", &bad_ss).is_err());
+    assert_eq!(set_cookie("sid", "a b;\x7f\r\n", &ok_opts), "sid=a b");
+
+    let swapped = "--B\r\nContent-Disposition: name=\"fake\"; filename=\"evil.txt\"; name=\"real\"\r\n\r\npayload\r\n--B\r\nContent-Disposition: form-data; filename=\"only.txt\"; name=\"unclosed\r\n\r\nbody2\r\n--B\r\nContent-Disposition: form-data; name=unquoted\r\n\r\nbody3\r\n--B--\r\n";
+    let parts = parse_multipart(swapped, "B").expect("multipart");
+    assert_eq!(parts.len(), 3);
+    assert_eq!(parts[0].name, "real");
+    assert_eq!(parts[0].filename.as_deref(), Some("evil.txt"));
+    assert_eq!(parts[1].name, "");
+    assert_eq!(parts[1].filename.as_deref(), Some("only.txt"));
+    assert_eq!(parts[2].name, "unquoted");
+}

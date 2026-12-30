@@ -122,15 +122,16 @@ static prpl_val_t pv_list_new(void) {
     return v;
 }
 
+static uint8_t pv_pack_kind_for_int(int64_t x);
+static bool pv_packed_list_push(prpl_vlist_t *l, prpl_val_t item);
 #if !defined(PRPL_EMBEDDED_NO_STD)
 static prpl_val_t pv_str_pool_at(const prpl_vlist_t *l, int64_t i);
 static prpl_val_t pv_col_list_at(const prpl_vlist_t *l, int64_t i);
-static uint8_t pv_pack_kind_for_int(int64_t x);
-static bool pv_packed_list_push(prpl_vlist_t *l, prpl_val_t item);
 static bool pv_packed_list_set(prpl_vlist_t *l, int64_t at, prpl_val_t val);
 static bool pv_str_pool_push(prpl_vlist_t *l, prpl_val_t item);
 static bool pv_col_list_push(prpl_vlist_t *l, prpl_val_t item);
 static bool pv_col_try_promote(prpl_vlist_t *l, prpl_val_t next);
+#endif
 
 static int64_t pv_packed_width(uint8_t kind) {
     static const uint8_t widths[] = {8, 1, 1, 2, 2, 4, 4, 4, 1, 8};
@@ -159,21 +160,13 @@ static prpl_val_t pv_packed_at(const prpl_vlist_t *list, int64_t i) {
         return pv_null();
     }
 }
-#endif
 
-PRPL_INLINE bool pv_list_wide(const prpl_vlist_t *list) {
-#if defined(PRPL_EMBEDDED_NO_STD)
-    (void)list;
-    return true;
-#else
-    return !list->packing;
-#endif
-}
+PRPL_INLINE bool pv_list_wide(const prpl_vlist_t *list) { return !list->packing; }
 
 PRPL_INLINE prpl_val_t pv_at(const prpl_vlist_t *list, int64_t i) {
-#if !defined(PRPL_EMBEDDED_NO_STD)
     if (list->packing)
         return pv_packed_at(list, i);
+#if !defined(PRPL_EMBEDDED_NO_STD)
     if (list->str_pool)
         return pv_str_pool_at(list, i);
     if (list->cols)
@@ -535,14 +528,15 @@ static bool pv_list_is_compact_eligible(const prpl_vlist_t *l) {
 #endif
 }
 
-#if !defined(PRPL_EMBEDDED_NO_STD)
 static bool pv_list_push_specialized(prpl_vlist_t *l, prpl_val_t item) {
     if (l->packing)
         return pv_packed_list_push(l, item);
+#if !defined(PRPL_EMBEDDED_NO_STD)
     if (l->str_pool)
         return pv_str_pool_push(l, item);
     if (l->cols)
         return pv_col_list_push(l, item);
+#endif
     if (l->len != 0 || l->integers || l->numbers)
         return false;
     if (item.tag == PV_INT) {
@@ -556,11 +550,12 @@ static bool pv_list_push_specialized(prpl_vlist_t *l, prpl_val_t item) {
         l->packing = PRPL_PACK_BOOL;
         return pv_packed_list_push(l, item);
     }
+#if !defined(PRPL_EMBEDDED_NO_STD)
     if (item.tag == PV_TEXT && item.origin == PRPL_PLAIN_TEXT)
         return pv_str_pool_push(l, item);
+#endif
     return false;
 }
-#endif
 
 static bool pv_list_push_numeric(prpl_vlist_t *l, prpl_val_t item) {
     if (item.tag == PV_INT && !l->numbers) {
@@ -584,12 +579,10 @@ static bool pv_list_push_numeric(prpl_vlist_t *l, prpl_val_t item) {
 static bool pv_list_push_compact(prpl_vlist_t *l, prpl_val_t item) {
     if (!pv_list_is_compact_eligible(l))
         return false;
-#if !defined(PRPL_EMBEDDED_NO_STD)
     if (pv_list_push_specialized(l, item))
         return true;
     if (l->items)
         return false;
-#endif
     return pv_list_push_numeric(l, item);
 }
 
@@ -767,14 +760,7 @@ PRPL_INLINE prpl_val_t pv_bind_rec_for_defaults(prpl_val_t v) {
 // Keep numbers in registers. Lists and records detach on the first write through a shared binding.
 PRPL_INLINE prpl_val_t pv_bind(prpl_val_t v) { return pv_share(v); }
 
-#if !defined(PRPL_EMBEDDED_NO_STD)
 static prpl_vlist_t *pv_clone_compact_list(const prpl_vlist_t *src);
-#else
-static prpl_vlist_t *pv_clone_compact_list(const prpl_vlist_t *src) {
-    (void)src;
-    return NULL;
-}
-#endif
 static prpl_vrec_t *pv_rec_shallow_clone(const prpl_vrec_t *src);
 
 static prpl_val_t pv_clone(prpl_val_t v) {
@@ -845,6 +831,11 @@ static prpl_val_t pv_enum_new(const char *ename, const char *variant, int argc,
     return v;
 }
 
+static inline const int8_t *pv_list_i8_ptr(const prpl_vlist_t *l) {
+    return l->signed_bytes ? l->signed_bytes
+                           : (l->packing == PRPL_PACK_I8 ? (const int8_t *)l->packed : NULL);
+}
+
 // A signed byte product has magnitude at most 16384. Bound every prefix, not just the sum.
 // Fall back to the checked loop before changing the accumulator on any uncertain input.
 static inline bool pv_try_packed_sum(prpl_val_t *total, prpl_val_t a, prpl_val_t b, int64_t n) {
@@ -858,8 +849,8 @@ static inline bool pv_try_packed_sum(prpl_val_t *total, prpl_val_t a, prpl_val_t
         return pv_float_product(total, a.as.list, b.as.list, n);
     if (total->tag != PV_INT)
         return false;
-    const int8_t *left = a.as.list->signed_bytes;
-    const int8_t *right = b.as.list->signed_bytes;
+    const int8_t *left = pv_list_i8_ptr(a.as.list);
+    const int8_t *right = pv_list_i8_ptr(b.as.list);
     if (!left || !right)
         return false;
     int64_t bound = n * 16384;
@@ -870,7 +861,7 @@ static inline bool pv_try_packed_sum(prpl_val_t *total, prpl_val_t a, prpl_val_t
 }
 
 static bool pv_pair_operand(prpl_val_t v, int64_t n) {
-    return v.tag == PV_LIST && v.as.list && v.as.list->len >= n && v.as.list->signed_bytes;
+    return v.tag == PV_LIST && v.as.list && v.as.list->len >= n && pv_list_i8_ptr(v.as.list);
 }
 
 static bool pv_pair_bound(prpl_val_t value, int64_t bound) {
@@ -915,9 +906,9 @@ static inline bool pv_try_packed_pair(prpl_val_t *x, prpl_val_t *y, prpl_val_t q
         return false;
     if (!pv_pair_operand(q, n) || !pv_pair_operand(a, n) || !pv_pair_operand(b, n))
         return false;
-    const int8_t *query = q.as.list->signed_bytes;
-    const int8_t *left = a.as.list->signed_bytes;
-    const int8_t *right = b.as.list->signed_bytes;
+    const int8_t *query = pv_list_i8_ptr(q.as.list);
+    const int8_t *left = pv_list_i8_ptr(a.as.list);
+    const int8_t *right = pv_list_i8_ptr(b.as.list);
 #ifdef PRPL_WIDE_PRODUCTS
     int tier = pv_simd_tier();
     if (tier >= PV_VNNI && n >= 64) {

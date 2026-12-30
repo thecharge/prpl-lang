@@ -154,3 +154,17 @@ fn e2e_while_skip_stop_and_float_math_match_vm() {
     assert_eq!(native_out, vm.stdout);
     assert_eq!(native_out, "25 5.5\n");
 }
+
+#[test]
+fn e2e_named_module_constants_match_vm() {
+    let src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/crates/prpl-backend-cranelift/named_consts_cranelift.prpl"
+    ));
+    let (program, pir) = parse_and_lower(src, "named_consts_cranelift.prpl");
+    let (native_out, code) = build_and_run_cranelift(&pir, &[]);
+    let vm = run_program(&program, &VmConfig::default());
+    assert_eq!(code, vm.exit_code);
+    assert_eq!(native_out, vm.stdout);
+    assert_eq!(native_out, "65 4.5 ok 101\n");
+}

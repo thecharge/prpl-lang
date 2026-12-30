@@ -16,7 +16,7 @@ static prpl_word pv_word_read(prpl_val_t v) {
     return word_from_u64((uint64_t)v.as.i, true);
 }
 
-PRPL_INLINE prpl_val_t pv_word_value(prpl_word word) {
+static prpl_val_t pv_word_value(prpl_word word) {
     uint32_t hi = 0;
     for (unsigned i = 2; i < word.count; ++i)
         hi |= word.limb[i];
@@ -132,8 +132,8 @@ static inline bool pv_word_mask_same_width(prpl_val_t a, prpl_val_t b, unsigned 
     return true;
 }
 
-PRPL_INLINE prpl_val_t pv_word_bits(prpl_val_t a, prpl_val_t b, unsigned width, bool sign,
-                                    enum prpl_bit_op op, int line) {
+static prpl_val_t pv_word_bits(prpl_val_t a, prpl_val_t b, unsigned width, bool sign,
+                               enum prpl_bit_op op, int line) {
     if (!pv_integer_tag(a.tag) || !pv_integer_tag(b.tag))
         return pv_word_failure(PRPL_MSG_EXPECTED_INT, line);
     if (op == PRPL_AND || op == PRPL_OR || op == PRPL_XOR) {
@@ -149,8 +149,8 @@ PRPL_INLINE prpl_val_t pv_word_bits(prpl_val_t a, prpl_val_t b, unsigned width, 
     return pv_word_value(result);
 }
 
-PRPL_INLINE bool pv_word_and_nonzero(prpl_val_t a, prpl_val_t b, unsigned width, bool sign,
-                                     int line) {
+static inline bool pv_word_and_nonzero(prpl_val_t a, prpl_val_t b, unsigned width, bool sign,
+                                       int line) {
     if (!pv_integer_tag(a.tag) || !pv_integer_tag(b.tag)) {
         (void)pv_word_failure(PRPL_MSG_EXPECTED_INT, line);
         return false;
@@ -191,8 +191,8 @@ static inline bool pv_word_shift_index(prpl_val_t shift, unsigned width, unsigne
     return true;
 }
 
-PRPL_INLINE bool pv_word_test_bit(prpl_val_t a, prpl_val_t shift, unsigned width, bool sign,
-                                  int line) {
+static inline bool pv_word_test_bit(prpl_val_t a, prpl_val_t shift, unsigned width, bool sign,
+                                    int line) {
     if (!pv_integer_tag(a.tag) || !pv_integer_tag(shift.tag)) {
         (void)pv_word_failure(PRPL_MSG_EXPECTED_INT, line);
         return false;
@@ -213,8 +213,8 @@ PRPL_INLINE bool pv_word_test_bit(prpl_val_t a, prpl_val_t shift, unsigned width
     return bit < 64u && ((a.as.u >> bit) & 1u) != 0u;
 }
 
-PRPL_INLINE bool pv_word_and_shl_nonzero(prpl_val_t mask, prpl_val_t base, prpl_val_t shift,
-                                         unsigned width, bool sign, int line) {
+static inline bool pv_word_and_shl_nonzero(prpl_val_t mask, prpl_val_t base, prpl_val_t shift,
+                                           unsigned width, bool sign, int line) {
     if ((base.tag == PV_INT && base.as.i == 1) || (base.tag == PV_UINT && base.as.u == 1))
         return pv_word_test_bit(mask, shift, width, sign, line);
     if (!pv_integer_tag(mask.tag) || !pv_integer_tag(base.tag) || !pv_integer_tag(shift.tag)) {

@@ -3,6 +3,7 @@
 //! pipelines, destructuring, and `std/*` calls (`Task 6.2`).
 
 mod bits;
+mod checks;
 mod decl;
 mod expr;
 pub mod input;
@@ -25,21 +26,7 @@ pub fn lower_program(program: &Program, checked: &CheckResult) -> PirModule {
 }
 
 fn lower_resolved(program: &Program, checked: &CheckResult) -> PirModule {
-    let mut ctx = LowerCtx {
-        custom_decorators: prpl_syntax::aliases::custom_decorators(program),
-        checked,
-        standard_receivers: prpl_syntax::aliases::standard_receivers(program),
-        space: crate::array::MemorySpace::Host,
-        return_limits: None,
-        return_guard: None,
-        yield_guard: None,
-        declarations: prpl_syntax::aliases::declarations(program),
-        nested_checks: BTreeMap::new(),
-        bit_results: bits::results(program),
-        function_results: bits::function_results(program),
-        vars: Bindings::default(),
-        seen_fn_names: BTreeMap::new(),
-    };
+    let mut ctx = LowerCtx::new(program, checked);
     let mut imports = Vec::new();
     let mut enums = BTreeMap::new();
     let mut functions = Vec::new();
@@ -116,16 +103,40 @@ pub(super) struct LowerCtx<'a> {
     pub(super) checked: &'a CheckResult,
     return_limits: Option<PirLimits>,
     return_guard: Option<(prpl_syntax::range_guard::Guard, bool)>,
+    return_check_ty: Option<(TypeExpr, bool)>,
     yield_guard: Option<prpl_syntax::range_guard::Guard>,
+    yield_check_ty: Option<TypeExpr>,
     declarations: BTreeMap<&'a str, &'a prpl_syntax::ast::TypeDecl>,
     nested_checks: BTreeMap<String, crate::PirTypeCheck>,
     function_results: BTreeMap<&'a str, Option<&'a prpl_syntax::ast::RetType>>,
     bit_results: BTreeMap<&'a str, Option<prpl_syntax::bitwise::IntFormat>>,
     pub(super) vars: Bindings<Ty>,
+    validated_types: BTreeMap<String, (TypeExpr, bool)>,
     pub(super) seen_fn_names: BTreeMap<String, usize>,
 }
 
-impl LowerCtx<'_> {
+impl<'a> LowerCtx<'a> {
+    fn new(program: &'a Program, checked: &'a CheckResult) -> Self {
+        Self {
+            custom_decorators: prpl_syntax::aliases::custom_decorators(program),
+            checked,
+            standard_receivers: prpl_syntax::aliases::standard_receivers(program),
+            space: crate::array::MemorySpace::Host,
+            return_limits: None,
+            return_guard: None,
+            return_check_ty: None,
+            yield_guard: None,
+            yield_check_ty: None,
+            declarations: prpl_syntax::aliases::declarations(program),
+            nested_checks: BTreeMap::new(),
+            bit_results: bits::results(program),
+            function_results: bits::function_results(program),
+            vars: Bindings::default(),
+            validated_types: BTreeMap::new(),
+            seen_fn_names: BTreeMap::new(),
+        }
+    }
+
     pub(super) fn unique_fn_name(&mut self, base: &str) -> String {
         let count = self.seen_fn_names.entry(base.to_owned()).or_insert(0);
         let name = if *count == 0 {

@@ -201,7 +201,7 @@ fn hypervec_propagate_risk_exact_laplacian_steps_limits_and_fuzz_traces() {
         assert!(ord != std::cmp::Ordering::Greater);
     }
     assert_eq!(propagate_risk(&store, 0.5, 1, 2).expect("lim 2").len(), 2);
-    assert_eq!(propagate_risk(&store, 0.5, 1, 0).expect("lim 0").len(), 1);
+    assert!(propagate_risk(&store, 0.5, 1, 0).expect("lim 0").is_empty());
 }
 
 fn seed_rank_fuzz_store(store: &mut SqliteHyperGraph) {

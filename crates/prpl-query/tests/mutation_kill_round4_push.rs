@@ -139,7 +139,7 @@ fn release_plan_whitespace_version_and_dirty_package_with_existing_dist() {
     assert_eq!(plan.version, "0.0.0");
     // Even though SHA256SUMS.txt exists, `package` is dirty -> requires_package_rebuild == true.
     assert!(plan.requires_package_rebuild);
-    assert_eq!(plan.gate_plans.len(), 12);
+    assert_eq!(plan.gate_plans.len(), 14);
     assert!(
         plan.gate_plans
             .iter()

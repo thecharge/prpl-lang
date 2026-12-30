@@ -1,0 +1,26 @@
+let SCALE = 17
+let NEG_BIAS = -3
+let HALF = 0.5
+let ENABLED = true
+let TAG = `ok`
+
+fn compute(x: int): int {
+    if ENABLED {
+        return (x * SCALE) + NEG_BIAS
+    }
+    return 0
+}
+
+fn scale_float(v: float): float {
+    return v * HALF
+}
+
+fn tag_text(): text {
+    return TAG
+}
+
+fn shadow(SCALE: int): int {
+    return SCALE + 1
+}
+
+print(compute(4), scale_float(9.0), tag_text(), shadow(100))

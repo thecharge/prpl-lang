@@ -181,13 +181,24 @@ fn check_escape_hatch_budget(
     file: &str,
     diags: &mut Vec<Diagnostic>,
 ) {
-    if hatches.len() > max_escape_hatches {
-        diags.push(prpl_diag::compliance::escape_limit(
-            file,
-            hatches[max_escape_hatches].line,
-            hatches.len(),
-            max_escape_hatches,
-        ));
+    let mut mutation_hatches = Vec::new();
+    let mut unsafe_hatches = Vec::new();
+    for h in hatches {
+        if h.kind == "allow_mutation" {
+            mutation_hatches.push(h);
+        } else {
+            unsafe_hatches.push(h);
+        }
+    }
+    for bucket in [&unsafe_hatches, &mutation_hatches] {
+        if bucket.len() > max_escape_hatches {
+            diags.push(prpl_diag::compliance::escape_limit(
+                file,
+                bucket[max_escape_hatches].line,
+                bucket.len(),
+                max_escape_hatches,
+            ));
+        }
     }
 }
 

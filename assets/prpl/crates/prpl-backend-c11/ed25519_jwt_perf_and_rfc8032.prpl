@@ -1,0 +1,39 @@
+use `std/crypto`
+use `std/json`
+
+fn main() {
+    let sk1 = `9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60`
+    let pk1 = `d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a`
+    let sig1 = crypto.ed25519_sign(sk1, ``) or exit `sig1 failed`
+    let ok1 = crypto.ed25519_verify(pk1, ``, sig1) or exit `ok1 failed`
+    let bad_msg = crypto.ed25519_verify(pk1, `tampered`, sig1) or exit `bad_msg failed`
+
+    let sk2 = `4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb`
+    let pk2 = `3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c`
+    let sig2 = crypto.ed25519_sign(sk2, `r`) or exit `sig2 failed`
+    let ok2 = crypto.ed25519_verify(pk2, `r`, sig2) or exit `ok2 failed`
+
+    let x_ss = crypto.x25519_shared_secret(
+        `a546e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449ac4`,
+        `e6db6867583030db3594c1a424b15f7c726624ec26b3353b10a903a6d0ab1c4c`,
+    ) or exit `x25519 failed`
+
+    let payload = json.format({ sub: `alice`, exp: 2000 })
+    let tok = crypto.jwt_eddsa_sign(payload, sk1) or exit `jwt sign failed`
+    let mut verified = 0
+    for _ in 0..1000 {
+        let p = crypto.jwt_eddsa_verify(tok, pk1, 1000) or exit `jwt verify failed`
+        if p == payload {
+            verified = verified + 1
+        }
+    }
+
+    let exp_res = crypto.jwt_eddsa_verify(tok, pk1, 2000) or `REJECTED`
+    let key_res = crypto.jwt_eddsa_verify(tok, pk2, 1000) or `REJECTED`
+    let tam_res = crypto.jwt_eddsa_verify(`{tok}x`, pk1, 1000) or `REJECTED`
+
+    print(sig1)
+    print(sig2)
+    print(x_ss)
+    print(`{ok1}|{bad_msg}|{ok2}|{verified}|{exp_res == `REJECTED`}|{key_res == `REJECTED`}|{tam_res == `REJECTED`}`)
+}

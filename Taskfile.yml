@@ -562,6 +562,31 @@ tasks:
       - python3 -B scripts/sync_version.py --check
       - target/release/prpl graph release-plan --json
 
+  release-status:
+    desc: Report current VERSION, HEAD commit, qualification seal status, and hypergraph release-plan summary
+    method: none
+    cmds:
+      - |
+        set -eu
+        version="$(tr -d ' \t\r\n' < VERSION)"
+        head="$(git rev-parse HEAD)"
+        prpl_bin="${PRPL_BIN:-}"
+        if [ -z "$prpl_bin" ]; then
+          if [ -x target/release/prpl ]; then
+            prpl_bin="target/release/prpl"
+          elif [ -x target/debug/prpl ]; then
+            prpl_bin="target/debug/prpl"
+          else
+            prpl_bin="prpl"
+          fi
+        fi
+        seal_status="missing_or_stale"
+        if [ -f scripts/release_receipts.py ] && python3 -B scripts/release_receipts.py verify --root . --commit "$head" --candidate "$prpl_bin" >/dev/null 2>&1; then
+          seal_status="valid"
+        fi
+        printf 'version: %s\nhead: %s\nqualification_seal: %s\n' "$version" "$head" "$seal_status"
+        "$prpl_bin" graph release-plan --json
+
   release-publish:
     desc: End-to-end hypergraph-driven publish (runs only dirty gates, packages if needed, pushes main+tag, GitHub Release, gh-pages, Zenodo, live check)
     method: none
@@ -591,8 +616,8 @@ tasks:
       - |
         set -eu
         affected="$(target/release/prpl graph affected --base origin/main)"
-        if echo "$affected" | grep -Eq '^(crates/|runtime/)'; then
-          echo "ERROR: release-site cannot run when crates/ or runtime/ changed; use release-hotfix or release-publish." >&2
+        if echo "$affected" | grep -Eq '^(crates/|runtime/|scripts/|packaging/|examples/prpl_task/|web/|\.github/|Cargo\.toml|Cargo\.lock|Taskfile\.yml)'; then
+          echo "ERROR: release-site cannot run when compiler, runtime, packaging, or delivery inputs changed; use release-hotfix or release-publish." >&2
           exit 2
         fi
       - python3 -B scripts/generate_web_bundle_data.py
@@ -604,17 +629,8 @@ tasks:
       - python3 -B scripts/verify_live_pages.py
 
   release-hotfix:
-    desc: Hypergraph-scoped hotfix release (<= 300s) running only transitive dirty closures with fail-closed core expansion
+    desc: Hypergraph-scoped hotfix profile via unified release_pipeline.py control plane (plan -> dirty obligations -> assemble -> verify -> seal -> publish)
     method: none
     cmds:
       - test "${PRPL_ALLOW_PAGES_WORKTREE:-0}" = 1 || exit 2
-      - task: preflight
-      - task: package
-      - task: gate-standards
-      - task: gate-security
-      - target/release/prpl graph mutate --jobs 8 --min-score 80 --prioritize
-      - task: package-archive
-      - git push --atomic origin main "{{.TAG}}"
-      - python3 -B scripts/release_publication.py publish "dist/{{.TAG}}" "{{.TAG}}" "dist/{{.TAG}}/RELEASE_NOTES_{{.TAG}}.md"
-      - bash scripts/publish_pages.sh --allow-pages-worktree
-      - python3 -B scripts/verify_live_pages.py
+      - python3 -B scripts/release_pipeline.py --allow-pages-worktree

@@ -170,11 +170,27 @@ static int prpl_http_length(const char *p, const char *end, size_t *length) {
     return p == end ? 0 : 400;
 }
 
+static bool prpl_http_is_tchar(unsigned char c) {
+    static const uint8_t k_tchar[128] = {
+        ['!'] = 1, ['#'] = 1, ['$'] = 1, ['%'] = 1, ['&'] = 1, ['\''] = 1, ['*'] = 1, ['+'] = 1,
+        ['-'] = 1, ['.'] = 1, ['0'] = 1, ['1'] = 1, ['2'] = 1, ['3'] = 1,  ['4'] = 1, ['5'] = 1,
+        ['6'] = 1, ['7'] = 1, ['8'] = 1, ['9'] = 1, ['A'] = 1, ['B'] = 1,  ['C'] = 1, ['D'] = 1,
+        ['E'] = 1, ['F'] = 1, ['G'] = 1, ['H'] = 1, ['I'] = 1, ['J'] = 1,  ['K'] = 1, ['L'] = 1,
+        ['M'] = 1, ['N'] = 1, ['O'] = 1, ['P'] = 1, ['Q'] = 1, ['R'] = 1,  ['S'] = 1, ['T'] = 1,
+        ['U'] = 1, ['V'] = 1, ['W'] = 1, ['X'] = 1, ['Y'] = 1, ['Z'] = 1,  ['^'] = 1, ['_'] = 1,
+        ['`'] = 1, ['a'] = 1, ['b'] = 1, ['c'] = 1, ['d'] = 1, ['e'] = 1,  ['f'] = 1, ['g'] = 1,
+        ['h'] = 1, ['i'] = 1, ['j'] = 1, ['k'] = 1, ['l'] = 1, ['m'] = 1,  ['n'] = 1, ['o'] = 1,
+        ['p'] = 1, ['q'] = 1, ['r'] = 1, ['s'] = 1, ['t'] = 1, ['u'] = 1,  ['v'] = 1, ['w'] = 1,
+        ['x'] = 1, ['y'] = 1, ['z'] = 1, ['|'] = 1, ['~'] = 1,
+    };
+    return c < 128u && k_tchar[c] != 0u;
+}
+
 static bool prpl_http_key(const char *p, const char *colon) {
     if (!colon || colon == p)
         return false;
     for (const char *k = p; k < colon; k++)
-        if ((unsigned char)*k <= 32u || *k == 127)
+        if (!prpl_http_is_tchar((unsigned char)*k))
             return false;
     return true;
 }
@@ -183,12 +199,15 @@ static bool prpl_http_start(const char *begin, const char *end) {
     const char *space = memchr(begin, ' ', (size_t)(end - begin));
     if (!space || space == begin || (size_t)(space - begin) > PRPL_HTTP_METHOD)
         return false;
+    for (const char *m = begin; m < space; ++m)
+        if (!prpl_http_is_tchar((unsigned char)*m))
+            return false;
     const char *target = space + 1;
     const char *version = memchr(target, ' ', (size_t)(end - target));
     if (!version || version == target || (size_t)(version - target) > PRPL_HTTP_TARGET)
         return false;
-    for (const char *p = begin; p < version; ++p)
-        if (p != space && (*p < 33 || (unsigned char)*p > 126u))
+    for (const char *p = target; p < version; ++p)
+        if (*p < 33 || (unsigned char)*p > 126u)
             return false;
     return end - version == 9 &&
            (!memcmp(version, " HTTP/1.0", 9) || !memcmp(version, " HTTP/1.1", 9));
@@ -277,8 +296,42 @@ static void prpl_http_read_parent(prpl_http_input *in, const char *p, const char
     }
 }
 
+#define PRPL_MAX_HTTP_HEADERS 100u
+
+static uint32_t prpl_http_singleton_bit(const char *p, size_t n) {
+    static const struct {
+        const char *name;
+        uint8_t len;
+    } k_singletons[] = {
+        {"host", 4},
+        {"content-length", 14},
+        {"transfer-encoding", 17},
+        {"content-type", 12},
+        {"authorization", 13},
+        {"proxy-authorization", 19},
+        {"expect", 6},
+        {"max-forwards", 12},
+        {"range", 5},
+        {"if-modified-since", 17},
+        {"if-unmodified-since", 19},
+        {"if-range", 8},
+        {"origin", 6},
+        {"content-location", 16},
+        {"content-range", 13},
+        {"referer", 7},
+        {"location", 8},
+        {"cookie", 6},
+    };
+    for (size_t i = 0u; i < sizeof(k_singletons) / sizeof(k_singletons[0]); ++i) {
+        if (k_singletons[i].len == n && !strncasecmp(p, k_singletons[i].name, n))
+            return 1u << i;
+    }
+    return 0u;
+}
+
 typedef struct {
-    bool length, parent, host;
+    uint32_t mask;
+    bool parent;
 } prpl_http_seen;
 
 static int prpl_http_field(prpl_http_input *in, const char *p, const char *line,
@@ -287,21 +340,24 @@ static int prpl_http_field(prpl_http_input *in, const char *p, const char *line,
     if (!prpl_http_header_line_ok(p, colon, line))
         return 400;
     size_t n = (size_t)(colon - p);
-    if (n == 4 && !strncasecmp(p, "host", 4)) {
-        if (seen->host || !prpl_http_host(colon + 1, line))
+    uint32_t bit = prpl_http_singleton_bit(p, n);
+    if (bit) {
+        if (seen->mask & bit)
             return 400;
-        seen->host = true;
-    } else if (n == 14 && !strncasecmp(p, "content-length", 14)) {
-        if (seen->length)
+        seen->mask |= bit;
+    }
+    if (bit == 1u) {
+        if (!prpl_http_host(colon + 1, line))
             return 400;
-        seen->length = true;
+    } else if (bit == 2u) {
         return prpl_http_length(colon + 1, line, &in->body);
-    } else if (n == 17 && !strncasecmp(p, "transfer-encoding", 17))
+    } else if (bit == 4u) {
         return 400;
-    else if (n == 10 && !strncasecmp(p, "connection", 10) && prpl_http_close(colon + 1, line))
+    } else if (n == 10 && !strncasecmp(p, "connection", 10) && prpl_http_close(colon + 1, line)) {
         in->reuse = false;
-    else
+    } else {
         prpl_http_read_parent(in, p, colon, line, &seen->parent);
+    }
     return 0;
 }
 
@@ -313,7 +369,10 @@ static int prpl_http_frame(prpl_http_input *in, const char *sep) {
     in->reuse = require_host;
     prpl_http_seen seen = {0};
     in->trace = (prpl_trace_context){0};
+    size_t count = 0u;
     while (line < sep) {
+        if (++count > PRPL_MAX_HTTP_HEADERS)
+            return 400;
         const char *p = line + 2;
         line = strstr(p, "\r\n");
         if (!line)
@@ -322,7 +381,7 @@ static int prpl_http_frame(prpl_http_input *in, const char *sep) {
         if (error)
             return error;
     }
-    return require_host && !seen.host ? 400 : 0;
+    return require_host && !(seen.mask & 1u) ? 400 : 0;
 }
 
 // A signal before the first byte leaves the frame and socket position unchanged.

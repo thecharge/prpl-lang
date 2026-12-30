@@ -2,7 +2,202 @@
 #define PRPL_VAL_RUNTIME_DEFINED 1
 #if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
 #include <setjmp.h>
+#define PRPL_HAS_SETJMP 1
 #define PRPL_TLS _Thread_local
+#elif defined(PRPL_EMBEDDED_NO_STD) &&                                                             \
+    ((defined(__riscv) && (__riscv_xlen == 32)) || defined(__thumb__) || defined(__x86_64__) ||    \
+     defined(__aarch64__) || defined(__i386__))
+#define PRPL_HAS_SETJMP 1
+#define PRPL_TLS
+#if defined(__riscv) && (__riscv_xlen == 32)
+typedef uint32_t jmp_buf[14];
+__attribute__((naked, returns_twice)) static int
+prpl_emb_setjmp(__attribute__((unused)) jmp_buf jb) {
+    __asm__ volatile("sw ra, 0(a0)\n"
+                     "sw sp, 4(a0)\n"
+                     "sw s0, 8(a0)\n"
+                     "sw s1, 12(a0)\n"
+#if !defined(__riscv_abi_rve)
+                     "sw s2, 16(a0)\n"
+                     "sw s3, 20(a0)\n"
+                     "sw s4, 24(a0)\n"
+                     "sw s5, 28(a0)\n"
+                     "sw s6, 32(a0)\n"
+                     "sw s7, 36(a0)\n"
+                     "sw s8, 40(a0)\n"
+                     "sw s9, 44(a0)\n"
+                     "sw s10, 48(a0)\n"
+                     "sw s11, 52(a0)\n"
+#endif
+                     "li a0, 0\n"
+                     "ret\n");
+}
+__attribute__((naked, noreturn)) static void prpl_emb_longjmp(__attribute__((unused)) jmp_buf jb,
+                                                              __attribute__((unused)) int val) {
+    __asm__ volatile("lw ra, 0(a0)\n"
+                     "lw sp, 4(a0)\n"
+                     "lw s0, 8(a0)\n"
+                     "lw s1, 12(a0)\n"
+#if !defined(__riscv_abi_rve)
+                     "lw s2, 16(a0)\n"
+                     "lw s3, 20(a0)\n"
+                     "lw s4, 24(a0)\n"
+                     "lw s5, 28(a0)\n"
+                     "lw s6, 32(a0)\n"
+                     "lw s7, 36(a0)\n"
+                     "lw s8, 40(a0)\n"
+                     "lw s9, 44(a0)\n"
+                     "lw s10, 48(a0)\n"
+                     "lw s11, 52(a0)\n"
+#endif
+                     "seqz a2, a1\n"
+                     "add a0, a1, a2\n"
+                     "ret\n");
+}
+#elif defined(__thumb__)
+typedef uint32_t jmp_buf[10];
+__attribute__((naked, returns_twice)) static int
+prpl_emb_setjmp(__attribute__((unused)) jmp_buf jb) {
+    __asm__ volatile("stmia r0!, {r4, r5, r6, r7}\n"
+                     "mov r1, r8\n"
+                     "mov r2, r9\n"
+                     "mov r3, r10\n"
+                     "stmia r0!, {r1, r2, r3}\n"
+                     "mov r1, r11\n"
+                     "mov r2, sp\n"
+                     "mov r3, lr\n"
+                     "stmia r0!, {r1, r2, r3}\n"
+                     "movs r0, #0\n"
+                     "bx lr\n");
+}
+__attribute__((naked, noreturn)) static void prpl_emb_longjmp(__attribute__((unused)) jmp_buf jb,
+                                                              __attribute__((unused)) int val) {
+    __asm__ volatile("adds r0, #16\n"
+                     "ldmia r0!, {r2, r3, r4}\n"
+                     "mov r8, r2\n"
+                     "mov r9, r3\n"
+                     "mov r10, r4\n"
+                     "ldmia r0!, {r2, r3, r4}\n"
+                     "mov r11, r2\n"
+                     "mov sp, r3\n"
+                     "mov lr, r4\n"
+                     "subs r0, #40\n"
+                     "ldmia r0!, {r4, r5, r6, r7}\n"
+                     "movs r0, r1\n"
+                     "bne 1f\n"
+                     "movs r0, #1\n"
+                     "1:\n"
+                     "bx lr\n");
+}
+#elif defined(__x86_64__)
+typedef uint64_t jmp_buf[8];
+__attribute__((naked, returns_twice)) static int
+prpl_emb_setjmp(__attribute__((unused)) jmp_buf jb) {
+    __asm__ volatile("movq %%rbx, 0(%%rdi)\n"
+                     "movq %%rbp, 8(%%rdi)\n"
+                     "movq %%r12, 16(%%rdi)\n"
+                     "movq %%r13, 24(%%rdi)\n"
+                     "movq %%r14, 32(%%rdi)\n"
+                     "movq %%r15, 40(%%rdi)\n"
+                     "leaq 8(%%rsp), %%rax\n"
+                     "movq %%rax, 48(%%rdi)\n"
+                     "movq (%%rsp), %%rax\n"
+                     "movq %%rax, 56(%%rdi)\n"
+                     "xorl %%eax, %%eax\n"
+                     "retq\n" ::
+                         :);
+}
+__attribute__((naked, noreturn)) static void prpl_emb_longjmp(__attribute__((unused)) jmp_buf jb,
+                                                              __attribute__((unused)) int val) {
+    __asm__ volatile("movl %%esi, %%eax\n"
+                     "testl %%eax, %%eax\n"
+                     "jnz 1f\n"
+                     "incl %%eax\n"
+                     "1:\n"
+                     "movq 0(%%rdi), %%rbx\n"
+                     "movq 8(%%rdi), %%rbp\n"
+                     "movq 16(%%rdi), %%r12\n"
+                     "movq 24(%%rdi), %%r13\n"
+                     "movq 32(%%rdi), %%r14\n"
+                     "movq 40(%%rdi), %%r15\n"
+                     "movq 48(%%rdi), %%rsp\n"
+                     "jmpq *56(%%rdi)\n" ::
+                         :);
+}
+#elif defined(__aarch64__)
+typedef uint64_t jmp_buf[14];
+__attribute__((naked, returns_twice)) static int
+prpl_emb_setjmp(__attribute__((unused)) jmp_buf jb) {
+    __asm__ volatile("stp x19, x20, [x0, #0]\n"
+                     "stp x21, x22, [x0, #16]\n"
+                     "stp x23, x24, [x0, #32]\n"
+                     "stp x25, x26, [x0, #48]\n"
+                     "stp x27, x28, [x0, #64]\n"
+                     "stp x29, x30, [x0, #80]\n"
+                     "mov x2, sp\n"
+                     "str x2, [x0, #96]\n"
+                     "mov w0, #0\n"
+                     "ret\n");
+}
+__attribute__((naked, noreturn)) static void prpl_emb_longjmp(__attribute__((unused)) jmp_buf jb,
+                                                              __attribute__((unused)) int val) {
+    __asm__ volatile("ldp x19, x20, [x0, #0]\n"
+                     "ldp x21, x22, [x0, #16]\n"
+                     "ldp x23, x24, [x0, #32]\n"
+                     "ldp x25, x26, [x0, #48]\n"
+                     "ldp x27, x28, [x0, #64]\n"
+                     "ldp x29, x30, [x0, #80]\n"
+                     "ldr x2, [x0, #96]\n"
+                     "mov sp, x2\n"
+                     "cmp w1, #0\n"
+                     "csinc w0, w1, wzr, ne\n"
+                     "ret\n");
+}
+#elif defined(__i386__)
+typedef uint32_t jmp_buf[6];
+__attribute__((naked, returns_twice)) static int
+prpl_emb_setjmp(__attribute__((unused)) jmp_buf jb) {
+    __asm__ volatile("movl 4(%%esp), %%eax\n"
+                     "movl %%ebx, 0(%%eax)\n"
+                     "movl %%esi, 4(%%eax)\n"
+                     "movl %%edi, 8(%%eax)\n"
+                     "movl %%ebp, 12(%%eax)\n"
+                     "leal 4(%%esp), %%ecx\n"
+                     "movl %%ecx, 16(%%eax)\n"
+                     "movl (%%esp), %%ecx\n"
+                     "movl %%ecx, 20(%%eax)\n"
+                     "xorl %%eax, %%eax\n"
+                     "ret\n" ::
+                         :);
+}
+__attribute__((naked, noreturn)) static void prpl_emb_longjmp(__attribute__((unused)) jmp_buf jb,
+                                                              __attribute__((unused)) int val) {
+    __asm__ volatile("movl 4(%%esp), %%edx\n"
+                     "movl 8(%%esp), %%eax\n"
+                     "testl %%eax, %%eax\n"
+                     "jnz 1f\n"
+                     "incl %%eax\n"
+                     "1:\n"
+                     "movl 0(%%edx), %%ebx\n"
+                     "movl 4(%%edx), %%esi\n"
+                     "movl 8(%%edx), %%edi\n"
+                     "movl 12(%%edx), %%ebp\n"
+                     "movl 16(%%edx), %%esp\n"
+                     "jmpl *20(%%edx)\n" ::
+                         :);
+}
+#endif
+#define setjmp(jb) prpl_emb_setjmp(jb)
+#if defined(__SANITIZE_ADDRESS__)
+extern void __asan_handle_no_return(void);
+#define longjmp(jb, v)                                                                             \
+    do {                                                                                           \
+        __asan_handle_no_return();                                                                 \
+        prpl_emb_longjmp((jb), (v));                                                               \
+    } while (0)
+#else
+#define longjmp(jb, v) prpl_emb_longjmp((jb), (v))
+#endif
 #else
 typedef int jmp_buf[1];
 #define setjmp(jb) ((void)(jb), 0)

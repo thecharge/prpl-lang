@@ -310,21 +310,64 @@ pub struct CookieOpts {
     pub secure: bool,
 }
 
+fn has_cookie_invalid_char(s: &str) -> bool {
+    s.bytes().any(|b| b < 0x20 || b == 0x7F || b == b';')
+}
+
+fn has_cookie_name_invalid_char(s: &str) -> bool {
+    s.is_empty()
+        || s.bytes()
+            .any(|b| b <= 0x20 || b == 0x7F || matches!(b, b';' | b'='))
+}
+
+fn sanitize_cookie_part(s: &str) -> String {
+    s.chars()
+        .filter(|&c| {
+            let b = c as u32;
+            b >= 0x20 && b != 0x7F && c != ';'
+        })
+        .collect()
+}
+
+/// Build an RFC 6265 `Set-Cookie` header value, rejecting CTLs, NUL, and `;`.
+pub fn set_cookie_checked(
+    name: &str,
+    value: &str,
+    opts: &CookieOpts,
+) -> Result<String, &'static str> {
+    let bad = prpl_diag::native::HTTP_INVALID_LIMITS;
+    if has_cookie_name_invalid_char(name) || has_cookie_invalid_char(value) {
+        return Err(bad);
+    }
+    if opts.path.as_deref().is_some_and(has_cookie_invalid_char)
+        || opts.domain.as_deref().is_some_and(has_cookie_invalid_char)
+        || opts
+            .same_site
+            .as_deref()
+            .is_some_and(has_cookie_invalid_char)
+    {
+        return Err(bad);
+    }
+    Ok(set_cookie(name, value, opts))
+}
+
 /// Build an RFC 6265 `Set-Cookie` header value.
 #[must_use]
 pub fn set_cookie(name: &str, value: &str, opts: &CookieOpts) -> String {
-    let mut out = format!("{name}={value}");
+    let safe_name = sanitize_cookie_part(name);
+    let safe_val = sanitize_cookie_part(value);
+    let mut out = format!("{safe_name}={safe_val}");
     if let Some(p) = &opts.path
         && !p.is_empty()
     {
         out.push_str("; Path=");
-        out.push_str(p);
+        out.push_str(&sanitize_cookie_part(p));
     }
     if let Some(d) = &opts.domain
         && !d.is_empty()
     {
         out.push_str("; Domain=");
-        out.push_str(d);
+        out.push_str(&sanitize_cookie_part(d));
     }
     if let Some(ma) = opts.max_age {
         out.push_str("; Max-Age=");
@@ -340,7 +383,7 @@ pub fn set_cookie(name: &str, value: &str, opts: &CookieOpts) -> String {
         && !ss.is_empty()
     {
         out.push_str("; SameSite=");
-        out.push_str(ss);
+        out.push_str(&sanitize_cookie_part(ss));
     }
     out
 }
@@ -451,12 +494,32 @@ pub fn ws_accept_key(key: &str) -> String {
     base64_encode_bytes(&digest)
 }
 
-/// Encode a single RFC 6455 WebSocket frame (FIN=1).
+fn random_ws_mask() -> [u8; 4] {
+    use std::collections::hash_map::RandomState;
+    use std::hash::{BuildHasher, Hasher};
+    #[cfg(unix)]
+    {
+        use std::io::Read;
+        let mut key = [0u8; 4];
+        if let Ok(mut f) = std::fs::File::open("/dev/urandom")
+            && f.read_exact(&mut key).is_ok()
+        {
+            return key;
+        }
+    }
+    let mut h = RandomState::new().build_hasher();
+    h.write_u64(0x5753_4D41_534B_5F31);
+    #[allow(clippy::cast_possible_truncation)]
+    let bits = h.finish() as u32;
+    bits.to_ne_bytes()
+}
+
+/// Encode a single RFC 6455 WebSocket frame (FIN=1) with an explicit optional mask key.
 #[must_use]
-pub fn ws_frame_encode(opcode: u8, payload: &[u8], masked: bool) -> Vec<u8> {
+pub fn ws_frame_encode_with_mask(opcode: u8, payload: &[u8], mask: Option<[u8; 4]>) -> Vec<u8> {
     let mut out = Vec::with_capacity(payload.len() + 14);
     out.push(0x80 | (opcode & 0x0F));
-    let mask_bit = if masked { 0x80u8 } else { 0u8 };
+    let mask_bit = if mask.is_some() { 0x80u8 } else { 0u8 };
     let len = payload.len();
     if len < 126 {
         out.push(mask_bit | u8::try_from(len).unwrap_or(0));
@@ -467,9 +530,7 @@ pub fn ws_frame_encode(opcode: u8, payload: &[u8], masked: bool) -> Vec<u8> {
         out.push(mask_bit | 0x7F);
         out.extend_from_slice(&(len as u64).to_be_bytes());
     }
-    if masked {
-        // Deterministic mask key derived from payload length for reproducible cross-backend output.
-        let key = [0x37u8, 0xFAu8, 0x21u8, 0x3Du8];
+    if let Some(key) = mask {
         out.extend_from_slice(&key);
         for (i, &b) in payload.iter().enumerate() {
             out.push(b ^ key[i & 3]);
@@ -478,6 +539,12 @@ pub fn ws_frame_encode(opcode: u8, payload: &[u8], masked: bool) -> Vec<u8> {
         out.extend_from_slice(payload);
     }
     out
+}
+
+/// Encode a single RFC 6455 WebSocket frame (FIN=1) using a cryptographically random mask when masked.
+#[must_use]
+pub fn ws_frame_encode(opcode: u8, payload: &[u8], masked: bool) -> Vec<u8> {
+    ws_frame_encode_with_mask(opcode, payload, masked.then(random_ws_mask))
 }
 
 /// Decoded RFC 6455 WebSocket frame.
@@ -602,11 +669,21 @@ pub struct MultipartPart {
 }
 
 fn extract_cd_param(header: &str, key: &str) -> Option<String> {
-    let needle = format!("{key}=\"");
-    let start = header.find(&needle)? + needle.len();
-    let rest = &header[start..];
-    let end = rest.find('"')?;
-    Some(rest[..end].to_owned())
+    for part in header.split(';').skip(1) {
+        let trimmed = part.trim();
+        let Some((k, v)) = trimmed.split_once('=') else {
+            continue;
+        };
+        if k.trim().eq_ignore_ascii_case(key) {
+            let v = v.trim();
+            if let Some(inner) = v.strip_prefix('"') {
+                let end = inner.find('"')?;
+                return Some(inner[..end].to_owned());
+            }
+            return Some(v.to_owned());
+        }
+    }
+    None
 }
 
 /// Parse an RFC 7578 `multipart/form-data` body given its boundary token.

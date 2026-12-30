@@ -1,6 +1,7 @@
 //! Statement, control-flow, and C `main` entry-shim lowering into Cranelift CLIF SSA.
 
 use crate::native_abi::{RuntimeFuncs, StringPool, clif_type};
+use crate::native_consts::NativeConst;
 use cranelift_codegen::ir::condcodes::{FloatCC, IntCC};
 use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, TrapCode, Type, Value, types};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext, Variable};
@@ -17,6 +18,7 @@ pub(crate) struct LowerEnv<'a> {
     pub func_sigs: &'a BTreeMap<String, (Vec<Ty>, Ty)>,
     pub record_slots: &'a BTreeMap<(String, String), (i64, Ty)>,
     pub record_counts: &'a BTreeMap<String, i64>,
+    pub module_consts: &'a BTreeMap<String, NativeConst>,
     pub rt: RuntimeFuncs,
     pub ptr_ty: Type,
 }

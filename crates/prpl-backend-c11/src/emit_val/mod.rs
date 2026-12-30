@@ -6,6 +6,7 @@
 
 mod arguments;
 mod comprehension;
+mod const_table;
 mod data;
 mod expr;
 mod features;
@@ -21,6 +22,7 @@ pub(crate) mod record_store;
 mod router;
 mod shard_bridge;
 mod stmt;
+mod type_guard;
 mod words;
 pub(crate) use stmt::array_matches;
 mod units;
@@ -298,6 +300,8 @@ pub(crate) struct ValEmitter<'a> {
     overloaded_bases: BTreeSet<String>,
     pub(crate) mut_functions: BTreeMap<String, &'a PirFn>,
     unboxed_sigs: BTreeMap<String, unboxed::UnboxedSig>,
+    module_consts: BTreeMap<String, unboxed::consts::ModuleConst>,
+    used_const_tables: BTreeSet<String>,
     separate_units: BTreeSet<String>,
     pub(super) runtime_layout: RuntimeLayout,
     pub(crate) shard_boxed_fns: bool,
@@ -312,6 +316,7 @@ pub(crate) struct ValEmitter<'a> {
     uses_data: bool,
     range_guards: Vec<prpl_syntax::range_guard::Guard>,
     pub(crate) schema_functions: BTreeMap<(String, bool), String>,
+    pub(crate) type_guards: BTreeMap<(String, Vec<String>), usize>,
     tmp_counter: usize,
     lambda_counter: usize,
     pub(crate) local_vars: Vec<BTreeSet<String>>,
@@ -350,17 +355,26 @@ impl<'a> ValEmitter<'a> {
             .into_iter()
             .filter_map(|(k, c)| (c > 1).then_some(k))
             .collect();
+        let module_consts = if module.build_meta.memory.is_some() {
+            BTreeMap::new()
+        } else {
+            unboxed::consts::collect_module_consts(module)
+        };
         let unboxed_sigs = if module.build_meta.memory.is_some() {
             BTreeMap::new()
         } else {
-            unboxed::analyze_unboxed_fns(module, &overloaded_bases)
+            unboxed::analyze_unboxed_fns(module, &overloaded_bases, &module_consts)
         };
+        let used_const_tables =
+            unboxed::consts::used_const_tables(module, &unboxed_sigs, &module_consts);
         Self {
             module,
             fn_names,
             overloaded_bases,
             mut_functions,
             unboxed_sigs,
+            module_consts,
+            used_const_tables,
             separate_units: BTreeSet::new(),
             runtime_layout: RuntimeLayout::Inline,
             shard_boxed_fns: false,
@@ -375,6 +389,7 @@ impl<'a> ValEmitter<'a> {
             uses_data: false,
             range_guards: Vec::new(),
             schema_functions: BTreeMap::new(),
+            type_guards: BTreeMap::new(),
             tmp_counter: 0,
             lambda_counter: 0,
             local_vars: vec![BTreeSet::new()],
@@ -407,6 +422,15 @@ impl<'a> ValEmitter<'a> {
         match &self.current_fn_prefix {
             Some(pfx) => format!("prpl_lam_{pfx}_{id}"),
             None => format!("prpl_lam_{id}"),
+        }
+    }
+
+    pub(super) fn next_const_table_id(&mut self) -> String {
+        let id = self.lambda_counter;
+        self.lambda_counter += 1;
+        match &self.current_fn_prefix {
+            Some(pfx) => format!("{pfx}_{id}"),
+            None => format!("{id}"),
         }
     }
 
@@ -517,6 +541,7 @@ impl<'a> ValEmitter<'a> {
         );
 
         let (schema_decls, schemas) = crate::emit_val_ext::emit_nested_schemas(self);
+        let (tguard_decls, tguards) = self.emit_type_guards();
         if !self.errors.is_empty() {
             return Err(self.errors.join("; "));
         }
@@ -530,6 +555,7 @@ impl<'a> ValEmitter<'a> {
         }
         self.emit_guards(&mut out);
         out.push_str(&schema_decls);
+        out.push_str(&tguard_decls);
         if self.cap_width > 1 || self.auto_cap {
             out.push_str(include_str!("../../c_src/cap_topology.c"));
             out.push_str(include_str!("../../c_src/cap_pool.c"));
@@ -545,6 +571,7 @@ impl<'a> ValEmitter<'a> {
         units::finalize_boxed_shards(self, &mut out, &mut fns_buf);
         out.push_str(&self.hoisted_lambdas);
         out.push_str(&schemas);
+        out.push_str(&tguards);
         out.push_str(&fns_buf);
         out.push_str(&main_buf);
         Ok(out)
@@ -606,6 +633,19 @@ impl<'a> ValEmitter<'a> {
                 let _ = writeln!(head, "{};", fn_raw_c_signature(f, &cid));
             }
         }
+        self.emit_unboxed_decls(&mut head);
+        head.push('\n');
+        head
+    }
+
+    fn emit_unboxed_decls(&self, head: &mut String) {
+        let external = !self.separate_units.is_empty() || self.shard_boxed_fns;
+        unboxed::consts::emit_rodata_decls(
+            head,
+            &self.module_consts,
+            &self.used_const_tables,
+            external,
+        );
         for (uname, usig) in &self.unboxed_sigs {
             let signature = unboxed::signature(
                 uname,
@@ -614,8 +654,6 @@ impl<'a> ValEmitter<'a> {
             );
             let _ = writeln!(head, "{signature};");
         }
-        head.push('\n');
-        head
     }
 
     pub(super) fn emit_shared_decls(&self, out: &mut String, captured: &BTreeSet<String>) {
@@ -640,6 +678,7 @@ impl<'a> ValEmitter<'a> {
             let sig = fn_c_signature_linked(f, is_ov, true);
             let _ = writeln!(out, "extern {sig};");
         }
+        unboxed::consts::emit_extern_decls(out, &self.module_consts, &self.used_const_tables);
         for (uname, usig) in &self.unboxed_sigs {
             let signature = unboxed::signature(uname, usig, true);
             let _ = writeln!(out, "extern {signature};");
@@ -686,6 +725,7 @@ impl<'a> ValEmitter<'a> {
         let lam_mark = self.hoisted_lambdas.len();
         let guard_mark = self.range_guards.len();
         let schema_mark = self.schema_functions.len();
+        let tguard_mark = self.type_guards.len();
         let router_mark = self.routers.len();
         let had_routes = self.uses_routes;
         let cap_mark = (self.cap_width, self.auto_cap);
@@ -702,6 +742,7 @@ impl<'a> ValEmitter<'a> {
         let lam_chunk = self.hoisted_lambdas.split_off(lam_mark);
         let added_entry_state = self.range_guards.len() != guard_mark
             || self.schema_functions.len() != schema_mark
+            || self.type_guards.len() != tguard_mark
             || self.routers.len() != router_mark
             || self.uses_routes != had_routes
             || (self.cap_width, self.auto_cap) != cap_mark;
@@ -729,7 +770,14 @@ impl<'a> ValEmitter<'a> {
         }
         if let Some(usig) = self.unboxed_sigs.get(&f.name) {
             if !self.separate_units.contains(&f.name) {
-                unboxed::emit_native_body(out, f, usig, &self.unboxed_sigs, self.shard_boxed_fns);
+                unboxed::emit_native_body(
+                    out,
+                    f,
+                    usig,
+                    &self.unboxed_sigs,
+                    &self.module_consts,
+                    self.shard_boxed_fns,
+                );
             }
             if usig.has_mut_params() {
                 unboxed::mutable::emit_wrapper(out, f, usig, self.shard_boxed_fns);

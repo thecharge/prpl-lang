@@ -448,7 +448,7 @@ impl Vm<'_> {
                 self.inferred_guard(source)
             })
             && let Some(Value::Closure { params, .. }) = values.last_mut()
-            && let Some((_, plan)) = params.get_mut(index)
+            && let Some((_, plan, _)) = params.get_mut(index)
         {
             *plan = Some(item);
         }
@@ -575,7 +575,15 @@ impl Vm<'_> {
                     let plan = annotation.as_ref().and_then(|ty| {
                         prpl_syntax::range_guard::Guard::compile(ty, |name| self.records.get(name))
                     });
-                    (p.clone(), plan)
+                    let check_ty = annotation
+                        .as_ref()
+                        .filter(|ty| {
+                            crate::validate::checks::has_check_predicate(ty, &|n| {
+                                self.records.get(n)
+                            })
+                        })
+                        .cloned();
+                    (p.clone(), plan, check_ty)
                 })
                 .collect(),
             declaration,

@@ -138,6 +138,8 @@ static void prpl_rollback_scopes_to(void *target);
 static void prpl_scope_begin(prpl_scope *scope) {
 #ifndef PRPL_EMBEDDED_NO_STD
     prpl_drop_parents = prpl_drop_scope_parents;
+#endif
+#ifdef PRPL_HAS_SETJMP
     prpl_unwind_scopes = prpl_rollback_scopes_to;
 #endif
     scope->borrowed = false;

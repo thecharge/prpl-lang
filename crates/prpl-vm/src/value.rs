@@ -62,6 +62,13 @@ pub enum StreamOp {
         /// Maximum chunk byte target.
         chunk_bytes: usize,
     },
+    /// Live incremental HTTP response line stream (`http.fetch_stream`).
+    #[cfg(not(target_arch = "wasm32"))]
+    HttpLines {
+        /// Live socket-backed HTTP body line reader.
+        reader:
+            std::sync::Arc<std::sync::Mutex<crate::builtins_rt::http_client_vm::HttpStreamReader>>,
+    },
 }
 
 /// Runtime PRPL value in the Tier-0 reference VM.
@@ -127,8 +134,12 @@ pub enum Value {
     Function(Box<FnDecl>),
     /// First-class closure value.
     Closure {
-        /// Parameter patterns and their declared bounds, resolved at definition time.
-        params: Vec<(Pattern, Option<prpl_syntax::range_guard::Guard>)>,
+        /// Parameter patterns, range guards, and optional `check(...)` types.
+        params: Vec<(
+            Pattern,
+            Option<prpl_syntax::range_guard::Guard>,
+            Option<prpl_syntax::ast::TypeExpr>,
+        )>,
         /// Declaration line for the same diagnostics as a named function.
         declaration: usize,
         /// Lambda expression or block body.

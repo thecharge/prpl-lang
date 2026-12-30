@@ -140,17 +140,8 @@ fn eval_tcp_ops(state: &mut NetState, func: &str, args: &[Value]) -> Option<Valu
         }),
         "tcp_accept" => {
             let id = iarg(args, 0, 0);
-            let Some(NetHandle::TcpListener(listener)) = state.handles.get(&id) else {
-                return Some(net_err("invalid tcp listener handle"));
-            };
-            Some(match listener.accept() {
-                Ok((stream, _)) => {
-                    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-                    let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
-                    Value::Int(state.insert(NetHandle::TcpStream(stream)))
-                }
-                Err(e) => net_err(e.to_string()),
-            })
+            let timeout_ms = iarg(args, 1, 0);
+            Some(tcp_accept_host(state, id, timeout_ms))
         }
         "tcp_connect" => Some(tcp_connect_host(state, &sarg(args, 0), iarg(args, 1, 5000))),
         "tcp_read" => Some(tcp_read_host(state, iarg(args, 0, 0), iarg(args, 1, 65536))),
@@ -166,6 +157,49 @@ fn eval_tcp_ops(state: &mut NetState, func: &str, args: &[Value]) -> Option<Valu
         }
         _ => None,
     }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn tcp_accept_host(state: &mut NetState, id: i64, timeout_ms: i64) -> Value {
+    let Some(NetHandle::TcpListener(listener)) = state.handles.get(&id) else {
+        return net_err("invalid tcp listener handle");
+    };
+    let accepted = if timeout_ms > 0 {
+        accept_with_timeout(listener, Duration::from_millis(timeout_ms.cast_unsigned()))
+    } else {
+        listener.accept().map(|(s, _)| s)
+    };
+    match accepted {
+        Ok(stream) => {
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+            let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
+            Value::Int(state.insert(NetHandle::TcpStream(stream)))
+        }
+        Err(e) => net_err(e.to_string()),
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn accept_with_timeout(
+    listener: &TcpListener,
+    timeout: Duration,
+) -> std::io::Result<std::net::TcpStream> {
+    let deadline = std::time::Instant::now() + timeout;
+    let _ = listener.set_nonblocking(true);
+    let result = loop {
+        match listener.accept() {
+            Ok((stream, _)) => break Ok(stream),
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                if std::time::Instant::now() >= deadline {
+                    break Err(std::io::Error::from(std::io::ErrorKind::TimedOut));
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Err(e) => break Err(e),
+        }
+    };
+    let _ = listener.set_nonblocking(false);
+    result
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -233,6 +267,17 @@ fn unix_connect_host(_state: &mut NetState, _path: &str) -> Value {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+fn connect_addr_timeout(addr: &str, dur: Duration) -> Option<TcpStream> {
+    let addrs = addr.to_socket_addrs().ok()?;
+    for sock_addr in addrs {
+        if let Ok(s) = TcpStream::connect_timeout(&sock_addr, dur) {
+            return Some(s);
+        }
+    }
+    None
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn tls_connect_host(state: &mut NetState, args: &[Value]) -> Value {
     let addr = sarg(args, 0);
     let host_arg = sarg(args, 1);
@@ -242,11 +287,13 @@ fn tls_connect_host(state: &mut NetState, args: &[Value]) -> Value {
         host_arg.as_str()
     };
     let ca_path = sarg(args, 2);
-    let Ok(stream) = TcpStream::connect(&addr) else {
+    let timeout_ms = iarg(args, 3, 5000);
+    let dur = Duration::from_millis(u64::try_from(timeout_ms.max(1)).unwrap_or(5000));
+    let Some(stream) = connect_addr_timeout(&addr, dur) else {
         return net_err("tls tcp connect failed");
     };
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-    let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
+    let _ = stream.set_read_timeout(Some(dur));
+    let _ = stream.set_write_timeout(Some(dur));
     let mut builder = TlsConnector::builder();
     builder.min_protocol_version(Some(Protocol::Tlsv12));
     if !ca_path.is_empty() {

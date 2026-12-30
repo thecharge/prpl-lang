@@ -10,6 +10,7 @@
 
 pub mod clif_compiler;
 mod native_abi;
+mod native_consts;
 pub mod native_eligible;
 mod native_lower;
 mod native_lower_expr;

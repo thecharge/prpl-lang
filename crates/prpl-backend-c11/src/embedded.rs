@@ -232,7 +232,9 @@ impl Visitor for EmbeddedSubset {
             PirExpr::MethodCall {
                 receiver, method, ..
             } if let PirExpr::Var(module, _) = receiver.as_ref()
-                && (HOSTED_MODULES.contains(&module.as_str())
+                && ((HOSTED_MODULES.contains(&module.as_str())
+                    && !(module == "math"
+                        && matches!(method.as_str(), "abs" | "round" | "sqrt" | "exp")))
                     || (module == "stats" && prpl_stdlib::inference::arity(method).is_some())) =>
             {
                 self.errors
@@ -265,6 +267,11 @@ fn module_uses_float(module: &PirModule) -> bool {
         type Break = ();
         fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
             if matches!(expr, PirExpr::Float(_) | PirExpr::Quantity { .. }) {
+                return Err(());
+            }
+            if let PirExpr::MethodCall { receiver, .. } = expr
+                && matches!(receiver.as_ref(), PirExpr::Var(m, _) if m == "math")
+            {
                 return Err(());
             }
             prpl_pir::visit::walk_expr(self, expr)
@@ -711,5 +718,200 @@ mod tests {
             &dir.path().join("fail.o"),
         );
         assert!(tiny.is_err());
+    }
+
+    fn lower_embedded_src(src: &str, name: &str) -> PirModule {
+        let parsed = prpl_syntax::parse(src, name);
+        assert!(parsed.diags.is_empty(), "parse diags: {:?}", parsed.diags);
+        let checked = prpl_check::check_program(&parsed.program, name);
+        assert!(checked.diags.is_empty(), "check diags: {:?}", checked.diags);
+        prpl_pir::lower_program(&parsed.program, &checked)
+    }
+
+    fn run_embedded_c_on_host(c_src: &str) -> (i32, String, String) {
+        let dir = tempfile::tempdir().unwrap();
+        let prog = dir.path().join("program.c");
+        let driver = dir.path().join("driver.c");
+        let bin = dir.path().join("run");
+        let patched = c_src.replace(
+            "__builtin_trap();",
+            "{extern int puts(const char*);extern const char *prpl_emb_stderr_ptr(void);extern void _exit(int);extern int fflush(void*);puts(prpl_emb_stderr_ptr());fflush(0);_exit(2);}",
+        );
+        fs::write(&prog, patched).unwrap();
+        fs::write(
+            &driver,
+            "extern int prpl_embedded_run(void);extern const char*prpl_emb_stdout_ptr(void);extern const char*prpl_emb_stderr_ptr(void);int printf(const char*,...);int fprintf(void*,const char*,...);extern void*stderr;int main(void){int r=prpl_embedded_run();printf(\"%s\",prpl_emb_stdout_ptr());fprintf(stderr,\"%s\",prpl_emb_stderr_ptr());return r;}",
+        )
+        .unwrap();
+        let build = std::process::Command::new("cc")
+            .args(["-O1", "-w"])
+            .arg(&prog)
+            .arg(&driver)
+            .arg("-o")
+            .arg(&bin)
+            .output()
+            .unwrap();
+        assert!(
+            build.status.success(),
+            "host cc failed: {}",
+            String::from_utf8_lossy(&build.stderr)
+        );
+        let out = std::process::Command::new(&bin).output().unwrap();
+        (
+            out.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    }
+
+    #[test]
+    fn embedded_mem_limit_reclaims_on_success_and_recovers_on_oom() {
+        let keeps_src = "use `std/mem`\nfn work(k: int): int[] { let numbers = for i in 0..100 { yield i * k }\n return numbers }\nfn main() { let mut sum = 0\n for k in 0..50 { let list = mem.limit(16<KB>) { return work(k) } or exit `no`\n sum += list[99] }\n print(sum) }\n";
+        let pir = lower_embedded_src(keeps_src, "keeps.prpl");
+        let dir = tempfile::tempdir().unwrap();
+        let rep = compile_embedded_object(
+            &pir,
+            EmbeddedArch::Riscv32Imac,
+            32 * 1024,
+            &dir.path().join("keeps.o"),
+        )
+        .expect("esp32c61 compile");
+        assert!(rep.forbidden_symbols.is_empty());
+        let c_src = emit_embedded_for_arch(&pir, EmbeddedArch::Riscv32Imac, 32 * 1024).unwrap();
+        let (rc, stdout, stderr) = run_embedded_c_on_host(&c_src);
+        assert_eq!(rc, 0, "stderr={stderr}");
+        assert_eq!(stdout.trim(), "121275");
+
+        let oom_src = "use `std/mem`\nfn main() { let x = mem.limit(64<KB>) { let a = fill(5000, 5000000000)\n return len(a) } or exit `limit_err`\n print(x) }\n";
+        let oom_c = emit_embedded_for_arch(
+            &lower_embedded_src(oom_src, "oom.prpl"),
+            EmbeddedArch::Riscv32Imac,
+            32 * 1024,
+        )
+        .unwrap();
+        let (oom_code, oom_out, oom_err) = run_embedded_c_on_host(&oom_c);
+        assert_eq!(
+            oom_code, 2,
+            "expected clean F008 exit, not crash; out={oom_out:?} err={oom_err:?}"
+        );
+        assert!(
+            oom_out.contains("F008: out of memory"),
+            "expected F008 message, got out={oom_out:?} err={oom_err:?}"
+        );
+
+        let budget_src = "use `std/mem`\nfn main() { let x = mem.limit(1<KB>) { let a = fill(500, 5000000000)\n return len(a) } or exit `budget_caught`\n print(x) }\n";
+        let budget_c = emit_embedded_for_arch(
+            &lower_embedded_src(budget_src, "budget.prpl"),
+            EmbeddedArch::Riscv32Imac,
+            32 * 1024,
+        )
+        .unwrap();
+        let (budget_code, budget_out, budget_err) = run_embedded_c_on_host(&budget_c);
+        assert_eq!(
+            budget_code, 2,
+            "expected clean or-exit trap on budget exhaustion"
+        );
+        assert!(
+            budget_out.contains("budget_caught"),
+            "expected budget_caught message, got out={budget_out:?} err={budget_err:?}"
+        );
+    }
+
+    #[test]
+    fn embedded_packed_i8_fill_guard_and_dot_i8() {
+        let src = "fn main() { let a: i8[] = fill(1500, 2)\n let b: i8[] = fill(1500, 3)\n print(len(a))\n print(dot_i8(a, b)) }\n";
+        let pir = lower_embedded_src(src, "wide_bytes.prpl");
+        let dir = tempfile::tempdir().unwrap();
+        let rep = compile_embedded_object(
+            &pir,
+            EmbeddedArch::Riscv32Imac,
+            32 * 1024,
+            &dir.path().join("wide.o"),
+        )
+        .expect("esp32c61 compile");
+        assert!(rep.forbidden_symbols.is_empty());
+        let c_src = emit_embedded_for_arch(&pir, EmbeddedArch::Riscv32Imac, 32 * 1024).unwrap();
+        assert!(c_src.contains("v.as.list->packing == PRPL_PACK_I8"));
+        assert!(c_src.contains("v.as.list->packing = PRPL_PACK_I8;"));
+        let (rc, stdout, stderr) = run_embedded_c_on_host(&c_src);
+        assert_eq!(rc, 0, "stderr={stderr}");
+        assert_eq!(stdout, "1500\n9000\n");
+
+        for other in [
+            "fn main() { let u: u8[] = fill(16, 0)\n print(len(u)) }\n",
+            "fn main() { let w: i16[] = fill(16, 0)\n print(len(w)) }\n",
+        ] {
+            let other_c = emit_embedded_for_arch(
+                &lower_embedded_src(other, "other_width.prpl"),
+                EmbeddedArch::Riscv32Imac,
+                8192,
+            )
+            .unwrap();
+            assert!(!other_c.contains("v.as.list->packing == PRPL_PACK_I8"));
+            assert!(!other_c.contains("v.as.list->packing = PRPL_PACK_I8;"));
+        }
+
+        let kinds_c = emit_embedded_for_arch(
+            &lower_embedded_src(
+                "type S = { tag: i8, fs: float[], is: int[], bs: bool[] }\nfn check(s: S): int { return len(s.is) }\nfn main() { print(check({ tag: 1, fs: [1.0], is: [1], bs: [true] })) }\n",
+                "item_kinds.prpl",
+            ),
+            EmbeddedArch::Riscv32Imac,
+            8192,
+        )
+        .unwrap();
+        assert!(kinds_c.contains("v.as.list->numbers || v.as.list->singles"));
+        assert!(kinds_c.contains("v.as.list->integers || v.as.list->signed_bytes"));
+        assert!(kinds_c.contains("v.as.list->marks"));
+    }
+
+    #[test]
+    fn embedded_freestanding_math_abs_round_sqrt_exp() {
+        let src = "use `std/math`\nfn main() { print(math.abs(-3.5))\n print(math.round(2.6))\n print(math.round(-2.6))\n print(math.sqrt(9.0))\n print(math.round(math.exp(1.0) * 1000.0)) }\n";
+        let pir = lower_embedded_src(src, "chip_math.prpl");
+        let dir = tempfile::tempdir().unwrap();
+        let rep = compile_embedded_object(
+            &pir,
+            EmbeddedArch::Riscv32Imac,
+            32 * 1024,
+            &dir.path().join("math.o"),
+        )
+        .expect("esp32c61 math compile");
+        assert!(rep.forbidden_symbols.is_empty());
+        let c_src = emit_embedded_for_arch(&pir, EmbeddedArch::Riscv32Imac, 32 * 1024).unwrap();
+        let (rc, stdout, stderr) = run_embedded_c_on_host(&c_src);
+        assert_eq!(rc, 0, "stderr={stderr}");
+        assert_eq!(stdout, "3.5\n3.0\n-3.0\n3.0\n2718.0\n");
+
+        let disallowed = lower_embedded_src(
+            "use `std/math`\nfn main() { print(math.sin(1.0)) }\n",
+            "chip_math_sin.prpl",
+        );
+        assert!(check_embedded_subset(&disallowed).is_err());
+
+        let mut hosted_abs = lower_embedded_src("fn main() {}\n", "hosted_abs.prpl");
+        hosted_abs
+            .main_stmts
+            .push(PirStmt::Expr(PirExpr::MethodCall {
+                receiver: Box::new(PirExpr::Var("http".to_owned(), prpl_check::Ty::Unknown)),
+                method: "abs".to_owned(),
+                args: vec![],
+                ret_ty: prpl_check::Ty::Unknown,
+                line: 1,
+            }));
+        assert!(check_embedded_subset(&hosted_abs).is_err());
+
+        let int_math = lower_embedded_src(
+            "use `std/math`\nfn main() { print(math.sqrt(9)) }\n",
+            "int_math.prpl",
+        );
+        let rv32ec_math = emit_embedded_for_arch(&int_math, EmbeddedArch::Riscv32Ec, 2048).unwrap();
+        assert!(!rv32ec_math.contains("#define PRPL_EMBEDDED_NO_FLOAT 1"));
+        let pure_int = lower_embedded_src(
+            "use `std/bits`\nfn main() { print(bits.and(3, 1)) }\n",
+            "pure_int.prpl",
+        );
+        let rv32ec_int = emit_embedded_for_arch(&pure_int, EmbeddedArch::Riscv32Ec, 2048).unwrap();
+        assert!(rv32ec_int.contains("#define PRPL_EMBEDDED_NO_FLOAT 1"));
     }
 }

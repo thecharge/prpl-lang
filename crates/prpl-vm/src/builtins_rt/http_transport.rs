@@ -2,7 +2,7 @@
 use crate::VmConfig;
 use native_tls::{Certificate, Protocol, TlsConnector, TlsStream};
 use std::io::{Read, Write};
-use std::net::TcpStream;
+use std::net::{TcpStream, ToSocketAddrs};
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
@@ -83,7 +83,7 @@ impl Trust {
         identity: &Identity,
         timeout: Duration,
     ) -> Option<Connection> {
-        let stream = TcpStream::connect((host, port)).ok()?;
+        let stream = connect_with_timeout(host, port, timeout)?;
         if matches!(identity, Identity::Plain) {
             return Some(Connection::Plain(stream));
         }
@@ -98,6 +98,16 @@ impl Trust {
     }
 }
 
+fn connect_with_timeout(host: &str, port: u16, timeout: Duration) -> Option<TcpStream> {
+    let addrs = (host, port).to_socket_addrs().ok()?;
+    for addr in addrs {
+        if let Ok(stream) = TcpStream::connect_timeout(&addr, timeout) {
+            return Some(stream);
+        }
+    }
+    None
+}
+
 pub(super) enum Connection {
     Plain(TcpStream),
     Secure(Box<TlsStream<TcpStream>>),
@@ -105,6 +115,15 @@ pub(super) enum Connection {
 
 pub(super) trait Duplex: Read + Write {}
 impl<T: Read + Write> Duplex for T {}
+
+impl Read for Connection {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        match self {
+            Self::Plain(tcp) => tcp.read(buf),
+            Self::Secure(tls) => tls.read(buf),
+        }
+    }
+}
 
 impl Connection {
     pub(super) fn stream(&mut self, timeout: Duration) -> Option<&mut dyn Duplex> {

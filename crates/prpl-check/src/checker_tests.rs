@@ -149,3 +149,38 @@ fn decimal_types_and_ternary_results_are_retained_by_the_first_pass() {
     let unknown = checked("let x = missing ? 2 : 3");
     assert!(!unknown.diags.iter().any(|d| d.code == "E005"));
 }
+
+#[test]
+fn extern_fn_rejects_unmarshalled_list_and_array_types() {
+    for bad_sig in [
+        "extern fn look(row: i8[]): int",
+        "extern fn hash(data: u8[], n: usize): u32",
+        "extern fn make(n: int): int[]",
+        "extern fn fixed(row: i8[4]): int",
+        "extern fn maybe(row: i8[]?): int",
+    ] {
+        let res = checked(bad_sig);
+        assert!(
+            res.diags.iter().any(|d| d.code == "E005"),
+            "expected E005 for `{bad_sig}`, got {:?}",
+            res.diags
+        );
+    }
+    for ok_sig in [
+        "extern fn c_abs(x: int): int",
+        "extern fn mix(a: float, b: bool, s: text): u32",
+        "extern fn opt_int(x: int?): int(0, 10)",
+        "extern fn ping(n: i32)",
+    ] {
+        let res = checked(ok_sig);
+        assert!(
+            !res.diags.iter().any(|d| d.code == "E005"),
+            "unexpected E005 for `{ok_sig}`: {:?}",
+            res.diags
+        );
+        assert!(
+            !res.functions.is_empty(),
+            "expected extern fn signature registered for `{ok_sig}`"
+        );
+    }
+}

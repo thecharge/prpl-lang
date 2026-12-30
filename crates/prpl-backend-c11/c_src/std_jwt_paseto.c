@@ -68,6 +68,38 @@ static int prpl_b64u_val(char c) {
     return -1;
 }
 
+static bool prpl_b64u_decode_into(const char *s, size_t slen, uint8_t *out, size_t cap,
+                                  size_t *out_len) {
+    if (slen % 4 == 1 || (slen * 3) / 4 > cap) {
+        return false;
+    }
+    size_t o = 0;
+    for (size_t i = 0; i < slen; i += 4) {
+        size_t rem = slen - i;
+        int v0 = prpl_b64u_val(s[i]), v1 = prpl_b64u_val(s[i + 1]);
+        if (v0 < 0 || v1 < 0) {
+            return false;
+        }
+        out[o++] = (uint8_t)((v0 << 2) | (v1 >> 4));
+        if (rem > 2) {
+            int v2 = prpl_b64u_val(s[i + 2]);
+            if (v2 < 0) {
+                return false;
+            }
+            out[o++] = (uint8_t)(((v1 & 0x0f) << 4) | (v2 >> 2));
+            if (rem > 3) {
+                int v3 = prpl_b64u_val(s[i + 3]);
+                if (v3 < 0) {
+                    return false;
+                }
+                out[o++] = (uint8_t)(((v2 & 0x03) << 6) | v3);
+            }
+        }
+    }
+    *out_len = o;
+    return true;
+}
+
 static uint8_t *prpl_b64u_decode(const char *s, size_t slen, size_t *out_len) {
     if (slen % 4 == 1) {
         return NULL;
@@ -77,33 +109,10 @@ static uint8_t *prpl_b64u_decode(const char *s, size_t slen, size_t *out_len) {
     if (!out) {
         return NULL;
     }
-    size_t o = 0;
-    for (size_t i = 0; i < slen; i += 4) {
-        size_t rem = slen - i;
-        int v0 = prpl_b64u_val(s[i]), v1 = prpl_b64u_val(s[i + 1]);
-        if (v0 < 0 || v1 < 0) {
-            free(out);
-            return NULL;
-        }
-        out[o++] = (uint8_t)((v0 << 2) | (v1 >> 4));
-        if (rem > 2) {
-            int v2 = prpl_b64u_val(s[i + 2]);
-            if (v2 < 0) {
-                free(out);
-                return NULL;
-            }
-            out[o++] = (uint8_t)(((v1 & 0x0f) << 4) | (v2 >> 2));
-            if (rem > 3) {
-                int v3 = prpl_b64u_val(s[i + 3]);
-                if (v3 < 0) {
-                    free(out);
-                    return NULL;
-                }
-                out[o++] = (uint8_t)(((v2 & 0x03) << 6) | v3);
-            }
-        }
+    if (!prpl_b64u_decode_into(s, slen, out, cap, out_len)) {
+        free(out);
+        return NULL;
     }
-    *out_len = o;
     return out;
 }
 
@@ -409,23 +418,37 @@ static char *prpl_b64u_decode_str(const char *s, size_t slen, size_t *out_len) {
     return str;
 }
 
+static bool prpl_jwt_header_is_eddsa(const char *hdr_b64, size_t h_b64_len) {
+    size_t hlen = 0;
+    char hstack[256];
+    if ((h_b64_len * 3) / 4 + 1 <= sizeof(hstack)) {
+        if (!prpl_b64u_decode_into(hdr_b64, h_b64_len, (uint8_t *)hstack, sizeof(hstack) - 1,
+                                   &hlen)) {
+            return false;
+        }
+        hstack[hlen] = '\0';
+        return prpl_json_eq_str(hstack, hlen, "alg", "EdDSA");
+    }
+    char *hstr = prpl_b64u_decode_str(hdr_b64, h_b64_len, &hlen);
+    bool ok = hstr && prpl_json_eq_str(hstr, hlen, "alg", "EdDSA");
+    free(hstr);
+    return ok;
+}
+
 static char *prpl_jwt_eddsa_verify(const char *token, const uint8_t pk[32], uint64_t now_unix) {
     const char *d1 = strchr(token, '.');
     const char *d2 = d1 ? strchr(d1 + 1, '.') : NULL;
     if (!d2 || strchr(d2 + 1, '.') != NULL) {
         return NULL;
     }
-    size_t hlen = 0, slen = 0, plen = 0;
-    char *hstr = prpl_b64u_decode_str(token, (size_t)(d1 - token), &hlen);
-    bool alg_ok = hstr && prpl_json_eq_str(hstr, hlen, "alg", "EdDSA");
-    free(hstr);
-    if (!alg_ok) {
+    if (!prpl_jwt_header_is_eddsa(token, (size_t)(d1 - token))) {
         return NULL;
     }
-    uint8_t *sig = prpl_b64u_decode(d2 + 1, strlen(d2 + 1), &slen);
-    bool sig_ok = sig && slen == 64 &&
+    uint8_t sig[68];
+    size_t slen = 0, plen = 0, s_b64_len = strlen(d2 + 1);
+    bool sig_ok = s_b64_len <= 90u &&
+                  prpl_b64u_decode_into(d2 + 1, s_b64_len, sig, sizeof(sig), &slen) && slen == 64 &&
                   prpl_ed25519_verify_raw(pk, (const uint8_t *)token, (size_t)(d2 - token), sig);
-    free(sig);
     if (!sig_ok) {
         return NULL;
     }

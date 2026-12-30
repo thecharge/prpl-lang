@@ -1,0 +1,8 @@
+use `std/net`
+
+fn main() {
+    let conn = net.tcp_connect(`__ADDR__`, 3000) or exit `connect failed`
+    let data = net.tcp_read(conn, 64) or exit `read failed`
+    net.tcp_close(conn)
+    print(`len`, data.byte_len)
+}

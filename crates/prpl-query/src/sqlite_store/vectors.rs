@@ -15,6 +15,10 @@ use std::io;
 /// Minimum function size (in lines) required before emitting heuristic clone triage entries.
 const MIN_TRIAGE_CLONE_LINES: usize = 8;
 
+/// Minimum cyclomatic complexity required before emitting heuristic clone triage entries.
+/// Filters out single-expression straight-line wrappers (such as formatted diagnostic builders).
+const MIN_TRIAGE_CLONE_CC: usize = 2;
+
 /// Clone cluster returned by `prpl graph clones`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct CloneCluster {
@@ -365,13 +369,12 @@ impl SqliteHyperGraph {
                 detail: adv.detail,
             });
         }
-        let fn_lines = self.load_function_line_counts()?;
-        let clone_pool = limit.saturating_mul(4).max(60);
-        let clones = self
-            .query_type3_clones(prpl_constants::graph::DEFAULT_CLONE_MIN_SIM, clone_pool)?
-            .into_iter()
-            .filter(|cl| !is_trivial_clone_cluster(cl, &fn_lines))
-            .take(limit.min(15));
+        let fn_stats = self.load_function_triage_stats()?;
+        let clones = self.query_triage_type3_clones(
+            prpl_constants::graph::DEFAULT_CLONE_MIN_SIM,
+            limit.min(15),
+            &fn_stats,
+        )?;
         for cl in clones {
             let p = 1.0 + cl.similarity.clamp(0.0, 1.0);
             entries.push(TriageEntry {
@@ -433,11 +436,27 @@ impl SqliteHyperGraph {
             .map_err(sqlite_to_io)
     }
 
-    fn load_function_line_counts(&self) -> io::Result<BTreeMap<String, usize>> {
+    fn query_triage_type3_clones(
+        &self,
+        min_sim: f32,
+        limit: usize,
+        fn_stats: &BTreeMap<String, (usize, usize)>,
+    ) -> io::Result<Vec<CloneCluster>> {
+        let items: Vec<_> = self
+            .load_fn_vector_items()?
+            .into_iter()
+            .filter(|(key, _, _)| !is_trivial_triage_fn(key, fn_stats))
+            .collect();
+        let total_functions = items.len();
+        let (_, clusters) = select_top_type3_pairs(&items, min_sim, limit, total_functions);
+        Ok(clusters)
+    }
+
+    fn load_function_triage_stats(&self) -> io::Result<BTreeMap<String, (usize, usize)>> {
         let mut stmt = self
             .conn
             .prepare(
-                "SELECT CAST(n0.key AS TEXT), CAST(n2.key AS TEXT), e.total_ns \
+                "SELECT CAST(n0.key AS TEXT), CAST(n2.key AS TEXT), e.samples, e.total_ns \
                  FROM edges e \
                  JOIN incidence i0 ON i0.edge_id = e.id AND i0.position = 0 \
                  JOIN nodes n0 ON n0.id = i0.node_id \
@@ -454,13 +473,14 @@ impl SqliteHyperGraph {
                         r.get::<_, String>(0)?,
                         r.get::<_, String>(1)?,
                         r.get::<_, i64>(2)?,
+                        r.get::<_, i64>(3)?,
                     ))
                 },
             )
             .map_err(sqlite_to_io)?;
         let mut map = BTreeMap::new();
         for row in rows {
-            let (kind, raw_key, lines) = row.map_err(sqlite_to_io)?;
+            let (kind, raw_key, cc, lines) = row.map_err(sqlite_to_io)?;
             let key = if kind == EDGE_IDX_DECL_RAW
                 && let Some(rest) = raw_key.strip_prefix("decl_raw:file_ast:")
             {
@@ -468,7 +488,13 @@ impl SqliteHyperGraph {
             } else {
                 raw_key
             };
-            map.insert(key, usize::try_from(lines).unwrap_or(0));
+            map.insert(
+                key,
+                (
+                    usize::try_from(cc).unwrap_or(0),
+                    usize::try_from(lines).unwrap_or(0),
+                ),
+            );
         }
         Ok(map)
     }
@@ -762,10 +788,10 @@ fn finalize_type3_clusters(
     clusters
 }
 
-fn is_trivial_clone_cluster(cl: &CloneCluster, fn_lines: &BTreeMap<String, usize>) -> bool {
-    cl.members
-        .iter()
-        .any(|m| fn_lines.get(m).is_some_and(|&n| n < MIN_TRIAGE_CLONE_LINES))
+fn is_trivial_triage_fn(key: &str, fn_stats: &BTreeMap<String, (usize, usize)>) -> bool {
+    fn_stats
+        .get(key)
+        .is_some_and(|&(cc, lines)| lines < MIN_TRIAGE_CLONE_LINES || cc < MIN_TRIAGE_CLONE_CC)
 }
 
 #[cfg(test)]

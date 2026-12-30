@@ -132,9 +132,11 @@ static bool prpl_db_recv_exact(int fd, uint8_t *buf, size_t n) {
 #if PRPL_ASYNC_FIBERS
         int rflags = (g_prpl_reactor && g_prpl_reactor->current) ? MSG_DONTWAIT : 0;
         ssize_t r = recv(fd, buf + got, n - got, rflags);
-        if (r < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) &&
-            prpl_async_wait_fd(fd, EPOLLIN, 5000))
-            continue;
+        if (r < 0 && rflags != 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+            if (prpl_async_wait_fd(fd, EPOLLIN, 5000))
+                continue;
+            errno = ETIMEDOUT;
+        }
 #else
         ssize_t r = recv(fd, buf + got, n - got, 0);
 #endif
@@ -158,9 +160,11 @@ static bool prpl_db_send_all(int fd, const uint8_t *buf, size_t n) {
 #if PRPL_ASYNC_FIBERS
         int wflags = flags | ((g_prpl_reactor && g_prpl_reactor->current) ? MSG_DONTWAIT : 0);
         ssize_t w = send(fd, buf + sent, n - sent, wflags);
-        if (w < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) &&
-            prpl_async_wait_fd(fd, EPOLLOUT, 5000))
-            continue;
+        if (w < 0 && (wflags & MSG_DONTWAIT) != 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+            if (prpl_async_wait_fd(fd, EPOLLOUT, 5000))
+                continue;
+            errno = ETIMEDOUT;
+        }
 #else
         ssize_t w = send(fd, buf + sent, n - sent, flags);
 #endif
@@ -656,6 +660,8 @@ static int64_t prpl_pg_cmd_count(const uint8_t *body) {
 }
 
 #define PRPL_PG_POOL_SIZE 16
+#define PRPL_PG_MAX_WRITERS 4
+#define PRPL_PG_ADMIT_TIMEOUT_MS 10000
 
 typedef struct {
     prpl_pg_conn conn;
@@ -665,20 +671,37 @@ typedef struct {
 } prpl_pg_pool_slot;
 
 static pthread_mutex_t g_prpl_pg_mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_prpl_pg_cv = PTHREAD_COND_INITIALIZER;
 static prpl_pg_pool_slot g_prpl_pg_pool[PRPL_PG_POOL_SIZE];
+static int g_prpl_pg_active_writers = 0;
 
-static bool prpl_pg_pool_checkout(const char *dsn_raw, const prpl_pg_dsn *dsn, prpl_pg_conn *out,
-                                  int *slot_out, const char **err_out) {
-    *slot_out = -1;
-    pthread_mutex_lock(&g_prpl_pg_mu);
+static void prpl_pg_deadline(struct timespec *dl, int timeout_ms) {
+    clock_gettime(CLOCK_REALTIME, dl);
+    dl->tv_sec += timeout_ms / 1000;
+    dl->tv_nsec += (long)(timeout_ms % 1000) * 1000000L;
+    if (dl->tv_nsec >= 1000000000L) {
+        dl->tv_sec += 1;
+        dl->tv_nsec -= 1000000000L;
+    }
+}
+
+static bool prpl_pg_conn_alive(const prpl_pg_conn *c) {
+    if (c->fd < 0)
+        return false;
+    uint8_t b = 0;
+    ssize_t r = recv(c->fd, &b, 1u, MSG_PEEK | MSG_DONTWAIT);
+    if (r == 0)
+        return false;
+    return r > 0 || errno == EAGAIN || errno == EWOULDBLOCK;
+}
+
+static int prpl_pg_find_slot_locked(const char *dsn_raw, bool *is_reuse) {
+    *is_reuse = false;
     for (int i = 0; i < PRPL_PG_POOL_SIZE; i++) {
         if (g_prpl_pg_pool[i].open && !g_prpl_pg_pool[i].in_use &&
             strcmp(g_prpl_pg_pool[i].dsn, dsn_raw) == 0) {
-            g_prpl_pg_pool[i].in_use = true;
-            *out = g_prpl_pg_pool[i].conn;
-            *slot_out = i;
-            pthread_mutex_unlock(&g_prpl_pg_mu);
-            return true;
+            *is_reuse = true;
+            return i;
         }
     }
     int free_idx = -1;
@@ -689,99 +712,163 @@ static bool prpl_pg_pool_checkout(const char *dsn_raw, const prpl_pg_dsn *dsn, p
                 break;
         }
     }
-    if (free_idx >= 0) {
-        if (g_prpl_pg_pool[free_idx].open) {
-            prpl_pg_send_frame(&g_prpl_pg_pool[free_idx].conn, 'X', NULL, 0u);
-            prpl_pg_close_conn(&g_prpl_pg_pool[free_idx].conn);
-            g_prpl_pg_pool[free_idx].open = false;
-        }
-        g_prpl_pg_pool[free_idx].in_use = true;
-    }
-    pthread_mutex_unlock(&g_prpl_pg_mu);
+    return free_idx;
+}
 
+static bool prpl_pg_pool_reserve(const char *dsn_raw, bool is_write, prpl_pg_conn *out_conn,
+                                 bool *reused, prpl_pg_conn *evicted, bool *has_evicted,
+                                 int *slot_out, const char **err_out) {
+    struct timespec dl;
+    prpl_pg_deadline(&dl, PRPL_PG_ADMIT_TIMEOUT_MS);
+    *reused = false;
+    *has_evicted = false;
+    *slot_out = -1;
+    pthread_mutex_lock(&g_prpl_pg_mu);
+    for (;;) {
+        bool writer_full = is_write && g_prpl_pg_active_writers >= PRPL_PG_MAX_WRITERS;
+        int idx = writer_full ? -1 : prpl_pg_find_slot_locked(dsn_raw, reused);
+        if (idx >= 0) {
+            g_prpl_pg_pool[idx].in_use = true;
+            if (is_write)
+                g_prpl_pg_active_writers++;
+            if (*reused) {
+                *out_conn = g_prpl_pg_pool[idx].conn;
+            } else if (g_prpl_pg_pool[idx].open) {
+                *evicted = g_prpl_pg_pool[idx].conn;
+                *has_evicted = true;
+                g_prpl_pg_pool[idx].open = false;
+                g_prpl_pg_pool[idx].dsn[0] = '\0';
+            }
+            *slot_out = idx;
+            pthread_mutex_unlock(&g_prpl_pg_mu);
+            return true;
+        }
+        if (pthread_cond_timedwait(&g_prpl_pg_cv, &g_prpl_pg_mu, &dl) == ETIMEDOUT) {
+            pthread_mutex_unlock(&g_prpl_pg_mu);
+            *err_out = writer_full ? "PostgreSQL write admission timeout (not sent)"
+                                   : "PostgreSQL connection pool timeout (not sent)";
+            return false;
+        }
+    }
+}
+
+static void prpl_pg_pool_abort_slot(int slot, bool is_write) {
+    pthread_mutex_lock(&g_prpl_pg_mu);
+    if (slot >= 0) {
+        g_prpl_pg_pool[slot].open = false;
+        g_prpl_pg_pool[slot].in_use = false;
+        g_prpl_pg_pool[slot].dsn[0] = '\0';
+    }
+    if (is_write && g_prpl_pg_active_writers > 0)
+        g_prpl_pg_active_writers--;
+    pthread_cond_broadcast(&g_prpl_pg_cv);
+    pthread_mutex_unlock(&g_prpl_pg_mu);
+}
+
+static bool prpl_pg_pool_checkout_mode(const char *dsn_raw, const prpl_pg_dsn *dsn,
+                                       prpl_pg_conn *out, int *slot_out, bool is_write,
+                                       bool *reused_out, const char **err_out) {
+    prpl_pg_conn reused_conn = {.fd = -1, .ssl = NULL, .ssl_ctx = NULL};
+    prpl_pg_conn evicted = {.fd = -1, .ssl = NULL, .ssl_ctx = NULL};
+    bool reused = false, has_evicted = false;
+    if (!prpl_pg_pool_reserve(dsn_raw, is_write, &reused_conn, &reused, &evicted, &has_evicted,
+                              slot_out, err_out))
+        return false;
+    if (has_evicted) {
+        prpl_pg_send_frame(&evicted, 'X', NULL, 0u);
+        prpl_pg_close_conn(&evicted);
+    }
+    if (reused && prpl_pg_conn_alive(&reused_conn)) {
+        *out = reused_conn;
+        if (reused_out)
+            *reused_out = true;
+        return true;
+    }
+    if (reused)
+        prpl_pg_close_conn(&reused_conn);
+    if (reused_out)
+        *reused_out = false;
     prpl_pg_conn fresh = {
         .fd = prpl_db_connect_tcp(dsn->host, dsn->port), .ssl = NULL, .ssl_ctx = NULL};
     if (fresh.fd < 0) {
         *err_out = PRPL_MSG_DB_CONNECT_FAILED;
-        if (free_idx >= 0) {
-            pthread_mutex_lock(&g_prpl_pg_mu);
-            g_prpl_pg_pool[free_idx].in_use = false;
-            pthread_mutex_unlock(&g_prpl_pg_mu);
-        }
+        prpl_pg_pool_abort_slot(*slot_out, is_write);
         return false;
     }
     if (!prpl_pg_handshake(&fresh, dsn, err_out)) {
         prpl_pg_close_conn(&fresh);
-        if (free_idx >= 0) {
-            pthread_mutex_lock(&g_prpl_pg_mu);
-            g_prpl_pg_pool[free_idx].in_use = false;
-            pthread_mutex_unlock(&g_prpl_pg_mu);
-        }
+        prpl_pg_pool_abort_slot(*slot_out, is_write);
         return false;
     }
     *out = fresh;
-    *slot_out = free_idx;
-    if (free_idx >= 0) {
-        pthread_mutex_lock(&g_prpl_pg_mu);
-        g_prpl_pg_pool[free_idx].conn = fresh;
-        snprintf(g_prpl_pg_pool[free_idx].dsn, sizeof(g_prpl_pg_pool[free_idx].dsn), "%s", dsn_raw);
-        g_prpl_pg_pool[free_idx].open = true;
-        pthread_mutex_unlock(&g_prpl_pg_mu);
-    }
+    pthread_mutex_lock(&g_prpl_pg_mu);
+    g_prpl_pg_pool[*slot_out].conn = fresh;
+    snprintf(g_prpl_pg_pool[*slot_out].dsn, sizeof(g_prpl_pg_pool[*slot_out].dsn), "%s", dsn_raw);
+    g_prpl_pg_pool[*slot_out].open = true;
+    pthread_mutex_unlock(&g_prpl_pg_mu);
     return true;
 }
 
-static void prpl_pg_pool_release(prpl_pg_conn *c, int slot, bool keep_alive) {
+static void prpl_pg_pool_release_mode(prpl_pg_conn *c, int slot, bool keep_alive, bool is_write) {
     if (!keep_alive || slot < 0) {
         if (keep_alive)
             prpl_pg_send_frame(c, 'X', NULL, 0u);
         prpl_pg_close_conn(c);
-        if (slot >= 0) {
-            pthread_mutex_lock(&g_prpl_pg_mu);
-            g_prpl_pg_pool[slot].open = false;
-            g_prpl_pg_pool[slot].in_use = false;
-            g_prpl_pg_pool[slot].dsn[0] = '\0';
-            pthread_mutex_unlock(&g_prpl_pg_mu);
-        }
+        prpl_pg_pool_abort_slot(slot, is_write);
         return;
     }
     pthread_mutex_lock(&g_prpl_pg_mu);
     g_prpl_pg_pool[slot].conn = *c;
     g_prpl_pg_pool[slot].in_use = false;
+    if (is_write && g_prpl_pg_active_writers > 0)
+        g_prpl_pg_active_writers--;
+    pthread_cond_broadcast(&g_prpl_pg_cv);
     pthread_mutex_unlock(&g_prpl_pg_mu);
 }
 
-static prpl_val_t prpl_pg_collect(const prpl_pg_conn *c, bool want_rows, bool *conn_ok) {
-    prpl_val_t cols = pv_list_new();
-    prpl_val_t rows = pv_list_new();
+static void prpl_pg_apply_frame(uint8_t tag, const uint8_t *body, size_t len, bool want_rows,
+                                prpl_val_t *cols, prpl_val_t *rows, int64_t *affected,
+                                const char **err_msg) {
+    if (tag == 'T' && want_rows)
+        *cols = prpl_pg_parse_cols(body, len);
+    else if (tag == 'D' && want_rows)
+        pv_list_push_mut(rows->as.list, prpl_pg_parse_row(body, len, cols->as.list));
+    else if (tag == 'C')
+        *affected = prpl_pg_cmd_count(body);
+    else if (tag == 'E')
+        *err_msg = prpl_pg_err_text(body, len);
+}
+
+static prpl_val_t prpl_pg_collect(const prpl_pg_conn *c, bool want_rows, bool *conn_ok,
+                                  bool *timed_out) {
+    prpl_val_t cols = want_rows ? pv_list_new() : pv_null();
+    prpl_val_t rows = want_rows ? pv_list_new() : pv_null();
     int64_t affected = 0;
     const char *err_msg = NULL;
     *conn_ok = false;
+    if (timed_out)
+        *timed_out = false;
     for (;;) {
         uint8_t tag = 0;
         size_t len = 0;
+        errno = 0;
         uint8_t *body = prpl_pg_read_frame(c, &tag, &len);
         if (!body) {
-            err_msg = "PostgreSQL connection closed";
+            bool is_to = (errno == EAGAIN || errno == EWOULDBLOCK || errno == ETIMEDOUT);
+            if (timed_out)
+                *timed_out = is_to;
+            err_msg = is_to ? "PostgreSQL query timed out (response incomplete)"
+                            : "PostgreSQL connection closed";
             break;
         }
-        if (tag == 'T')
-            cols = prpl_pg_parse_cols(body, len);
-        else if (tag == 'D')
-            pv_list_push_mut(rows.as.list, prpl_pg_parse_row(body, len, cols.as.list));
-        else if (tag == 'C')
-            affected = prpl_pg_cmd_count(body);
-        else if (tag == 'E')
-            err_msg = prpl_pg_err_text(body, len);
+        prpl_pg_apply_frame(tag, body, len, want_rows, &cols, &rows, &affected, &err_msg);
         free(body);
         if (tag == 'Z') {
             *conn_ok = true;
             break;
         }
     }
-    if (err_msg)
-        return pv_err("DbError", err_msg);
-    return want_rows ? rows : pv_int(affected);
+    return err_msg ? pv_err("DbError", err_msg) : (want_rows ? rows : pv_int(affected));
 }
 
 static prpl_val_t prpl_pg_run(const char *dsn_raw, const char *sql, const prpl_vlist_t *params,
@@ -789,22 +876,26 @@ static prpl_val_t prpl_pg_run(const char *dsn_raw, const char *sql, const prpl_v
     prpl_pg_dsn dsn;
     if (!prpl_pg_parse_dsn(dsn_raw, &dsn))
         return pv_err("DbError", PRPL_MSG_DB_DRIVER_UNAVAILABLE);
+    bool is_write = !want_rows;
     for (int attempt = 0; attempt < 2; attempt++) {
         const char *err_msg = PRPL_MSG_DB_PROTOCOL_ERROR;
         prpl_pg_conn conn = {.fd = -1, .ssl = NULL, .ssl_ctx = NULL};
         int slot = -1;
-        if (!prpl_pg_pool_checkout(dsn_raw, &dsn, &conn, &slot, &err_msg))
+        bool reused = false;
+        if (!prpl_pg_pool_checkout_mode(dsn_raw, &dsn, &conn, &slot, is_write, &reused, &err_msg))
             return pv_err("DbError", err_msg);
         bool sent = params ? prpl_pg_send_extended(&conn, sql, params)
                            : prpl_pg_send_frame(&conn, 'Q', (const uint8_t *)sql, strlen(sql) + 1u);
         if (!sent) {
-            prpl_pg_pool_release(&conn, slot, false);
-            continue;
+            prpl_pg_pool_release_mode(&conn, slot, false, is_write);
+            if (reused && attempt == 0)
+                continue;
+            return pv_err("DbError", PRPL_MSG_DB_QUERY_FAILED);
         }
-        bool conn_ok = false;
-        prpl_val_t res = prpl_pg_collect(&conn, want_rows, &conn_ok);
-        prpl_pg_pool_release(&conn, slot, conn_ok);
-        if (!conn_ok && attempt == 0)
+        bool conn_ok = false, timed_out = false;
+        prpl_val_t res = prpl_pg_collect(&conn, want_rows, &conn_ok, &timed_out);
+        prpl_pg_pool_release_mode(&conn, slot, conn_ok, is_write);
+        if (!conn_ok && !timed_out && !is_write && attempt == 0)
             continue;
         return res;
     }

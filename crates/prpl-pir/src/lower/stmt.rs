@@ -14,9 +14,46 @@ use prpl_syntax::range_guard::{Guard, Scalar};
 impl LowerCtx<'_> {
     pub(super) fn lower_block(&mut self, block: &Block) -> Vec<PirStmt> {
         let outer = self.vars.clone();
-        let stmts = block.stmts.iter().map(|s| self.lower_stmt(s)).collect();
+        let outer_validated = self.validated_types.clone();
+        let mut stmts = Vec::with_capacity(block.stmts.len());
+        for s in &block.stmts {
+            self.lower_stmt_into(s, &mut stmts);
+        }
         self.vars = outer;
+        self.validated_types = outer_validated;
         stmts
+    }
+
+    fn lower_stmt_into(&mut self, stmt: &Stmt, out: &mut Vec<PirStmt>) {
+        let lowered = self.lower_stmt(stmt);
+        let post_check = match (&lowered, stmt) {
+            (PirStmt::AssignTarget { target, line, .. }, Stmt::Assign { .. }) => {
+                self.assign_target_post_check(target, *line)
+            }
+            _ => None,
+        };
+        out.push(lowered);
+        if let Some(check_stmt) = post_check {
+            out.push(check_stmt);
+        }
+    }
+
+    fn assign_target_post_check(&mut self, target: &PirExpr, line: usize) -> Option<PirStmt> {
+        let mut root = target;
+        while let PirExpr::Index { base, .. } = root {
+            root = base;
+        }
+        let PirExpr::Var(name, ty) = root else {
+            return None;
+        };
+        let (check_ty, _) = self.validated_types.get(name)?.clone();
+        let expr = self.check_type_expr(
+            PirExpr::Var(name.clone(), ty.clone()),
+            &check_ty,
+            false,
+            line,
+        );
+        Some(PirStmt::Expr(expr))
     }
 
     pub(super) fn lower_function_block(
@@ -38,6 +75,13 @@ impl LowerCtx<'_> {
 
     pub(super) fn lower_return_value(&mut self, value: &Expr, line: usize) -> PirExpr {
         let expr = self.lower_expr(value).0;
+        if let Some((ret_ty, fallible)) = self.return_check_ty.clone() {
+            return if self.expr_already_validated(value, &ret_ty) {
+                expr
+            } else {
+                self.check_type_expr(expr, &ret_ty, fallible, line)
+            };
+        }
         if let Some((guard, fallible)) = &self.return_guard {
             return checked_contract(expr, guard.clone(), *fallible, line);
         }
@@ -75,9 +119,17 @@ impl LowerCtx<'_> {
             Stmt::Defer { expr, .. } => PirStmt::Defer(self.lower_expr(expr).0),
             Stmt::Yield { value, line } => {
                 let expr = self.lower_expr(value).0;
-                let checked = match &self.yield_guard {
-                    Some(plan) => checked_contract(expr, plan.clone(), false, *line),
-                    None => expr,
+                let checked = if let Some(yield_ty) = self.yield_check_ty.clone() {
+                    if self.expr_already_validated(value, &yield_ty) {
+                        expr
+                    } else {
+                        self.check_type_expr(expr, &yield_ty, false, *line)
+                    }
+                } else {
+                    match &self.yield_guard {
+                        Some(plan) => checked_contract(expr, plan.clone(), false, *line),
+                        None => expr,
+                    }
                 };
                 PirStmt::Yield(checked)
             }
@@ -124,7 +176,8 @@ impl LowerCtx<'_> {
         let ty = self.vars.get(name).cloned().unwrap_or(Ty::Unknown);
         let guard = self.vars.guard(name).cloned();
         let limits = self.vars.limits(name).and_then(scalar_limits);
-        if limits.is_none() && guard.is_none() {
+        let check_ty = self.validated_types.get(name).map(|(t, _)| t.clone());
+        if limits.is_none() && guard.is_none() && check_ty.is_none() {
             return PirStmt::Assign {
                 ty,
                 line,
@@ -145,10 +198,18 @@ impl LowerCtx<'_> {
         } else {
             rhs
         };
-        let value = match (limits, guard) {
-            (Some((limits, scalar)), _) => checked_range(result, limits, scalar, line),
-            (_, Some(guard)) => checked_assignment(name, result, &guard, line),
-            _ => result,
+        let value = if let Some(cty) = check_ty {
+            if op == AssignOp::Set && self.expr_already_validated(value, &cty) {
+                result
+            } else {
+                self.check_type_expr(result, &cty, false, line)
+            }
+        } else {
+            match (limits, guard) {
+                (Some((limits, scalar)), _) => checked_range(result, limits, scalar, line),
+                (_, Some(guard)) => checked_assignment(name, result, &guard, line),
+                _ => result,
+            }
         };
         PirStmt::Assign {
             ty,
@@ -184,6 +245,7 @@ impl LowerCtx<'_> {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn bind_named(
         &mut self,
         name: &str,
@@ -192,13 +254,12 @@ impl LowerCtx<'_> {
         line: usize,
         mut expr: PirExpr,
         inferred: Ty,
+        mutable: bool,
     ) -> (PirExpr, Ty) {
-        let limits = ann.and_then(|ty| {
-            prpl_syntax::aliases::binding_limits(ty, |name| self.declarations.get(name).copied())
-        });
-        let limits = limits.filter(|t| prpl_syntax::aliases::is_scalar_range(t));
+        let has_check = ann.is_some_and(|t| self.has_check(t));
+        let limits = binding_scalar_limits(&self.declarations, ann, has_check);
         let guard = match ann {
-            _ if limits.is_some() => None,
+            _ if limits.is_some() || has_check => None,
             Some(t) => Guard::compile(t, |key| self.declarations.get(key).copied()),
             None => self.inferred_guard(value),
         };
@@ -212,13 +273,43 @@ impl LowerCtx<'_> {
         if let Some(format) = wide.filter(|_| ann.is_some()) {
             expr = word_binding(format, value, expr, line);
         }
+        expr = self.apply_named_binding_contract(
+            name, ann, value, line, expr, &ty, has_check, limits, narrow, mutable,
+        );
+        expr = self.guard_binding(name, ann, guard, wide.is_some(), expr, line);
+        (expr, ty)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn apply_named_binding_contract(
+        &mut self,
+        name: &str,
+        ann: Option<&TypeExpr>,
+        value: &Expr,
+        line: usize,
+        mut expr: PirExpr,
+        ty: &Ty,
+        has_check: bool,
+        limits: Option<&TypeExpr>,
+        narrow: Option<prpl_syntax::bitwise::IntFormat>,
+        mutable: bool,
+    ) -> PirExpr {
+        if let Some(annotation) = ann.filter(|_| has_check) {
+            if !self.expr_already_validated(value, annotation) {
+                expr = self.check_type_expr(expr, annotation, false, line);
+            }
+            self.vars.insert(name.to_owned(), ty.clone());
+            self.record_validated_type(name, annotation, mutable);
+            return expr;
+        }
         if let Some(annotation) = limits
             && let Some((bounds, scalar)) = scalar_limits(annotation)
         {
-            expr = checked_range(expr, bounds, scalar, line);
             self.vars
                 .insert_bounded(name.to_owned(), ty.clone(), annotation);
-        } else if let Some(bits) = narrow {
+            return checked_range(expr, bounds, scalar, line);
+        }
+        if let Some(bits) = narrow {
             self.vars.insert_narrow(name.to_owned(), ty.clone(), bits);
         } else if let Some(contract) = ann.and_then(|annotation| {
             prpl_syntax::record_contract::RecordContract::resolve(annotation, |name| {
@@ -230,8 +321,7 @@ impl LowerCtx<'_> {
         } else {
             self.vars.insert(name.to_owned(), ty.clone());
         }
-        expr = self.guard_binding(name, ann, guard, wide.is_some(), expr, line);
-        (expr, ty)
+        expr
     }
 
     fn guard_binding(
@@ -276,7 +366,7 @@ impl LowerCtx<'_> {
             }
             let (expr, inferred) = self.lower_expr(value);
             let expr = checked_record(expr, &guards, ranges, line);
-            let (expr, ty) = self.bind_named(name, ann, value, line, expr, inferred);
+            let (expr, ty) = self.bind_named(name, ann, value, line, expr, inferred, mutable);
             return PirStmt::Let {
                 input: self.generated_input(value, ann),
                 array: ann
@@ -288,7 +378,14 @@ impl LowerCtx<'_> {
         }
         let (expr, inferred) = self.lower_expr(value);
         let mut expr = checked_record(expr, &guards, ranges, line);
+        let has_check = ann.is_some_and(|t| self.has_check(t));
+        if let Some(annotation) = ann.filter(|_| has_check)
+            && !self.expr_already_validated(value, annotation)
+        {
+            expr = self.check_type_expr(expr, annotation, false, line);
+        }
         let guard = match ann {
+            _ if has_check => None,
             Some(t) => Guard::compile(t, |name| self.declarations.get(name).copied()),
             None => self.inferred_guard(value),
         };
@@ -645,6 +742,20 @@ impl LowerCtx<'_> {
         let (e, ty) = self.lower_expr(expr);
         vec![PirPrintPart::Expr(e, ty)]
     }
+}
+
+fn binding_scalar_limits<'a>(
+    declarations: &std::collections::BTreeMap<&'a str, &'a prpl_syntax::ast::TypeDecl>,
+    ann: Option<&'a TypeExpr>,
+    has_check: bool,
+) -> Option<&'a TypeExpr> {
+    if has_check {
+        return None;
+    }
+    ann.and_then(|ty| {
+        prpl_syntax::aliases::binding_limits(ty, |name| declarations.get(name).copied())
+    })
+    .filter(|t| prpl_syntax::aliases::is_scalar_range(t))
 }
 
 pub(super) fn scalar_limits(annotation: &TypeExpr) -> Option<(crate::PirLimits, Scalar)> {

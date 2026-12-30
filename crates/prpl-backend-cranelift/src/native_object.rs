@@ -6,6 +6,7 @@
 //! via `cranelift-object` under `#![forbid(unsafe_code)]`.
 
 use crate::native_abi::{RuntimeFuncs, StringPool, clif_type};
+use crate::native_consts::collect_native_consts;
 use crate::native_eligible::check_native_eligibility;
 use crate::native_lower::{LowerEnv, lower_c_main, lower_user_fn};
 use cranelift_codegen::ir::{AbiParam, types};
@@ -44,6 +45,7 @@ pub fn compile_native_object(module: &PirModule) -> Result<NativeObjectArtifact,
     let rt = RuntimeFuncs::declare(&mut obj_mod, ptr_ty)?;
     let (func_ids, func_sigs) = declare_user_functions(&mut obj_mod, module, ptr_ty)?;
     let (record_slots, record_counts) = build_record_layouts(module);
+    let module_consts = collect_native_consts(module);
     let main_id = declare_c_main(&mut obj_mod, ptr_ty)?;
 
     let env = LowerEnv {
@@ -51,6 +53,7 @@ pub fn compile_native_object(module: &PirModule) -> Result<NativeObjectArtifact,
         func_sigs: &func_sigs,
         record_slots: &record_slots,
         record_counts: &record_counts,
+        module_consts: &module_consts,
         rt,
         ptr_ty,
     };

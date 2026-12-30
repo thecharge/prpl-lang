@@ -1,0 +1,26 @@
+use `std/http`
+
+fn main() {
+    let ok_f = http.file(`__REG_PATH__`) or exit `file failed`
+    print(`file_ok`, ok_f.status, ok_f.size, ok_f.body)
+
+    print(`fifo_err`, is_err(http.file(`__FIFO_PATH__`)))
+    print(`symlink_err`, is_err(http.file(`__LINK_PATH__`)))
+    print(`cors_star_err`, is_err(http.cors_headers({ origin: `*`, credentials: true })))
+    print(`cors_crlf_err`, is_err(http.cors_headers({ origin: `https://a.test\r\nX-Evil: 1` })))
+    print(`cookie_semi`, http.set_cookie(`sid`, `abc; HttpOnly`, {}))
+    print(`cookie_crlf`, http.set_cookie(`sid`, `abc\r\nSet-Cookie: evil=1`, {}))
+    print(`bad_url_err`, is_err(http.url_parse(`123bad://example.com/a`)))
+
+    let mp_body = `--B\r\nContent-Disposition: form-data; filename="doc.txt"; name="field1"\r\n\r\nhello\r\n--B--\r\n`
+    let parts = http.parse_multipart(mp_body, `B`) or exit `mp failed`
+    print(`mp`, parts[0].name, parts[0].filename, parts[0].body)
+
+    let f1 = http.ws_frame_encode(1, `hello`, true)
+    let f2 = http.ws_frame_encode(1, `hello`, true)
+    let d1 = http.ws_frame_decode(f1) or exit `ws1 failed`
+    let d2 = http.ws_frame_decode(f2) or exit `ws2 failed`
+    let not_hardcoded = !(f1[2] == 55 && f1[3] == 250 && f1[4] == 33 && f1[5] == 61)
+    let differs = !(f1[2] == f2[2] && f1[3] == f2[3] && f1[4] == f2[4] && f1[5] == f2[5])
+    print(`ws`, d1.payload, d2.payload, not_hardcoded, differs)
+}

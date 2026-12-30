@@ -10,6 +10,9 @@ pub mod validator;
 pub mod visit;
 
 pub use lower::lower_program;
+
+/// Internal PIR call name for non-coercing `check(...)` type contract guards.
+pub const CHECK_TYPE_GUARD: &str = "__prpl_check_type";
 pub use schemata::{
     OtelSpan, PassTracer, SchemataMutant, SchemataPlan, instrument_mutant_schemata,
     mutant_binop_pair,

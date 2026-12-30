@@ -163,7 +163,7 @@ pub(super) fn http_with_params(args: &[Value]) -> Value {
 
 /// Format an SSE event list into `event: ...\ndata: ...\n\n` wire bytes.
 #[cfg(not(target_arch = "wasm32"))]
-pub(super) fn format_sse_wire(events: &Value) -> String {
+pub(crate) fn format_sse_wire(events: &Value) -> String {
     let mut out = String::new();
     let items: &[Value] = match events {
         Value::List(v) => v.as_slice(),
@@ -180,40 +180,64 @@ pub(super) fn format_sse_wire(events: &Value) -> String {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+fn push_sanitized_sse_field(out: &mut String, prefix: &str, value: &str) {
+    out.push_str(prefix);
+    for ch in value.chars() {
+        let code = ch as u32;
+        if (code >= 0x20 || ch == '\t') && code != 0x7F {
+            out.push(ch);
+        }
+    }
+    out.push('\n');
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn push_sse_data(out: &mut String, data: &str) {
+    let bytes = data.as_bytes();
+    let mut start = 0usize;
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'\r' || bytes[i] == b'\n' {
+            out.push_str("data: ");
+            out.push_str(&data[start..i]);
+            out.push('\n');
+            if bytes[i] == b'\r' && i + 1 < bytes.len() && bytes[i + 1] == b'\n' {
+                i += 2;
+            } else {
+                i += 1;
+            }
+            start = i;
+        } else {
+            i += 1;
+        }
+    }
+    out.push_str("data: ");
+    out.push_str(&data[start..]);
+    out.push_str("\n\n");
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn append_sse_item(out: &mut String, item: &Value) {
     match item {
         Value::Record(fields) => {
             if let Some(Value::Text(id) | Value::JsonText(id)) = fields.get("id") {
-                out.push_str("id: ");
-                out.push_str(id);
-                out.push('\n');
+                push_sanitized_sse_field(out, "id: ", id);
             }
             if let Some(Value::Text(ev) | Value::JsonText(ev)) = fields.get("event") {
-                out.push_str("event: ");
-                out.push_str(ev);
-                out.push('\n');
+                push_sanitized_sse_field(out, "event: ", ev);
             }
             let data = match fields.get("data") {
                 Some(Value::Text(s) | Value::JsonText(s)) => s.clone(),
                 Some(v) => crate::value::show_value(v),
                 None => String::new(),
             };
-            for line in data.split('\n') {
-                out.push_str("data: ");
-                out.push_str(line);
-                out.push('\n');
-            }
-            out.push('\n');
+            push_sse_data(out, &data);
         }
         Value::Text(s) | Value::JsonText(s) => {
-            out.push_str("data: ");
-            out.push_str(s);
-            out.push_str("\n\n");
+            push_sse_data(out, s);
         }
         other => {
-            out.push_str("data: ");
-            out.push_str(&crate::value::show_value(other));
-            out.push_str("\n\n");
+            push_sse_data(out, &crate::value::show_value(other));
         }
     }
 }
@@ -235,9 +259,13 @@ pub(super) fn format_chunked_wire(chunks: &Value) -> String {
         }
     };
     for item in items {
+        let owned;
         let text = match item {
             Value::Text(s) | Value::JsonText(s) => s.as_str(),
-            _ => continue,
+            other => {
+                owned = crate::value::show_value(other);
+                owned.as_str()
+            }
         };
         if !text.is_empty() {
             let _ = write!(out, "{:x}\r\n{text}\r\n", text.len());
@@ -245,4 +273,107 @@ pub(super) fn format_chunked_wire(chunks: &Value) -> String {
     }
     out.push_str("0\r\n\r\n");
     out
+}
+
+/// Extract live-stream metadata (`stream` or `sse` generator) and build its response head.
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn take_live_stream_response(
+    resp: &mut Value,
+    reason: fn(i64) -> &'static str,
+) -> Option<(crate::value::StreamOp, String, bool)> {
+    let Value::Record(fields) = resp else {
+        return None;
+    };
+    let status = match fields.get("status") {
+        Some(Value::Int(s)) => *s,
+        _ => 200,
+    };
+    if !(100..=599).contains(&status) {
+        return None;
+    }
+    let is_chunked = matches!(fields.get("stream"), Some(Value::Stream(_)));
+    let key = if is_chunked {
+        "stream"
+    } else if matches!(fields.get("sse"), Some(Value::Stream(_))) {
+        "sse"
+    } else {
+        return None;
+    };
+    let head = if is_chunked {
+        let ct = match fields.get("content_type") {
+            Some(Value::Text(s) | Value::JsonText(s)) if !s.is_empty() => s.as_str(),
+            _ => "application/octet-stream",
+        };
+        if !super::http_input::valid_header_value(ct) {
+            return None;
+        }
+        format!(
+            "HTTP/1.1 {status} {}\r\nContent-Type: {ct}\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n",
+            reason(status)
+        )
+    } else {
+        format!(
+            "HTTP/1.1 {status} {}\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n",
+            reason(status)
+        )
+    };
+    let Some(Value::Stream(op)) = fields.insert(key.to_owned(), Value::Void) else {
+        return None;
+    };
+    Some((*op, head, is_chunked))
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn owasp_f05_sse_sanitizes_fields_and_splits_all_line_endings() {
+        let mut rec = IndexMap::new();
+        rec.insert(
+            "id".to_owned(),
+            Value::Text("1\t\r\nevent: evil\x00".into()),
+        );
+        rec.insert("event".to_owned(), Value::Text("msg\r\ndata: x\x7f".into()));
+        rec.insert("data".to_owned(), Value::Text("l1\r\nl2\rl3\nl4\r".into()));
+        let wire = format_sse_wire(&Value::Record(rec));
+        assert_eq!(
+            wire,
+            "id: 1\tevent: evil\nevent: msgdata: x\ndata: l1\ndata: l2\ndata: l3\ndata: l4\ndata: \n\n"
+        );
+
+        let plain = format_sse_wire(&Value::Text("a\nb".into()));
+        assert_eq!(plain, "data: a\ndata: b\n\n");
+
+        let other = format_sse_wire(&Value::Int(42));
+        assert_eq!(other, "data: 42\n\n");
+    }
+
+    #[test]
+    fn owasp_f05_f18_live_stream_rejects_bad_status_and_ctl_content_type() {
+        let reason = super::super::http_client_vm::status_reason;
+        let make_stream = |status: i64, ct: &str| {
+            let mut rec = IndexMap::new();
+            rec.insert("status".to_owned(), Value::Int(status));
+            rec.insert("content_type".to_owned(), Value::Text(ct.to_owned()));
+            rec.insert(
+                "stream".to_owned(),
+                Value::Stream(Box::new(crate::value::StreamOp::HttpLines {
+                    reader: std::sync::Arc::new(std::sync::Mutex::new(
+                        super::super::http_client_vm::HttpStreamReader::empty(),
+                    )),
+                })),
+            );
+            Value::Record(rec)
+        };
+        assert!(take_live_stream_response(&mut make_stream(99, "text/plain"), reason).is_none());
+        assert!(take_live_stream_response(&mut make_stream(600, "text/plain"), reason).is_none());
+        assert!(
+            take_live_stream_response(&mut make_stream(200, "text/plain\r\nX-Inject: 1"), reason)
+                .is_none()
+        );
+        let (_, head_599, _) =
+            take_live_stream_response(&mut make_stream(599, ""), reason).expect("599 ok");
+        assert!(head_599.contains("Content-Type: application/octet-stream\r\n"));
+    }
 }

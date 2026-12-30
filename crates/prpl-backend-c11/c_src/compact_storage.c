@@ -1,8 +1,6 @@
 // Stage 7 compact storage: adaptive range-sized integers/bools (R17),
 // packed text pools (R23), and columnar declared record lists (R22).
 
-#if !defined(PRPL_EMBEDDED_NO_STD)
-
 static prpl_vlist_t *pv_clone_compact_list(const prpl_vlist_t *src) {
     if (src->len <= 0)
         return NULL;
@@ -54,6 +52,7 @@ static prpl_vlist_t *pv_clone_compact_list(const prpl_vlist_t *src) {
     return NULL;
 }
 
+#if !defined(PRPL_EMBEDDED_NO_STD)
 struct prpl_str_pool {
     char *buf;
     uint32_t *offsets;
@@ -71,6 +70,7 @@ struct prpl_col_list {
     void **data;
     prpl_owner **owners;
 };
+#endif
 
 static void *pv_compact_buf_grow(prpl_owner **owner_slot, void *old_ptr, size_t old_bytes,
                                  size_t new_bytes) {
@@ -292,6 +292,7 @@ static bool pv_packed_list_push(prpl_vlist_t *l, prpl_val_t item) {
     return true;
 }
 
+#if !defined(PRPL_EMBEDDED_NO_STD)
 static bool pv_packed_list_set(prpl_vlist_t *l, int64_t at, prpl_val_t val) {
     if (l->packing == PRPL_PACK_BOOL && val.tag == PV_BOOL) {
         ((uint8_t *)l->packed)[at] = val.as.b ? 1u : 0u;

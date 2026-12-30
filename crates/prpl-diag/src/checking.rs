@@ -209,3 +209,19 @@ pub fn crossed_argument_names(
         "Verify the argument order or use clearer local names.",
     )
 }
+
+/// Reject unmarshalled PRPL list or array types in `extern fn` C FFI signatures.
+pub fn extern_list_type(
+    source: impl Into<String>,
+    source_line: usize,
+    fn_name: &str,
+) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E005,
+        source,
+        source_line,
+        format!("extern fn '{fn_name}' cannot pass or return a PRPL list"),
+        "C FFI cannot receive raw internal runtime list structs.",
+        "Use scalar C types (int, float, bool, text) in extern fn signatures.",
+    )
+}

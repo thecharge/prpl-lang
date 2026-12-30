@@ -47,7 +47,7 @@ impl LowerCtx<'_> {
 
     // Keep references to named declarations instead of recursively expanding aliases.
     // Internal keys cannot be written as PRPL type names.
-    fn schema_name(&mut self, ty: &TypeExpr) -> String {
+    pub(super) fn schema_name(&mut self, ty: &TypeExpr) -> String {
         if matches!(
             ty,
             TypeExpr::List(_) | TypeExpr::Optional(_) | TypeExpr::Named { .. }
@@ -186,17 +186,50 @@ fn is_quantity(ty: &TypeExpr) -> bool {
 impl LowerCtx<'_> {
     fn lower_checked_body(&mut self, fd: &FnDecl) -> Vec<PirStmt> {
         let lookup = |name: &str| self.declarations.get(name).copied();
-        let limits = prpl_syntax::aliases::return_limits(fd, lookup).and_then(extract_type_limits);
-        let plan = fd
+        let ret_check = fd
             .ret
             .as_ref()
-            .filter(|ret| ret.is_yield || limits.is_none())
-            .and_then(|ret| prpl_syntax::range_guard::Guard::compile(&ret.ok_ty, lookup));
-        if fd.ret.as_ref().is_some_and(|ret| ret.is_yield) {
-            return self.lower_function_block(&fd.body, None, None, plan);
-        }
-        let fallible = fd.ret.as_ref().is_some_and(|ret| ret.err_ty.is_some());
-        self.lower_function_block(&fd.body, limits, plan.map(|g| (g, fallible)), None)
+            .filter(|ret| {
+                !ret.is_yield
+                    && (self.has_check(&ret.ok_ty)
+                        || ret.err_ty.as_ref().is_some_and(|e| self.has_check(e)))
+            })
+            .map(|ret| {
+                let ty = match &ret.err_ty {
+                    Some(err_ty) => TypeExpr::Union(vec![ret.ok_ty.clone(), err_ty.clone()]),
+                    None => ret.ok_ty.clone(),
+                };
+                (ty, ret.err_ty.is_some())
+            });
+        let yield_check = fd
+            .ret
+            .as_ref()
+            .filter(|ret| ret.is_yield && self.has_check(&ret.ok_ty))
+            .map(|ret| ret.ok_ty.clone());
+        let limits = if ret_check.is_some() {
+            None
+        } else {
+            prpl_syntax::aliases::return_limits(fd, lookup).and_then(extract_type_limits)
+        };
+        let plan = if ret_check.is_some() || yield_check.is_some() {
+            None
+        } else {
+            fd.ret
+                .as_ref()
+                .filter(|ret| ret.is_yield || limits.is_none())
+                .and_then(|ret| prpl_syntax::range_guard::Guard::compile(&ret.ok_ty, lookup))
+        };
+        let saved_return_check = std::mem::replace(&mut self.return_check_ty, ret_check);
+        let saved_yield_check = std::mem::replace(&mut self.yield_check_ty, yield_check);
+        let body = if fd.ret.as_ref().is_some_and(|ret| ret.is_yield) {
+            self.lower_function_block(&fd.body, None, None, plan)
+        } else {
+            let fallible = fd.ret.as_ref().is_some_and(|ret| ret.err_ty.is_some());
+            self.lower_function_block(&fd.body, limits, plan.map(|g| (g, fallible)), None)
+        };
+        self.return_check_ty = saved_return_check;
+        self.yield_check_ty = saved_yield_check;
+        body
     }
 
     pub(super) fn lower_fn(
@@ -205,6 +238,7 @@ impl LowerCtx<'_> {
         outer_decs: &[prpl_syntax::ast::Decorator],
     ) -> PirFn {
         let saved = self.vars.clone();
+        let saved_validated = self.validated_types.clone();
         let sig = self.checked.functions.get(&fd.name);
         let mut params = Vec::new();
         let mut param_defaults = Vec::new();
@@ -256,6 +290,7 @@ impl LowerCtx<'_> {
             WaitKind::Sync
         };
         self.vars = saved;
+        self.validated_types = saved_validated;
         PirFn {
             name: self.unique_fn_name(&fd.name),
             params,
@@ -369,7 +404,7 @@ impl LowerCtx<'_> {
     }
 
     fn guard_parameter(
-        &self,
+        &mut self,
         slot: &str,
         ty: &Ty,
         p: &prpl_syntax::ast::Param,
@@ -377,6 +412,12 @@ impl LowerCtx<'_> {
         body: &mut Vec<PirStmt>,
     ) -> Option<prpl_syntax::range_guard::Guard> {
         let parameter = PirExpr::Var(slot.to_owned(), ty.clone());
+        let pty = super::checks::param_type_expr(p);
+        if self.has_check(&pty) {
+            let checked = self.check_type_expr(parameter, &pty, false, p.line);
+            body.push(PirStmt::Expr(checked));
+            return None;
+        }
         if let Some((_, annotation)) = limits
             && let Some((bounds, scalar)) = super::stmt::scalar_limits(annotation)
         {
@@ -445,6 +486,8 @@ impl LowerCtx<'_> {
             if let Some(guard) = guard {
                 self.vars.set_guard(name, guard);
             }
+            let pty = super::checks::param_type_expr(p);
+            self.record_validated_type(name, &pty, p.is_mut);
             (name.clone(), ty)
         } else {
             self.unpack_parameter(&slot, &p.pat, &ty, body);
@@ -474,12 +517,14 @@ impl LowerCtx<'_> {
         } = inner
         {
             let saved = self.vars.clone();
+            let saved_validated = self.validated_types.clone();
             self.vars.insert(param.clone(), Ty::Unknown);
             for tp in &type_params {
                 self.vars.insert(tp.clone(), Ty::Text);
             }
             let (cond_pir, _) = self.lower_expr(cond);
             self.vars = saved;
+            self.validated_types = saved_validated;
             check = Some((param.clone(), Box::new(cond_pir), message.clone()));
             inner = base;
         }
@@ -545,6 +590,7 @@ impl LowerCtx<'_> {
             }
         });
         let saved = self.vars.clone();
+        let saved_validated = self.validated_types.clone();
         let mut for_each_wrap = None;
         if let Some((pat, iter_expr)) = &td.for_each {
             let (iter_pir, iter_ty) = self.lower_expr(iter_expr);
@@ -561,6 +607,7 @@ impl LowerCtx<'_> {
         }
         let raw_body = self.lower_block(&td.body);
         self.vars = saved;
+        self.validated_types = saved_validated;
         let body = if let Some((pat_names, iter)) = for_each_wrap {
             vec![PirStmt::ForEach {
                 pat_names,
@@ -591,8 +638,10 @@ impl LowerCtx<'_> {
             }
         });
         let saved = self.vars.clone();
+        let saved_validated = self.validated_types.clone();
         let body = self.lower_block(&pd.body);
         self.vars = saved;
+        self.validated_types = saved_validated;
         PirProve {
             line: pd.line,
             name: pd.name.clone(),

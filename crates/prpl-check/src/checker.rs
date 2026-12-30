@@ -1,9 +1,19 @@
 use crate::{CheckResult, FieldInfo, FnSig, RecordSchema, Ty};
 use prpl_syntax::ast::{
-    BinOp, Block, ElseBranch, Expr, FnDecl, IsTarget, Item, LimitBound, ListPatItem, Pattern,
-    Program, RecPatField, Stmt, StrPart, TypeDecl, TypeExpr,
+    BinOp, Block, ElseBranch, Expr, ExternDecl, FnDecl, IsTarget, Item, LimitBound, ListPatItem,
+    Pattern, Program, RecPatField, Stmt, StrPart, TypeDecl, TypeExpr,
 };
 use std::collections::{BTreeMap, BTreeSet};
+
+fn is_extern_list_type(te: &TypeExpr) -> bool {
+    match te {
+        TypeExpr::List(_) | TypeExpr::Array { .. } => true,
+        TypeExpr::Optional(inner)
+        | TypeExpr::Limits { base: inner, .. }
+        | TypeExpr::Check { base: inner, .. } => is_extern_list_type(inner),
+        _ => false,
+    }
+}
 
 impl FieldInfo {
     /// Resolve scalar defaults and optionality for named and inline record validators.
@@ -121,16 +131,7 @@ impl<'a> Checker<'a> {
                     }
                 }
                 Item::FnDecl(fd) => self.register_fn(fd),
-                Item::ExternDecl(ex) => {
-                    let params = ex.params.iter().map(|p| self.resolve_type(&p.ty)).collect();
-                    let ret = ex
-                        .ret
-                        .as_ref()
-                        .map_or(Ty::Void, |r| self.resolve_type(&r.ok_ty));
-                    self.result
-                        .functions
-                        .insert(ex.name.clone(), FnSig { params, ret });
-                }
+                Item::ExternDecl(ex) => self.register_extern(ex),
                 Item::Export { item, .. } => match item.as_ref() {
                     Item::TypeDecl(td) => {
                         self.register_type(td);
@@ -143,6 +144,7 @@ impl<'a> Checker<'a> {
                         }
                     }
                     Item::FnDecl(fd) => self.register_fn(fd),
+                    Item::ExternDecl(ex) => self.register_extern(ex),
                     _ => {}
                 },
                 _ => {}
@@ -165,6 +167,36 @@ impl<'a> Checker<'a> {
                 },
             );
         }
+    }
+
+    fn register_extern(&mut self, ex: &ExternDecl) {
+        let params = ex
+            .params
+            .iter()
+            .map(|p| {
+                if is_extern_list_type(&p.ty) {
+                    self.result
+                        .diags
+                        .push(prpl_diag::checking::extern_list_type(
+                            self.file, ex.line, &ex.name,
+                        ));
+                }
+                self.resolve_type(&p.ty)
+            })
+            .collect();
+        let ret = ex.ret.as_ref().map_or(Ty::Void, |r| {
+            if is_extern_list_type(&r.ok_ty) {
+                self.result
+                    .diags
+                    .push(prpl_diag::checking::extern_list_type(
+                        self.file, ex.line, &ex.name,
+                    ));
+            }
+            self.resolve_type(&r.ok_ty)
+        });
+        self.result
+            .functions
+            .insert(ex.name.clone(), FnSig { params, ret });
     }
 
     fn register_fn(&mut self, fd: &FnDecl) {

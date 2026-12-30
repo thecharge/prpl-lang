@@ -46,3 +46,22 @@ fn word_mask_checks_emit_zero_alloc_helpers_for_all_orientations() {
     );
     assert!(ValEmitter::sized_cast("v", "not_a_word", false).is_none());
 }
+
+#[test]
+fn word_runtime_helpers_avoid_forced_always_inline_bloat() {
+    let c = emit("let a: u512 = 1\nlet b: u512 = 2\nprint((a << 64) + b)\n");
+    for forbidden in [
+        "PRPL_INLINE prpl_val_t pv_word_value(",
+        "PRPL_INLINE prpl_val_t pv_word_bits(",
+        "PRPL_INLINE bool pv_word_and_nonzero(",
+        "PRPL_INLINE bool pv_word_test_bit(",
+        "PRPL_INLINE bool pv_word_and_shl_nonzero(",
+    ] {
+        assert!(
+            !c.contains(forbidden),
+            "forced always_inline on wide-int helper causes C11 compile blowup: {forbidden}"
+        );
+    }
+    assert!(c.contains("static prpl_val_t pv_word_value("));
+    assert!(c.contains("static prpl_val_t pv_word_bits("));
+}

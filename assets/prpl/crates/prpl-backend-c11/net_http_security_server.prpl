@@ -1,0 +1,39 @@
+use `std/http`
+
+@get(`/split-hdr`)
+fn split_hdr(req: record): record {
+    return { status: 200, headers: { `X-Bad`: `ok\r\nX-Injected: evil` }, body: `nope` }
+}
+
+@get(`/split-ct`)
+fn split_ct(req: record): record {
+    return { status: 200, content_type: `text/plain\r\nX-Injected: evil`, body: `nope` }
+}
+
+@get(`/bad-status`)
+fn bad_status(req: record): record {
+    return { status: 999, body: `nope` }
+}
+
+@sse(`/sse-inject`)
+fn sse_inject(req: record): record {
+    return http.sse([
+        { id: `1\r\nevent: forged`, event: `ok\nforged`, data: `line1\r\nline2\rline3` }
+    ])
+}
+
+@get(`/big-hdr`)
+fn big_hdr(req: record): record {
+    let big = `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`
+    let v = big + big + big + big + big + big + big + big + big + big
+    return { status: 200, headers: { `X-Large`: v }, body: `ok` }
+}
+
+@get(`/`)
+fn root(req: record): record {
+    return http.text(200, `ok`)
+}
+
+fn main() {
+    let _ = http.serve(`127.0.0.1:__PORT__`, http.app(), 12) or exit `serve failed`
+}

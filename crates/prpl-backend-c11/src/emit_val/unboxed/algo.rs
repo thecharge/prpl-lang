@@ -1,4 +1,5 @@
 //! Unboxed C11 lowering for `std/text`, `std/bits`, `std/sort`, and `std/search` methods.
+use super::consts::ModuleConst;
 use super::{UEmitCtx, UTy, UnboxedSig, check_expr};
 use prpl_pir::PirExpr;
 use std::collections::BTreeMap;
@@ -9,6 +10,7 @@ pub(super) fn check_method_call(
     args: &[PirExpr],
     env: &BTreeMap<String, UTy>,
     sigs: &BTreeMap<String, UnboxedSig>,
+    consts: &BTreeMap<String, ModuleConst>,
     allocs: &mut bool,
 ) -> Option<UTy> {
     let PirExpr::Var(mod_name, _) = receiver else {
@@ -16,7 +18,7 @@ pub(super) fn check_method_call(
     };
     let mut arg_tys = Vec::with_capacity(args.len());
     for a in args {
-        arg_tys.push(check_expr(a, env, sigs, allocs)?);
+        arg_tys.push(check_expr(a, env, sigs, consts, allocs)?);
     }
     match (mod_name.as_str(), method) {
         ("text", "byte_len") if arg_tys == [UTy::Text] => Some(UTy::Int),
@@ -302,12 +304,42 @@ pub(super) fn unbox_argument(ty: UTy, arg_c: &str) -> String {
     }
 }
 
-pub(super) fn emit_leaf_expr(expr: &PirExpr, env: &BTreeMap<String, UTy>) -> Option<(String, UTy)> {
+fn emit_field_len(
+    base: &str,
+    env: &BTreeMap<String, UTy>,
+    consts: &BTreeMap<String, ModuleConst>,
+) -> (String, UTy) {
+    if let Some(&ty) = env.get(base) {
+        return super::lists::emit_len_code(&format!("prpl_uv_{base}"), ty);
+    }
+    if let Some(mc) = consts.get(base) {
+        if let Some(len) = mc.table_len() {
+            return (crate::emit_val_ext::integer_literal(len), UTy::Int);
+        }
+        let (code, ty) = mc.emit_value(base);
+        return super::lists::emit_len_code(&code, ty);
+    }
+    super::lists::emit_len_code(&format!("prpl_uv_{base}"), UTy::IntList)
+}
+
+pub(super) fn emit_leaf_expr(
+    expr: &PirExpr,
+    env: &BTreeMap<String, UTy>,
+    consts: &BTreeMap<String, ModuleConst>,
+) -> Option<(String, UTy)> {
     match expr {
         PirExpr::Int(n) => Some((crate::emit_val_ext::integer_literal(*n), UTy::Int)),
         PirExpr::Float(f) => Some((format!("{f:?}"), UTy::Float)),
         PirExpr::Bool(b) => Some((b.to_string(), UTy::Bool)),
-        PirExpr::ListLen(name) => Some((format!("prpl_uv_{name}.len"), UTy::Int)),
+        PirExpr::ListLen(name) => {
+            if !env.contains_key(name)
+                && let Some(len) = consts.get(name).and_then(ModuleConst::table_len)
+            {
+                Some((crate::emit_val_ext::integer_literal(len), UTy::Int))
+            } else {
+                Some((format!("prpl_uv_{name}.len"), UTy::Int))
+            }
+        }
         PirExpr::Text(s) => Some((
             format!(
                 "((prpl_utext_t){{\"{}\", {}}})",
@@ -316,13 +348,17 @@ pub(super) fn emit_leaf_expr(expr: &PirExpr, env: &BTreeMap<String, UTy>) -> Opt
             ),
             UTy::Text,
         )),
-        PirExpr::Var(name, _) => Some((
-            format!("prpl_uv_{name}"),
-            env.get(name).copied().unwrap_or(UTy::Int),
-        )),
+        PirExpr::Var(name, _) => {
+            if let Some(&ty) = env.get(name) {
+                Some((format!("prpl_uv_{name}"), ty))
+            } else if let Some(mc) = consts.get(name) {
+                Some(mc.emit_value(name))
+            } else {
+                Some((format!("prpl_uv_{name}"), UTy::Int))
+            }
+        }
         PirExpr::Field { base, field, .. } if field == "len" => {
-            let ty = env.get(base).copied().unwrap_or(UTy::IntList);
-            Some(super::lists::emit_len_code(&format!("prpl_uv_{base}"), ty))
+            Some(emit_field_len(base, env, consts))
         }
         _ => None,
     }

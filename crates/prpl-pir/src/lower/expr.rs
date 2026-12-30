@@ -491,16 +491,31 @@ impl LowerCtx<'_> {
         item: Option<&(usize, Guard)>,
     ) -> (PirExpr, Ty) {
         let saved = self.vars.clone();
+        let saved_validated = self.validated_types.clone();
         let mut lowered_params = Vec::with_capacity(params.len());
         let slots = self.parameter_slots(params.iter().map(|(pattern, _)| pattern));
         let mut body_stmts = Vec::new();
         for (i, ((pat, ty_opt), name)) in params.iter().zip(slots).enumerate() {
             let ty = ty_opt.as_ref().map_or(Ty::Unknown, type_expr_to_ty);
-            let guard = ty_opt.as_ref().and_then(|annotation| {
-                prpl_syntax::range_guard::Guard::compile(annotation, |n| {
-                    self.declarations.get(n).copied()
+            let has_check = ty_opt.as_ref().is_some_and(|a| self.has_check(a));
+            if let Some(annotation) = ty_opt.as_ref().filter(|_| has_check) {
+                let checked = self.check_type_expr(
+                    PirExpr::Var(name.clone(), ty.clone()),
+                    annotation,
+                    false,
+                    line,
+                );
+                body_stmts.push(PirStmt::Expr(checked));
+            }
+            let guard = if has_check {
+                None
+            } else {
+                ty_opt.as_ref().and_then(|annotation| {
+                    prpl_syntax::range_guard::Guard::compile(annotation, |n| {
+                        self.declarations.get(n).copied()
+                    })
                 })
-            });
+            };
             let guard = guard.or_else(|| {
                 item.filter(|(index, _)| *index == i)
                     .map(|(_, g)| g.clone())
@@ -516,6 +531,9 @@ impl LowerCtx<'_> {
             if let Pattern::Ident(param) = pat {
                 if param != "_" {
                     self.vars.insert(name.clone(), ty.clone());
+                    if let Some(annotation) = ty_opt.as_ref().filter(|_| has_check) {
+                        self.record_validated_type(&name, annotation, false);
+                    }
                 }
             } else {
                 self.unpack_parameter(&name, pat, &ty, &mut body_stmts);
@@ -525,6 +543,8 @@ impl LowerCtx<'_> {
             }
             lowered_params.push((name, ty));
         }
+        let saved_return_check = self.return_check_ty.take();
+        let saved_yield_check = self.yield_check_ty.take();
         let (pir_body, ret_ty) = match body {
             LambdaBody::Expr(e) => {
                 let (le, lt) = self.lower_expr(e);
@@ -532,8 +552,11 @@ impl LowerCtx<'_> {
             }
             LambdaBody::Block(b) => (self.lower_function_block(b, None, None, None), Ty::Unknown),
         };
+        self.return_check_ty = saved_return_check;
+        self.yield_check_ty = saved_yield_check;
         body_stmts.extend(pir_body);
         self.vars = saved;
+        self.validated_types = saved_validated;
         (
             PirExpr::Lambda {
                 params: lowered_params,

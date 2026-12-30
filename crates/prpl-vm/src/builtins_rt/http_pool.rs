@@ -16,6 +16,14 @@ struct Idle {
     since: Instant,
 }
 
+pub(super) struct OpenedStream {
+    pub reader: BufReader<Connection>,
+    pub status: i64,
+    pub headers: IndexMap<String, Value>,
+    pub length: Option<usize>,
+    pub chunked: bool,
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct ResponseMode<'a> {
     pub url: &'a str,
@@ -83,6 +91,31 @@ impl Pool {
             });
         }
         Some(reply)
+    }
+
+    pub(super) fn open_stream(
+        &mut self,
+        host: &str,
+        port: u16,
+        url: &str,
+        wire: &[u8],
+        timeout: Duration,
+    ) -> Option<OpenedStream> {
+        let identity = self.trust.identity(url.starts_with("https://"))?;
+        let mut conn = self.trust.connect(host, port, &identity, timeout)?;
+        {
+            let io = conn.stream(timeout)?;
+            io.write_all(wire).and_then(|()| io.flush()).ok()?;
+        }
+        let mut reader = BufReader::new(conn);
+        let (frame, status, _) = read_head(&mut reader)?;
+        Some(OpenedStream {
+            reader,
+            status,
+            headers: frame.headers,
+            length: frame.length,
+            chunked: frame.chunked,
+        })
     }
 }
 

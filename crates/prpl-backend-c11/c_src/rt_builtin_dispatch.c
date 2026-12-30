@@ -492,7 +492,7 @@ static prpl_val_t pv_invoke_range_inc(const pv_builtin_args *call) {
     return pv_range_at(call, true);
 }
 
-#if !defined(PRPL_FIXED_SLAB) && !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
+#if !defined(PRPL_FIXED_SLAB) && !defined(__wasm__)
 static prpl_val_t pv_fill_int(int64_t cnt, int64_t val) {
     uint8_t pk = pv_pack_kind_for_int(val);
     if (pk != PRPL_WIDE) {
@@ -534,7 +534,8 @@ static prpl_val_t pv_fill_float(int64_t cnt, double val) {
     double *buf = (double *)prpl_rt_alloc_raw((size_t)cnt * sizeof(double));
     if (!buf)
         return pv_null();
-    if (val == 0.0 && !signbit(val))
+    double zero = 0.0;
+    if (memcmp(&val, &zero, sizeof(double)) == 0)
         memset(buf, 0, (size_t)cnt * sizeof(double));
     else
         for (int64_t i = 0; i < cnt; ++i)
@@ -567,7 +568,7 @@ static prpl_val_t pv_builtin_fill(const pv_builtin_args *call) {
     if (cnt <= 0)
         return pv_list_new();
     prpl_val_t init = call->argv[1];
-#if !defined(PRPL_FIXED_SLAB) && !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
+#if !defined(PRPL_FIXED_SLAB) && !defined(__wasm__)
     if (init.tag == PV_INT)
         return pv_fill_int(cnt, init.as.i);
     if (init.tag == PV_FLOAT)

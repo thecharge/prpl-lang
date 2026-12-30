@@ -526,3 +526,466 @@ fn http_client_parse_url_and_std_path_dispatch() {
         );
     }
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+fn spawn_stream_fixture_server() -> (u16, std::thread::JoinHandle<()>) {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().expect("addr").port();
+    let handle = std::thread::spawn(move || {
+        for _ in 0..6 {
+            let Ok((mut s, _)) = listener.accept() else {
+                break;
+            };
+            let mut req = [0u8; 1024];
+            let n = s.read(&mut req).unwrap_or(0);
+            let head = String::from_utf8_lossy(&req[..n]);
+            let first = head.lines().next().unwrap_or("");
+            if first.starts_with("GET /slow ") {
+                let _ = s.write_all(b"HTTP/1.0 200 OK\r\nContent-Type: text/event-stream\r\n\r\n");
+                let _ = s.write_all(b"data: 0\n");
+                let _ = s.flush();
+                std::thread::sleep(std::time::Duration::from_millis(160));
+                let _ = s.write_all(b"data: 1\n");
+                let _ = s.flush();
+            } else if first.starts_with("GET /chunked ") {
+                let _ = s.write_all(
+                    b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n\
+                      5\r\nhel\r\n\r\n6\r\nlo\nend\r\n0\r\n\r\n",
+                );
+            } else if first.starts_with("GET /fixed ") {
+                let _ = s.write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\nConnection: close\r\n\r\na\r\nb\ncdefg",
+                );
+            } else if first.starts_with("HEAD /fixed ") {
+                let _ = s.write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\nConnection: close\r\n\r\n",
+                );
+            } else if first.starts_with("GET /redir ") {
+                let _ = s.write_all(
+                    b"HTTP/1.1 302 Found\r\nLocation: /fixed\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                );
+            }
+            let _ = s.flush();
+        }
+    });
+    (port, handle)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn http_fetch_stream_live_incremental_chunked_fixed_and_redirects() {
+    use std::time::Instant;
+    let (port, handle) = spawn_stream_fixture_server();
+    let cfg = VmConfig::default();
+    let mut pool = super::http_pool::Pool::new(&cfg);
+
+    // 1. Live incremental arrival (close-delimited): line 0 arrives before line 1 is sent.
+    let val = super::http_client_vm::send_fetch_stream(
+        &mut pool,
+        &format!("http://127.0.0.1:{port}/slow"),
+        None,
+    );
+    let Value::Stream(op) = val else {
+        panic!("expected Stream, got {val:?}");
+    };
+    let crate::value::StreamOp::HttpLines { reader } = *op else {
+        panic!("expected HttpLines");
+    };
+    let t0 = Instant::now();
+    let first = reader.lock().expect("lock").next_line();
+    let t_first = t0.elapsed();
+    let second = reader.lock().expect("lock").next_line();
+    let t_second = t0.elapsed();
+    let third = reader.lock().expect("lock").next_line();
+    assert_eq!(first.as_deref(), Some("data: 0"));
+    assert_eq!(second.as_deref(), Some("data: 1"));
+    assert_eq!(third, None);
+    assert!(
+        t_second.saturating_sub(t_first).as_millis() >= 100,
+        "lines must arrive live (t_first={t_first:?}, t_second={t_second:?})"
+    );
+
+    // 2. Chunked transfer-encoding (including mid-line chunk split + trailing partial line).
+    let mut vm = Vm::new(&cfg);
+    let chunked = super::http_client_vm::send_fetch_stream(
+        &mut pool,
+        &format!("http://127.0.0.1:{port}/chunked"),
+        None,
+    );
+    let Value::Stream(op) = chunked else {
+        panic!("expected chunked stream");
+    };
+    assert_eq!(
+        vm.materialize_stream(*op).expect("materialize"),
+        vec![txt("hel"), txt("lo"), txt("end")]
+    );
+
+    // 3. Redirect follow -> Content-Length body.
+    let redir = super::http_client_vm::send_fetch_stream(
+        &mut pool,
+        &format!("http://127.0.0.1:{port}/redir"),
+        None,
+    );
+    let Value::Stream(op) = redir else {
+        panic!("expected redir stream");
+    };
+    assert_eq!(
+        vm.materialize_stream(*op).expect("materialize"),
+        vec![txt("a"), txt("b"), txt("cdefg")]
+    );
+
+    // 4. HEAD returns empty stream.
+    let mut head_init = IndexMap::new();
+    head_init.insert("method".to_owned(), txt("HEAD"));
+    let head = super::http_client_vm::send_fetch_stream(
+        &mut pool,
+        &format!("http://127.0.0.1:{port}/fixed"),
+        Some(&head_init),
+    );
+    let Value::Stream(op) = head else {
+        panic!("expected head stream");
+    };
+    assert_eq!(vm.materialize_stream(*op).expect("materialize"), vec![]);
+
+    // 5. redirect: "error" rejects redirect.
+    let mut err_init = IndexMap::new();
+    err_init.insert("redirect".to_owned(), txt("error"));
+    let rejected = super::http_client_vm::send_fetch_stream(
+        &mut pool,
+        &format!("http://127.0.0.1:{port}/redir"),
+        Some(&err_init),
+    );
+    assert!(matches!(rejected, Value::Err { ref kind, .. } if kind == "HttpError"));
+    handle.join().expect("server");
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn tcp_accept_timeout_and_accurate_error_diagnostics() {
+    let cfg = VmConfig::default();
+    let mut vm = Vm::new(&cfg);
+    let lid = vm
+        .eval_std_net_call("tcp_listen", &[txt("127.0.0.1:0")])
+        .expect("listen");
+    let bad = vm
+        .eval_std_net_call("tcp_accept", &[Value::Int(999)])
+        .expect("bad handle");
+    assert!(
+        matches!(bad, Value::Err { ref kind, ref message, .. }
+            if kind == "NetError" && !message.contains("HTTP GET")),
+        "unexpected bad handle error: {bad:?}"
+    );
+    let timed = vm
+        .eval_std_net_call("tcp_accept", &[lid.clone(), Value::Int(40)])
+        .expect("timeout");
+    assert!(
+        matches!(timed, Value::Err { ref kind, ref message, .. }
+            if kind == "NetError" && message.contains("timed out") && !message.contains("HTTP GET")),
+        "unexpected timeout error: {timed:?}"
+    );
+    let addr = as_text(
+        &vm.eval_std_net_call("local_addr", std::slice::from_ref(&lid))
+            .expect("addr"),
+    )
+    .to_owned();
+    let connector = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        std::net::TcpStream::connect(addr).expect("connect")
+    });
+    let accepted = vm
+        .eval_std_net_call("tcp_accept", &[lid.clone(), Value::Int(500)])
+        .expect("accept with timeout");
+    assert!(matches!(accepted, Value::Int(h) if h > 0));
+    let _client = connector.join().expect("join");
+    let _ = vm.eval_std_net_call("tcp_close", &[accepted]);
+
+    let addr2 = as_text(
+        &vm.eval_std_net_call("local_addr", std::slice::from_ref(&lid))
+            .expect("addr2"),
+    )
+    .to_owned();
+    let connector2 = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::net::TcpStream::connect(addr2).expect("connect2")
+    });
+    let accepted2 = vm
+        .eval_std_net_call("tcp_accept", std::slice::from_ref(&lid))
+        .expect("blocking accept");
+    assert!(matches!(accepted2, Value::Int(h) if h > 0));
+    let _client2 = connector2.join().expect("join2");
+    let _ = vm.eval_std_net_call("tcp_close", &[accepted2]);
+    let _ = vm.eval_std_net_call("tcp_close", &[lid]);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn spawn_edge_http_server() -> (u16, std::thread::JoinHandle<()>) {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().expect("addr").port();
+    let handle = std::thread::spawn(move || {
+        for _ in 0..12 {
+            let Ok((mut s, _)) = listener.accept() else {
+                break;
+            };
+            let mut req = [0u8; 2048];
+            let n = s.read(&mut req).unwrap_or(0);
+            let raw = String::from_utf8_lossy(&req[..n]);
+            let first = raw.lines().next().unwrap_or("");
+            let body = raw.split("\r\n\r\n").nth(1).unwrap_or("");
+            let has_cl = raw.to_ascii_lowercase().contains("content-length:");
+            if first.starts_with("GET /split ") {
+                let _ = s.write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nLocation: /echo\r\nConnection: close\r\n\r\nab",
+                );
+                let _ = s.flush();
+                std::thread::sleep(std::time::Duration::from_millis(20));
+                let _ = s.write_all(b"c\ndEXTRA");
+                let _ = s.flush();
+                continue;
+            }
+            let resp = if first.starts_with("POST /echo ") {
+                let hdr = raw
+                    .lines()
+                    .find(|l| l.to_ascii_lowercase().starts_with("x-k:"))
+                    .unwrap_or("");
+                let payload = format!("POST|{has_cl}|{hdr}|{body}\r");
+                format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+                    payload.len()
+                )
+            } else if first.starts_with("GET /echo ") {
+                "HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nGET\nEXTRA"
+                    .to_owned()
+            } else if first.starts_with("GET /204 ") {
+                "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n".to_owned()
+            } else if first.starts_with("POST /r302 ") {
+                "HTTP/1.1 302 Found\r\nLocation: /echo\r\nContent-Length: 3\r\nConnection: close\r\n\r\nman".to_owned()
+            } else if first.starts_with("POST /r307 ") {
+                "HTTP/1.1 307 Temporary Redirect\r\nLocation: /echo\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_owned()
+            } else if first.starts_with("GET /emptyloc ") {
+                "HTTP/1.1 302 Found\r\nLocation: \r\nContent-Length: 2\r\nConnection: close\r\n\r\nok".to_owned()
+            } else {
+                "HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nhead".to_owned()
+            };
+            let _ = s.write_all(resp.as_bytes()).and_then(|()| s.flush());
+        }
+    });
+    (port, handle)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn fetch_stream_lines(
+    pool: &mut super::http_pool::Pool,
+    vm: &mut Vm<'_>,
+    url: &str,
+    init: Option<&IndexMap<String, Value>>,
+) -> Vec<Value> {
+    let Value::Stream(op) = super::http_client_vm::send_fetch_stream(pool, url, init) else {
+        panic!("expected stream for {url}");
+    };
+    vm.materialize_stream(*op).expect("materialize")
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn assert_stream_redirect_edges(
+    pool: &mut super::http_pool::Pool,
+    vm: &mut Vm<'_>,
+    base: &str,
+    post_init: IndexMap<String, Value>,
+) {
+    assert_eq!(
+        fetch_stream_lines(pool, vm, &format!("{base}/r302"), Some(&post_init)),
+        vec![txt("GET")]
+    );
+    assert_eq!(
+        fetch_stream_lines(pool, vm, &format!("{base}/r307"), Some(&post_init)),
+        vec![txt("POST|true|X-K: v1|hi")]
+    );
+    let mut man = post_init.clone();
+    man.insert("redirect".to_owned(), txt("manual"));
+    assert_eq!(
+        fetch_stream_lines(pool, vm, &format!("{base}/r302"), Some(&man)),
+        vec![txt("man")]
+    );
+    let mut zero = post_init;
+    zero.insert("max_redirects".to_owned(), Value::Int(0));
+    for (url, init) in [
+        (format!("{base}/r302"), Some(&zero)),
+        ("not-a-url".to_owned(), None),
+        ("http://127.0.0.1:1/".to_owned(), None),
+    ] {
+        let err = super::http_client_vm::send_fetch_stream(pool, &url, init);
+        assert!(matches!(err, Value::Err { ref kind, .. } if kind == "HttpError"));
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn http_fetch_stream_edge_cases_and_wire_killers() {
+    let (port, handle) = spawn_edge_http_server();
+    let cfg = VmConfig::default();
+    let mut pool = super::http_pool::Pool::new(&cfg);
+    let mut vm = Vm::new(&cfg);
+    let base = format!("http://127.0.0.1:{port}");
+
+    let mut hdrs = IndexMap::new();
+    hdrs.insert("X-K".to_owned(), txt("v1"));
+    let mut post_init = IndexMap::new();
+    post_init.insert("method".to_owned(), txt("POST"));
+    post_init.insert("headers".to_owned(), Value::Record(hdrs));
+    post_init.insert("body".to_owned(), txt("hi"));
+    assert_eq!(
+        fetch_stream_lines(
+            &mut pool,
+            &mut vm,
+            &format!("{base}/echo"),
+            Some(&post_init)
+        ),
+        vec![txt("POST|true|X-K: v1|hi")]
+    );
+    let mut empty_post = post_init.clone();
+    empty_post.insert("body".to_owned(), txt(""));
+    assert_eq!(
+        fetch_stream_lines(
+            &mut pool,
+            &mut vm,
+            &format!("{base}/echo"),
+            Some(&empty_post)
+        ),
+        vec![txt("POST|false|X-K: v1|")]
+    );
+    assert_eq!(
+        fetch_stream_lines(&mut pool, &mut vm, &format!("{base}/split"), None),
+        vec![txt("abc"), txt("d")]
+    );
+    assert_eq!(
+        fetch_stream_lines(&mut pool, &mut vm, &format!("{base}/emptyloc"), None),
+        vec![txt("ok")]
+    );
+    assert_eq!(
+        fetch_stream_lines(&mut pool, &mut vm, &format!("{base}/204"), None),
+        vec![]
+    );
+    let mut head_init = IndexMap::new();
+    head_init.insert("method".to_owned(), txt("HEAD"));
+    assert_eq!(
+        fetch_stream_lines(
+            &mut pool,
+            &mut vm,
+            &format!("{base}/head"),
+            Some(&head_init)
+        ),
+        vec![]
+    );
+    assert_stream_redirect_edges(&mut pool, &mut vm, &base, post_init);
+    handle.join().expect("server");
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn vm_http_serve_generator_stream_sse_and_pipeline_stages() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().expect("addr").port();
+    drop(listener);
+    let server_src = [
+        "use `std/http`",
+        "fn gen_chunks(): yield text { yield ``",
+        "    yield `c0\\n`",
+        "    yield `c1\\n` }",
+        "fn gen_sse(): yield text { yield `e0`",
+        "    yield `e1` }",
+        "fn handler(req: record): record {",
+        "    if req.path == `/chunks` { return http.stream(gen_chunks(), `text/plain`) }",
+        "    if req.path == `/bin` { return http.stream(gen_chunks(), ``) }",
+        "    if req.path == `/sse` { return http.sse(gen_sse()) }",
+        "    return http.text(200, `ok`)",
+        "}",
+        "fn main() {",
+        &format!("    let n = http.serve(`127.0.0.1:{port}`, handler, 5) or exit `no`"),
+        "    print(n)",
+        "}",
+    ]
+    .join("\n");
+    let parsed = prpl_syntax::parse(&server_src, "vm_stream_srv.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let prog = parsed.program;
+    let srv = std::thread::spawn(move || crate::run_program(&prog, &VmConfig::default()));
+    std::thread::sleep(std::time::Duration::from_millis(80));
+
+    {
+        use std::io::{Read, Write};
+        for (path, want_ct) in [
+            ("/bin", "Content-Type: application/octet-stream"),
+            ("/chunks", "Content-Type: text/plain"),
+        ] {
+            let mut raw = std::net::TcpStream::connect(("127.0.0.1", port)).expect("connect");
+            let req =
+                format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+            let _ = raw.write_all(req.as_bytes());
+            let mut resp = String::new();
+            let _ = raw.read_to_string(&mut resp);
+            assert!(
+                resp.contains(want_ct) && resp.contains("3\r\nc0\n\r\n3\r\nc1\n\r\n0\r\n\r\n"),
+                "raw={resp}"
+            );
+        }
+    }
+
+    let client_src = [
+        "use `std/http`",
+        "fn first_chunk(url: text): text {",
+        "    let s = http.fetch_stream(url) or exit `c`",
+        "    for l in filter(s, x => x == `c0`) { return `ret:{l}` }",
+        "    return `none`",
+        "}",
+        "fn main() {",
+        &format!("    print(first_chunk(`http://127.0.0.1:{port}/chunks`))"),
+        &format!("    let e = http.fetch_stream(`http://127.0.0.1:{port}/sse`) or exit `e`"),
+        "    for l in e { if l != `` { print(l) } }",
+        &format!("    let p = http.get(`http://127.0.0.1:{port}/plain`) or exit `p`"),
+        "    print(p.body)",
+        "}",
+    ]
+    .join("\n");
+    let cp = prpl_syntax::parse(&client_src, "vm_stream_cli.prpl");
+    assert!(cp.diags.is_empty(), "{:?}", cp.diags);
+    let cli_out = crate::run_program(&cp.program, &VmConfig::default());
+    assert_eq!(cli_out.stdout, "ret:c0\ndata: e0\ndata: e1\nok\n");
+    let srv_out = srv.join().expect("srv");
+    assert_eq!(srv_out.stdout, "5\n");
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn owasp_f05_f18_std_calls_status_and_response_header_validation() {
+    let mut hdrs = IndexMap::new();
+    hdrs.insert("X-Ok".into(), txt("a\tb"));
+    hdrs.insert("Bad Name".into(), txt("1"));
+    hdrs.insert("X-Ctl".into(), txt("v\x01"));
+    hdrs.insert("X-Crlf".into(), txt("v\r\nEvil: 1"));
+    let mut rec = IndexMap::new();
+    rec.insert("status".into(), Value::Int(599));
+    rec.insert("content_type".into(), txt("text/plain"));
+    rec.insert("body".into(), txt("ok"));
+    rec.insert("headers".into(), Value::Record(hdrs));
+    let (st, ct, body, h_wire) = super::std_calls::extract_http_response(Value::Record(rec));
+    assert_eq!(
+        (st, ct.as_str(), body.as_slice()),
+        (599, "text/plain", b"ok".as_slice())
+    );
+    assert_eq!(h_wire, "X-Ok: a\tb\r\n");
+
+    for (bad_st, bad_ct) in [
+        (99, "text/plain"),
+        (600, "text/plain"),
+        (200, "text/plain\x7f"),
+    ] {
+        let mut r = IndexMap::new();
+        r.insert("status".into(), Value::Int(bad_st));
+        r.insert("content_type".into(), txt(bad_ct));
+        r.insert("body".into(), txt("x"));
+        let (s, _, b, _) = super::std_calls::extract_http_response(Value::Record(r));
+        assert_eq!((s, b.is_empty()), (500, true));
+    }
+}

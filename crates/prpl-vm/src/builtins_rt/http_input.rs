@@ -57,8 +57,8 @@ impl<'a> Limits<'a> {
         Some(())
     }
 
-    pub(super) fn parse(options: Option<&'a Value>) -> Option<Self> {
-        let mut limits = Self {
+    pub(super) fn default_limits() -> Self {
+        Self {
             startup: None,
             maintenance: None,
             uploads: None,
@@ -68,7 +68,11 @@ impl<'a> Limits<'a> {
             body: MAX_BODY_BYTES,
             chunk: STREAM_CHUNK_BYTES,
             json: false,
-        };
+        }
+    }
+
+    pub(super) fn parse(options: Option<&'a Value>) -> Option<Self> {
+        let mut limits = Self::default_limits();
         let Some(options) = options else {
             return Some(limits);
         };
@@ -110,6 +114,66 @@ fn size(field: Option<&Value>, default: usize) -> Option<usize> {
 
 pub(super) type Input<T> = Result<T, &'static str>;
 use prpl_constants::http::{BAD_REQUEST, TOO_LARGE, UNAUTHORIZED};
+
+/// Maximum number of HTTP headers accepted per request (RFC 9112 bound).
+const MAX_HTTP_HEADERS: usize = 100;
+
+/// RFC 9110 Section 5.6.2 `tchar` check.
+pub(super) fn is_tchar(b: u8) -> bool {
+    b.is_ascii_alphanumeric()
+        || matches!(
+            b,
+            b'!' | b'#'
+                | b'$'
+                | b'%'
+                | b'&'
+                | b'\''
+                | b'*'
+                | b'+'
+                | b'-'
+                | b'.'
+                | b'^'
+                | b'_'
+                | b'`'
+                | b'|'
+                | b'~'
+        )
+}
+
+/// RFC 9110 `token = 1*tchar`.
+pub(super) fn valid_token(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(is_tchar)
+}
+
+/// Reject CTLs (`< 0x20` except `\t`, and `0x7F`) in HTTP header field values.
+pub(super) fn valid_header_value(s: &str) -> bool {
+    !s.bytes().any(|b| (b < 0x20 && b != b'\t') || b == 0x7F)
+}
+
+/// Singleton and security-sensitive headers that MUST NOT appear more than once.
+fn is_singleton_header(name: &str) -> bool {
+    matches!(
+        name,
+        "host"
+            | "content-length"
+            | "transfer-encoding"
+            | "content-type"
+            | "authorization"
+            | "proxy-authorization"
+            | "expect"
+            | "max-forwards"
+            | "range"
+            | "if-modified-since"
+            | "if-unmodified-since"
+            | "if-range"
+            | "origin"
+            | "content-location"
+            | "content-range"
+            | "referer"
+            | "location"
+            | "cookie"
+    )
+}
 
 pub(super) fn header_line(reader: &mut impl BufRead, remaining: &mut usize) -> Input<String> {
     let mut line = String::new();
@@ -163,15 +227,42 @@ fn update_length(
 
 fn split_field(line: &str) -> Input<(String, &str)> {
     let (key, raw) = line.split_once(':').ok_or(BAD_REQUEST)?;
-    if key.is_empty() || key.bytes().any(|b| b <= 32 || b == 127) {
+    if !valid_token(key) {
         return Err(BAD_REQUEST);
     }
     let name = key.to_ascii_lowercase();
     let value = raw.trim_matches([' ', '\t']);
+    if !valid_header_value(value) {
+        return Err(BAD_REQUEST);
+    }
     if name == "host" && !super::http_authority::valid(value) {
         return Err(BAD_REQUEST);
     }
     Ok((name, value))
+}
+
+fn insert_header(
+    line: &str,
+    fields: &mut IndexMap<String, Value>,
+    length: &mut usize,
+    api_key: Option<&str>,
+) -> Input<()> {
+    let (name, value) = split_field(line)?;
+    if is_singleton_header(&name) && fields.contains_key(&name) {
+        return Err(BAD_REQUEST);
+    }
+    if name == "api-key"
+        && let Some(key) = api_key
+    {
+        if fields.contains_key(&name) || !credential_matches(key, value) {
+            return Err(UNAUTHORIZED);
+        }
+        fields.insert(name, Value::Text(String::new()));
+        return Ok(());
+    }
+    update_length(&name, value, fields, length)?;
+    fields.insert(name, Value::Text(value.to_owned()));
+    Ok(())
 }
 
 fn headers(
@@ -182,26 +273,17 @@ fn headers(
 ) -> Input<(Value, usize)> {
     let mut fields = IndexMap::new();
     let mut length = 0;
+    let mut count = 0usize;
     loop {
         let line = header_line(reader, remaining)?;
         if line.is_empty() {
             break;
         }
-        let (name, value) = split_field(&line)?;
-        if name == "host" && fields.contains_key(&name) {
+        count += 1;
+        if count > MAX_HTTP_HEADERS {
             return Err(BAD_REQUEST);
         }
-        if name == "api-key"
-            && let Some(key) = api_key
-        {
-            if fields.contains_key(&name) || !credential_matches(key, value) {
-                return Err(UNAUTHORIZED);
-            }
-            fields.insert(name, Value::Text(String::new()));
-            continue;
-        }
-        update_length(&name, value, &fields, &mut length)?;
-        fields.insert(name, Value::Text(value.to_owned()));
+        insert_header(&line, &mut fields, &mut length, api_key)?;
     }
     if require_host && !fields.contains_key("host") {
         return Err(BAD_REQUEST);
@@ -473,5 +555,149 @@ mod tests {
         assert_eq!(parse(valid, 1024).unwrap_err(), TOO_LARGE);
         assert_eq!(parse(r#"{"x":1,"x":2}"#, 8192).unwrap_err(), BAD_REQUEST);
         assert!(parse(valid, 8192).is_ok());
+    }
+
+    #[test]
+    fn owasp_f01_rejects_duplicate_singleton_headers() {
+        let limits = Limits::default_limits();
+        let singletons = [
+            "Host",
+            "Content-Length",
+            "Transfer-Encoding",
+            "Content-Type",
+            "Authorization",
+            "Proxy-Authorization",
+            "Expect",
+            "Max-Forwards",
+            "Range",
+            "If-Modified-Since",
+            "If-Unmodified-Since",
+            "If-Range",
+            "Origin",
+            "Content-Location",
+            "Content-Range",
+            "Referer",
+            "Location",
+            "Cookie",
+        ];
+        for hdr in singletons {
+            let val = if hdr == "Content-Length" { "0" } else { "a" };
+            let raw = if hdr == "Host" {
+                "GET / HTTP/1.1\r\nHost: a\r\nhost: b\r\n\r\n".to_owned()
+            } else {
+                format!(
+                    "GET / HTTP/1.1\r\nHost: local\r\n{hdr}: {val}\r\n{}: {val}\r\n\r\n",
+                    hdr.to_ascii_lowercase()
+                )
+            };
+            assert_eq!(
+                request(
+                    &mut crate::float_row::LiveRows::default(),
+                    raw.as_bytes(),
+                    limits,
+                    4096,
+                )
+                .unwrap_err(),
+                BAD_REQUEST,
+                "duplicate {hdr} must be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn owasp_f12_enforces_header_count_tchar_and_ctl_rules() {
+        use std::fmt::Write as _;
+        let limits = Limits::default_limits();
+        // Exactly 100 headers (Host + 99 custom) succeeds.
+        let mut ok_req = String::from("GET / HTTP/1.1\r\nHost: local\r\n");
+        for i in 0..99 {
+            let _ = write!(ok_req, "X-H-{i}: v\r\n");
+        }
+        ok_req.push_str("\r\n");
+        assert!(
+            request(
+                &mut crate::float_row::LiveRows::default(),
+                ok_req.as_bytes(),
+                limits,
+                8192,
+            )
+            .is_ok()
+        );
+
+        // 101 headers fails with 400.
+        let mut too_many = String::from("GET / HTTP/1.1\r\nHost: local\r\n");
+        for i in 0..100 {
+            let _ = write!(too_many, "X-H-{i}: v\r\n");
+        }
+        too_many.push_str("\r\n");
+        assert_eq!(
+            request(
+                &mut crate::float_row::LiveRows::default(),
+                too_many.as_bytes(),
+                limits,
+                8192,
+            )
+            .unwrap_err(),
+            BAD_REQUEST
+        );
+
+        let valid_tchar =
+            b"GET / HTTP/1.1\r\nHost: local\r\nX-!#$%&'*+.^_`|~: a\tb\r\nX-Custom: 1\r\nX-Custom: 2\r\n\r\n";
+        assert!(
+            request(
+                &mut crate::float_row::LiveRows::default(),
+                &valid_tchar[..],
+                limits,
+                4096,
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn owasp_f12_api_key_and_bad_headers() {
+        let limits = Limits::default_limits();
+        let auth_limits = Limits {
+            api_key: Some("secret"),
+            ..Limits::default_limits()
+        };
+        for raw_auth in [
+            "GET / HTTP/1.1\r\nHost: local\r\n\r\n",
+            "GET / HTTP/1.1\r\nHost: local\r\nApi-Key: wrong\r\n\r\n",
+            "GET / HTTP/1.1\r\nHost: local\r\nApi-Key: secret\r\nApi-Key: secret\r\n\r\n",
+        ] {
+            assert_eq!(
+                request(
+                    &mut crate::float_row::LiveRows::default(),
+                    raw_auth.as_bytes(),
+                    auth_limits,
+                    4096,
+                )
+                .unwrap_err(),
+                UNAUTHORIZED
+            );
+        }
+
+        // Non-tchar header names and CTLs in values fail with 400.
+        for bad in [
+            "GET / HTTP/1.1\r\nHost: local\r\nBad Name: v\r\n\r\n",
+            "GET / HTTP/1.1\r\nHost: local\r\nBad(Name): v\r\n\r\n",
+            "GET / HTTP/1.1\r\nHost: local\r\nBad/Name: v\r\n\r\n",
+            "GET / HTTP/1.1\r\nHost: local\r\n: v\r\n\r\n",
+            "GET / HTTP/1.1\r\nHost: local\r\nX-Ctl: a\x01b\r\n\r\n",
+            "GET / HTTP/1.1\r\nHost: local\r\nX-Del: a\x7fb\r\n\r\n",
+        ] {
+            assert_eq!(
+                request(
+                    &mut crate::float_row::LiveRows::default(),
+                    bad.as_bytes(),
+                    limits,
+                    4096,
+                )
+                .unwrap_err(),
+                BAD_REQUEST,
+                "expected BAD_REQUEST for {bad:?}"
+            );
+        }
     }
 }

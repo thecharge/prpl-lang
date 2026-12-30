@@ -24,9 +24,9 @@ fn is_range_copy(pat: &Pattern, iter: &Expr, body: &Block) -> bool {
 
 impl Vm<'_> {
     pub(super) fn exec_block(&mut self, block: &Block) -> Control {
-        self.scopes.push(Bindings::default());
+        self.push_scope(Bindings::default());
         let control = self.exec_statements(&block.stmts);
-        self.scopes.pop();
+        self.pop_scope();
         control
     }
 
@@ -76,11 +76,12 @@ impl Vm<'_> {
         match stmt {
             Stmt::Let {
                 pat,
+                is_mut,
                 ty,
                 value,
                 line,
                 ..
-            } => self.exec_let(pat, ty.as_ref(), value, *line),
+            } => self.exec_let(pat, *is_mut, ty.as_ref(), value, *line),
             Stmt::Assign {
                 target,
                 op,
@@ -127,6 +128,7 @@ impl Vm<'_> {
     fn exec_let(
         &mut self,
         pat: &Pattern,
+        is_mut: bool,
         ty: Option<&TypeExpr>,
         value: &Expr,
         line: usize,
@@ -148,23 +150,16 @@ impl Vm<'_> {
         {
             v = self.apply_record_defaults(map.clone(), tname);
         }
-        let limits =
-            ty.and_then(|t| prpl_syntax::aliases::binding_limits(t, |name| self.records.get(name)));
-        if let Some(limits) = limits
-            .filter(|t| prpl_syntax::aliases::is_scalar_range(t))
-            .cloned()
-        {
-            v = match self.check_range(v, &limits, line) {
-                Ok(value) => value,
-                Err(fault) => return fault,
-            };
-            if let Pattern::Ident(name) = pat
-                && name != "_"
-                && let Some(scope) = self.scopes.last_mut()
-            {
-                scope.insert_bounded(name.clone(), v, &limits);
-                return Control::Next;
-            }
+        let checked = match self.check_let_contract(pat, ty, value, &v, is_mut, line) {
+            Ok(owned) => owned,
+            Err(fault) => return fault,
+        };
+        if checked {
+            self.bind_local(pat, ty, value, v);
+            return Control::Next;
+        }
+        if let Some(ctrl) = self.try_bind_scalar_limits(pat, ty, &v, line) {
+            return ctrl;
         }
         let guard = match ty {
             Some(annotation) => Guard::compile(annotation, |n| self.records.get(n)),
@@ -178,6 +173,31 @@ impl Vm<'_> {
         self.bind_local(pat, ty, value, v);
         self.retain_guard(pat, guard);
         Control::Next
+    }
+
+    fn try_bind_scalar_limits(
+        &mut self,
+        pat: &Pattern,
+        ty: Option<&TypeExpr>,
+        value: &Value,
+        line: usize,
+    ) -> Option<Control> {
+        let limits = ty
+            .and_then(|t| prpl_syntax::aliases::binding_limits(t, |name| self.records.get(name)))
+            .filter(|t| prpl_syntax::aliases::is_scalar_range(t))
+            .cloned()?;
+        let checked = match self.check_range(value.clone(), &limits, line) {
+            Ok(v) => v,
+            Err(fault) => return Some(fault),
+        };
+        if let Pattern::Ident(name) = pat
+            && name != "_"
+            && let Some(scope) = self.scopes.last_mut()
+        {
+            scope.insert_bounded(name.clone(), checked, &limits);
+            return Some(Control::Next);
+        }
+        None
     }
 
     fn bind_local(&mut self, pat: &Pattern, ty: Option<&TypeExpr>, expr: &Expr, value: Value) {
@@ -401,41 +421,14 @@ impl Vm<'_> {
             },
             None => next_val,
         };
-        if let Err(fault) = self.check_store(name, &[], &next_val, line) {
+        if let Err(fault) = self
+            .check_store(name, &[], &next_val, line)
+            .and_then(|()| self.check_assign_contract(name, &next_val, line))
+        {
             return fault;
         }
         self.assign_var(name, next_val);
         Control::Next
-    }
-
-    pub(super) fn check_range(
-        &mut self,
-        value: Value,
-        limits: &TypeExpr,
-        line: usize,
-    ) -> Result<Value, Control> {
-        let inner = match limits {
-            TypeExpr::Optional(_) if matches!(value, Value::Null) => return Ok(value),
-            TypeExpr::Optional(inner) => inner,
-            _ => limits,
-        };
-        if let Some(kind) = prpl_syntax::range_guard::Scalar::from_limits(inner)
-            && !crate::validate::matches_entry(&value, &kind.entry())
-        {
-            return Err(Control::Fault(VmFault::new(
-                prpl_diag::code::F005,
-                line,
-                prpl_diag::native::TYPED_VALUE,
-            )));
-        }
-        match self.validate_as(value, limits, "") {
-            Value::Err { message, .. } => Err(Control::Fault(VmFault::new(
-                prpl_diag::code::F005,
-                line,
-                message,
-            ))),
-            checked => Ok(checked),
-        }
     }
 
     fn exec_if(
@@ -463,12 +456,12 @@ impl Vm<'_> {
         };
 
         if matched {
-            self.scopes.push(Bindings::default());
+            self.push_scope(Bindings::default());
             for (pat, val) in is_bindings {
                 self.bind_pattern(&pat, val);
             }
             let c = self.exec_block(then_block);
-            self.scopes.pop();
+            self.pop_scope();
             c
         } else if let Some(eb) = else_branch {
             match eb {
@@ -632,7 +625,7 @@ impl Vm<'_> {
         line: usize,
     ) -> Result<Control, Control> {
         self.step(line)?;
-        self.scopes.push(Bindings::default());
+        self.push_scope(Bindings::default());
         if per_round_mem {
             self.push_mem_scope();
         }
@@ -649,7 +642,7 @@ impl Vm<'_> {
             let kept = self.yielded_bytes_since(before_y);
             self.pop_mem_scope(kept);
         }
-        self.scopes.pop();
+        self.pop_scope();
         Ok(ctrl)
     }
 

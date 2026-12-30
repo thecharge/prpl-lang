@@ -140,6 +140,37 @@ static bool prpl_http_parse_host(const char *p, const char *end, prpl_http_targe
     return true;
 }
 
+static bool prpl_http_no_ctl_space(const char *s, size_t len) {
+    for (size_t i = 0u; i < len; ++i) {
+        unsigned char c = (unsigned char)s[i];
+        if (c <= 0x20u || c >= 0x7Fu)
+            return false;
+    }
+    return true;
+}
+
+static bool prpl_http_valid_port(const char *s, size_t len) {
+    if (!len || len > 5u)
+        return false;
+    uint32_t v = 0u;
+    for (size_t i = 0u; i < len; ++i) {
+        if (s[i] < '0' || s[i] > '9')
+            return false;
+        v = v * 10u + (uint32_t)(s[i] - '0');
+    }
+    return v >= 1u && v <= 65535u;
+}
+
+static bool prpl_http_valid_host_chars(const char *s, size_t len) {
+    if (!len || !prpl_http_no_ctl_space(s, len))
+        return false;
+    for (size_t i = 0u; i < len; ++i) {
+        if (s[i] == '/' || s[i] == '?' || s[i] == '#' || s[i] == '@')
+            return false;
+    }
+    return true;
+}
+
 static bool prpl_http_parse_url(const char *url, prpl_http_target *out) {
     const char *p = NULL;
     if (strncmp(url, "http://", 7) == 0) {
@@ -151,14 +182,17 @@ static bool prpl_http_parse_url(const char *url, prpl_http_target *out) {
     } else {
         return false;
     }
-    const char *slash = strchr(p, '/');
-    const char *end = slash ? slash : p + strlen(p);
+    const char *hash = strchr(p, '#');
+    size_t rest_len = hash ? (size_t)(hash - p) : strlen(p);
+    const char *slash = memchr(p, '/', rest_len);
+    const char *end = slash ? slash : p + rest_len;
     const char *colon = NULL;
-    if (!prpl_http_parse_host(p, end, out, &colon))
+    if (!prpl_http_parse_host(p, end, out, &colon) ||
+        !prpl_http_valid_host_chars(out->host, strlen(out->host)))
         return false;
     if (colon) {
         size_t plen = (size_t)(end - (colon + 1));
-        if (!plen || plen >= sizeof(out->port))
+        if (!plen || plen >= sizeof(out->port) || !prpl_http_valid_port(colon + 1, plen))
             return false;
         memcpy(out->port, colon + 1, plen);
         out->port[plen] = '\0';
@@ -166,11 +200,16 @@ static bool prpl_http_parse_url(const char *url, prpl_http_target *out) {
         const char *def = out->is_tls ? "443" : "80";
         memcpy(out->port, def, strlen(def) + 1u);
     }
-    const char *path = slash ? slash : "/";
-    size_t path_len = strlen(path);
-    if (path_len >= sizeof(out->path))
-        return false;
-    memcpy(out->path, path, path_len + 1u);
+    if (slash) {
+        size_t path_len = (size_t)((p + rest_len) - slash);
+        if (path_len >= sizeof(out->path) || !prpl_http_no_ctl_space(slash, path_len))
+            return false;
+        memcpy(out->path, slash, path_len);
+        out->path[path_len] = '\0';
+    } else {
+        out->path[0] = '/';
+        out->path[1] = '\0';
+    }
     return true;
 }
 
@@ -213,9 +252,16 @@ static int prpl_http_connect(const prpl_http_target *target, int64_t timeout_ms)
     int64_t ms = timeout_ms > 0 ? timeout_ms : 2000;
     int fd = -1;
     for (struct addrinfo *ai = res; ai; ai = ai->ai_next) {
+#ifdef SOCK_CLOEXEC
+        int s = socket(ai->ai_family, ai->ai_socktype | SOCK_CLOEXEC, ai->ai_protocol);
+#else
         int s = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
+#endif
         if (s < 0)
             continue;
+#ifndef SOCK_CLOEXEC
+        prpl_http_set_cloexec(s);
+#endif
         int yes = 1;
         setsockopt(s, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof(yes));
         if (prpl_client_timeout(s, ms) &&
@@ -292,6 +338,24 @@ static int64_t prpl_find_content_length(const char *hdr, size_t hlen) {
     return found;
 }
 
+static bool prpl_header_value_has_token(const char *val, const char *end, const char *tok,
+                                        size_t tlen) {
+    while (val < end) {
+        const char *comma = memchr(val, ',', (size_t)(end - val));
+        const char *seg_end = comma ? comma : end;
+        const char *a = val;
+        const char *b = seg_end;
+        while (a < b && (*a == ' ' || *a == '\t'))
+            ++a;
+        while (b > a && (b[-1] == ' ' || b[-1] == '\t' || b[-1] == '\r'))
+            --b;
+        if ((size_t)(b - a) == tlen && strncasecmp(a, tok, tlen) == 0)
+            return true;
+        val = comma ? comma + 1 : end;
+    }
+    return false;
+}
+
 static bool prpl_has_header_token(const char *hdr, size_t hlen, const char *name, const char *tok) {
     size_t nlen = strlen(name);
     size_t tlen = strlen(tok);
@@ -300,12 +364,9 @@ static bool prpl_has_header_token(const char *hdr, size_t hlen, const char *name
     while (p < end) {
         const char *eol = memchr(p, '\n', (size_t)(end - p));
         size_t n = eol ? (size_t)(eol - p) : (size_t)(end - p);
-        if (n > nlen && strncasecmp(p, name, nlen) == 0) {
-            for (const char *q = p + nlen; q + tlen <= p + n; ++q) {
-                if (strncasecmp(q, tok, tlen) == 0)
-                    return true;
-            }
-        }
+        if (n > nlen && strncasecmp(p, name, nlen) == 0 &&
+            prpl_header_value_has_token(p + nlen, p + n, tok, tlen))
+            return true;
         p = eol ? eol + 1 : end;
     }
     return false;
@@ -339,6 +400,27 @@ typedef struct {
 
 typedef enum { FRAME_MORE, FRAME_READY, FRAME_INVALID } prpl_frame_result;
 
+static bool prpl_http_parse_hex_size(const char *start, const char *end, size_t max_val,
+                                     size_t *out) {
+    const char *p = start;
+    size_t acc = 0u;
+    size_t digits = 0u;
+    while (p < end) {
+        int d = prpl_query_hex(*p);
+        if (d < 0)
+            break;
+        if (acc > (max_val - (size_t)d) / 16u)
+            return false;
+        acc = acc * 16u + (size_t)d;
+        ++digits;
+        ++p;
+    }
+    if (digits == 0u || (p != end && *p != ';'))
+        return false;
+    *out = acc;
+    return true;
+}
+
 static prpl_frame_result prpl_chunk_end(const char *buf, size_t len, prpl_frame_meta *m) {
     while (m->cursor < len) {
         const char *start = buf + m->cursor;
@@ -354,22 +436,20 @@ static prpl_frame_result prpl_chunk_end(const char *buf, size_t len, prpl_frame_
             m->cursor = body;
             continue;
         }
-        char *after;
-        unsigned long long n = strtoull(start, &after, 16);
-        if (after == start || after > end || (after != end && *after != ';') ||
-            n > PRPL_HTTP_BODY - m->decoded)
+        size_t n = 0u;
+        if (!prpl_http_parse_hex_size(start, end, PRPL_HTTP_BODY - m->decoded, &n))
             return FRAME_INVALID;
         if (!n) {
             m->trailers = true;
             m->cursor = body;
             continue;
         }
-        size_t next = body + (size_t)n;
+        size_t next = body + n;
         if (next + 2 > len)
             return FRAME_MORE;
         if (memcmp(buf + next, "\r\n", 2))
             return FRAME_INVALID;
-        m->decoded += (size_t)n;
+        m->decoded += n;
         m->cursor = next + 2;
     }
     return FRAME_MORE;
@@ -529,8 +609,17 @@ static prpl_val_t prpl_http_parse_reply(const char *raw, size_t len, const char 
     return resp;
 }
 
+static bool prpl_client_method_ok(const char *method) {
+    if (!method || !method[0])
+        return false;
+    size_t len = strlen(method);
+    return len <= PRPL_HTTP_METHOD && prpl_http_key(method, method + len);
+}
+
 static char *prpl_build_req_wire(const char *method, const prpl_http_target *t, prpl_val_t headers,
                                  const char *body, size_t blen, bool keep_alive, size_t *out_len) {
+    if (!prpl_client_method_ok(method) || !prpl_http_headers_valid(headers))
+        return NULL;
     prpl_sbuf_t sb = {0};
     char line[PRPL_HTTP_TARGET + 384u];
     int n = snprintf(line, sizeof(line), "%s %s HTTP/1.1\r\nHost: %s:%s\r\nConnection: %s\r\n",
@@ -686,19 +775,78 @@ static prpl_val_t prpl_http_request_live(const char *method, const char *url, pr
     return prpl_http_exchange_body(method, url, headers, body, timeout_ms, false);
 }
 
-static void prpl_fetch_resolve_loc(const char *base, const char *loc, char *out, size_t cap) {
-    if (strncmp(loc, "http://", 7) == 0 || strncmp(loc, "https://", 8) == 0) {
-        snprintf(out, cap, "%s", loc);
-        return;
+static bool prpl_is_scheme_alpha(unsigned char c) {
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+}
+
+static bool prpl_is_scheme_char(unsigned char c) {
+    return prpl_is_scheme_alpha(c) || (c >= '0' && c <= '9') || c == '+' || c == '-' || c == '.';
+}
+
+static bool prpl_loc_has_scheme(const char *loc) {
+    const char *p = loc;
+    if (!prpl_is_scheme_alpha((unsigned char)*p))
+        return false;
+    while (*p && *p != ':' && *p != '/' && *p != '?' && *p != '#') {
+        if (!prpl_is_scheme_char((unsigned char)*p))
+            return false;
+        ++p;
+    }
+    return *p == ':';
+}
+
+static bool prpl_fetch_resolve_rel(const char *base, const char *loc, char *out, size_t cap) {
+    if (loc[0] == '/' && loc[1] == '/') {
+        const char *scheme = strncmp(base, "https://", 8) == 0 ? "https:" : "http:";
+        int n = snprintf(out, cap, "%s%s", scheme, loc);
+        return n > 0 && (size_t)n < cap;
     }
     const char *p = strstr(base, "://");
     const char *slash = p ? strchr(p + 3, '/') : NULL;
     size_t olen = slash ? (size_t)(slash - base) : strlen(base);
-    if (olen >= cap - 2u)
-        olen = cap - 2u;
+    if (olen >= cap)
+        return false;
     memcpy(out, base, olen);
-    out[olen] = '\0';
-    snprintf(out + olen, cap - olen, "%s%s", loc[0] == '/' ? "" : "/", loc);
+    int n = snprintf(out + olen, cap - olen, "%s%s", loc[0] == '/' ? "" : "/", loc);
+    return n > 0 && olen + (size_t)n < cap;
+}
+
+static bool prpl_fetch_resolve_loc(const char *base, const char *loc, char *out, size_t cap) {
+    if (!loc || !loc[0] || prpl_http_hdr_has_crlf(loc))
+        return false;
+    if (strncasecmp(loc, "http://", 7) == 0 || strncasecmp(loc, "https://", 8) == 0) {
+        int n = snprintf(out, cap, "%s", loc);
+        return n > 0 && (size_t)n < cap;
+    }
+    if (prpl_loc_has_scheme(loc))
+        return false;
+    return prpl_fetch_resolve_rel(base, loc, out, cap);
+}
+
+static bool prpl_http_same_origin(const char *a, const char *b) {
+    prpl_http_target ta, tb;
+    if (!prpl_http_parse_url(a, &ta) || !prpl_http_parse_url(b, &tb))
+        return false;
+    return ta.is_tls == tb.is_tls && strcasecmp(ta.host, tb.host) == 0 &&
+           strcmp(ta.port, tb.port) == 0;
+}
+
+static bool prpl_http_is_sensitive_header(const char *k) {
+    return strcasecmp(k, "authorization") == 0 || strcasecmp(k, "proxy-authorization") == 0 ||
+           strcasecmp(k, "cookie") == 0 || strcasecmp(k, "api-key") == 0;
+}
+
+static prpl_val_t prpl_http_strip_sensitive_headers(prpl_val_t headers) {
+    if (headers.tag != PV_REC || !headers.as.rec)
+        return headers;
+    prpl_val_t filtered = pv_rec_new();
+    for (int64_t i = 0; i < headers.as.rec->len; ++i) {
+        const char *k = headers.as.rec->entries[i].key;
+        if (!k || prpl_http_is_sensitive_header(k))
+            continue;
+        pv_rec_set_mut(filtered.as.rec, k, headers.as.rec->entries[i].val);
+    }
+    return filtered;
 }
 
 static prpl_val_t prpl_fetch_enrich(prpl_val_t resp, const char *final_url, bool redirected) {
@@ -778,7 +926,10 @@ static prpl_val_t prpl_http_fetch_live(const char *url, prpl_val_t init) {
         if (strcmp(o.redir_mode, "error") == 0 || hop == o.max_redir)
             return pv_err("HttpError", PRPL_MSG_HTTP_CLIENT_UNAVAILABLE);
         char next_url[2048];
-        prpl_fetch_resolve_loc(cur, loc, next_url, sizeof(next_url));
+        if (!prpl_fetch_resolve_loc(cur, loc, next_url, sizeof(next_url)))
+            return pv_err("HttpError", PRPL_MSG_HTTP_CLIENT_UNAVAILABLE);
+        if (!prpl_http_same_origin(cur, next_url))
+            o.headers = prpl_http_strip_sensitive_headers(o.headers);
         snprintf(cur, sizeof(cur), "%s", next_url);
         redirected = true;
         if (st == 301 || st == 302 || st == 303) {
@@ -787,31 +938,6 @@ static prpl_val_t prpl_http_fetch_live(const char *url, prpl_val_t init) {
         }
     }
     return pv_err("HttpError", PRPL_MSG_HTTP_CLIENT_UNAVAILABLE);
-}
-
-static prpl_val_t prpl_http_fetch_stream_live(const char *url, prpl_val_t init) {
-    prpl_val_t resp = prpl_http_fetch_live(url, init);
-    if (resp.tag != PV_REC || !resp.as.rec)
-        return resp;
-    prpl_val_t bv = pv_rec_get_field(resp, "body");
-    const char *s = (bv.tag == PV_TEXT && bv.as.s) ? bv.as.s : "";
-    prpl_val_t out = pv_list_new();
-    const char *p = s;
-    while (*p) {
-        const char *nl = strchr(p, '\n');
-        size_t len = nl ? (size_t)(nl - p) : strlen(p);
-        if (len > 0u && p[len - 1u] == '\r')
-            len--;
-        char *line = (char *)prpl_rt_alloc(len + 1u);
-        if (len > 0u)
-            memcpy(line, p, len);
-        line[len] = '\0';
-        pv_list_push_mut(out.as.list, pv_text(line));
-        if (!nl)
-            break;
-        p = nl + 1;
-    }
-    return out;
 }
 
 static prpl_val_t prpl_http_get_live(const char *url) {

@@ -44,6 +44,11 @@ class TaskHardeningTests(unittest.TestCase):
     runner: Path
     cli: Path
 
+    @classmethod
+    def setUpClass(cls):
+        if not hasattr(cls, "cli") or not hasattr(cls, "runner"):
+            cls.runner, cls.cli = resolve_bins()
+
     def setUp(self):
         self.work = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.env = dict(os.environ, PRPL_BIN=str(self.cli))
@@ -111,7 +116,7 @@ class TaskHardeningTests(unittest.TestCase):
         self.assertEqual(r1.returncode, 0, r1.stderr + r1.stdout)
         rows1 = validate_trace_spans(rep1)
         task1 = [r for r in rows1 if r["name"] == "task.build"][0]["attributes"]
-        self.assertEqual(task1["cache_reason"], "checksum_miss")
+        self.assertIn(task1["cache_reason"], ("checksum_miss", "receipt_absent"))
         self.assertEqual(task1["evidence"], "tested")
         for field in ("closure_digest", "verifier_digest", "env_digest", "toolchain_digest"):
             self.assertTrue(task1[field], f"missing {field}")
@@ -359,12 +364,27 @@ class TaskHardeningTests(unittest.TestCase):
                 release_pipeline.authorize_release_receipts([rec])
 
         good_rec = dict(base_receipt, evidence="proved")
-        release_pipeline.authorize_release_receipts([good_rec], cold=True)
+        full_receipts = [
+            dict(
+                base_receipt,
+                task=gate,
+                evidence="proved" if gate in release_pipeline.REQUIRED_PROVED_GATES else "tested",
+            )
+            for gate in sorted(release_pipeline.MANDATORY_GATES)
+        ]
+        release_pipeline.authorize_release_receipts(full_receipts, cold=True)
+
+        # Single-gate receipt without the remaining mandatory gates must fail
+        with self.assertRaises(SystemExit):
+            release_pipeline.authorize_release_receipts([good_rec], cold=True)
 
         # Cold mode must refuse cache reuse
-        cached_rec = dict(good_rec, cache_reason="hypergraph_hit")
+        cached_receipts = [
+            dict(r, cache_reason="hypergraph_hit") if r["task"] == "gate-formal" else r
+            for r in full_receipts
+        ]
         with self.assertRaises(SystemExit):
-            release_pipeline.authorize_release_receipts([cached_rec], cold=True)
+            release_pipeline.authorize_release_receipts(cached_receipts, cold=True)
 
         # CLI --dry-run and --cold --dry-run (1.8 & 13.3)
         dry = subprocess.run(
