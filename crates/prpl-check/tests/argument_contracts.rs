@@ -420,3 +420,21 @@ fn specializing_mapped_overloads_keeps_fallible_outputs() {
     expect(&format!("{source}print(total([false]))"), &["E005"]);
     expect(&source.replace("value(x)", "value(x, x)"), &["E005"]);
 }
+
+#[test]
+fn fill_minus_one() {
+    for (source, codes) in [
+        ("let mut xs = fill(4, -1)\nxs[0] = 5", &[][..]),
+        (
+            "let mut xs = fill(4, -100)\nxs[0] = -200\nxs[1] = 5",
+            &[][..],
+        ),
+        ("let mut r = { a: -1 }\nr.a = 5", &[][..]),
+        (
+            "let mut xs: int(-1, -1)[] = fill(4, -1)\nxs[0] = 5",
+            &["E005"][..],
+        ),
+    ] {
+        expect(source, codes);
+    }
+}

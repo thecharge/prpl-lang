@@ -1,0 +1,10 @@
+; Reclaim excludes outstanding borrows and device/async pins.
+(set-option :timeout 10000)
+(declare-const r Int)
+(declare-const p Int)
+(declare-const w Bool)
+(declare-const retired Bool)
+(declare-const free Bool)
+(assert (and (>= r 0) (>= p 0) (= free (and retired (= r 0) (= p 0) (not w)))))
+(assert  (not (=> free (and (= r 0) (= p 0) (not w) retired))))
+(check-sat)

@@ -1,0 +1,13 @@
+; Rebased address is divisible by required alignment.
+(set-option :timeout 10000)
+(declare-const base Int)
+(declare-const o Int)
+(declare-const s Int)
+(declare-const i Int)
+(declare-const a Int)
+(declare-const b Int)
+(declare-const c Int)
+(declare-const e Int)
+(assert (and (> a 0) (= base (* a b)) (= o (* a c)) (= s (* a e))))
+(assert  (not (= (+ base o (* i s)) (* a (+ b c (* i e))))))
+(check-sat)

@@ -1,0 +1,10 @@
+; Recovery scans durable ordered log beyond older valid checkpoint pointer; cannot use root alone.
+(set-option :timeout 10000)
+(declare-const checkpoint Int)
+(declare-const logMarker Int)
+(declare-const ack Int)
+(declare-const chosen Int)
+(declare-const rootValid Bool)
+(assert (and rootValid (<= checkpoint ack logMarker) (= chosen logMarker)))
+(assert  (not (and (>= chosen ack) (>= chosen checkpoint))))
+(check-sat)

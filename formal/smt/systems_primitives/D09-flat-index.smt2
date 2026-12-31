@@ -1,0 +1,10 @@
+; 2D dense indexing maps within validated allocation.
+(set-option :timeout 10000)
+(declare-const r Int)
+(declare-const c Int)
+(declare-const rows Int)
+(declare-const cols Int)
+(declare-const L Int)
+(assert (and (> rows 0) (> cols 0) (<= 0 r) (< r rows) (<= 0 c) (< c cols) (= L (* rows cols))))
+(assert  (not (and (<= 0 (+ (* r cols) c)) (< (+ (* r cols) c) L))))
+(check-sat)

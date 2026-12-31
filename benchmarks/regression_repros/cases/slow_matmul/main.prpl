@@ -1,0 +1,13 @@
+use `std/array` as num
+use `std/time`
+fn ms(start: int): float { return float(time.monotonic_ns() - start) / 1000000.0 }
+
+fn main() {
+    for kind in [`i8`, `i32`, `f32`, `f64`] {
+        let a = num.ones([150, 1024], kind)
+        let b = num.transpose(a)
+        let at = time.monotonic_ns()
+        let c = num.values(num.matmul(a, b))
+        print(`{kind} {ms(at)} ms  {c[0]} {len(c)}`)
+    }
+}

@@ -1,0 +1,17 @@
+use `std/fs`
+
+fn main(args: text[]) {
+    let p = args[0]
+    let ex = fs.exists(p)
+    let d = fs.is_dir(p)
+    let f = fs.is_file(p)
+    let sz = fs.file_size(p)
+    let pipe = fs.is_stdin_pipe()
+    let tty = fs.is_stdout_tty()
+    let entries = fs.list_entries(p)
+    let names = fs.list_names(p, false)
+    let st = fs.stat_entry(p, false)
+    let walked = fs.walk(p)
+    let h = fs.sha256(p) or `none`
+    print(`{ex} {d} {f} {sz} {pipe} {tty} {len(entries)} {len(names)} {st} {len(walked)} {h}`)
+}

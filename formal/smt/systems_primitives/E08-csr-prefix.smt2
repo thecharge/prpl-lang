@@ -1,0 +1,10 @@
+; Monotone CSR prefix/count construction fits target index width.
+(set-option :timeout 10000)
+(declare-const a Int)
+(declare-const b Int)
+(declare-const c Int)
+(declare-const d Int)
+(declare-const M Int)
+(assert (and (<= 0 a b M) (<= 0 c (- M b)) (= d (+ b c))))
+(assert  (not (and (<= a b d M) (<= (- d b) M))))
+(check-sat)

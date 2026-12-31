@@ -1,0 +1,11 @@
+; Tree/SIMD/GPU exact integer reduction can reassociate within proved range.
+(set-option :timeout 10000)
+(declare-const a Int)
+(declare-const b Int)
+(declare-const c Int)
+(declare-const na Int)
+(declare-const nb Int)
+(declare-const nc Int)
+(assert (and (>= na 0) (>= nb 0) (>= nc 0) (<= (+ na nb nc) 4096) (<= (* (- 16384) na) a (* 16384 na)) (<= (* (- 16384) nb) b (* 16384 nb)) (<= (* (- 16384) nc) c (* 16384 nc))))
+(assert  (not (and (= (+ (+ a b) c) (+ a (+ b c))) (<= (- 2147483648) (+ a b c) 2147483647) (<= (- 2147483648) (+ a b) 2147483647) (<= (- 2147483648) (+ b c) 2147483647))))
+(check-sat)

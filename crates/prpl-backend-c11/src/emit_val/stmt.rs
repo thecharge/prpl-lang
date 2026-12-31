@@ -8,7 +8,7 @@ mod read_kernel;
 mod record_sink;
 mod reduction;
 mod rewind;
-pub(super) use rewind::{collect_lambda_refs, record_guard};
+pub(super) use rewind::{collect_lambda_refs, is_std_mem_limit, record_guard};
 mod window;
 
 use super::helpers::body_retains_loop_alloc;
@@ -139,7 +139,29 @@ fn set_item_can_borrow(item: &PirExpr) -> bool {
         PirExpr::Binary { left, right, .. } => {
             set_item_can_borrow(left) && set_item_can_borrow(right)
         }
-        _ => false,
+        PirExpr::Word { .. }
+        | PirExpr::List { .. }
+        | PirExpr::RecordLit { .. }
+        | PirExpr::CheckContract { .. }
+        | PirExpr::CheckRecord { .. }
+        | PirExpr::Ternary { .. }
+        | PirExpr::Range { .. }
+        | PirExpr::Field { .. }
+        | PirExpr::FieldExpr { .. }
+        | PirExpr::ListLen(_)
+        | PirExpr::Call { .. }
+        | PirExpr::MethodCall { .. }
+        | PirExpr::IndirectCall { .. }
+        | PirExpr::Index { .. }
+        | PirExpr::Slice { .. }
+        | PirExpr::As { .. }
+        | PirExpr::Quantity { .. }
+        | PirExpr::CheckRange { .. }
+        | PirExpr::Is { .. }
+        | PirExpr::OrElse { .. }
+        | PirExpr::Lambda { .. }
+        | PirExpr::Spread(_)
+        | PirExpr::ForExpr(..) => false,
     }
 }
 
@@ -286,12 +308,12 @@ impl ValEmitter<'_> {
         let count = actions.len();
         let mask = u64::MAX >> (64 - count);
         let uf = self.fresh("uf");
-        let _ = writeln!(out, "{pad}prpl_unwind_frame_t {uf};");
-        let _ = writeln!(out, "{pad}memset(&{uf}, 0, sizeof({uf}));");
-        let _ = writeln!(out, "{pad}{uf}.prev = g_prpl_unwind;");
-        let _ = writeln!(out, "{pad}{uf}.defer_mask = {mask}ULL;");
-        let _ = writeln!(out, "{pad}prpl_enter_frame(&{uf});");
-        let _ = writeln!(out, "{pad}if (setjmp({uf}.jb) == 0) {{");
+        let _ = writeln!(
+            out,
+            "{pad}prpl_unwind_frame_t {uf};\n{pad}memset(&{uf}, 0, sizeof({uf}));\n\
+             {pad}{uf}.prev = g_prpl_unwind;\n{pad}{uf}.defer_mask = {mask}ULL;\n\
+             {pad}prpl_enter_frame(&{uf});\n{pad}if (setjmp({uf}.jb) == 0) {{"
+        );
         self.active_defers.push((uf, Cleanup::Actions(actions)));
         count
     }
@@ -371,14 +393,8 @@ impl ValEmitter<'_> {
                 guard,
                 line,
             } => {
-                self.emit_assign_target(
-                    out,
-                    &pad,
-                    target,
-                    *op,
-                    value,
-                    StoreCheck::new(contract.as_deref(), guard.as_ref(), *line),
-                );
+                let check = StoreCheck::new(contract.as_deref(), guard.as_ref(), *line);
+                self.emit_assign_target(out, &pad, target, *op, value, check);
             }
             PirStmt::If {
                 cond,
@@ -586,11 +602,8 @@ impl ValEmitter<'_> {
         {
             let _ = writeln!(
                 out,
-                "{pad}if (prpl_v_{name}.tag == PV_REC && prpl_v_{name}.as.rec) {{"
-            );
-            let _ = writeln!(
-                out,
-                "{pad}    prpl_v_{name} = pv_bind_rec_for_defaults(prpl_v_{name});"
+                "{pad}if (prpl_v_{name}.tag == PV_REC && prpl_v_{name}.as.rec) {{\n\
+                 {pad}    prpl_v_{name} = pv_bind_rec_for_defaults(prpl_v_{name});"
             );
             for f in &schema.fields {
                 if let Some(value) = crate::emit_val_ext::field_default(f) {
@@ -657,10 +670,9 @@ impl ValEmitter<'_> {
                     let fv = self.fresh("rf");
                     let _ = writeln!(
                         out,
-                        "{pad}prpl_val_t {fv} = pv_rec_get_field({src_var}, \"{}\");",
+                        "{pad}prpl_val_t {fv} = pv_rec_get_field({src_var}, \"{}\");\n{pad}(void){fv};",
                         escape_c_str(name)
                     );
-                    let _ = writeln!(out, "{pad}(void){fv};");
                     if let Some(def_e) = default {
                         let _ = writeln!(out, "{pad}if ({fv}.tag == PV_NULL) {{");
                         let dv = self.emit_expr(out, def_e, &format!("{pad}    "));
@@ -671,28 +683,24 @@ impl ValEmitter<'_> {
                 }
                 PirRecPatField::Rest(rname) if rname != "_" => {
                     let n = seen_keys.len();
-                    if n > 0 {
+                    let rest_src = if n > 0 {
                         let sk = self.fresh("skip");
                         let list = seen_keys
                             .iter()
                             .map(|k| format!("\"{}\"", escape_c_str(k)))
                             .collect::<Vec<_>>()
                             .join(", ");
-                        let _ = writeln!(out, "{pad}const char *{sk}[{n}] = {{ {list} }};");
                         let rv = self.fresh("rest");
                         let _ = writeln!(
                             out,
-                            "{pad}prpl_val_t {rv} = pv_rec_rest({src_var}, {n}, {sk});"
+                            "{pad}const char *{sk}[{n}] = {{ {list} }};\n\
+                             {pad}prpl_val_t {rv} = pv_rec_rest({src_var}, {n}, {sk});"
                         );
-                        self.emit_bind_pattern(out, pad, &PirPattern::Ident(rname.clone()), &rv);
+                        rv
                     } else {
-                        self.emit_bind_pattern(
-                            out,
-                            pad,
-                            &PirPattern::Ident(rname.clone()),
-                            src_var,
-                        );
-                    }
+                        src_var.to_owned()
+                    };
+                    self.emit_bind_pattern(out, pad, &PirPattern::Ident(rname.clone()), &rest_src);
                 }
                 PirRecPatField::Rest(_) => {}
             }
@@ -750,9 +758,8 @@ impl ValEmitter<'_> {
             let iv = self.fresh("li");
             let _ = writeln!(
                 out,
-                "{pad}prpl_val_t {iv} = pv_list_get_opt({src_var}, {idx_c});"
+                "{pad}prpl_val_t {iv} = pv_list_get_opt({src_var}, {idx_c});\n{pad}(void){iv};"
             );
-            let _ = writeln!(out, "{pad}(void){iv};");
             if let Some(def_e) = default {
                 let _ = writeln!(out, "{pad}if ({iv}.tag == PV_NULL) {{");
                 let dv = self.emit_expr(out, def_e, &format!("{pad}    "));
@@ -888,11 +895,6 @@ impl ValEmitter<'_> {
         value: &PirExpr,
         guard: StoreCheck<'_>,
     ) {
-        let StoreCheck {
-            contract,
-            plan,
-            line,
-        } = guard;
         if matches!(target,PirExpr::Index{base,..} if matches!(base.as_ref(),PirExpr::Index{..})) {
             self.emit_nested_store(out, pad, target, op, value, guard);
             return;
@@ -900,6 +902,7 @@ impl ValEmitter<'_> {
         if self.try_emit_rec_field_push(out, pad, target, op, value, &guard) {
             return;
         }
+        let line = guard.line;
         let rv = self.emit_expr(out, value, pad);
         if let PirExpr::Index { base, index, .. } = target
             && let PirExpr::Var(bname, _) = base.as_ref()
@@ -916,26 +919,21 @@ impl ValEmitter<'_> {
                     "{pad}{rhs} = {func}(pv_index({lhs}, {index}, {line}), {rhs}, {line});"
                 );
             }
-            if let Some(contract) = contract {
+            if let Some(contract) = guard.contract {
                 super::record_store::emit(out, pad, &index, &rhs, contract, line);
             }
-            if let Some(plan) = plan {
+            if let Some(plan) = guard.plan {
                 if op == AssignOp::Set {
                     let _ = writeln!(out, "{pad}(void)pv_index({lhs}, {index}, {line});");
                 }
                 self.check_store(out, pad, plan, &rhs, std::slice::from_ref(&index), line);
             }
-            if let Some(mark) = &self.file_mark {
-                let _ = writeln!(
-                    out,
-                    "{pad}if (!g_prpl_in_fault) {lhs} = pv_set_index_scoped({lhs}, {index}, {rhs}, {line}, &{mark});"
-                );
+            let set_call = if let Some(mark) = &self.file_mark {
+                format!("pv_set_index_scoped({lhs}, {index}, {rhs}, {line}, &{mark})")
             } else {
-                let _ = writeln!(
-                    out,
-                    "{pad}if (!g_prpl_in_fault) {lhs} = pv_set_index({lhs}, {index}, {rhs}, {line});"
-                );
-            }
+                format!("pv_set_index({lhs}, {index}, {rhs}, {line})")
+            };
+            let _ = writeln!(out, "{pad}if (!g_prpl_in_fault) {lhs} = {set_call};");
         } else {
             Self::invalid_store(out, pad, line);
         }

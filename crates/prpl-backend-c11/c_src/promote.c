@@ -263,11 +263,25 @@ static prpl_val_t prpl_embedded_scope_commit(prpl_scope *scope, prpl_val_t resul
         prpl_arena_rewind(scope->parent.mark);
         return staged;
     }
-    if (mark_used + kept <= before) {
-        prpl_arena_rewind(scope->parent.mark);
-        return prpl_promote(staged);
+    if (mark_used + kept > before) {
+        // Re-stage above `after` so `[mark_used, mark_used + kept)` is strictly disjoint.
+        if (kept > prpl_slab_tail - after)
+            return staged;
+        prpl_unwind_frame_t guard2 = {.prev = g_prpl_unwind};
+        prpl_enter_frame(&guard2);
+        prpl_val_t moved = staged;
+        if (setjmp(guard2.jb) == 0)
+            moved = prpl_promote(staged);
+        g_prpl_unwind = guard2.prev;
+        if (g_prpl_in_fault) {
+            prpl_arena_rewind(scope->parent.mark);
+            prpl_rethrow_fault();
+            return pv_null();
+        }
+        staged = moved;
     }
-    return staged;
+    prpl_arena_rewind(scope->parent.mark);
+    return prpl_promote(staged);
 }
 #endif
 
@@ -457,7 +471,8 @@ static void pv_keep_val(prpl_val_carry *slot, prpl_val_t value) {
     slot->val = promoted;
     slot->active = true;
 #else
-    slot->val = value;
+    slot->val = prpl_promote(value);
+    slot->active = true;
 #endif
 }
 
@@ -469,6 +484,11 @@ static prpl_val_t pv_finish_val(prpl_val_carry *slot) {
         out = prpl_promote(slot->val);
         prpl_force_promote = false;
         prpl_storage_drop(slot->storage);
+        slot->active = false;
+    }
+#else
+    if (slot->active) {
+        out = prpl_promote(slot->val);
         slot->active = false;
     }
 #endif

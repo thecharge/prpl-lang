@@ -312,6 +312,9 @@ define_templates! {
     // prpl-query
     schemata_test_build_failed => "schemata test build failed for crate `{}`",
     worker_lock_poisoned => "worker lock poisoned: {}",
+    graph_missing_root => "repository root '{}' does not exist",
+    graph_missing_include => "include path '{}' does not exist",
+    graph_io_with_path => "failed to {} '{}': {}",
 
     // prpl-stdlib
     empty_multipart_boundary => "empty multipart boundary",

@@ -1,6 +1,6 @@
 //! Unified SQL quality gate checks over the embedded 3-table hypergraph.
 
-use super::{GateViolation, QualityGateReport, err_io};
+use super::{GateViolation, QualityGateReport, err_io, io_with_path};
 use crate::loop_leak::check_loop_memory_leaks;
 use crate::red_green::QueryDb;
 use crate::sqlite_store::{QueryFactory, SqliteHyperGraph};
@@ -35,27 +35,12 @@ pub fn run_quality_gates(
     run_regression_gates(store, &mut violations)?;
     check_version_consistency(root, &mut violations);
 
-    let indexed_files = count_edge_kind(store, EDGE_IDX_FILE)?;
-    let mutable_sites = count_edge_kind(store, EDGE_IDX_MUT_SITE)?;
-    let stride_controls = count_edge_kind(store, EDGE_IDX_STRIDE)?;
-    let formal_artifacts = count_edge_kind(store, EDGE_IDX_FORMAL)?;
-    if stride_controls == 0 {
-        violations.push(GateViolation {
-            rule: "stride_inventory".to_string(),
-            subject: STRIDE_TOML_REL.to_string(),
-            detail: "zero STRIDE controls indexed".to_string(),
-        });
-    }
-    if formal_artifacts == 0 {
-        violations.push(GateViolation {
-            rule: "formal_inventory".to_string(),
-            subject: "formal/".to_string(),
-            detail: "zero formal proof artifacts indexed".to_string(),
-        });
-    }
+    let (indexed_files, mutable_sites, stride_controls, formal_artifacts) =
+        collect_inventory_counts(store, root, &mut violations)?;
 
     let elapsed_ns = u64::try_from(start.elapsed().as_nanos()).unwrap_or(u64::MAX);
     let passed = violations.is_empty();
+    let status = gate_report_status(indexed_files, passed);
     let gate_status = if passed { "ok" } else { "error" };
     let input_digest = QueryDb::digest_bytes(
         format!(
@@ -74,6 +59,7 @@ pub fn run_quality_gates(
 
     Ok(QualityGateReport {
         passed,
+        status,
         files_checked: indexed_files,
         stride_controls,
         formal_artifacts,
@@ -81,6 +67,55 @@ pub fn run_quality_gates(
         violations,
         elapsed_ms: elapsed_ns / 1_000_000,
     })
+}
+
+fn gate_report_status(indexed_files: u64, passed: bool) -> String {
+    if indexed_files == 0 {
+        "unpopulated_store"
+    } else if passed {
+        "ok"
+    } else {
+        "failed"
+    }
+    .to_string()
+}
+
+fn collect_inventory_counts(
+    store: &SqliteHyperGraph,
+    root: &Path,
+    violations: &mut Vec<GateViolation>,
+) -> io::Result<(u64, u64, u64, u64)> {
+    let indexed_files = count_edge_kind(store, EDGE_IDX_FILE)?;
+    let mutable_sites = count_edge_kind(store, EDGE_IDX_MUT_SITE)?;
+    let stride_controls = count_edge_kind(store, EDGE_IDX_STRIDE)?;
+    let formal_artifacts = count_edge_kind(store, EDGE_IDX_FORMAL)?;
+    if indexed_files == 0 {
+        violations.push(GateViolation {
+            rule: "unpopulated_store".to_string(),
+            subject: root.display().to_string(),
+            detail: "0 files indexed; run `prpl graph index` first".to_string(),
+        });
+    }
+    if stride_controls == 0 {
+        violations.push(GateViolation {
+            rule: "stride_inventory".to_string(),
+            subject: STRIDE_TOML_REL.to_string(),
+            detail: "zero STRIDE controls indexed".to_string(),
+        });
+    }
+    if formal_artifacts == 0 {
+        violations.push(GateViolation {
+            rule: "formal_inventory".to_string(),
+            subject: "formal/".to_string(),
+            detail: "zero formal proof artifacts indexed".to_string(),
+        });
+    }
+    Ok((
+        indexed_files,
+        mutable_sites,
+        stride_controls,
+        formal_artifacts,
+    ))
 }
 
 fn check_file_lengths(
@@ -461,14 +496,18 @@ pub fn gate_c11_lock_blocking_io(
 }
 
 fn check_forbid_unsafe(root: &Path, violations: &mut Vec<GateViolation>) -> io::Result<()> {
-    let cargo_toml = std::fs::read_to_string(root.join("Cargo.toml"))?;
+    let cargo_path = root.join("Cargo.toml");
+    let cargo_toml =
+        std::fs::read_to_string(&cargo_path).map_err(|e| io_with_path(&cargo_path, "read", e))?;
     let ws_forbids = cargo_toml.contains("unsafe_code = \"forbid\"");
     let crates_dir = root.join("crates");
     if !crates_dir.is_dir() {
         return Ok(());
     }
-    for entry in std::fs::read_dir(&crates_dir)? {
-        let entry = entry?;
+    for entry in std::fs::read_dir(&crates_dir)
+        .map_err(|e| io_with_path(&crates_dir, "read directory", e))?
+    {
+        let entry = entry.map_err(|e| io_with_path(&crates_dir, "read entry in", e))?;
         let path = entry.path().join("Cargo.toml");
         if !path.is_file() {
             continue;

@@ -172,38 +172,36 @@ pub fn link_package(
     offline_cache: Option<&Path>,
     visit: &mut dyn FnMut(BundleSource<'_>),
 ) -> LinkedPackage {
+    let source = entry_file.unwrap_or(entry_dir);
+    let lock_diags = crate::graph_check::check_lockfile_with_cache(
+        entry_dir,
+        &source.display().to_string(),
+        offline_cache,
+    );
+    if !lock_diags.is_empty() {
+        return LinkedPackage {
+            imports: Vec::new(),
+            program: Program { items: Vec::new() },
+            owners: BTreeMap::new(),
+            origins: prpl_syntax::origins::Origins::default(),
+            diagnostics: lock_diags,
+        };
+    }
     let root_fetch_cfg = load_pkg_fetch_config(entry_dir);
-    let mut ctx = BundleCtx {
-        imports: Vec::new(),
-        owners: BTreeMap::new(),
-        origins: prpl_syntax::origins::Origins::default(),
-        diagnostics: Vec::new(),
+    let mut ctx = BundleCtx::new(
+        entry_dir,
+        registry_dir,
+        offline_cache,
+        &root_fetch_cfg,
         visit,
-        mvs: BTreeMap::new(),
-        modules: BTreeMap::new(),
-        hydrated_deps: BTreeMap::new(),
-        emitted_items: Vec::new(),
-        next_id: 0,
-        registry_dir: registry_dir.map(Path::to_path_buf),
-        cache_dir: offline_cache.map_or_else(|| resolve_cache_dir(entry_dir), Path::to_owned),
-        offline: offline_mode(
-            offline_cache,
-            std::env::var(prpl_constants::env::OFFLINE).ok().as_deref(),
-        ),
-        root_registries: root_fetch_cfg.registries.clone(),
-        root_mirrors: root_fetch_cfg.mirrors.clone(),
-        root_auth: root_fetch_cfg.auth.clone(),
-    };
-    let has_manifest = entry_dir.join("pkg.toml").is_file();
-    if has_manifest {
+    );
+    if entry_dir.join("pkg.toml").is_file() {
         collect_mvs_versions(entry_dir, &mut ctx.mvs);
     }
     let pkg_name = read_pkg_name(entry_dir);
     let deps = parse_pkg_deps(entry_dir);
-
     let siblings = sibling_items(entry_dir, entry_file, ctx.visit);
     let mut alias_map = AliasMap::new();
-    let source = entry_file.unwrap_or(entry_dir);
     let inputs = entry_program
         .items
         .iter()
@@ -221,38 +219,84 @@ pub fn link_package(
             ctx.link_import(request, target, &mut alias_map);
         }
     }
+    ctx.finish_linked(entry_program, siblings, source, &alias_map)
+}
 
-    let mut out_items = ctx.emitted_items;
-    let mut entry = ModuleSymbols::collect(String::new(), &entry_program.items);
-    for (_, item) in &siblings {
-        let inner = match item {
-            Item::Export { item, .. } => item.as_ref(),
-            other => other,
-        };
-        entry.record_declaration(inner, false);
-    }
-    let rewrite = Rewriter::new(&entry, &alias_map);
-
-    for (file, mut item) in siblings {
-        if !matches!(&item, Item::Use { path, .. } if !path.starts_with("std/")) {
-            rewrite.checked_item(&mut item, &file.display().to_string(), &mut ctx.diagnostics);
-            ctx.origins.record(&item, &file.display().to_string());
-            out_items.push(item);
+impl<'a> BundleCtx<'a> {
+    fn new(
+        entry_dir: &Path,
+        registry_dir: Option<&Path>,
+        offline_cache: Option<&Path>,
+        root_fetch_cfg: &PkgFetchConfig,
+        visit: &'a mut SourceVisitor<'a>,
+    ) -> Self {
+        Self {
+            imports: Vec::new(),
+            owners: BTreeMap::new(),
+            origins: prpl_syntax::origins::Origins::default(),
+            diagnostics: Vec::new(),
+            visit,
+            mvs: BTreeMap::new(),
+            modules: BTreeMap::new(),
+            hydrated_deps: BTreeMap::new(),
+            emitted_items: Vec::new(),
+            next_id: 0,
+            registry_dir: registry_dir.map(Path::to_path_buf),
+            cache_dir: offline_cache.map_or_else(|| resolve_cache_dir(entry_dir), Path::to_owned),
+            offline: offline_mode(
+                offline_cache,
+                std::env::var(prpl_constants::env::OFFLINE).ok().as_deref(),
+            ),
+            root_registries: root_fetch_cfg.registries.clone(),
+            root_mirrors: root_fetch_cfg.mirrors.clone(),
+            root_auth: root_fetch_cfg.auth.clone(),
         }
     }
 
-    for mut it in entry_program.items.clone() {
-        rewrite.checked_item(&mut it, &source.display().to_string(), &mut ctx.diagnostics);
-        ctx.origins.record(&it, &source.display().to_string());
-        out_items.push(it);
-    }
-
-    LinkedPackage {
-        imports: ctx.imports,
-        program: Program { items: out_items },
-        owners: ctx.owners,
-        origins: ctx.origins,
-        diagnostics: ctx.diagnostics,
+    fn finish_linked(
+        mut self,
+        entry_program: &Program,
+        siblings: Vec<(PathBuf, Item)>,
+        source: &Path,
+        alias_map: &AliasMap,
+    ) -> LinkedPackage {
+        let mut out_items = self.emitted_items;
+        let mut entry = ModuleSymbols::collect(String::new(), &entry_program.items);
+        for (_, item) in &siblings {
+            let inner = match item {
+                Item::Export { item, .. } => item.as_ref(),
+                other => other,
+            };
+            entry.record_declaration(inner, false);
+        }
+        let rewrite = Rewriter::new(&entry, alias_map);
+        for (file, mut item) in siblings {
+            if !matches!(&item, Item::Use { path, .. } if !path.starts_with("std/")) {
+                rewrite.checked_item(
+                    &mut item,
+                    &file.display().to_string(),
+                    &mut self.diagnostics,
+                );
+                self.origins.record(&item, &file.display().to_string());
+                out_items.push(item);
+            }
+        }
+        for mut it in entry_program.items.clone() {
+            rewrite.checked_item(
+                &mut it,
+                &source.display().to_string(),
+                &mut self.diagnostics,
+            );
+            self.origins.record(&it, &source.display().to_string());
+            out_items.push(it);
+        }
+        LinkedPackage {
+            imports: self.imports,
+            program: Program { items: out_items },
+            owners: self.owners,
+            origins: self.origins,
+            diagnostics: self.diagnostics,
+        }
     }
 }
 

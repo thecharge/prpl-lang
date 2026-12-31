@@ -1,0 +1,10 @@
+; If validated in widened arithmetic, every positive intermediate fits target pointer limit M.
+(set-option :timeout 10000)
+(declare-const o Int)
+(declare-const delta Int)
+(declare-const w Int)
+(declare-const L Int)
+(declare-const M Int)
+(assert (and (>= o 0) (>= delta 0) (> w 0) (<= (+ o delta w) L) (<= L M)))
+(assert  (not (and (<= 0 o M) (<= 0 delta M) (<= 0 (+ o delta) M) (<= 0 (+ o delta w) M))))
+(check-sat)

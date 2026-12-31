@@ -448,6 +448,55 @@ pub fn module_uses_tls(module: &PirModule) -> bool {
         || module.tests.iter().any(|t| finder.block(&t.body).is_err())
 }
 
+struct CallCollector<'a> {
+    module: &'a PirModule,
+    reachable: std::collections::BTreeSet<usize>,
+    queue: Vec<usize>,
+}
+
+impl CallCollector<'_> {
+    fn mark_callee(&mut self, name: &str) {
+        for (idx, func) in self.module.functions.iter().enumerate() {
+            let base = func.name.split('$').next().unwrap_or(&func.name);
+            if (func.name == name || base == name) && self.reachable.insert(idx) {
+                self.queue.push(idx);
+            }
+        }
+    }
+}
+
+impl Visitor for CallCollector<'_> {
+    type Break = ();
+
+    fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
+        if let PirExpr::Call { callee, .. } | PirExpr::Var(callee, _) = expr {
+            self.mark_callee(callee);
+        }
+        walk_expr(self, expr)
+    }
+}
+
+/// Return the indices of `module.functions` transitively reachable from `test_index`.
+pub(crate) fn reachable_fn_indices(
+    module: &PirModule,
+    test_index: usize,
+) -> std::collections::BTreeSet<usize> {
+    let mut collector = CallCollector {
+        module,
+        reachable: std::collections::BTreeSet::new(),
+        queue: Vec::new(),
+    };
+    if let Some(test) = module.tests.get(test_index) {
+        let _ = collector.block(&test.body);
+    }
+    let mut cursor = 0;
+    while let Some(&idx) = collector.queue.get(cursor) {
+        cursor += 1;
+        let _ = collector.block(&module.functions[idx].body);
+    }
+    collector.reachable
+}
+
 #[cfg(test)]
 #[path = "features_tests.rs"]
 mod tests;

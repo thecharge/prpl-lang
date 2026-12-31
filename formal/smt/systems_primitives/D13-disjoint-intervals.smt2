@@ -1,0 +1,11 @@
+; Disjoint live byte intervals prove no overlap for an exclusive borrowed kernel argument; compiler must also check effects and provenance.
+(set-option :timeout 10000)
+(declare-const a Int)
+(declare-const b Int)
+(declare-const an Int)
+(declare-const bn Int)
+(declare-const i Int)
+(declare-const j Int)
+(assert (and (<= 0 a) (<= 0 b) (<= 0 i) (< i an) (<= 0 j) (< j bn) (or (<= (+ a an) b) (<= (+ b bn) a))))
+(assert  (not (not (= (+ a i) (+ b j)))))
+(check-sat)

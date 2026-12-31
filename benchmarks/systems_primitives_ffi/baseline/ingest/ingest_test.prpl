@@ -1,0 +1,18 @@
+@unit
+test `lazy command pipeline matches explicit loop` {
+    assert(first_weights(16, 5) == [2, 3, 4, 6, 7])
+    assert(first_weights(1000, 100) == loop_weights(1000, 100))
+    assert(first_weights(0, 5) == [])
+    assert(first_weights(100, 0) == [])
+}
+
+@unit
+test `eager alternative matches pipe` {
+    assert(array_weights([0, 1, 2, 3, 4, 5]) == first_weights(6, 6))
+}
+
+@unit
+test `bounded pipeline rejects an excessive request` {
+    assert(bounded_weights(1000, 10) == first_weights(1000, 10))
+    assert(bounded_weights(1000000, 65537) == [])
+}

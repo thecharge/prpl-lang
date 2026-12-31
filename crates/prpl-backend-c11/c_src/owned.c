@@ -4,8 +4,65 @@
 #include <sys/mman.h>
 #define PRPL_LARGE_OWNERS 1
 
+enum {
+    PRPL_MAPPED_POOL_SLOTS = 16,
+    PRPL_MAPPED_POOL_MAX_BYTES = 8u * 1024u * 1024u,
+};
+
+typedef struct {
+    void *bytes;
+    size_t capacity;
+} prpl_mapped_spare;
+
+static PRPL_TLS prpl_mapped_spare prpl_mapped_pool[PRPL_MAPPED_POOL_SLOTS];
+static PRPL_TLS size_t prpl_mapped_pool_bytes;
+
+static void *prpl_mapped_pool_take(size_t size) {
+    for (size_t i = 0; i < PRPL_MAPPED_POOL_SLOTS; ++i) {
+        if (prpl_mapped_pool[i].bytes && prpl_mapped_pool[i].capacity == size) {
+            void *block = prpl_mapped_pool[i].bytes;
+            prpl_mapped_pool[i].bytes = NULL;
+            prpl_mapped_pool[i].capacity = 0;
+            prpl_mapped_pool_bytes -= size;
+            ASAN_UNPOISON_MEMORY_REGION(block, size);
+            return block;
+        }
+    }
+    return NULL;
+}
+
+static bool prpl_mapped_pool_put(void *bytes, size_t capacity) {
+    if (!bytes || capacity == 0u || capacity > PRPL_MAPPED_POOL_MAX_BYTES - prpl_mapped_pool_bytes)
+        return false;
+    for (size_t i = 0; i < PRPL_MAPPED_POOL_SLOTS; ++i) {
+        if (prpl_mapped_pool[i].bytes)
+            continue;
+        prpl_mapped_pool[i].bytes = bytes;
+        prpl_mapped_pool[i].capacity = capacity;
+        prpl_mapped_pool_bytes += capacity;
+        ASAN_POISON_MEMORY_REGION(bytes, capacity);
+        return true;
+    }
+    return false;
+}
+
+static void prpl_release_mapped_pool(void) {
+    for (size_t i = 0; i < PRPL_MAPPED_POOL_SLOTS; ++i) {
+        if (!prpl_mapped_pool[i].bytes)
+            continue;
+        ASAN_UNPOISON_MEMORY_REGION(prpl_mapped_pool[i].bytes, prpl_mapped_pool[i].capacity);
+        munmap(prpl_mapped_pool[i].bytes, prpl_mapped_pool[i].capacity);
+        prpl_mapped_pool_bytes -= prpl_mapped_pool[i].capacity;
+        prpl_mapped_pool[i].bytes = NULL;
+        prpl_mapped_pool[i].capacity = 0;
+    }
+}
+
 // Keep the exact mapping size. The kernel can back dense arrays with fewer page faults.
 static void *prpl_map_payload(size_t size) {
+    void *warm = prpl_mapped_pool_take(size);
+    if (warm)
+        return warm;
     void *block = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (block == MAP_FAILED)
         return NULL;
@@ -108,7 +165,8 @@ static void prpl_owner_reset(prpl_owner *owner) {
 #else
 #ifdef PRPL_LARGE_OWNERS
         if (owner->mapped) {
-            munmap(owner->bytes, owner->capacity);
+            if (!prpl_mapped_pool_put(owner->bytes, owner->capacity))
+                munmap(owner->bytes, owner->capacity);
             owner->mapped = false;
         } else
 #endif
@@ -146,6 +204,9 @@ static void prpl_release_marks(void) {
 #ifndef PRPL_EMBEDDED_NO_STD
     for (size_t i = 0; i < PRPL_MARK_SLOTS; ++i)
         prpl_discard_marks(&prpl_mark_pool[i]);
+#ifdef PRPL_LARGE_OWNERS
+    prpl_release_mapped_pool();
+#endif
 #endif
 }
 

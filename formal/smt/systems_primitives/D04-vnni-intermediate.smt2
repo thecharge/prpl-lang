@@ -1,0 +1,10 @@
+; VNNI running sum, correction and subtract fit signed i32 with 4096 elements.
+(set-option :timeout 10000)
+(declare-const n Int)
+(declare-const v Int)
+(declare-const bias Int)
+(declare-const a Int)
+(declare-const b Int)
+(assert (and (<= 0 n 4095) (<= (* (- 32640) n) v (* 32640 n)) (<= (* (- 16384) n) bias (* 16384 n)) (<= (- 128) a 127) (<= (- 128) b 127)))
+(assert  (not (and (<= (- 2147483648) (+ v (* (+ a 128) b)) 2147483647) (<= (- 2147483648) (+ bias (* 128 b)) 2147483647) (<= (- 2147483648) (- (+ v (* (+ a 128) b)) (+ bias (* 128 b))) 2147483647))))
+(check-sat)

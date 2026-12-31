@@ -1,0 +1,13 @@
+const fs=require('fs'),assert=require('assert'),path=require('path');
+const bytes=fs.readFileSync(path.join(__dirname,'../build/scalar.wasm'));
+const module_=new WebAssembly.Module(bytes);
+let output=[];
+const inst=new WebAssembly.Instance(module_,{env:{print_i64:(x)=>output.push(x.toString()),print_str:()=>{},print_nl:()=>{}}});
+const e=inst.exports;
+console.log('exports',WebAssembly.Module.exports(module_).map(x=>x.name).join(','));
+assert.equal(e.scalar(7n),26n);
+assert.equal(Number(e.reserve_ok(8n,2n,10n)),1);
+assert.equal(Number(e.reserve_ok(8n,3n,10n)),0);
+assert.equal(e.signed_byte_product(-128n,-128n),16384n);
+assert.equal(Number(e.skip_candidate(5n,3n,5n,2n)),1);
+console.log(JSON.stringify({validated:WebAssembly.validate(bytes),scalar:26,signed_dot_term:16384,reserve:'PASS',tie:'PASS',host:'Node WebAssembly',scope:'scalar contracts, not shaped-buffer or GPU backend'}));

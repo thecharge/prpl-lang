@@ -1,0 +1,19 @@
+// On a chip, mem.limit still keeps every list it returns: this stops with F008 after about 102 rounds in 32 KB.
+// `return work(k)[99]` (a number) runs 5,000 rounds, and so does the loop without mem.limit.
+// prpl build --mcu esp32c61 --emit-c main.prpl > program.c && bash ../run_chip_c.sh
+// On a computer (prpl run main.prpl) the same program is fine.
+use `std/mem`
+
+fn work(k: int): int[] {
+    let numbers = for i in 0..100 { yield i * k }
+    return numbers
+}
+
+fn main() {
+    let mut sum = 0
+    for k in 0..5000 {
+        let list = mem.limit(16<KB>) { return work(k) } or exit `no`
+        sum += list[99]
+    }
+    print(sum)
+}

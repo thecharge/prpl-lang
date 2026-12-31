@@ -11,6 +11,7 @@ mod data;
 mod expr;
 mod features;
 pub use features::module_uses_tls;
+pub(crate) use features::reachable_fn_indices;
 mod guards;
 pub(crate) mod helpers;
 mod http_schema;
@@ -20,6 +21,7 @@ mod packages;
 mod record_ranges;
 pub(crate) mod record_schema;
 pub(crate) mod record_store;
+mod rewind_analysis;
 mod router;
 mod shard_bridge;
 mod stmt;
@@ -63,7 +65,15 @@ pub fn needs_value_emitter(module: &PirModule, test_index: Option<usize>) -> boo
     if !module.enums.is_empty() || !module.externs.is_empty() || has_constrained_type_check {
         return true;
     }
-    if module.functions.iter().any(function_needs_values) {
+    if let Some(i) = test_index {
+        let reachable = features::reachable_fn_indices(module, i);
+        if reachable
+            .iter()
+            .any(|&idx| function_needs_values(&module.functions[idx]))
+        {
+            return true;
+        }
+    } else if module.functions.iter().any(function_needs_values) {
         return true;
     }
     if test_index.is_some() && !module.main_stmts.is_empty() {
@@ -103,6 +113,10 @@ fn has_call_modifiers(f: &PirFn) -> bool {
 
 fn function_needs_values(f: &PirFn) -> bool {
     (f.name == "main" && !f.params.is_empty())
+        || f.params
+            .iter()
+            .any(|(_, ty)| matches!(ty, Ty::List(_) | Ty::Data))
+        || matches!(f.ret, Ty::List(_) | Ty::Data)
         || helpers::is_known_c11_builtin(&f.name)
         || requires_call_wrapper(f)
         || f.name.contains('$')
@@ -223,10 +237,7 @@ fn expr_needs_val(expr: &PirExpr) -> bool {
                     | prpl_check::test_tiers::IO_GUARD
                     | prpl_syntax::coverage::HIT
             ) || (helpers::is_known_c11_builtin(callee)
-                && !matches!(
-                    callee.as_str(),
-                    "abs" | "sqrt" | "dot_i8" | "norm2_i8" | "div" | "fill"
-                ))
+                && !matches!(callee.as_str(), "abs" | "div"))
                 || args.iter().any(expr_needs_val)
         }
         PirExpr::Unary { expr: inner, .. } => expr_needs_val(inner),

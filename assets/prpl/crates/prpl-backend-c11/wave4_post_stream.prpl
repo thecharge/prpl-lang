@@ -1,0 +1,29 @@
+use `std/http`
+
+fn gen_chunks(body: text): yield text {
+    yield `c0:{body}\n`
+    yield `c1:{body}\n`
+}
+
+@stream(`POST`, `/post-stream`)
+fn post_stream(req: record): yield text {
+    yield `s0:{req.body}\n`
+    yield `s1:{req.body}\n`
+}
+
+@post(`/post-sse`)
+fn post_sse(req: record): record {
+    return http.sse(gen_chunks(req.body))
+}
+
+@post(`/post-raw`)
+fn post_raw(req: record): yield text {
+    yield `r0:{req.body}\n`
+    yield `r1:{req.body}\n`
+}
+
+fn main(args: text[]) {
+    let addr = args[0]
+    let n = http.serve(addr, http.app(), 3) or exit `serve_failed`
+    print(n)
+}

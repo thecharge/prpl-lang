@@ -1,0 +1,5 @@
+// 1,500 bytes do not fit into 32 KB on a chip: every i8 takes 24 bytes there.
+fn main() {
+    let bytes: i8[] = fill(1500, 0)
+    print(len(bytes))
+}

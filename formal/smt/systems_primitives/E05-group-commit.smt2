@@ -1,0 +1,11 @@
+; One durable marker acknowledges precisely a contiguous committed group after payload durability.
+(set-option :timeout 10000)
+(declare-const prev Int)
+(declare-const first Int)
+(declare-const last Int)
+(declare-const payload Int)
+(declare-const marker Int)
+(declare-const ack Int)
+(assert (and (= first (+ prev 1)) (<= first last payload) (= marker last) (= ack marker)))
+(assert  (not (and (> ack prev) (<= ack payload) (<= first ack last))))
+(check-sat)

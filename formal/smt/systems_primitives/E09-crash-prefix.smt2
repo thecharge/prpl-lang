@@ -1,0 +1,12 @@
+; Crash nondeterministically preserves or loses new marker; acknowledgement requires marker persisted and payload durable. Recovery may include unacknowledged group.
+(set-option :timeout 10000)
+(declare-const old Int)
+(declare-const new Int)
+(declare-const p Int)
+(declare-const ack Int)
+(declare-const recovered Int)
+(declare-const markerPersisted Bool)
+(declare-const newAcknowledged Bool)
+(assert (and (<= 0 old new p) (=> newAcknowledged markerPersisted) (= ack (ite newAcknowledged new old)) (= recovered (ite markerPersisted new old))))
+(assert  (not (and (>= recovered ack) (<= recovered p))))
+(check-sat)

@@ -1,0 +1,10 @@
+; Arena reserve including checked alignment padding fits cap.
+(set-option :timeout 10000)
+(declare-const used Int)
+(declare-const pad Int)
+(declare-const n Int)
+(declare-const a Int)
+(declare-const budget Int)
+(assert (and (<= 0 used budget) (> a 0) (<= 0 pad) (< pad a) (<= pad (- budget used)) (<= 0 n (- budget used pad))))
+(assert  (not (<= (+ used pad n) budget)))
+(check-sat)

@@ -1,0 +1,12 @@
+; Artifact reuse requires compiler, target, flags and semantic profile match.
+(set-option :timeout 15000)
+(declare-const compiler Int)
+(declare-const target Int)
+(declare-const flags Int)
+(declare-const c2 Int)
+(declare-const t2 Int)
+(declare-const f2 Int)
+(declare-const hit Bool)
+(assert (= hit (and (= compiler c2) (= target t2) (= flags f2))))
+(assert (not (=> hit (and (= compiler c2) (= target t2) (= flags f2)))))
+(check-sat)

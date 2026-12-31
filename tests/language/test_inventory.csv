@@ -1,4 +1,7 @@
 source,template,case,tier,runs,expected
+benchmarks/systems_primitives_ffi/baseline/ingest/ingest_test.prpl,lazy command pipeline matches explicit loop,lazy command pipeline matches explicit loop,Unit,1,pass
+benchmarks/systems_primitives_ffi/baseline/ingest/ingest_test.prpl,eager alternative matches pipe,eager alternative matches pipe,Unit,1,pass
+benchmarks/systems_primitives_ffi/baseline/ingest/ingest_test.prpl,bounded pipeline rejects an excessive request,bounded pipeline rejects an excessive request,Unit,1,pass
 crates/prpl-config/templates/readme/agent-verify.prpl,clamp keeps negative inputs at zero,clamp keeps negative inputs at zero,Unit,1,pass
 crates/prpl-config/templates/starter/main_test.prpl,greet returns greeting,greet returns greeting,Unit,1,pass
 docs/agent_authoring_doc_test.prpl,Agent authoring guardrails and 500-token skill budget,Agent authoring guardrails and 500-token skill budget,Unit,1,pass
@@ -28,6 +31,8 @@ docs/books_doc_test.prpl,GPU SAXPY Compute Kernel,GPU SAXPY Compute Kernel,Unit,
 docs/books_doc_test.prpl,Embedded PWM Ramp in Bounded Arena,Embedded PWM Ramp in Bounded Arena,Unit,1,pass
 docs/books_doc_test.prpl,Distributed Stage with Bounded Fallback,Distributed Stage with Bounded Fallback,Unit,1,pass
 docs/books_doc_test.prpl,Native Parallel Radix Sort and Eytzinger Search,Native Parallel Radix Sort and Eytzinger Search,Unit,1,pass
+examples/hypergraph_compiler_kernels/kernels_test.prpl,stream fused matches eager across boundaries,stream fused matches eager across boundaries,Unit,1,pass
+examples/hypergraph_compiler_kernels/kernels_test.prpl,graph csr matches dense scan across components,graph csr matches dense scan across components,Unit,1,pass
 examples/hypergraph_flow/main_test.prpl,hypergraph construction and csr packing,hypergraph construction and csr packing,Unit,1,pass
 examples/hypergraph_flow/main_test.prpl,hypergraph neighbors and transitive impact,hypergraph neighbors and transitive impact,Unit,1,pass
 examples/hypergraph_flow/main_test.prpl,hypergraph mem limit loop stability,hypergraph mem limit loop stability,Unit,1,pass
@@ -209,6 +214,9 @@ examples/vector_db/kernel/hnsw_sq8.prpl,upper layers guide a selective seven dim
 examples/vector_db/server/points.prpl,retries preserve graph revisions,retries preserve graph revisions,Unit,1,pass
 examples/vector_db/server/policies.prpl,metric direction and invalid names,metric direction and invalid names,Unit,1,pass
 examples/vector_db/server/quantization.prpl,calibration includes alternating coordinates,calibration includes alternating coordinates,Unit,1,pass
+examples/verified_systems_primitives/primitives_test.prpl,allocation cap exact boundaries,allocation cap exact boundaries,Unit,1,pass
+examples/verified_systems_primitives/primitives_test.prpl,view span admits tails and empty views,view span admits tails and empty views,Unit,1,pass
+examples/verified_systems_primitives/primitives_test.prpl,signed product and tie-break are exact,signed product and tie-break are exact,Unit,1,pass
 examples/vector_db/server/timestamp.prpl,calendar boundaries,calendar boundaries,Unit,1,pass
 examples/web_multi_session/main.prpl,cross-session isolation blocks unauthorized access and prevents secret leakage,cross-session isolation blocks unauthorized access and prevents secret leakage,Unit,1,pass
 examples/web_multi_session/main.prpl,program A OOM cannot interfere with program B and repeated sessions do not leak,program A OOM cannot interfere with program B and repeated sessions do not leak,Unit,1,pass

@@ -1,0 +1,10 @@
+; SAT: an omitted reverse incidence edge makes cached dependency reachability unsound.
+(set-option :timeout 15000)
+(declare-const edge Bool)
+(declare-const stored Bool)
+(declare-const seed_marked Bool)
+(declare-const dirty Bool)
+(assert (and edge (not stored) seed_marked (= dirty (and stored seed_marked))))
+(assert (not dirty))
+(check-sat)
+(get-model)

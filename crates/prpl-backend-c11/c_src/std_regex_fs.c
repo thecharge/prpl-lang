@@ -462,6 +462,108 @@ PRPL_STD_INLINE static prpl_val_t pv_std_fs_hosted(const char *method, int argc,
         return eres;
     return pv_fs_stat(path, method);
 }
+#elif defined(_WIN32) && !defined(__wasm__) && !defined(PRPL_WASM_NO_FS) &&                        \
+    !defined(PRPL_EMBEDDED_NO_STD)
+static void pv_fs_win32_walk_rec(const char *dir, prpl_vlist_t *out) {
+    size_t dlen = strlen(dir);
+    char *pattern = (char *)malloc(dlen + 3u);
+    if (!pattern)
+        return;
+    snprintf(pattern, dlen + 3u, "%s\\*", dir);
+    WIN32_FIND_DATAA fd;
+    HANDLE h = FindFirstFileA(pattern, &fd);
+    free(pattern);
+    if (h == INVALID_HANDLE_VALUE)
+        return;
+    do {
+        const char *nm = fd.cFileName;
+        if (nm[0] == '.' && (!nm[1] || (nm[1] == '.' && !nm[2])))
+            continue;
+        size_t need = dlen + strlen(nm) + 2u;
+        char *child = (char *)malloc(need);
+        if (!child)
+            break;
+        snprintf(child, need, "%s/%s", dir, nm);
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+            if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT))
+                pv_fs_win32_walk_rec(child, out);
+        } else {
+            pv_list_push_mut(out, pv_text(prpl_rt_strdup(child)));
+        }
+        free(child);
+    } while (FindNextFileA(h, &fd));
+    FindClose(h);
+}
+
+static prpl_val_t pv_fs_win32_walk(const char *path) {
+    prpl_val_t out = pv_list_new();
+    DWORD attrs = GetFileAttributesA(path);
+    if (attrs == INVALID_FILE_ATTRIBUTES)
+        return out;
+    if (!(attrs & FILE_ATTRIBUTE_DIRECTORY)) {
+        pv_list_push_mut(out.as.list, pv_text(prpl_rt_strdup(path)));
+        return out;
+    }
+    pv_fs_win32_walk_rec(path, out.as.list);
+    return out;
+}
+
+static prpl_val_t pv_fs_win32_stat(const char *path, const char *method) {
+    DWORD attrs = GetFileAttributesA(path);
+    if (strcmp(method, "exists") == 0)
+        return pv_bool(attrs != INVALID_FILE_ATTRIBUTES);
+    if (strcmp(method, "is_dir") == 0)
+        return pv_bool(attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0);
+    if (strcmp(method, "is_file") == 0)
+        return pv_bool(attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY) == 0);
+    struct __stat64 st;
+    if (strcmp(method, "modified_seconds") == 0)
+        return pv_int((_stat64(path, &st) == 0 && st.st_mtime >= 0) ? (int64_t)st.st_mtime : -1);
+    if (strcmp(method, "file_size") == 0)
+        return pv_int(_stat64(path, &st) == 0 ? (int64_t)st.st_size : -1);
+    return pv_null();
+}
+
+static prpl_val_t pv_fs_win32_stdio(const char *method, bool *handled) {
+    *handled = true;
+    if (strcmp(method, "is_stdin_pipe") == 0) {
+        HANDLE h = GetStdHandle(STD_INPUT_HANDLE);
+        DWORD ft = (h && h != INVALID_HANDLE_VALUE) ? GetFileType(h) : FILE_TYPE_UNKNOWN;
+        return pv_bool(ft == FILE_TYPE_PIPE || ft == FILE_TYPE_DISK);
+    }
+    if (strcmp(method, "is_stdout_tty") == 0) {
+        HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
+        DWORD ft = (h && h != INVALID_HANDLE_VALUE) ? GetFileType(h) : FILE_TYPE_UNKNOWN;
+        return pv_bool(ft == FILE_TYPE_CHAR);
+    }
+    *handled = false;
+    return pv_null();
+}
+
+PRPL_STD_INLINE static prpl_val_t pv_std_fs_hosted(const char *method, int argc,
+                                                   const prpl_val_t *argv) {
+    bool handled = false;
+    prpl_val_t io = pv_fs_win32_stdio(method, &handled);
+    if (handled)
+        return io;
+    const char *path = (argc >= 1) ? pv_to_str(argv[0]) : "";
+    bool follow = (argc >= 2 && argv[1].tag == PV_BOOL && argv[1].as.b);
+    if (strcmp(method, "list_entries") == 0)
+        return pv_fs_list_entries(path, follow);
+    if (strcmp(method, "stat_entry") == 0)
+        return pv_fs_stat_entry(path, follow);
+    if (strcmp(method, "walk") == 0 || strcmp(method, "walk_opts") == 0)
+        return pv_fs_win32_walk(path);
+    if (!strcmp(method, "sha256"))
+        return pv_file_digest(path);
+    prpl_val_t mres = pv_std_fs_ops_mut(method, path, argc, argv, &handled);
+    if (handled)
+        return mres;
+    prpl_val_t eres = pv_std_fs_ops_ext(method, path, argc, argv, &handled);
+    if (handled)
+        return eres;
+    return pv_fs_win32_stat(path, method);
+}
 #endif
 
 PRPL_STD_INLINE static prpl_val_t pv_std_fs(const char *method, int argc, const prpl_val_t *argv) {
@@ -469,8 +571,7 @@ PRPL_STD_INLINE static prpl_val_t pv_std_fs(const char *method, int argc, const 
         return pv_directory_lock(argc, argv);
     if (!strcmp(method, "safe_path"))
         return pv_safe_path(argc, argv);
-#if !defined(__wasm__) && !defined(PRPL_WASM_NO_FS) && !defined(PRPL_EMBEDDED_NO_STD) &&           \
-    !defined(_WIN32)
+#if !defined(__wasm__) && !defined(PRPL_WASM_NO_FS) && !defined(PRPL_EMBEDDED_NO_STD)
     return pv_std_fs_hosted(method, argc, argv);
 #else
     (void)argc;

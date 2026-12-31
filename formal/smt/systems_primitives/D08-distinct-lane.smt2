@@ -1,0 +1,10 @@
+; Unique linear dispatch index per group/lane, no write overlap for lane-disjoint kernel.
+(set-option :timeout 10000)
+(declare-const g Int)
+(declare-const h Int)
+(declare-const x Int)
+(declare-const y Int)
+(declare-const W Int)
+(assert (and (> W 0) (<= 0 x) (< x W) (<= 0 y) (< y W) (or (not (= g h)) (not (= x y)))))
+(assert  (not (not (= (+ (* g W) x) (+ (* h W) y)))))
+(check-sat)

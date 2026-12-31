@@ -104,43 +104,60 @@ fn emit_c11_internal(
     if enable_schemata {
         out.push_str(SCHEMATA_RUNTIME);
     }
+    let reachable_fns = test_index.map(|i| emit_val::reachable_fn_indices(module, i));
+    emit_scalar_functions(&mut out, module, reachable_fns.as_ref(), enable_schemata);
+
+    emit_scalar_main(&mut out, module, test_index)?;
+    Ok(out)
+}
+
+fn emit_scalar_functions(
+    out: &mut String,
+    module: &PirModule,
+    reachable_fns: Option<&std::collections::BTreeSet<usize>>,
+    enable_schemata: bool,
+) {
+    let is_reachable = |idx: usize| reachable_fns.is_none_or(|set| set.contains(&idx));
     if module
         .functions
         .iter()
-        .any(|f| f.wait_kind == WaitKind::MayWait)
+        .enumerate()
+        .any(|(idx, f)| is_reachable(idx) && f.wait_kind == WaitKind::MayWait)
     {
         out.push_str(STATE_MACHINE_RUNTIME);
     }
 
     for ex in &module.externs {
-        emit_extern_proto(&mut out, ex);
+        emit_extern_proto(out, ex);
     }
 
     for schema in module.records.values() {
         let packed = module.packed_records.contains(&schema.name);
         let align = module.record_aligns.get(&schema.name).copied();
-        emit_record_struct(&mut out, schema, packed, align);
-        emit_csv_loader(&mut out, schema);
+        emit_record_struct(out, schema, packed, align);
+        emit_csv_loader(out, schema);
     }
 
     // Calls may point forward or form recursive groups, including under schemata.
-    for func in &module.functions {
-        let _ = writeln!(out, "{};", emit_sync::fn_signature(func));
-    }
-
-    let mut mutant_id = 1u32;
-    for func in &module.functions {
-        if func.wait_kind == WaitKind::MayWait {
-            emit_may_wait_fn(&mut out, func);
-        } else if enable_schemata {
-            emit_fn_decl_schemata(&mut out, func, &mut mutant_id);
-        } else {
-            emit_fn_decl(&mut out, func);
+    for (idx, func) in module.functions.iter().enumerate() {
+        if is_reachable(idx) {
+            let _ = writeln!(out, "{};", emit_sync::fn_signature(func));
         }
     }
 
-    emit_scalar_main(&mut out, module, test_index)?;
-    Ok(out)
+    let mut mutant_id = 1u32;
+    for (idx, func) in module.functions.iter().enumerate() {
+        if !is_reachable(idx) {
+            continue;
+        }
+        if func.wait_kind == WaitKind::MayWait {
+            emit_may_wait_fn(out, func);
+        } else if enable_schemata {
+            emit_fn_decl_schemata(out, func, &mut mutant_id);
+        } else {
+            emit_fn_decl(out, func);
+        }
+    }
 }
 
 const TEST_ENTRY: &str = include_str!("../c_src/test_entry.c");

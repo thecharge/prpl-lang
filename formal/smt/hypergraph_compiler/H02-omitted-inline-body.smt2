@@ -1,0 +1,11 @@
+; SAT: unchanged ABI does not imply unchanged inlined caller output.
+(set-option :timeout 15000)
+(declare-const abi Int)
+(declare-const body Int)
+(declare-const newbody Int)
+(declare-const cached Int)
+(declare-const actual Int)
+(assert (and (= body 1) (= newbody 2) (= cached (+ body abi)) (= actual (+ newbody abi))))
+(assert (not (= cached actual)))
+(check-sat)
+(get-model)

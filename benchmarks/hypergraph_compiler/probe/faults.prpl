@@ -1,0 +1,6 @@
+export fn double_neg(x: int): int {
+    return -(-x)
+}
+export fn self_sub(x: int): int {
+    return (x + 1) - (x + 1)
+}

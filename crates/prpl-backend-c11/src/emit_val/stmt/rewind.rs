@@ -31,35 +31,86 @@ pub(in super::super) fn record_guard(schema: &prpl_check::RecordSchema, tmp: &st
     format!("pv_bool({})", tests.join(" && "))
 }
 
-pub(in super::super) fn collect_lambda_refs(body: &[PirStmt]) -> BTreeSet<String> {
-    struct RefFinder(BTreeSet<String>);
-    impl Visitor for RefFinder {
-        type Break = ();
-        fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
-            match expr {
-                PirExpr::Var(n, _)
-                | PirExpr::Field { base: n, .. }
-                | PirExpr::ListLen(n)
-                | PirExpr::Call { callee: n, .. } => {
-                    self.0.insert(n.clone());
-                }
-                _ => {}
+struct RefFinder(BTreeSet<String>);
+
+impl Visitor for RefFinder {
+    type Break = ();
+
+    fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
+        match expr {
+            PirExpr::Var(n, _)
+            | PirExpr::Field { base: n, .. }
+            | PirExpr::ListLen(n)
+            | PirExpr::Call { callee: n, .. } => {
+                self.0.insert(n.clone());
             }
-            visit::walk_expr(self, expr)
+            PirExpr::Int(_)
+            | PirExpr::Word { .. }
+            | PirExpr::Float(_)
+            | PirExpr::Decimal(_)
+            | PirExpr::Bool(_)
+            | PirExpr::Null
+            | PirExpr::Text(_)
+            | PirExpr::Format(_)
+            | PirExpr::List { .. }
+            | PirExpr::RecordLit { .. }
+            | PirExpr::CheckContract { .. }
+            | PirExpr::CheckRecord { .. }
+            | PirExpr::Ternary { .. }
+            | PirExpr::Range { .. }
+            | PirExpr::FieldExpr { .. }
+            | PirExpr::Unary { .. }
+            | PirExpr::Binary { .. }
+            | PirExpr::MethodCall { .. }
+            | PirExpr::IndirectCall { .. }
+            | PirExpr::Index { .. }
+            | PirExpr::Slice { .. }
+            | PirExpr::As { .. }
+            | PirExpr::Quantity { .. }
+            | PirExpr::CheckRange { .. }
+            | PirExpr::Is { .. }
+            | PirExpr::OrElse { .. }
+            | PirExpr::Lambda { .. }
+            | PirExpr::Spread(_)
+            | PirExpr::ForExpr(..) => {}
         }
-        fn stmt(&mut self, stmt: &PirStmt) -> Result<(), ()> {
-            match stmt {
-                PirStmt::Assign { name, .. } => {
-                    self.0.insert(name.clone());
-                }
-                PirStmt::ForRecordList { list_var, .. } => {
-                    self.0.insert(list_var.clone());
-                }
-                _ => {}
-            }
-            visit::walk_stmt(self, stmt)
-        }
+        visit::walk_expr(self, expr)
     }
+
+    fn stmt(&mut self, stmt: &PirStmt) -> Result<(), ()> {
+        match stmt {
+            PirStmt::Assign { name, .. } => {
+                self.0.insert(name.clone());
+            }
+            PirStmt::ForRecordList { list_var, .. } => {
+                self.0.insert(list_var.clone());
+            }
+            PirStmt::Let { .. }
+            | PirStmt::LetPattern { .. }
+            | PirStmt::LoadCsv { .. }
+            | PirStmt::AssignTarget { .. }
+            | PirStmt::If { .. }
+            | PirStmt::ForRange { .. }
+            | PirStmt::ForEach { .. }
+            | PirStmt::While { .. }
+            | PirStmt::Forever { .. }
+            | PirStmt::CapFor { .. }
+            | PirStmt::Skip
+            | PirStmt::Stop
+            | PirStmt::Defer(_)
+            | PirStmt::Yield(_)
+            | PirStmt::MemLimit { .. }
+            | PirStmt::Return(_)
+            | PirStmt::Print(_)
+            | PirStmt::Assert { .. }
+            | PirStmt::Exit(_)
+            | PirStmt::Expr(_) => {}
+        }
+        visit::walk_stmt(self, stmt)
+    }
+}
+
+pub(in super::super) fn collect_lambda_refs(body: &[PirStmt]) -> BTreeSet<String> {
     let mut finder = RefFinder(BTreeSet::new());
     let _ = finder.block(body);
     finder.0
@@ -118,6 +169,95 @@ pub(super) struct Rewind {
     carry: Vec<(CarryKind, String, String, usize)>,
 }
 
+pub(in super::super) fn is_std_mem_limit<'a>(
+    module: &PirModule,
+    expr: &'a PirExpr,
+) -> Option<(&'a PirExpr, &'a [PirStmt])> {
+    if let PirExpr::MethodCall {
+        receiver,
+        method,
+        args,
+        ..
+    } = expr
+        && method == "limit"
+        && args.len() == 2
+        && matches!(receiver.as_ref(), PirExpr::Var(m, _)
+            if module.imports.iter().any(|(p, a)| p == "std/mem" && a == m))
+        && let PirExpr::Lambda { body, .. } = &args[1]
+    {
+        return Some((&args[0], body.as_slice()));
+    }
+    None
+}
+
+fn rewrite_mem_limit_expr(module: &PirModule, expr: &PirExpr, extra: &mut Vec<PirStmt>) -> PirExpr {
+    if let Some((limit_arg, body)) = is_std_mem_limit(module, expr) {
+        extra.push(PirStmt::Expr(limit_arg.clone()));
+        extra.push(PirStmt::MemLimit {
+            limit_bytes: 0,
+            body: body.to_vec(),
+        });
+        return PirExpr::Null;
+    }
+    if let PirExpr::OrElse {
+        left,
+        fallback,
+        action,
+        ty,
+    } = expr
+        && is_std_mem_limit(module, left).is_some()
+    {
+        let rewritten = rewrite_mem_limit_expr(module, left, extra);
+        return PirExpr::OrElse {
+            left: Box::new(rewritten),
+            fallback: fallback.clone(),
+            action: action.clone(),
+            ty: ty.clone(),
+        };
+    }
+    expr.clone()
+}
+
+fn normalize_mem_limits_for_pco(module: &PirModule, body: &[PirStmt]) -> Vec<PirStmt> {
+    let mut out = Vec::with_capacity(body.len());
+    for stmt in body {
+        let mut extra = Vec::new();
+        let next = match stmt {
+            PirStmt::Let {
+                name,
+                ty,
+                value,
+                input,
+                array,
+            } => PirStmt::Let {
+                name: name.clone(),
+                ty: ty.clone(),
+                value: rewrite_mem_limit_expr(module, value, &mut extra),
+                input: input.clone(),
+                array: array.clone(),
+            },
+            PirStmt::Assign {
+                name,
+                op,
+                value,
+                ty,
+                line,
+            } => PirStmt::Assign {
+                name: name.clone(),
+                op: *op,
+                value: rewrite_mem_limit_expr(module, value, &mut extra),
+                ty: ty.clone(),
+                line: *line,
+            },
+            PirStmt::Expr(e) => PirStmt::Expr(rewrite_mem_limit_expr(module, e, &mut extra)),
+            other => other.clone(),
+        };
+        out.extend(extra);
+        out.push(next);
+    }
+    out
+}
+
 impl ValEmitter<'_> {
     pub(super) fn enter_range_bounds(
         &mut self,
@@ -155,7 +295,8 @@ impl ValEmitter<'_> {
         body: &[PirStmt],
     ) -> Option<Rewind> {
         // Task 9.2: Strictly gate loop arena/scope rewind on a Proved PCO certificate.
-        let pco_cert = prpl_opt::certify_loop_rewind(self.module, "<loop>", body);
+        let normalized = normalize_mem_limits_for_pco(self.module, body);
+        let pco_cert = prpl_opt::certify_loop_rewind(self.module, "<loop>", &normalized);
         if !pco_cert.selected || pco_cert.evidence != prpl_opt::OptEvidence::Proved {
             return None;
         }
@@ -268,7 +409,65 @@ impl Rewind {
         }
     }
 
+    fn emit_embedded_carry_rewind(&self, out: &mut String, pad: &str) {
+        let _ = writeln!(out, "{pad}{{");
+        let _ = writeln!(out, "{pad}    size_t _eb = prpl_slab_offset;");
+        self.emit_keep(out, &format!("{pad}    "));
+        let _ = writeln!(
+            out,
+            "{pad}    size_t _ek = prpl_slab_offset > _eb ? prpl_slab_offset - _eb : 0u;"
+        );
+        let _ = writeln!(
+            out,
+            "{pad}    if (_ek > 0u && {}.used + _ek > _eb && _ek <= prpl_slab_tail - prpl_slab_offset) {{",
+            self.mark
+        );
+        for (kind, _, slot, _) in &self.carry {
+            if *kind == CarryKind::Value {
+                let _ = writeln!(
+                    out,
+                    "{pad}        if ({slot}.active) {slot}.val = prpl_promote({slot}.val);"
+                );
+            }
+        }
+        let _ = writeln!(out, "{pad}    }}");
+        let _ = writeln!(out, "{pad}    prpl_arena_rewind({});", self.mark);
+        for (kind, var, slot, _) in &self.carry {
+            match kind {
+                CarryKind::Decimal => {
+                    let _ = writeln!(
+                        out,
+                        "{pad}    if ({slot}.text[0]) {var} = pv_dec({slot}.text);"
+                    );
+                }
+                CarryKind::Text => {
+                    let _ = writeln!(
+                        out,
+                        "{pad}    if ({slot}.active) {var} = pv_restore_text(&{slot});"
+                    );
+                }
+                CarryKind::Value => {
+                    let _ = writeln!(
+                        out,
+                        "{pad}    if ({slot}.active) {var} = pv_finish_val(&{slot});"
+                    );
+                }
+            }
+        }
+        let _ = writeln!(out, "{pad}}}");
+    }
+
     pub(super) fn emit(&self, out: &mut String, pad: &str) {
+        if self.scope.is_none() && self.has_value_carry() {
+            let _ = writeln!(out, "#ifdef PRPL_EMBEDDED_NO_STD");
+            self.emit_embedded_carry_rewind(out, pad);
+            let _ = writeln!(out, "#else");
+            self.emit_keep(out, pad);
+            let _ = writeln!(out, "{pad}prpl_arena_rewind({});", self.mark);
+            self.emit_restore(out, pad);
+            let _ = writeln!(out, "#endif");
+            return;
+        }
         self.emit_keep(out, pad);
         if let Some((s, open)) = &self.scope {
             let _ = writeln!(out, "#ifndef PRPL_EMBEDDED_NO_STD");
@@ -278,10 +477,6 @@ impl Rewind {
             );
             let _ = writeln!(out, "{pad}prpl_scope_begin(&{s});\n{pad}{open} = true;");
             let _ = writeln!(out, "#endif");
-        } else if self.has_value_carry() {
-            let _ = writeln!(out, "#ifndef PRPL_EMBEDDED_NO_STD");
-            let _ = writeln!(out, "{pad}prpl_arena_rewind({});", self.mark);
-            let _ = writeln!(out, "#endif");
         } else {
             let _ = writeln!(out, "{pad}prpl_arena_rewind({});", self.mark);
         }
@@ -289,6 +484,30 @@ impl Rewind {
     }
 
     pub(super) fn emit_final(&self, out: &mut String, pad: &str) {
+        if self.scope.is_none() && self.has_value_carry() {
+            let _ = writeln!(out, "#ifdef PRPL_EMBEDDED_NO_STD");
+            self.emit_embedded_carry_rewind(out, pad);
+            let _ = writeln!(out, "#else");
+            self.emit_keep(out, pad);
+            let _ = writeln!(out, "{pad}prpl_arena_rewind({});", self.mark);
+            self.emit_restore(out, pad);
+            for (kind, var, slot, _) in &self.carry {
+                match kind {
+                    CarryKind::Text => {
+                        let _ = writeln!(out, "{pad}pv_free_text_carry(&{slot});");
+                    }
+                    CarryKind::Value => {
+                        let _ = writeln!(
+                            out,
+                            "{pad}if ({slot}.active) {var} = pv_finish_val(&{slot});"
+                        );
+                    }
+                    CarryKind::Decimal => {}
+                }
+            }
+            let _ = writeln!(out, "#endif");
+            return;
+        }
         self.emit_keep(out, pad);
         if let Some((s, open)) = &self.scope {
             let _ = writeln!(out, "#ifndef PRPL_EMBEDDED_NO_STD");
@@ -296,10 +515,6 @@ impl Rewind {
                 out,
                 "{pad}if ({open}) {{ prpl_scope_end(&{s}, pv_null(), true); {open} = false; }}"
             );
-            let _ = writeln!(out, "#endif");
-        } else if self.has_value_carry() {
-            let _ = writeln!(out, "#ifndef PRPL_EMBEDDED_NO_STD");
-            let _ = writeln!(out, "{pad}prpl_arena_rewind({});", self.mark);
             let _ = writeln!(out, "#endif");
         } else {
             let _ = writeln!(out, "{pad}prpl_arena_rewind({});", self.mark);

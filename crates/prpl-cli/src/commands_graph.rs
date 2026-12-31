@@ -326,10 +326,7 @@ fn run_gates(root: &Path, opts: &GraphOpts) -> u8 {
     let compiler = current_exe_sha256();
     let mut report = match run_quality_gates(&store, root, compiler) {
         Ok(r) => r,
-        Err(err) => {
-            eprintln!(cli_message!(graph_failed), "gates", err);
-            return EXIT_FAIL;
-        }
+        Err(err) => return fail_graph("gates", err),
     };
     let mut unified_advisories: Vec<GateViolation> = Vec::new();
     if opts.strict {
@@ -344,10 +341,7 @@ fn run_gates(root: &Path, opts: &GraphOpts) -> u8 {
                 }
                 report.passed = report.violations.is_empty();
             }
-            Err(err) => {
-                eprintln!(cli_message!(graph_failed), "gates", err);
-                return EXIT_FAIL;
-            }
+            Err(err) => return fail_graph("gates", err),
         }
     }
     let level = match (report.passed, opts.strict) {
@@ -785,17 +779,11 @@ fn run_fuzz_ingest(opts: &GraphOpts) -> u8 {
     };
     let raw = match std::fs::read_to_string(path) {
         Ok(s) => s,
-        Err(err) => {
-            eprintln!(cli_message!(graph_failed), "fuzz-ingest", err);
-            return EXIT_FAIL;
-        }
+        Err(err) => return fail_graph("fuzz-ingest", format!("failed to read '{path}': {err}")),
     };
     let traces: Vec<FuzzTraceRecord> = match serde_json::from_str(&raw) {
         Ok(v) => v,
-        Err(err) => {
-            eprintln!(cli_message!(graph_failed), "fuzz-ingest", err);
-            return EXIT_FAIL;
-        }
+        Err(err) => return fail_graph("fuzz-ingest", format!("failed to parse '{path}': {err}")),
     };
     match ingest_fuzz_trace(&store, &traces) {
         Ok(n) => {

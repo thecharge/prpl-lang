@@ -334,6 +334,8 @@ static void prpl_http_reply(void *context) {
 
 static bool prpl_http_prepare_special(prpl_http_output *out, prpl_val_t resp, int64_t status,
                                       bool reuse);
+static void prpl_http_prepare_stream(prpl_http_output *out, prpl_val_t resp, int64_t status,
+                                     prpl_val_t stream, bool reuse);
 
 static bool prpl_http_hdr_has_crlf(const char *s) {
     for (; s && *s; ++s) {
@@ -445,6 +447,10 @@ static void prpl_http_prepare(prpl_http_output *out, prpl_val_t resp, bool reuse
     int64_t status = 200;
     const char *ctype = "application/json";
     prpl_val_t hv = pv_null();
+    if (resp.tag == PV_STREAM && resp.as.stream) {
+        prpl_http_prepare_stream(out, pv_null(), 200, resp, reuse);
+        return;
+    }
     if (resp.tag == PV_REC && resp.as.rec) {
         prpl_val_t sv = pv_rec_get_field(resp, "status");
         int64_t sp_st = (sv.tag == PV_INT && sv.as.i >= 100 && sv.as.i <= 599) ? sv.as.i : 200;

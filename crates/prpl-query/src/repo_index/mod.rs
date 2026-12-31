@@ -66,6 +66,8 @@ pub struct GateViolation {
 pub struct QualityGateReport {
     /// Whether all mandatory quality gates passed.
     pub passed: bool,
+    /// Gate run status (`"ok"`, `"unpopulated_store"`, or `"failed"`).
+    pub status: String,
     /// Number of indexed source files checked.
     pub files_checked: u64,
     /// Number of STRIDE security controls indexed.
@@ -103,8 +105,27 @@ pub fn index_repo_with_options(
     opts: &IndexOptions,
 ) -> io::Result<IndexSummary> {
     let start = Instant::now();
+    if !root.is_dir() {
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            format!(prpl_diag::error_text!(graph_missing_root), root.display()),
+        ));
+    }
+    for inc in &opts.include_dirs {
+        let target = root.join(inc);
+        if !target.exists() {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                format!(
+                    prpl_diag::error_text!(graph_missing_include),
+                    target.display()
+                ),
+            ));
+        }
+    }
     let existing = store.indexed_file_shas().map_err(err_io)?;
-    let disk_files = walker::collect_repo_files(root, opts)?;
+    let disk_files = walker::collect_repo_files(root, opts)
+        .map_err(|e| io_with_path(root, "scan repository", e))?;
     let mut pass = IndexPass {
         store,
         root,
@@ -198,4 +219,19 @@ fn process_disk_file(pass: &mut IndexPass<'_>, path: &Path) -> io::Result<()> {
 #[allow(clippy::needless_pass_by_value)]
 pub(super) fn err_io(err: rusqlite::Error) -> io::Error {
     io::Error::other(err.to_string())
+}
+
+pub(super) fn io_with_path(path: &Path, action: &str, err: io::Error) -> io::Error {
+    let msg = err.to_string();
+    let display = path.display().to_string();
+    if msg.contains(&display) {
+        return err;
+    }
+    io::Error::new(
+        err.kind(),
+        format!(
+            prpl_diag::error_text!(graph_io_with_path),
+            action, display, err
+        ),
+    )
 }

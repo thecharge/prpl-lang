@@ -431,7 +431,7 @@ typedef struct {
 static PRPL_TLS prpl_tree_pg_t *g_prpl_tree_head = NULL;
 static PRPL_TLS prpl_tree_pg_t *g_prpl_tree_cache = NULL;
 static PRPL_TLS size_t g_prpl_tree_cache_len = 0;
-enum { PRPL_TREE_DEFAULT_SPARES = 2 };
+enum { PRPL_TREE_DEFAULT_SPARES = 16 };
 static PRPL_TLS size_t prpl_spare_pages = PRPL_TREE_DEFAULT_SPARES;
 
 // A libc group can retain many retired pages while one long-lived allocation survives.
@@ -515,7 +515,7 @@ static void prpl_arena_rewind(prpl_arena_mark_t mark) {
         prpl_tree_pg_t *pg = g_prpl_tree_head;
         g_prpl_tree_head = pg->next;
         prpl_slots_drop(pg->used);
-        if (pg->cap <= 2u * PRPL_TREE_PAGE_BYTES && g_prpl_tree_cache_len < prpl_spare_pages) {
+        if (pg->cap <= 16u * PRPL_TREE_PAGE_BYTES && g_prpl_tree_cache_len < prpl_spare_pages) {
             if (g_prpl_spill_forbid && pg->used > 0u)
                 prpl_volatile_zero_rt(pg->data, pg->used);
             ASAN_POISON_MEMORY_REGION(pg->data, pg->used);
@@ -551,7 +551,7 @@ static size_t prpl_page_capacity(size_t need) {
 
 static prpl_tree_pg_t *prpl_take_spare(size_t cap) {
     prpl_tree_pg_t **link = &g_prpl_tree_cache;
-    while (*link && (*link)->cap != cap)
+    while (*link && ((*link)->cap < cap || (*link)->cap > cap * 2u))
         link = &(*link)->next;
     if (!*link)
         return NULL;
@@ -603,7 +603,7 @@ static void *prpl_rt_alloc(size_t n) {
     void *ptr = prpl_rt_alloc_raw(n);
     size_t sz = ((n ? n : 1u) + 15u) & ~(size_t)15u;
 #ifdef PRPL_LARGE_OWNERS
-    if (ptr && sz <= 2u * PRPL_TREE_PAGE_BYTES)
+    if (ptr && sz <= 16u * PRPL_TREE_PAGE_BYTES)
         memset(ptr, 0, sz);
 #else
     if (ptr)

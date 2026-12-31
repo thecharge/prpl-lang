@@ -1,0 +1,5 @@
+[package]
+name = "slow_matmul"
+version = "1.0.0"
+level = 2
+license = "MIT"

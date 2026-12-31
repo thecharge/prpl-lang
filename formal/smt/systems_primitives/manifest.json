@@ -1,0 +1,387 @@
+[
+  {
+    "id": "A01-forward-range",
+    "group": "view",
+    "expected": "unsat",
+    "description": "Every access of valid positive-stride view is in allocation.",
+    "file": "A01-forward-range.smt2"
+  },
+  {
+    "id": "A02-reverse-range",
+    "group": "view",
+    "expected": "unsat",
+    "description": "Negative stride canonicalization preserves bounds.",
+    "file": "A02-reverse-range.smt2"
+  },
+  {
+    "id": "A03-nonoverlap",
+    "group": "view",
+    "expected": "unsat",
+    "description": "Distinct mutable element intervals do not overlap.",
+    "file": "A03-nonoverlap.smt2"
+  },
+  {
+    "id": "A04-split-view",
+    "group": "view",
+    "expected": "unsat",
+    "description": "Subslice base rebasing equivalent to parent indexing and in bounds.",
+    "file": "A04-split-view.smt2"
+  },
+  {
+    "id": "A05-checked-machine-offset",
+    "group": "view",
+    "expected": "unsat",
+    "description": "If validated in widened arithmetic, every positive intermediate fits target pointer limit M.",
+    "file": "A05-checked-machine-offset.smt2"
+  },
+  {
+    "id": "A06-alignment",
+    "group": "view",
+    "expected": "unsat",
+    "description": "Rebased address is divisible by required alignment.",
+    "file": "A06-alignment.smt2"
+  },
+  {
+    "id": "A07-empty-no-access",
+    "group": "view",
+    "expected": "unsat",
+    "description": "An empty view has no accessible element even if base is null.",
+    "file": "A07-empty-no-access.smt2"
+  },
+  {
+    "id": "B01-read-acquire",
+    "group": "ownership",
+    "expected": "unsat",
+    "description": "Read acquisition preserves exclusive-writer exclusion.",
+    "file": "B01-read-acquire.smt2"
+  },
+  {
+    "id": "B02-write-acquire",
+    "group": "ownership",
+    "expected": "unsat",
+    "description": "Write acquisition requires no borrowed or in-flight access.",
+    "file": "B02-write-acquire.smt2"
+  },
+  {
+    "id": "B03-release",
+    "group": "ownership",
+    "expected": "unsat",
+    "description": "Exactly one release cannot underflow borrow count.",
+    "file": "B03-release.smt2"
+  },
+  {
+    "id": "B04-reclaim",
+    "group": "ownership",
+    "expected": "unsat",
+    "description": "Reclaim excludes outstanding borrows and device/async pins.",
+    "file": "B04-reclaim.smt2"
+  },
+  {
+    "id": "B05-generation",
+    "group": "ownership",
+    "expected": "unsat",
+    "description": "Checked generation prevents stale-handle equality until exhaustion; refuse wrap.",
+    "file": "B05-generation.smt2"
+  },
+  {
+    "id": "B06-cancel-pin",
+    "group": "ownership",
+    "expected": "unsat",
+    "description": "Cancellation request is not completion; pending device/IO pin blocks reclaim.",
+    "file": "B06-cancel-pin.smt2"
+  },
+  {
+    "id": "C01-reserve-budget",
+    "group": "region",
+    "expected": "unsat",
+    "description": "Subtraction-first cap avoids overflow and maintains quota.",
+    "file": "C01-reserve-budget.smt2"
+  },
+  {
+    "id": "C02-align-budget",
+    "group": "region",
+    "expected": "unsat",
+    "description": "Arena reserve including checked alignment padding fits cap.",
+    "file": "C02-align-budget.smt2"
+  },
+  {
+    "id": "C03-queue-credit",
+    "group": "region",
+    "expected": "unsat",
+    "description": "Atomic admission transfers credits without violating global bound.",
+    "file": "C03-queue-credit.smt2"
+  },
+  {
+    "id": "C04-filter-map-step",
+    "group": "fusion",
+    "expected": "unsat",
+    "description": "Induction step for filter-map additive reduction when predicate/map are total and pure.",
+    "file": "C04-filter-map-step.smt2"
+  },
+  {
+    "id": "C05-take-step",
+    "group": "fusion",
+    "expected": "unsat",
+    "description": "Fused take cap never emits over limit and stops emitting when exhausted.",
+    "file": "C05-take-step.smt2"
+  },
+  {
+    "id": "C06-copy-work",
+    "group": "fusion",
+    "expected": "unsat",
+    "description": "For k full materializing stages, intermediate writes are at least 2N bytes-width; fusion removes stage arrays, not final output.",
+    "file": "C06-copy-work.smt2"
+  },
+  {
+    "id": "C07-checked-add",
+    "group": "fusion",
+    "expected": "unsat",
+    "description": "Arithmetic-elision obligation: prove exact intermediate before lowering unchecked.",
+    "file": "C07-checked-add.smt2"
+  },
+  {
+    "id": "C08-overflow-counterexample",
+    "group": "fusion",
+    "expected": "sat",
+    "description": "SAT: eliminating +1-1 can eliminate an observable overflow fault.",
+    "file": "C08-overflow-counterexample.smt2"
+  },
+  {
+    "id": "D01-i8-product",
+    "group": "numeric",
+    "expected": "unsat",
+    "description": "Any signed i8 product fits i32 with absolute bound 16384.",
+    "file": "D01-i8-product.smt2"
+  },
+  {
+    "id": "D02-i8-accum",
+    "group": "numeric",
+    "expected": "unsat",
+    "description": "Inductive exact i32 accumulation for dimension <=4096, independent of lane grouping.",
+    "file": "D02-i8-accum.smt2"
+  },
+  {
+    "id": "D03-vnni-correction",
+    "group": "numeric",
+    "expected": "unsat",
+    "description": "Unsigned\u00d7signed dot correction is algebraically exact.",
+    "file": "D03-vnni-correction.smt2"
+  },
+  {
+    "id": "D04-vnni-intermediate",
+    "group": "numeric",
+    "expected": "unsat",
+    "description": "VNNI running sum, correction and subtract fit signed i32 with 4096 elements.",
+    "file": "D04-vnni-intermediate.smt2"
+  },
+  {
+    "id": "D05-associative-range",
+    "group": "numeric",
+    "expected": "unsat",
+    "description": "Tree/SIMD/GPU exact integer reduction can reassociate within proved range.",
+    "file": "D05-associative-range.smt2"
+  },
+  {
+    "id": "D06-prune-upper-bound",
+    "group": "numeric",
+    "expected": "unsat",
+    "description": "Exact top-k pruning valid if true score has certified upper bound; stable ID tie-break.",
+    "file": "D06-prune-upper-bound.smt2"
+  },
+  {
+    "id": "D07-lane-guard",
+    "group": "gpu",
+    "expected": "unsat",
+    "description": "Every executed guarded work item indexes valid logical extent.",
+    "file": "D07-lane-guard.smt2"
+  },
+  {
+    "id": "D08-distinct-lane",
+    "group": "gpu",
+    "expected": "unsat",
+    "description": "Unique linear dispatch index per group/lane, no write overlap for lane-disjoint kernel.",
+    "file": "D08-distinct-lane.smt2"
+  },
+  {
+    "id": "D09-flat-index",
+    "group": "gpu",
+    "expected": "unsat",
+    "description": "2D dense indexing maps within validated allocation.",
+    "file": "D09-flat-index.smt2"
+  },
+  {
+    "id": "E01-framing-quota",
+    "group": "io",
+    "expected": "unsat",
+    "description": "Bound streamed request framing using declared body length and cap; no integer wrap after checked bound.",
+    "file": "E01-framing-quota.smt2"
+  },
+  {
+    "id": "E02-framing-ambiguity",
+    "group": "io",
+    "expected": "unsat",
+    "description": "Strict application boundary excludes simultaneous Content-Length and Transfer-Encoding; not a full HTTP parser proof.",
+    "file": "E02-framing-ambiguity.smt2"
+  },
+  {
+    "id": "E03-tenant-guard",
+    "group": "io",
+    "expected": "unsat",
+    "description": "Capability guard refuses other tenant; authenticity of principal is external assumption.",
+    "file": "E03-tenant-guard.smt2"
+  },
+  {
+    "id": "E04-durable-ack",
+    "group": "io",
+    "expected": "unsat",
+    "description": "Durable acknowledgement prefix survives abstract recovery; relies on durable ordered marker and authenticated/verifiable frames.",
+    "file": "E04-durable-ack.smt2"
+  },
+  {
+    "id": "E05-group-commit",
+    "group": "io",
+    "expected": "unsat",
+    "description": "One durable marker acknowledges precisely a contiguous committed group after payload durability.",
+    "file": "E05-group-commit.smt2"
+  },
+  {
+    "id": "E06-root-recovery",
+    "group": "io",
+    "expected": "unsat",
+    "description": "Recovery scans durable ordered log beyond older valid checkpoint pointer; cannot use root alone.",
+    "file": "E06-root-recovery.smt2"
+  },
+  {
+    "id": "E07-csr-offset",
+    "group": "layout",
+    "expected": "unsat",
+    "description": "CSR row range validated against total postings.",
+    "file": "E07-csr-offset.smt2"
+  },
+  {
+    "id": "E08-csr-prefix",
+    "group": "layout",
+    "expected": "unsat",
+    "description": "Monotone CSR prefix/count construction fits target index width.",
+    "file": "E08-csr-prefix.smt2"
+  },
+  {
+    "id": "F01-wire-le-roundtrip",
+    "group": "abi",
+    "expected": "unsat",
+    "description": "Fixed little-endian wire bytes preserve every u32 bit pattern; endian conversion is explicit.",
+    "file": "F01-wire-le-roundtrip.smt2"
+  },
+  {
+    "id": "F02-u32-add-checked",
+    "group": "abi",
+    "expected": "unsat",
+    "description": "Checked u32 addition can lower to machine wrapping instruction only when widened carry is absent.",
+    "file": "F02-u32-add-checked.smt2"
+  },
+  {
+    "id": "F03-signed-dot-bias-bv",
+    "group": "abi",
+    "expected": "unsat",
+    "description": "Exhaustive bitvector identity for signed-i8 to unsigned-dot transform including -128.",
+    "file": "F03-signed-dot-bias-bv.smt2"
+  },
+  {
+    "id": "F04-fp-no-reassociate",
+    "group": "abi",
+    "expected": "sat",
+    "description": "SAT: IEEE binary32 regrouping changes result; strict backend cannot freely reassociate.",
+    "file": "F04-fp-no-reassociate.smt2"
+  },
+  {
+    "id": "D11-gpu-grid-wrap-counterexample",
+    "group": "gpu",
+    "expected": "sat",
+    "description": "SAT: u32 flattened dispatch can wrap to an apparently in-range index unless host validates grid arithmetic. This is a contract example, not a confirmed dispatcher defect.",
+    "file": "D11-gpu-grid-wrap-counterexample.smt2"
+  },
+  {
+    "id": "D12-gpu-grid-bound",
+    "group": "gpu",
+    "expected": "unsat",
+    "description": "Checked grid width times height at most 2^32 ensures flattened lane indices fit u32.",
+    "file": "D12-gpu-grid-bound.smt2"
+  },
+  {
+    "id": "D13-disjoint-intervals",
+    "group": "view",
+    "expected": "unsat",
+    "description": "Disjoint live byte intervals prove no overlap for an exclusive borrowed kernel argument; compiler must also check effects and provenance.",
+    "file": "D13-disjoint-intervals.smt2"
+  },
+  {
+    "id": "B07-lease-transition-invariant",
+    "group": "ownership",
+    "expected": "unsat",
+    "description": "Induction over all seven atomic guarded lease transitions: reader +/-1, writer acquire/release, async pin +/-1, retire. Assumes linearizable transition implementation.",
+    "file": "B07-lease-transition-invariant.smt2"
+  },
+  {
+    "id": "C09-stable-filter-seq",
+    "group": "fusion",
+    "expected": "unsat",
+    "description": "One sequence induction step preserves ordered output, not merely aggregate score; with empty base and total callbacks proves stable filter-map refinement.",
+    "file": "C09-stable-filter-seq.smt2"
+  },
+  {
+    "id": "C10-inplace-frontier",
+    "group": "fusion",
+    "expected": "unsat",
+    "description": "Read element i before write at written <= i; no later source element overwritten by stable compaction.",
+    "file": "C10-inplace-frontier.smt2"
+  },
+  {
+    "id": "C11-region-accounting",
+    "group": "region",
+    "expected": "unsat",
+    "description": "Rewind/retire returns charges monotonically; assumes no aliases/pins to reclaimed region.",
+    "file": "C11-region-accounting.smt2"
+  },
+  {
+    "id": "D10-score-error-interval",
+    "group": "numeric",
+    "expected": "unsat",
+    "description": "Quantized candidate can be pruned only with valid error interval and strict cutoff; not a guarantee of ANN recall.",
+    "file": "D10-score-error-interval.smt2"
+  },
+  {
+    "id": "E09-crash-prefix",
+    "group": "io",
+    "expected": "unsat",
+    "description": "Crash nondeterministically preserves or loses new marker; acknowledgement requires marker persisted and payload durable. Recovery may include unacknowledged group.",
+    "file": "E09-crash-prefix.smt2"
+  },
+  {
+    "id": "E10-hash-collision-counterexample",
+    "group": "io",
+    "expected": "sat",
+    "description": "SAT: hash equality does not imply key equality without collision-free assumption. Exact compare required.",
+    "file": "E10-hash-collision-counterexample.smt2"
+  },
+  {
+    "id": "G01-amdahl-impossibility",
+    "group": "work",
+    "expected": "unsat",
+    "description": "A fixed component exceeding 10% of baseline prevents 10x even if all other work vanishes.",
+    "file": "G01-amdahl-impossibility.smt2"
+  },
+  {
+    "id": "G02-barrier-amortization",
+    "group": "work",
+    "expected": "unsat",
+    "description": "10x group size offers 10x fixed barrier work/transaction in rational model; latency and data work unchanged.",
+    "file": "G02-barrier-amortization.smt2"
+  },
+  {
+    "id": "G03-exact-read-floor",
+    "group": "work",
+    "expected": "unsat",
+    "description": "Uncompressed exact full scan must account for all rows; budget below required payload bytes cannot hold all data resident.",
+    "file": "G03-exact-read-floor.smt2"
+  }
+]

@@ -12,7 +12,9 @@ Use one codebase for host simulation, QEMU parity checks, stack budget proofs, a
 | `esp32c3` | RV32IMC | 4 MiB | 400 KiB | Wi-Fi, BLE, USB Serial/JTAG |
 | `esp32c6` | RV32IMAC | 4 MiB | 512 KiB | Wi-Fi 6, BLE 5, Thread/Zigbee |
 | `esp32c61` | RV32IMAC | 4 MiB | 320 KiB | Wi-Fi 6, BLE 5, static slab |
+| `nrf52840` | Cortex-M4F | 1 MiB | 256 KiB | BLE 5, Thread/Zigbee, USB, SAADC |
 | `rp2040` | Cortex-M0+ | 2 MiB | 264 KiB | Dual-core, PIO, USB, DMA |
+| `rp2350` | Cortex-M33 | 4 MiB | 520 KiB | Dual-core, PIO, FPU, USB, DMA |
 | `stm32f4` | Cortex-M4F | 1 MiB | 192 KiB | FPU, CAN, USB OTG, SPI, DMA |
 | `stm32h7` | Cortex-M7 | 2 MiB | 1 MiB | Dual-issue, CAN FD, Ethernet, DMA |
 
@@ -24,29 +26,31 @@ PRPL separates board wiring from application code using declarative `boards/*.to
 Inspect any board definition directly from the CLI before compiling:
 
 ```bash
-prpl config --board boards/stm32f4.toml
-prpl config --json --board boards/ch32v003.toml
+prpl config --board boards/st/stm32f4.toml
+prpl config --json --board boards/wch/ch32v003.toml
 ```
 
-A custom board manifest declares architecture, flash/RAM limits, clock speed, and named peripherals:
+A custom board manifest declares MCU, architecture, clock speed, flash/RAM limits, stack size, pins, and named ports:
 
 ```toml
 [board]
 name = "my_sensor_node"
-arch = "thumbv7em-none-eabihf"
-flash_bytes = 524288
-ram_bytes = 131072
-stack_budget_bytes = 4096
+mcu = "stm32f4"
+arch = "arm-cortex-m"
+clock_hz = 180_000_000
+flash_bytes = 524_288
+ram_bytes = 131_072
+stack_bytes = 4096
 
-[peripherals.led]
-kind = "gpio_out"
-base = 0x40020000
-pin = 5
+[pins]
+led = { pin = 5, mode = "output", active_low = false, description = "Status LED" }
 
-[peripherals.uart0]
+[ports.uart0]
 kind = "uart"
-base = 0x40011000
-baud = 115200
+tx = 2
+rx = 3
+baud = 115_200
+description = "Primary UART console"
 ```
 
 Declare your target constraints in `pkg.toml` so the compiler checks RAM and capabilities on every build:
@@ -59,7 +63,8 @@ level = 3
 
 [memory]
 preferred = "slab"
-spill = "deny"
+supported = ["slab", "fixed_slab"]
+spill_policy = "deny"
 
 [capabilities]
 fs = "none"
@@ -131,7 +136,7 @@ prpl test --vm --level 3 motor_ctrl.prpl
 
 Freestanding builds forbid unbounded recursion and dynamic heap growth.
 The C11 embedded backend measures worst-case call-graph stack frames using GCC/Clang `-fstack-usage` output.
-It aligns every function frame to the target ABI boundary and checks the sum against `stack_budget_bytes`.
+It aligns every function frame to the target ABI boundary and checks the sum against `stack_bytes`.
 
 Record formal bounds alongside stack checks using Z3 `prove` blocks:
 
@@ -174,13 +179,13 @@ Link the compiled `.o` file with your board startup script and flash with standa
 
 | Family | Flash tool | Example command |
 | :--- | :--- | :--- |
-| ARM Cortex-M (`stm32f4`, `stm32h7`, `rp2040`) | `probe-rs` | `probe-rs run --chip STM32F407VGTx firmware.elf` |
+| ARM Cortex-M (`stm32f4`, `stm32h7`, `rp2040`, `rp2350`, `nrf52840`) | `probe-rs` | `probe-rs run --chip STM32F407VGTx firmware.elf` |
 | ARM Cortex-M (SWD/JTAG) | `openocd` | `openocd -f interface/stlink.cfg -f target/stm32f4x.cfg -c "program firmware.elf verify reset exit"` |
 | Espressif RISC-V (`esp32c3`, `esp32c6`) | `esptool.py` | `esptool.py --chip esp32c3 write_flash 0x0 firmware.bin` |
 | WCH RISC-V (`ch32v003`, `ch32v307`) | `wlink` | `wlink flash firmware.bin` |
 
 ## Troubleshooting
 
-- **Stack overflow rejected at build time:** Lower local array sizes or increase `stack_budget_bytes` after auditing ISR depth.
+- **Stack overflow rejected at build time:** Lower local array sizes or increase `stack_bytes` after auditing ISR depth.
 - **Unsupported `std/*` module error:** Check the `Embedded` column in the [Standard Library Index](../std/index.md).
-- **Unexpected RAM growth:** Set `preferred = "slab"` and `spill = "deny"` in `pkg.toml` and wrap hot paths in `mem.limit(...)`.
+- **Unexpected RAM growth:** Set `preferred = "slab"` and `spill_policy = "deny"` in `pkg.toml`. Wrap hot paths in `mem.limit(...)`.

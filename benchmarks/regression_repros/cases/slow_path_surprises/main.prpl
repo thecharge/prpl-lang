@@ -1,0 +1,54 @@
+// Two things that quietly cost speed in native builds. Each pair does the same work.
+use `std/mem`
+use `std/time`
+
+let LAST: int = 4095
+
+fn last(): int { return 4095 }
+
+fn with_let(xs: int[]): int {
+    let mut s = 0
+    for i in 0..200000 { s += xs[i & LAST] }
+    return s
+}
+
+fn with_fn(xs: int[]): int {
+    let mut s = 0
+    for i in 0..200000 { s += xs[i & last()] }
+    return s
+}
+
+/// A page of work: eight lists of 6,000 numbers.
+fn touch(n: int): int {
+    let mut sum = 0
+    let a = fill(6000, n + (1 << 40))
+    let b = fill(6000, n + (1 << 40))
+    let c = fill(6000, n + (1 << 40))
+    let d = fill(6000, n + (1 << 40))
+    let e = fill(6000, n + (1 << 40))
+    let f = fill(6000, n + (1 << 40))
+    let g = fill(6000, n + (1 << 40))
+    let h = fill(6000, n + (1 << 40))
+    for k in 0..8 { sum += [a, b, c, d, e, f, g, h][k][n] }
+    return sum
+}
+
+fn ms(start: int): float { return float(time.monotonic_ns() - start) / 1000000.0 }
+
+fn main() {
+    let list = for i in 0..4096 { yield i * 1000003 }
+    let mut check = 0
+    let mut at = time.monotonic_ns()
+    for _ in 0..20 { check += with_let(list) }
+    print(`module-level let in the loop: {ms(at)} ms`)
+    at = time.monotonic_ns()
+    for _ in 0..20 { check += with_fn(list) }
+    print(`the same with a function:     {ms(at)} ms`)
+    at = time.monotonic_ns()
+    for i in 0..500 { check += mem.limit(4<MB>) { return touch(i) } or 0 }
+    print(`mem.limit around each round:  {ms(at)} ms`)
+    at = time.monotonic_ns()
+    for i in 0..500 { check += touch(i) }
+    print(`without mem.limit:            {ms(at)} ms`)
+    print(check)
+}

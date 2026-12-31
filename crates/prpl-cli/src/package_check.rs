@@ -292,6 +292,10 @@ fn check_package_inner(
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     let file = path.display().to_string();
+    let lock_diags = prpl_pkg::graph_check::check_lockfile_with_cache(dir, &file, offline_cache);
+    if lock_diags.iter().any(|d| d.severity == Severity::Error) {
+        return Err(lock_diags);
+    }
     let EntryContext {
         cluster,
         compliance,

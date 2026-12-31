@@ -1,0 +1,61 @@
+use `std/array`
+use `std/time`
+
+fn bench_i8(rows: int, inner: int): int[] {
+    let n = rows * inner
+    let vals = for i in 0..n { yield (i % 13) - 6 }
+    let a = array.reshape(array.astype(array.array(vals), `i8`), [rows, inner])
+    let bt = array.transpose(a)
+    let t0 = time.monotonic_ns()
+    let c = array.matmul(a, bt)
+    let dt_us = (time.monotonic_ns() - t0) / 1000
+    let flat = array.values(c)
+    return [dt_us, flat[0], flat[rows * rows - 1]]
+}
+
+fn bench_i32(rows: int, inner: int): int[] {
+    let n = rows * inner
+    let vals = for i in 0..n { yield (i % 29) - 14 }
+    let a = array.reshape(array.astype(array.array(vals), `i32`), [rows, inner])
+    let bt = array.transpose(a)
+    let t0 = time.monotonic_ns()
+    let c = array.matmul(a, bt)
+    let dt_us = (time.monotonic_ns() - t0) / 1000
+    let flat = array.values(c)
+    return [dt_us, flat[0], flat[rows * rows - 1]]
+}
+
+fn bench_f32(rows: int, inner: int): int[] {
+    let n = rows * inner
+    let vals = for i in 0..n { yield float((i % 17) - 8) * 0.25 }
+    let a = array.reshape(array.astype(array.array(vals), `f32`), [rows, inner])
+    let bt = array.transpose(a)
+    let t0 = time.monotonic_ns()
+    let c = array.matmul(a, bt)
+    let dt_us = (time.monotonic_ns() - t0) / 1000
+    let flat = array.values(c)
+    return [dt_us, int(flat[0] * 16.0), int(flat[rows * rows - 1] * 16.0)]
+}
+
+fn bench_f64(rows: int, inner: int): int[] {
+    let n = rows * inner
+    let vals = for i in 0..n { yield float((i % 19) - 9) * 0.125 }
+    let a = array.reshape(array.array(vals), [rows, inner])
+    let bt = array.transpose(a)
+    let t0 = time.monotonic_ns()
+    let c = array.matmul(a, bt)
+    let dt_us = (time.monotonic_ns() - t0) / 1000
+    let flat = array.values(c)
+    return [dt_us, int(flat[0] * 64.0), int(flat[rows * rows - 1] * 64.0)]
+}
+
+fn main() {
+    let r8 = bench_i8(150, 1024)
+    let r32 = bench_i32(150, 1024)
+    let rf32 = bench_f32(150, 1024)
+    let rf64 = bench_f64(150, 1024)
+    print(`i8 {r8[0]} {r8[1]} {r8[2]}`)
+    print(`i32 {r32[0]} {r32[1]} {r32[2]}`)
+    print(`f32 {rf32[0]} {rf32[1]} {rf32[2]}`)
+    print(`f64 {rf64[0]} {rf64[1]} {rf64[2]}`)
+}

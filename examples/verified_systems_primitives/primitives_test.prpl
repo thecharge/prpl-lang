@@ -1,0 +1,24 @@
+@unit
+test `allocation cap exact boundaries` {
+    assert(reserve_ok(8, 2, 10))
+    assert(!reserve_ok(8, 3, 10))
+    assert(!reserve_ok(-1, 1, 10))
+    assert(!reserve_ok(9223372036854775807, 1, 9223372036854775807))
+}
+
+@unit
+test `view span admits tails and empty views` {
+    assert(view_span_ok(4, 3, 4, 4, 16))
+    assert(!view_span_ok(4, 4, 4, 4, 16))
+    assert(view_span_ok(16, 0, 4, 4, 16))
+    assert(!view_span_ok(0, 2, 2, 4, 16))
+    assert(!view_span_ok(1, 9223372036854775807, 8, 8, 9223372036854775807))
+}
+
+@unit
+test `signed product and tie-break are exact` {
+    assert(signed_byte_product(-128, -128) == 16384)
+    assert(signed_byte_product(-128, 127) == -16256)
+    assert(skip_candidate(5, 3, 5, 2))
+    assert(!skip_candidate(5, 1, 5, 2))
+}

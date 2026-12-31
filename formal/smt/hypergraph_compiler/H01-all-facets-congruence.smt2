@@ -1,0 +1,12 @@
+; Deterministic query with same complete ordered inputs has same output (one DAG induction step).
+(set-option :timeout 15000)
+(declare-const a Int)
+(declare-const b Int)
+(declare-const c Int)
+(declare-const aa Int)
+(declare-const bb Int)
+(declare-const cc Int)
+(declare-fun F (Int Int Int) Int)
+(assert (and (= a aa) (= b bb) (= c cc)))
+(assert (not (= (F a b c) (F aa bb cc))))
+(check-sat)

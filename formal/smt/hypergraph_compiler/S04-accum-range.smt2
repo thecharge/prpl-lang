@@ -1,0 +1,10 @@
+; All prefixes and total fit i64, even if every element is selected.
+(set-option :timeout 15000)
+(declare-const i Int)
+(declare-const n Int)
+(declare-const sum Int)
+(declare-const w Int)
+(declare-const next Int)
+(assert (and (<= 0 i) (< i n) (<= n 262144) (<= 0 sum (* i 1024)) (<= 0 w 1024) (= next (+ sum w))))
+(assert (not (and (<= 0 next (* (+ i 1) 1024)) (<= next 268435456))))
+(check-sat)

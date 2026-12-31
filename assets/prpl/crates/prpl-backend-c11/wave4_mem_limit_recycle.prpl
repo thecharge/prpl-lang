@@ -1,0 +1,19 @@
+use `std/mem`
+
+fn work(k: int): int {
+    let xs = fill(32768, k)
+    return xs[0] + xs[32767]
+}
+
+fn main() {
+    let mut total = 0
+    for k in 0..500 {
+        let v = mem.limit(2<MB>) { return work(k) } or exit `limit_failed`
+        total += v
+    }
+    let oom = mem.limit(4<KB>) {
+        let big = fill(4096, 1)
+        return len(big)
+    } or -1
+    print(`{total} {oom}`)
+}

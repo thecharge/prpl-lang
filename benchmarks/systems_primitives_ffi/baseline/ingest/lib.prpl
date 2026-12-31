@@ -1,0 +1,58 @@
+use `std/mem`
+
+// Lazy command pipeline. Source produces an unbounded-size input without staging all commands.
+fn commands(limit: int): yield int {
+    for id in 0..limit {
+        yield id
+    }
+}
+
+@pure
+@hot
+export fn accepted(id: int): bool {
+    return id % 4 != 0
+}
+
+@pure
+@hot
+export fn weight(id: int): int {
+    return id % 1024 + 1
+}
+
+@span(`hyperdb.ingest.pipe`)
+export fn first_weights(limit: int, maximum: int): int[] {
+    return commands(limit) |> filter(id => accepted(id)) |> map(id => weight(id)) |> take(maximum) |> collect()
+}
+
+@span(`hyperdb.ingest.array`)
+export fn array_weights(ids: int[]): int[] {
+    return ids.filter(id => id % 4 != 0).map(id => id % 1024 + 1)
+}
+
+@span(`hyperdb.ingest.loop`)
+@allow_mutation(`two local scalar counters; no shared state`)
+export fn loop_weights(limit: int, maximum: int): int[] {
+    let mut count = 0
+    return for id in 0..limit {
+        if count == maximum { stop }
+        if accepted(id) {
+            count += 1
+            yield weight(id)
+        }
+    }
+}
+
+prove `accepted command weight nonnegative` {
+    let id: int = any()
+    if id >= 0 {
+        assert(weight(id) >= 1 && weight(id) <= 1024)
+    }
+}
+
+// Bounded pipeline. Reject excessive requests instead of growing a work queue.
+export fn bounded_weights(limit: int, maximum: int): int[] {
+    if maximum < 0 || maximum > 65536 { return [] }
+    return mem.limit(4<MB>) {
+        return first_weights(limit, maximum)
+    } or []
+}

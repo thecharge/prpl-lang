@@ -1,0 +1,10 @@
+use `std/fs`
+use `std/time`
+
+fn main(args: text[]) {
+    let path = args[0]
+    let t0 = time.monotonic_ns()
+    let digest = fs.sha256(path) or exit `sha_err`
+    let dt_us = (time.monotonic_ns() - t0) / 1000
+    print(`{digest} {dt_us}`)
+}

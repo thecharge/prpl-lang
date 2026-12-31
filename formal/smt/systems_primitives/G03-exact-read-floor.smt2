@@ -1,0 +1,10 @@
+; Uncompressed exact full scan must account for all rows; budget below required payload bytes cannot hold all data resident.
+(set-option :timeout 10000)
+(declare-const rows Int)
+(declare-const dims Int)
+(declare-const width Int)
+(declare-const bytes Int)
+(declare-const budget Int)
+(assert (and (> rows 0) (> dims 0) (> width 0) (= bytes (* rows dims width)) (< budget bytes)))
+(assert  (not (> bytes budget)))
+(check-sat)

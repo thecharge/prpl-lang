@@ -103,6 +103,7 @@ pub fn evaluate_license_policy(
 
     let deny_set: BTreeSet<&str> = policy.deny.iter().map(String::as_str).collect();
     let allow_set: BTreeSet<&str> = policy.allow.iter().map(String::as_str).collect();
+    let mut matched_exceptions: BTreeSet<(&str, &str)> = BTreeSet::new();
 
     for subj in subjects {
         let chain_text = subj.chain.join(" -> ");
@@ -118,7 +119,12 @@ pub fn evaluate_license_policy(
             continue;
         };
 
-        if let Some(exc) = valid_exceptions.get(&(subj.identity.as_str(), raw_lic)) {
+        let bare_name = subj.identity.split('@').next().unwrap_or(&subj.identity);
+        let matched = valid_exceptions
+            .get_key_value(&(subj.identity.as_str(), raw_lic))
+            .or_else(|| valid_exceptions.get_key_value(&(bare_name, raw_lic)));
+        if let Some((&key, exc)) = matched {
+            matched_exceptions.insert(key);
             applied.push(AppliedLicenseException {
                 package: subj.identity.clone(),
                 license: raw_lic.to_owned(),
@@ -147,6 +153,14 @@ pub fn evaluate_license_policy(
                 raw_lic,
                 &subj.identity,
                 &chain_text,
+            ));
+        }
+    }
+
+    for &(pkg, lic) in valid_exceptions.keys() {
+        if !matched_exceptions.contains(&(pkg, lic)) {
+            diags.push(prpl_diag::licenses::unmatched_license_exception(
+                file, 1, pkg, lic,
             ));
         }
     }

@@ -238,7 +238,27 @@ fn resolve_dep_dir(
     None
 }
 
+/// Verify `prpl.lock` integrity (`E033`) before dependency resolution or bundling.
+pub fn check_lockfile_with_cache(
+    entry_dir: &Path,
+    file: &str,
+    offline_cache: Option<&Path>,
+) -> Vec<Diagnostic> {
+    let mut diags = Vec::new();
+    check_lockfile_inner(entry_dir, file, offline_cache, &mut diags);
+    diags
+}
+
 fn check_lockfile(entry_dir: &Path, file: &str, diags: &mut Vec<Diagnostic>) {
+    check_lockfile_inner(entry_dir, file, None, diags);
+}
+
+fn check_lockfile_inner(
+    entry_dir: &Path,
+    file: &str,
+    offline_cache: Option<&Path>,
+    diags: &mut Vec<Diagnostic>,
+) {
     let lock_dir = crate::find_workspace_root(entry_dir);
     let lock_path = lock_dir.join("prpl.lock");
     let raw = match fs::read_to_string(&lock_path) {
@@ -263,7 +283,7 @@ fn check_lockfile(entry_dir: &Path, file: &str, diags: &mut Vec<Diagnostic>) {
         return;
     };
     for entry in pkgs {
-        check_locked_package(&lock_dir, file, entry, diags);
+        check_locked_package(&lock_dir, file, entry, offline_cache, diags);
     }
 }
 
@@ -284,20 +304,18 @@ fn check_locked_package(
     entry_dir: &Path,
     file: &str,
     entry: &toml::Value,
+    offline_cache: Option<&Path>,
     diags: &mut Vec<Diagnostic>,
 ) {
-    let Some(id) = entry.get("identity").and_then(toml::Value::as_str) else {
+    let Some(id) = entry
+        .get("identity")
+        .or_else(|| entry.get("name"))
+        .and_then(toml::Value::as_str)
+    else {
         return;
     };
     if let Some(expected_tree) = entry.get("tree_sha256").and_then(toml::Value::as_str) {
-        let rel = entry
-            .get("source")
-            .and_then(toml::Value::as_table)
-            .and_then(|t| t.get("path"))
-            .and_then(toml::Value::as_str)
-            .or_else(|| entry.get("source").and_then(toml::Value::as_str));
-        if let Some(src_path) = rel {
-            let dep_dir = entry_dir.join(src_path);
+        if let Some(dep_dir) = resolve_locked_tree_dir(entry_dir, entry, id, offline_cache) {
             match crate::fetch::hash_tree_sha256(&dep_dir) {
                 Ok(actual) if actual != expected_tree => {
                     diags.push(prpl_diag::imports::tree_hash(
@@ -344,6 +362,101 @@ fn check_locked_package(
             &actual_sha,
         ));
     }
+}
+
+fn resolve_locked_tree_dir(
+    entry_dir: &Path,
+    entry: &toml::Value,
+    id: &str,
+    offline_cache: Option<&Path>,
+) -> Option<PathBuf> {
+    let source = entry.get("source");
+    let path_rel = source
+        .and_then(toml::Value::as_table)
+        .and_then(|t| t.get("path"))
+        .and_then(toml::Value::as_str)
+        .or_else(|| source.and_then(toml::Value::as_str));
+    if let Some(rel) = path_rel {
+        return Some(entry_dir.join(rel));
+    }
+    let pkg_name = id.split('@').next().unwrap_or(id);
+    let version = entry
+        .get("version")
+        .and_then(toml::Value::as_str)
+        .unwrap_or("");
+    let src_table = source.and_then(toml::Value::as_table)?;
+    if let Some(reg) = src_table.get("registry").and_then(toml::Value::as_str) {
+        return find_cached_or_local_registry(entry_dir, offline_cache, reg, pkg_name, version);
+    }
+    if src_table.get("git").and_then(toml::Value::as_str).is_some() {
+        let prefix = format!("git_{pkg_name}_");
+        let base = find_prefixed_cache_dir(entry_dir, offline_cache, &prefix)?;
+        return Some(
+            src_table
+                .get("subdir")
+                .and_then(toml::Value::as_str)
+                .map_or(base.clone(), |sub| base.join(sub)),
+        );
+    }
+    None
+}
+
+fn find_cached_or_local_registry(
+    entry_dir: &Path,
+    offline_cache: Option<&Path>,
+    registry: &str,
+    name: &str,
+    version: &str,
+) -> Option<PathBuf> {
+    let prefix = format!("reg_{name}_{version}_");
+    if let Some(cached) = find_prefixed_cache_dir(entry_dir, offline_cache, &prefix) {
+        return Some(cached);
+    }
+    let local_reg = registry.strip_prefix("file://").unwrap_or(registry);
+    let reg_candidate = Path::new(local_reg).join(name).join(version);
+    if reg_candidate.is_dir() {
+        return Some(reg_candidate);
+    }
+    std::env::var(prpl_constants::env::REGISTRY)
+        .ok()
+        .map(|root| PathBuf::from(root).join(name).join(version))
+        .filter(|p| p.is_dir())
+}
+
+fn find_prefixed_cache_dir(
+    entry_dir: &Path,
+    offline_cache: Option<&Path>,
+    prefix: &str,
+) -> Option<PathBuf> {
+    let mut roots = Vec::new();
+    if let Some(c) = offline_cache {
+        roots.push(c.to_path_buf());
+    }
+    if let Ok(env_cache) = std::env::var(prpl_constants::CACHE_DIR_ENV) {
+        let trimmed = env_cache.trim();
+        if !trimmed.is_empty() {
+            roots.push(PathBuf::from(trimmed));
+        }
+    }
+    roots.push(crate::lockfile::dependency_cache(entry_dir));
+    roots.push(entry_dir.join(".prpl-cache"));
+    for root in roots {
+        let Ok(entries) = fs::read_dir(&root) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir()
+                && entry
+                    .file_name()
+                    .to_str()
+                    .is_some_and(|n| n.starts_with(prefix))
+            {
+                return Some(path);
+            }
+        }
+    }
+    None
 }
 
 fn hash_package_dir(dir: &Path) -> std::io::Result<String> {
@@ -449,11 +562,12 @@ fn check_manifest_policies(
         diags,
     );
 
-    if !subjects.is_empty()
+    if (!subjects.is_empty()
         && (!manifest.licenses.allow_unlicensed
             || !manifest.licenses.allow.is_empty()
             || !manifest.licenses.deny.is_empty()
-            || !manifest.licenses.exceptions.is_empty())
+            || !manifest.licenses.exceptions.is_empty()))
+        || !manifest.licenses.exceptions.is_empty()
     {
         let (_, lic_diags) = crate::evaluate_license_policy(&manifest.licenses, &subjects, file);
         diags.extend(lic_diags);

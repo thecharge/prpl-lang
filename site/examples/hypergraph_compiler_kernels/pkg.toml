@@ -1,0 +1,19 @@
+[package]
+name = "hypergraph_compiler_kernels"
+version = "1.0.0"
+level = 3
+license = "MIT"
+description = "Annex H matched stream fusion and CSR reachability kernels"
+
+[capabilities]
+fs = "none"
+net = false
+exec = false
+env = false
+ffi = false
+gpu = false
+
+[compliance]
+max_complexity = 20
+max_nesting = 4
+max_escape_hatches = 5

@@ -1,11 +1,25 @@
 //! Exact declaration constraints, dictionary lookups and store destinations.
 use super::types::lower_sound_ty_ctx;
 use super::{EvalScope, LocalBindings, SoundTy, SoundnessCtx, is_type_compatible};
-use prpl_syntax::ast::{Expr, IndexItem, RecordFieldDecl, RecordFieldInit, StrPart, TextIndex};
+use prpl_syntax::ast::{
+    Expr, IndexItem, RecordFieldDecl, RecordFieldInit, StrPart, TextIndex, UnaryOp,
+};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 type Fields = BTreeMap<String, SoundTy>;
+
+fn is_int_literal(expr: &Expr) -> bool {
+    matches!(expr, Expr::Int { .. })
+        || matches!(
+            expr,
+            Expr::Unary {
+                op: UnaryOp::Neg,
+                expr,
+                ..
+            } if matches!(expr.as_ref(), Expr::Int { .. })
+        )
+}
 
 // Only widen fields introduced by this literal. Named and spread records can
 // carry bounds that are part of the type and must survive a mutable binding.
@@ -15,7 +29,8 @@ pub(super) fn mutable_type(expr: &Expr, mut ty: SoundTy) -> SoundTy {
     }
     if let Expr::Call { callee, args, .. } = expr
         && matches!(callee.as_ref(), Expr::Ident { name, .. } if name == "fill")
-        && matches!(args.as_slice(), [_, (false, Expr::Int { .. })])
+        && let [_, (false, fill_val)] = args.as_slice()
+        && is_int_literal(fill_val)
         && let SoundTy::List(elem) = &mut ty
         && matches!(elem.as_ref(), SoundTy::Int(..))
     {
@@ -33,7 +48,7 @@ pub(super) fn mutable_type(expr: &Expr, mut ty: SoundTy) -> SoundTy {
                 break;
             };
             if let Some(t) = fields.get_mut(name)
-                && matches!(value, Expr::Int { .. } | Expr::Record { .. })
+                && (is_int_literal(value) || matches!(value, Expr::Record { .. }))
             {
                 *t = mutable_type(value, std::mem::replace(t, SoundTy::Unknown));
             }
@@ -212,13 +227,39 @@ pub(super) fn contextual<'a>(
 
 // A nested literal can be narrowed only if both its shape and all leaves fit.
 fn bounded_items(expr: &Expr, expected: &SoundTy) -> bool {
-    match (expr, expected) {
-        (Expr::List { items, .. }, SoundTy::List(elem)) => items
-            .iter()
-            .all(|(spread, item)| !spread && bounded_items(item, elem)),
-        (Expr::List { .. }, _) => false,
-        (_, SoundTy::Int(..)) => super::arrays::bounded_literal(expr, expected),
-        _ => false,
+    match expr {
+        Expr::List { items, .. } => {
+            let SoundTy::List(elem) = expected else {
+                return false;
+            };
+            items
+                .iter()
+                .all(|(spread, item)| !spread && bounded_items(item, elem))
+        }
+        Expr::Int { .. }
+        | Expr::WideInt { .. }
+        | Expr::Float { .. }
+        | Expr::Decimal { .. }
+        | Expr::Bool { .. }
+        | Expr::Null { .. }
+        | Expr::Str { .. }
+        | Expr::Ident { .. }
+        | Expr::Record { .. }
+        | Expr::Unary { .. }
+        | Expr::Binary { .. }
+        | Expr::Ternary { .. }
+        | Expr::Range { .. }
+        | Expr::As { .. }
+        | Expr::Is { .. }
+        | Expr::Or { .. }
+        | Expr::Pipe { .. }
+        | Expr::Call { .. }
+        | Expr::Field { .. }
+        | Expr::Index { .. }
+        | Expr::Lambda { .. }
+        | Expr::For { .. } => {
+            matches!(expected, SoundTy::Int(..)) && super::arrays::bounded_literal(expr, expected)
+        }
     }
 }
 

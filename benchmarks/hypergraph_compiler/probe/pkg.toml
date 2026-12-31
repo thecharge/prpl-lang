@@ -1,0 +1,12 @@
+[package]
+name = "egraph_fault_probe"
+version = "0.1.0"
+level = 3
+license = "MIT"
+[capabilities]
+fs = "none"
+net = false
+exec = false
+env = false
+ffi = false
+gpu = false

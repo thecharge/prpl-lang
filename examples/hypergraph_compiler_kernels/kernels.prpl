@@ -1,0 +1,101 @@
+// Inputs bounded identically in all four languages.
+@pure
+fn valid(n: int, seed: int, q: int): bool {
+    return n >= 1 && n <= 262144 && seed >= 0 && seed <= 1000000 && q >= 1 && q <= 4096
+}
+
+@allow_mutation(`local reduction only`)
+export fn stream_eager(n: int, seed: int, q: int): int {
+    if !valid(n, seed, q) { return -1 }
+    let input = for i in 0..n { yield i + seed }
+    let selected = input.filter(x => x % 4 != 0)
+    let mapped = selected.map(x => x % 1024 + 1)
+    let mut total = 0
+    for v in mapped { total += v }
+    return total
+}
+
+@allow_mutation(`local reduction only; graph-selected source lowering`)
+export fn stream_fused(n: int, seed: int, q: int): int {
+    if !valid(n, seed, q) { return -1 }
+    let mut total = 0
+    for i in 0..n {
+        let x = i + seed
+        if x % 4 != 0 { total += x % 1024 + 1 }
+    }
+    return total
+}
+
+@allow_mutation(`local generation marks and scalar reduction`)
+export fn graph_scan(n: int, seed: int, q: int): int {
+    if !valid(n, seed, q) { return -1 }
+    let mut marks = for i in 0..n { yield 0 }
+    let mut total = 0
+    for k in 0..q {
+        let epoch = k + 1
+        let start = (k * 73 + seed) % n
+        marks[start] = epoch
+        for v in 0..n {
+            let root = div(v, 32) * 32
+            if v > root {
+                if marks[v - 1] == epoch || marks[root] == epoch {
+                    marks[v] = epoch
+                }
+            }
+            if marks[v] == epoch { total += v + 1 }
+        }
+    }
+    return total
+}
+
+@allow_mutation(`private CSR offset table builder`)
+fn build_csr_offsets(n: int): int[] {
+    let mut offsets = for i in 0..(n + 1) { yield 0 }
+    for v in 0..n {
+        let root = div(v, 32) * 32
+        let mut end = n
+        if root + 32 < n { end = root + 32 }
+        let mut d = 0
+        if v == root { d = end - root - 1 } else if v + 1 < end { d = 1 }
+        offsets[v + 1] = offsets[v] + d
+    }
+    return offsets
+}
+
+@allow_mutation(`private CSR builder, epoch marks, bounded queue`)
+export fn graph_csr(n: int, seed: int, q: int): int {
+    if !valid(n, seed, q) { return -1 }
+    let offsets = build_csr_offsets(n)
+    let mut ids = for i in 0..offsets[n] { yield 0 }
+    for v in 0..n {
+        for j in offsets[v]..offsets[v + 1] {
+            ids[j] = v + 1 + j - offsets[v]
+        }
+    }
+    let mut marks = for i in 0..n { yield 0 }
+    let mut queue = for i in 0..n { yield 0 }
+    let mut total = 0
+    for k in 0..q {
+        let epoch = k + 1
+        let start = (k * 73 + seed) % n
+        marks[start] = epoch
+        queue[0] = start
+        let mut head = 0
+        let mut tail = 1
+        for step in 0..n {
+            if head >= tail { stop }
+            let v = queue[head]
+            head += 1
+            total += v + 1
+            for j in offsets[v]..offsets[v + 1] {
+                let child = ids[j]
+                if marks[child] != epoch {
+                    marks[child] = epoch
+                    queue[tail] = child
+                    tail += 1
+                }
+            }
+        }
+    }
+    return total
+}

@@ -327,9 +327,9 @@ runtime_messages! {
 
 runtime_messages! {
     SANDBOX_HEADER;
-    SANDBOX_PRIVILEGES => "F009: sandbox failed to set NO_NEW_PRIVS\n",
-    SANDBOX_LANDLOCK => "F009: Landlock LSM enforcement failed\n",
-    SANDBOX_SECCOMP => "F009: seccomp-bpf enforcement failed (errno=%d)\n",
+    SANDBOX_PRIVILEGES => "F011: sandbox failed to set NO_NEW_PRIVS\n",
+    SANDBOX_LANDLOCK => "F011: Landlock LSM enforcement failed\n",
+    SANDBOX_SECCOMP => "F011: seccomp-bpf enforcement failed (errno=%d)\n",
 }
 
 /// Embedded targets provide no worker threads.

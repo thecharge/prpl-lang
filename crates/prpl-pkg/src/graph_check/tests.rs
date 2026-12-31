@@ -30,7 +30,7 @@ fn legacy_lock_detects_a_changed_dependency() {
         sha256 = "stale"
     };
     let mut errors = Vec::new();
-    check_locked_package(root.path(), "pkg.lock", &entry.into(), &mut errors);
+    check_locked_package(root.path(), "pkg.lock", &entry.into(), None, &mut errors);
     assert_eq!(errors.len(), 1);
 }
 
@@ -48,7 +48,7 @@ fn unavailable_tree_input_cannot_silently_pass_lock_validation() {
         tree_sha256 = "stale"
     };
     let mut errors = Vec::new();
-    check_locked_package(root.path(), "pkg.lock", &entry.into(), &mut errors);
+    check_locked_package(root.path(), "pkg.lock", &entry.into(), None, &mut errors);
     // Privileged builds can still read mode-zero files and must reject the stale hash.
     assert_eq!(errors.len(), 1);
     assert_eq!(errors[0].code, prpl_diag::code::E033);

@@ -1,0 +1,6 @@
+fn copy_of(xs: int[]): int[] {
+    let mut out = fill(len(xs), -1)
+    for i in 0..len(xs) { out[i] = xs[i] }
+    return out
+}
+print(copy_of([3, 4, 5]))

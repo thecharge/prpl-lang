@@ -203,6 +203,29 @@ pub fn builtin_capability(file: &str, line: usize, cap: &str, name: &str) -> Dia
     )
 }
 
+/// Explain when a parent package withholds a capability that a dependency needs.
+pub fn parent_restricted_capability(
+    file: &str,
+    line: usize,
+    cap: &str,
+    path: &str,
+    parent: &str,
+    dep: &str,
+) -> Diagnostic {
+    let setting = match cap.split_once(':') {
+        Some((key, level)) => format!("{key} = \"{level}\""),
+        None => format!("{cap} = true"),
+    };
+    Diagnostic::error(
+        crate::code::E015,
+        file,
+        line,
+        format!("{parent} does not allow {cap}, and {dep} needs it"),
+        format!("Package '{parent}' withholds '{cap}' required by '{dep}' for {path}."),
+        format!("Set {setting} under [capabilities] in {parent}'s pkg.toml."),
+    )
+}
+
 /// Freestanding WebAssembly cannot import host input or filesystem services.
 pub fn freestanding_builtin(file: &str, line: usize, name: &str) -> Diagnostic {
     Diagnostic::error(

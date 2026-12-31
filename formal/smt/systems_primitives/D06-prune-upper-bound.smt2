@@ -1,0 +1,10 @@
+; Exact top-k pruning valid if true score has certified upper bound; stable ID tie-break.
+(set-option :timeout 10000)
+(declare-const score Int)
+(declare-const upper Int)
+(declare-const cut Int)
+(declare-const id Int)
+(declare-const thresholdID Int)
+(assert (and (<= score upper) (or (< upper cut) (and (= upper cut) (> id thresholdID)))))
+(assert  (not (not (or (> score cut) (and (= score cut) (< id thresholdID))))))
+(check-sat)

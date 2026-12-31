@@ -1,0 +1,11 @@
+; SAT: u32 flattened dispatch can wrap to an apparently in-range index unless host validates grid arithmetic. This is a contract example, not a confirmed dispatcher defect.
+(set-option :timeout 10000)
+(declare-const gx Int)
+(declare-const gy Int)
+(declare-const idx Int)
+(declare-const wrapped Int)
+(declare-const n Int)
+(assert (and (= gx 65535) (= gy 1025) (= idx (* gx 64 gy)) (= wrapped (mod idx 4294967296)) (= n 10000000) (>= idx n)))
+(assert (< wrapped n))
+(check-sat)
+(get-model)

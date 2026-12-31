@@ -70,3 +70,20 @@ pub fn disallowed_license(
         "Replace the package or add an audited [licenses] exception with reason.",
     )
 }
+
+/// Unmatched license exception warning.
+pub fn unmatched_license_exception(
+    source: impl Into<String>,
+    source_line: usize,
+    package: &str,
+    license: &str,
+) -> Diagnostic {
+    Diagnostic::warning(
+        crate::code::W001,
+        source,
+        source_line,
+        format!("license exception for '{package}' ({license}) matched no dependency"),
+        "No resolved dependency matches this [licenses.exceptions] entry.",
+        "Remove the unused exception or check its package name and license.",
+    )
+}

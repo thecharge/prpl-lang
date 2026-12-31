@@ -1,0 +1,17 @@
+@unit
+test `stream fused matches eager across boundaries` {
+    assert(stream_eager(1, 0, 1) == stream_fused(1, 0, 1))
+    assert(stream_eager(32, 5, 1) == stream_fused(32, 5, 1))
+    assert(stream_eager(256, 1021, 1) == stream_fused(256, 1021, 1))
+    assert(stream_eager(0, 0, 1) == -1)
+    assert(stream_fused(0, 0, 1) == -1)
+}
+
+@unit
+test `graph csr matches dense scan across components` {
+    assert(graph_scan(1, 0, 1) == graph_csr(1, 0, 1))
+    assert(graph_scan(31, 31, 9) == graph_csr(31, 31, 9))
+    assert(graph_scan(33, 29, 15) == graph_csr(33, 29, 15))
+    assert(graph_scan(128, 7, 12) == graph_csr(128, 7, 12))
+    assert(graph_csr(33, -1, 1) == -1)
+}

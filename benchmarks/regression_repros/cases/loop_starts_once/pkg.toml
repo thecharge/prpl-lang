@@ -1,0 +1,5 @@
+[package]
+name = "loop_starts_once"
+version = "1.0.0"
+level = 2
+license = "MIT"

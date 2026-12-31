@@ -1,0 +1,12 @@
+; Subslice base rebasing equivalent to parent indexing and in bounds.
+(set-option :timeout 10000)
+(declare-const n Int)
+(declare-const k Int)
+(declare-const i Int)
+(declare-const o Int)
+(declare-const s Int)
+(declare-const w Int)
+(declare-const L Int)
+(assert (and (<= 0 k) (< k n) (<= 0 i) (< i (- n k)) (>= o 0) (> w 0) (>= s w) (<= (+ o (* (- n 1) s) w) L)))
+(assert  (not (and (= (+ (+ o (* k s)) (* i s)) (+ o (* (+ k i) s))) (<= (+ o (* (+ k i) s) w) L))))
+(check-sat)

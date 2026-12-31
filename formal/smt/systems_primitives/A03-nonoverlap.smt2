@@ -1,0 +1,10 @@
+; Distinct mutable element intervals do not overlap.
+(set-option :timeout 10000)
+(declare-const i Int)
+(declare-const j Int)
+(declare-const o Int)
+(declare-const s Int)
+(declare-const w Int)
+(assert (and (<= 0 i) (< i j) (> w 0) (>= s w)))
+(assert  (not (<= (+ o (* i s) w) (+ o (* j s)))))
+(check-sat)

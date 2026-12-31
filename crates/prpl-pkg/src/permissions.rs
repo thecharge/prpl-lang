@@ -34,6 +34,31 @@ impl Operation {
                 .with_span(Some(span)),
         )
     }
+
+    fn denied_with_blocker(
+        &self,
+        file: &str,
+        grants: &Capabilities,
+        own_grants: &Capabilities,
+        dep_name: &str,
+        blocker: Option<&str>,
+    ) -> Option<Diagnostic> {
+        let cap = self.capability?;
+        if grants.permits(cap) {
+            return None;
+        }
+        if own_grants.permits(cap)
+            && let Some(parent) = blocker
+        {
+            return Some(
+                prpl_diag::imports::parent_restricted_capability(
+                    file, self.line, cap, &self.name, parent, dep_name,
+                )
+                .with_span(self.span),
+            );
+        }
+        self.denied(file, Some(grants))
+    }
 }
 
 fn imports(program: &Program) -> impl Iterator<Item = Operation> + '_ {
@@ -139,11 +164,16 @@ pub struct Import {
 
 #[derive(Default)]
 struct Policy {
+    name: String,
     grants: Option<Capabilities>,
     restrictions: BTreeMap<String, Capabilities>,
     sources: Vec<(String, Vec<Operation>)>,
     children: Vec<(PathBuf, Option<Capabilities>)>,
 }
+
+const ALL_CAPABILITIES: [&str; 8] = [
+    "fs:read", "fs:write", "net", "exec", "env", "ffi", "gpu", "stage",
+];
 
 /// Collect the requested operations once. Decide them after every path to
 /// every package is known, including imports that reused a cached module.
@@ -154,6 +184,17 @@ impl Policies {
     /// Establish the package's own ceiling and declared dependency limits.
     pub fn register(&mut self, owner: &Path, settings: &RuntimeSettings) {
         let policy = self.0.entry(owner.to_owned()).or_default();
+        policy.name = settings
+            .package
+            .as_ref()
+            .and_then(|p| p.name.clone())
+            .or_else(|| {
+                owner
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .map(ToOwned::to_owned)
+            })
+            .unwrap_or_else(|| "root".to_owned());
         policy.grants = Some(settings.capabilities.clone());
         policy.restrictions = settings
             .dependencies
@@ -188,12 +229,13 @@ impl Policies {
     /// The worklist only removes permissions. It reaches a fixed point even
     /// on invalid cyclic input, with no dependence on the traversal order.
     pub fn finish(self) -> Vec<Diagnostic> {
-        let mut effective: BTreeMap<_, _> = self
+        let mut effective: BTreeMap<&PathBuf, Capabilities> = self
             .0
             .iter()
             .filter_map(|(owner, p)| Some((owner, p.grants.clone()?)))
             .collect();
-        let mut pending: VecDeque<_> = effective.keys().copied().collect();
+        let mut blockers: BTreeMap<(&PathBuf, &'static str), &PathBuf> = BTreeMap::new();
+        let mut pending: VecDeque<&PathBuf> = effective.keys().copied().collect();
         while let Some(owner) = pending.pop_front() {
             let grants = effective[owner].clone();
             for (child, restriction) in &self.0[owner].children {
@@ -205,18 +247,55 @@ impl Policies {
                     next = next.intersection(cap);
                 }
                 if next != *current {
+                    record_blockers(&mut blockers, owner, child, current, &next);
                     *current = next;
                     pending.push_back(child);
                 }
             }
         }
+        self.collect_denials(&effective, &blockers)
+    }
+
+    fn collect_denials(
+        &self,
+        effective: &BTreeMap<&PathBuf, Capabilities>,
+        blockers: &BTreeMap<(&PathBuf, &'static str), &PathBuf>,
+    ) -> Vec<Diagnostic> {
         let mut errors = Vec::new();
         for (owner, grants) in effective {
-            for (file, uses) in &self.0[owner].sources {
-                errors.extend(uses.iter().filter_map(|op| op.denied(file, Some(&grants))));
+            let policy = &self.0[*owner];
+            let own_grants = policy.grants.as_ref().unwrap_or(grants);
+            for (file, uses) in &policy.sources {
+                for op in uses {
+                    let blocker_name = op
+                        .capability
+                        .and_then(|cap| blockers.get(&(owner, cap)))
+                        .and_then(|b| self.0.get(*b))
+                        .map(|p| p.name.as_str());
+                    if let Some(diag) =
+                        op.denied_with_blocker(file, grants, own_grants, &policy.name, blocker_name)
+                    {
+                        errors.push(diag);
+                    }
+                }
             }
         }
         errors
+    }
+}
+
+fn record_blockers<'a>(
+    blockers: &mut BTreeMap<(&'a PathBuf, &'static str), &'a PathBuf>,
+    owner: &'a PathBuf,
+    child: &'a PathBuf,
+    before: &Capabilities,
+    after: &Capabilities,
+) {
+    for cap in ALL_CAPABILITIES {
+        if before.permits(cap) && !after.permits(cap) {
+            let root_blocker = blockers.get(&(owner, cap)).copied().unwrap_or(owner);
+            blockers.entry((child, cap)).or_insert(root_blocker);
+        }
     }
 }
 

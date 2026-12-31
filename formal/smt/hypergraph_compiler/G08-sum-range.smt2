@@ -1,0 +1,10 @@
+; Even conservative n vertices per query, total fits signed i64.
+(set-option :timeout 15000)
+(declare-const n Int)
+(declare-const q Int)
+(declare-const v Int)
+(declare-const k Int)
+(declare-const sum Int)
+(assert (and (<= 1 n 262144) (<= 1 q 4096) (<= 0 v) (< v n) (<= 0 k) (< k (* n q)) (<= 0 sum (* k n))))
+(assert (not (and (<= (+ sum (+ v 1)) (* (+ k 1) n)) (<= (+ sum (+ v 1)) 281474976710656))))
+(check-sat)

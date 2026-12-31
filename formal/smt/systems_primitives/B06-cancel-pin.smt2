@@ -1,0 +1,10 @@
+; Cancellation request is not completion; pending device/IO pin blocks reclaim.
+(set-option :timeout 10000)
+(declare-const pins Int)
+(declare-const submitted Bool)
+(declare-const completed Bool)
+(declare-const cancel Bool)
+(declare-const reclaim Bool)
+(assert (and (>= pins 0) (=> (and submitted (not completed)) (> pins 0)) (= reclaim (= pins 0))))
+(assert  (not (=> (and submitted cancel (not completed)) (not reclaim))))
+(check-sat)

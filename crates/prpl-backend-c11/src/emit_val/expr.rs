@@ -970,7 +970,9 @@ impl ValEmitter<'_> {
             let _ = writeln!(lam_buf, "    (void)prpl_v_{pname};");
         }
         let saved_result = self.result_array.take();
+        let saved_fmark = self.fn_arena_mark.take();
         self.emit_block(&mut lam_buf, body, 1, true);
+        self.fn_arena_mark = saved_fmark;
         self.result_array = saved_result;
         lam_buf.push_str("    g_prpl_call_depth = _prpl_cd;\n    return pv_null();\n}\n\n");
 

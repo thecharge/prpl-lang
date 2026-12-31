@@ -90,6 +90,8 @@ pub struct DeltaAddedEdge {
 pub struct CsrVerifyReport {
     /// Whether `PackedCsrGraph` passed lossless bijection and revision checks against `SQLite`.
     pub passed: bool,
+    /// Verification status (`"ok"`, `"unpopulated_store"`, or `"mismatch"`).
+    pub status: String,
     /// Active `SQLite` authority revision token.
     pub db_revision: String,
     /// Node count verified in both `SQLite` and CSR.
@@ -425,11 +427,22 @@ pub fn verify_csr_parity(store: &SqliteHyperGraph) -> io::Result<CsrVerifyReport
         .query_row("SELECT COUNT(*) FROM incidence", [], |r| r.get(0))
         .map_err(sqlite_to_io)?;
     let expected_inc = usize::try_from(sql_inc_count).unwrap_or(0);
-    let passed = csr.node_edge_entries.len() == expected_inc
+    let unpopulated = csr.node_ids.is_empty();
+    let passed = !unpopulated
+        && csr.node_edge_entries.len() == expected_inc
         && csr.edge_node_entries.len() == expected_inc
         && csr.edge_kinds.len() == csr.edge_ids.len();
+    let status = if unpopulated {
+        "unpopulated_store"
+    } else if passed {
+        "ok"
+    } else {
+        "mismatch"
+    }
+    .to_string();
     Ok(CsrVerifyReport {
         passed,
+        status,
         db_revision: csr.db_revision.clone(),
         nodes: csr.node_ids.len(),
         edges: csr.edge_ids.len(),

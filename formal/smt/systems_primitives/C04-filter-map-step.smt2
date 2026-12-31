@@ -1,0 +1,10 @@
+; Induction step for filter-map additive reduction when predicate/map are total and pure.
+(set-option :timeout 10000)
+(declare-const orig Int)
+(declare-const fused Int)
+(declare-const value Int)
+(declare-const dst Int)
+(declare-const keep Bool)
+(assert (and (= orig fused) (= dst (* value 3))))
+(assert  (not (= (ite keep (+ orig dst) orig) (ite keep (+ fused (* value 3)) fused))))
+(check-sat)

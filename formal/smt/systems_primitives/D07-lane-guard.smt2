@@ -1,0 +1,10 @@
+; Every executed guarded work item indexes valid logical extent.
+(set-option :timeout 10000)
+(declare-const groups Int)
+(declare-const local Int)
+(declare-const group Int)
+(declare-const W Int)
+(declare-const N Int)
+(assert (and (>= N 0) (> W 0) (<= 0 local) (< local W) (<= 0 group) (< group groups) (< (+ (* group W) local) N)))
+(assert  (not (and (<= 0 (+ (* group W) local)) (< (+ (* group W) local) N))))
+(check-sat)

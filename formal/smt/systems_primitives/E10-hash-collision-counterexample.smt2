@@ -1,0 +1,10 @@
+; SAT: hash equality does not imply key equality without collision-free assumption. Exact compare required.
+(set-option :timeout 10000)
+(declare-const keyA Int)
+(declare-const keyB Int)
+(declare-const hashA Int)
+(declare-const hashB Int)
+(assert (and (= hashA hashB) (not (= keyA keyB))))
+(assert true)
+(check-sat)
+(get-model)

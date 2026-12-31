@@ -1,0 +1,10 @@
+; SAT: a proved status without matching IR can authorize a different rewrite.
+(set-option :timeout 15000)
+(declare-const old Int)
+(declare-const new Int)
+(declare-const level Int)
+(declare-const select Bool)
+(assert (and (= level 4) (not (= old new)) (= select (= level 4))))
+(assert select)
+(check-sat)
+(get-model)

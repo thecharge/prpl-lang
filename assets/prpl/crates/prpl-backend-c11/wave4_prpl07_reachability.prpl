@@ -1,0 +1,17 @@
+fn score(a: i8[], b: i8[]): int {
+    return dot_i8(a, b)
+}
+
+fn unused_helper(x: int): int {
+    return x * 3 + 1
+}
+
+test `uses_dot` {
+    let a: i8[] = fill(8, 2)
+    let b: i8[] = fill(8, 3)
+    assert(score(a, b) == 48)
+}
+
+test `unrelated` {
+    assert(2 + 2 == 4)
+}

@@ -1,0 +1,14 @@
+[package]
+name = "audit_cases"
+version = "0.1.0"
+level = 2
+license = "MIT"
+description = "PRPL alpha.8.8 audit regression fixtures"
+
+[capabilities]
+fs = "none"
+net = false
+exec = false
+env = false
+ffi = false
+gpu = false

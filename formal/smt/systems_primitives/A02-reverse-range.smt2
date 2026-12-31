@@ -1,0 +1,11 @@
+; Negative stride canonicalization preserves bounds.
+(set-option :timeout 10000)
+(declare-const n Int)
+(declare-const i Int)
+(declare-const o Int)
+(declare-const s Int)
+(declare-const w Int)
+(declare-const L Int)
+(assert (and (> n 0) (<= 0 i) (< i n) (> w 0) (>= s w) (>= (- o (* (- n 1) s)) 0) (<= (+ o w) L)))
+(assert  (not (and (<= 0 (- o (* i s))) (<= (+ (- o (* i s)) w) L))))
+(check-sat)

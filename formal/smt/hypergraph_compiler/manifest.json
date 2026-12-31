@@ -1,0 +1,226 @@
+[
+  {
+    "id": "H01-all-facets-congruence",
+    "expected": "unsat",
+    "scope": "universal local contract",
+    "description": "Deterministic query with same complete ordered inputs has same output (one DAG induction step).",
+    "file": "H01-all-facets-congruence.smt2"
+  },
+  {
+    "id": "H02-omitted-inline-body",
+    "expected": "sat",
+    "scope": "universal local contract",
+    "description": "SAT: unchanged ABI does not imply unchanged inlined caller output.",
+    "file": "H02-omitted-inline-body.smt2"
+  },
+  {
+    "id": "H03-key-profile",
+    "expected": "unsat",
+    "scope": "universal local contract",
+    "description": "Artifact reuse requires compiler, target, flags and semantic profile match.",
+    "file": "H03-key-profile.smt2"
+  },
+  {
+    "id": "H04-fail-closed",
+    "expected": "unsat",
+    "scope": "universal local contract",
+    "description": "PROVED evidence, exact plan/context and sound rule are jointly necessary.",
+    "file": "H04-fail-closed.smt2"
+  },
+  {
+    "id": "H05-stale-proof",
+    "expected": "sat",
+    "scope": "universal local contract",
+    "description": "SAT: a proved status without matching IR can authorize a different rewrite.",
+    "file": "H05-stale-proof.smt2"
+  },
+  {
+    "id": "H06-any-tail-invalidation",
+    "expected": "unsat",
+    "scope": "universal local contract",
+    "description": "Any changed prerequisite invalidates a computation edge; not AND of changed tails.",
+    "file": "H06-any-tail-invalidation.smt2"
+  },
+  {
+    "id": "H07-wrong-and",
+    "expected": "sat",
+    "scope": "universal local contract",
+    "description": "SAT: using all-tail AND for invalidation misses a changed prerequisite.",
+    "file": "H07-wrong-and.smt2"
+  },
+  {
+    "id": "H08-no-score-authorization",
+    "expected": "unsat",
+    "scope": "universal local contract",
+    "description": "Vector rank cannot itself authorize a rewrite.",
+    "file": "H08-no-score-authorization.smt2"
+  },
+  {
+    "id": "H09-cutoff-propagation",
+    "expected": "unsat",
+    "scope": "universal local contract",
+    "description": "Red-green cutoff is on exact semantic output equality, not just a source-facet guess.",
+    "file": "H09-cutoff-propagation.smt2"
+  },
+  {
+    "id": "S01-domain",
+    "expected": "unsat",
+    "scope": "universal local contract",
+    "description": "Every source element is nonnegative and fits signed-i64.",
+    "file": "S01-domain.smt2"
+  },
+  {
+    "id": "S02-weight",
+    "expected": "unsat",
+    "scope": "universal local contract",
+    "description": "Map is total and bounded on exact input domain.",
+    "file": "S02-weight.smt2"
+  },
+  {
+    "id": "S03-stable-filter-map",
+    "expected": "unsat",
+    "scope": "universal local contract",
+    "description": "One induction step: ordered filter-map-sum in eager and fused plans returns same next sum.",
+    "file": "S03-stable-filter-map.smt2"
+  },
+  {
+    "id": "S04-accum-range",
+    "expected": "unsat",
+    "scope": "universal local contract",
+    "description": "All prefixes and total fit i64, even if every element is selected.",
+    "file": "S04-accum-range.smt2"
+  },
+  {
+    "id": "S05-capacity",
+    "expected": "unsat",
+    "scope": "universal local contract",
+    "description": "Filter writes at most once per input; capacity n suffices.",
+    "file": "S05-capacity.smt2"
+  },
+  {
+    "id": "S06-strength-rem-bits",
+    "expected": "unsat",
+    "scope": "universal local contract",
+    "description": "For nonnegative admitted values, exact signed remainder by powers of two equals mask.",
+    "file": "S06-strength-rem-bits.smt2"
+  },
+  {
+    "id": "S07-negative-rem-counterexample",
+    "expected": "sat",
+    "scope": "universal local contract",
+    "description": "SAT: signed remainder is not unconditional mask.",
+    "file": "S07-negative-rem-counterexample.smt2"
+  },
+  {
+    "id": "S08-checked-double-negation",
+    "expected": "sat",
+    "scope": "universal local contract",
+    "description": "SAT: removing double negation can erase an intermediate checked overflow for INT64_MIN.",
+    "file": "S08-checked-double-negation.smt2"
+  },
+  {
+    "id": "S09-negation-admitted",
+    "expected": "unsat",
+    "scope": "universal local contract",
+    "description": "Double negation is valid when intermediate negation fits.",
+    "file": "S09-negation-admitted.smt2"
+  },
+  {
+    "id": "S10-subexpression-trap",
+    "expected": "sat",
+    "scope": "universal local contract",
+    "description": "SAT: (x+1)-(x+1) simplification erases overflowing operand evaluation under checked semantics.",
+    "file": "S10-subexpression-trap.smt2"
+  },
+  {
+    "id": "S11-arithmetic-work",
+    "expected": "unsat",
+    "scope": "universal local contract",
+    "description": "Eager staging performs positive temporary element traffic; fused generator-reduction needs no intermediate arrays under admitted schedule.",
+    "file": "S11-arithmetic-work.smt2"
+  },
+  {
+    "id": "G01-scan-induction",
+    "expected": "unsat",
+    "scope": "universal local contract",
+    "description": "All n and seeds: suffix predicate is exact topological recurrence for OR-invalidation hyperedges.",
+    "file": "G01-scan-induction.smt2"
+  },
+  {
+    "id": "G02-exact-reverse-incidence",
+    "expected": "unsat",
+    "scope": "universal local contract",
+    "description": "CSR child interval for u contains exactly all heads whose prerequisite is u.",
+    "file": "G02-exact-reverse-incidence.smt2"
+  },
+  {
+    "id": "G03-edge-locality",
+    "expected": "unsat",
+    "scope": "universal local contract",
+    "description": "Every dependency is forward and confined to its 32-node component.",
+    "file": "G03-edge-locality.smt2"
+  },
+  {
+    "id": "G04-degree-bound",
+    "expected": "unsat",
+    "scope": "universal local contract",
+    "description": "CSR degree is nonnegative and at most 31.",
+    "file": "G04-degree-bound.smt2"
+  },
+  {
+    "id": "G05-offset-prefix",
+    "expected": "unsat",
+    "scope": "universal local contract",
+    "description": "CSR prefix is monotone, bounded and fits i64.",
+    "file": "G05-offset-prefix.smt2"
+  },
+  {
+    "id": "G06-queue-unique",
+    "expected": "unsat",
+    "scope": "universal local contract",
+    "description": "Mark-before-enqueue of new distinct component vertex keeps queue within 32; uniqueness premise.",
+    "file": "G06-queue-unique.smt2"
+  },
+  {
+    "id": "G07-epoch",
+    "expected": "unsat",
+    "scope": "universal local contract",
+    "description": "Unique nonzero epoch safely avoids clearing marks; no wrap.",
+    "file": "G07-epoch.smt2"
+  },
+  {
+    "id": "G08-sum-range",
+    "expected": "unsat",
+    "scope": "universal local contract",
+    "description": "Even conservative n vertices per query, total fits signed i64.",
+    "file": "G08-sum-range.smt2"
+  },
+  {
+    "id": "G09-bfs-sound-step",
+    "expected": "unsat",
+    "scope": "universal local contract",
+    "description": "BFS discovery preserves reachability under exact adjacency.",
+    "file": "G09-bfs-sound-step.smt2"
+  },
+  {
+    "id": "G10-closed-set-step",
+    "expected": "unsat",
+    "scope": "universal local contract",
+    "description": "Induction along arbitrary path in a closed marked set proves completeness.",
+    "file": "G10-closed-set-step.smt2"
+  },
+  {
+    "id": "G11-lost-incidence-counterexample",
+    "expected": "sat",
+    "scope": "universal local contract",
+    "description": "SAT: an omitted reverse incidence edge makes cached dependency reachability unsound.",
+    "file": "G11-lost-incidence-counterexample.smt2"
+  },
+  {
+    "id": "G12-symbolic-five-node-closure",
+    "expected": "unsat",
+    "scope": "bounded symbolic model, 5 nodes",
+    "description": "Independent propagation and Warshall agree on every 5-vertex directed graph, 25 unconstrained edge bits. Scope explicitly bounded.",
+    "file": "G12-symbolic-five-node-closure.smt2"
+  }
+]

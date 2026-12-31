@@ -1,0 +1,48 @@
+use `std/bits`
+use `std/math`
+use `std/time`
+fn a_plain(xs: int[]): int { let mut s = 0
+    for i in 0..200000 { s += xs[i & 4095] & 1023 }
+    return s }
+fn a_xor(xs: int[]): int { let mut s = 0
+    for i in 0..200000 { s += bits.xor(xs[i & 4095], i) & 1023 }
+    return s }
+fn a_clz(xs: int[]): int { let mut s = 0
+    for i in 0..200000 { s += bits.clz(xs[i & 4095]) }
+    return s }
+fn a_max(xs: int[]): int { let mut s = 0
+    for i in 0..200000 { s += max([xs[i & 4095] & 1023, 7]) }
+    return s }
+fn a_log(xs: float[]): float { let mut s = 0.0
+    for i in 0..200000 { s += math.log(xs[i & 4095] + 1.0) }
+    return s }
+fn a_exp(xs: float[]): float { let mut s = 0.0
+    for i in 0..200000 { s += math.exp(xs[i & 4095] * 0.0001) }
+    return s }
+fn ms(start: int): float { return float(time.monotonic_ns() - start) / 1000000.0 }
+
+fn main() {
+    let list = for i in 0..4096 { yield i * 1000003 }
+    let fl = for i in 0..4096 { yield float(i) }
+    let mut c = 0
+    let mut f = 0.0
+    let mut at = time.monotonic_ns()
+    for _ in 0..20 { c += a_plain(list) }
+    print(`plain {ms(at)}`)
+    at = time.monotonic_ns()
+    for _ in 0..20 { c += a_xor(list) }
+    print(`xor {ms(at)}`)
+    at = time.monotonic_ns()
+    for _ in 0..20 { c += a_clz(list) }
+    print(`clz {ms(at)}`)
+    at = time.monotonic_ns()
+    for _ in 0..20 { c += a_max(list) }
+    print(`max {ms(at)}`)
+    at = time.monotonic_ns()
+    for _ in 0..20 { f += a_log(fl) }
+    print(`log {ms(at)}`)
+    at = time.monotonic_ns()
+    for _ in 0..20 { f += a_exp(fl) }
+    print(`exp {ms(at)}`)
+    print(c, f)
+}

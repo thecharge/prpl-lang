@@ -81,4 +81,5 @@ catalog! {
     F008, Fault, "Memory ran out outside every memory boundary.", "S-ERR-7";
     F009, Fault, "Runtime array shapes did not match.", "S-ERR-7";
     F010, Fault, "Invalid regular expression or pattern limit exceeded.", "S-ERR-7";
+    F011, Fault, "Platform sandbox or Landlock enforcement failed.", "S-ERR-7";
 }

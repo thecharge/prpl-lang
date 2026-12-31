@@ -1,0 +1,19 @@
+use `std/mem`
+
+fn work(k: int): int[] {
+    let numbers = for i in 0..100 { yield i * k }
+    return numbers
+}
+
+fn main() {
+    let mut sum = 0
+    for k in 0..5000 {
+        let list = mem.limit(16<KB>) { return work(k) } or exit `no`
+        sum += list[99]
+    }
+    let mut kept: int[] = []
+    for k in 0..5000 {
+        kept = mem.limit(16<KB>) { return work(k) } or exit `no_keep`
+    }
+    print(`{sum} {kept[99]}`)
+}

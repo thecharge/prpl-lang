@@ -90,6 +90,61 @@ run_stage_smt18() {
     echo "Z3 21/21 SMT-LIB2 proofs verified in parallel."
 }
 
+run_smt_manifest() {
+    local suite_dir="$1"
+    local expect_unsat="$2"
+    local expect_sat="$3"
+    local label="$4"
+    local jobs="${PRPL_SMT_JOBS:-8}"
+    local manifest_lines
+    manifest_lines="$(python3 -B -c '
+import json, pathlib, sys
+d = pathlib.Path(sys.argv[1])
+want_u, want_s = int(sys.argv[2]), int(sys.argv[3])
+entries = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
+u = sum(1 for e in entries if e["expected"] == "unsat")
+s = sum(1 for e in entries if e["expected"] == "sat")
+assert u == want_u and s == want_s and u + s == len(entries), (u, s, len(entries))
+for e in entries:
+    print(e["expected"], str(d / e["file"]))
+up = d / "upstream"
+if up.is_dir():
+    files = sorted(up.glob("*.smt2"))
+    assert len(files) == 15, f"expected 15 upstream proofs, got {len(files)}"
+    for p in files:
+        exp = "sat" if p.name.startswith("04_") else "unsat"
+        print(exp, str(p))
+' "$suite_dir" "$expect_unsat" "$expect_sat")"
+    if (( has_local_solvers )); then
+        printf '%s\n' "$manifest_lines" | xargs -P "$jobs" -n 2 bash -c '
+            set -euo pipefail
+            want="$1"; path="$2"
+            got="$(z3 "$path" | awk "/^(sat|unsat|unknown)$/{print; exit}")"
+            test "$got" = "$want" || { echo "FAIL: ${path} got \"$got\", want \"$want\"" >&2; exit 1; }
+        ' _
+    else
+        printf '%s\n' "$manifest_lines" | docker run --rm -i --network none --label "$release_label" \
+            -v "$root:/workspace:ro" "$toolchain_image" \
+            xargs -P "$jobs" -n 2 bash -c '
+                set -euo pipefail
+                want="$1"; path="$2"
+                got="$(z3 "/workspace/${path}" | awk "/^(sat|unsat|unknown)$/{print; exit}")"
+                test "$got" = "$want" || { echo "FAIL: ${path} got \"$got\", want \"$want\"" >&2; exit 1; }
+            ' _
+    fi
+    echo "$label"
+}
+
+run_stage_smt_systems_primitives() {
+    run_smt_manifest "formal/smt/systems_primitives" 51 4 \
+        "Z3 systems_primitives: 55/55 SMT-LIB2 obligations verified (51/51 UNSAT, 4/4 SAT)."
+}
+
+run_stage_smt_hypergraph_compiler() {
+    run_smt_manifest "formal/smt/hypergraph_compiler" 25 7 \
+        "Z3 hypergraph_compiler: 47/47 SMT-LIB2 obligations verified (25/25 UNSAT, 7/7 SAT Annex H + 15/15 upstream HyperVec replay)."
+}
+
 run_stage_async_reactor() {
     if (( has_local_quint )); then
         quint typecheck "$root/formal/quint/async_reactor.qnt"
@@ -106,12 +161,14 @@ run_stage_async_reactor() {
 run_stage_adapter >"$log_dir/adapter.log" 2>&1 & pid_adapter=$!
 run_stage_alethe >"$log_dir/alethe.log" 2>&1 & pid_alethe=$!
 run_stage_smt18 >"$log_dir/smt18.log" 2>&1 & pid_smt18=$!
+run_stage_smt_systems_primitives >"$log_dir/smt_sysprim.log" 2>&1 & pid_smt_sysprim=$!
+run_stage_smt_hypergraph_compiler >"$log_dir/smt_hypergraph.log" 2>&1 & pid_smt_hypergraph=$!
 python3 -B formal/ir-val/validate_refinement.py >"$log_dir/alive2.log" 2>&1 & pid_alive2=$!
 python3 -B formal/quint/verify_quint.py >"$log_dir/quint.log" 2>&1 & pid_quint=$!
 run_stage_async_reactor >"$log_dir/async_reactor.log" 2>&1 & pid_async=$!
 
-stages=(adapter alethe smt18 alive2 quint async_reactor)
-pids=("$pid_adapter" "$pid_alethe" "$pid_smt18" "$pid_alive2" "$pid_quint" "$pid_async")
+stages=(adapter alethe smt18 smt_sysprim smt_hypergraph alive2 quint async_reactor)
+pids=("$pid_adapter" "$pid_alethe" "$pid_smt18" "$pid_smt_sysprim" "$pid_smt_hypergraph" "$pid_alive2" "$pid_quint" "$pid_async")
 status=0
 for i in "${!stages[@]}"; do
     name="${stages[$i]}"
