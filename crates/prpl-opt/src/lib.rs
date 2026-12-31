@@ -25,7 +25,7 @@ pub use cost_model::{
     TargetKind, WorkloadShape, analyze_restartable_block, check_static_budget,
     plan_dictionary_column, select_specialization,
 };
-pub use egraph::{EClassId, EGraph, ENode, saturate_int_expr};
+pub use egraph::{EClassId, EGraph, ENode, saturate_int_expr, saturate_int_expr_with_ranges};
 #[cfg(not(target_arch = "wasm32"))]
 pub use facts::load_hypergraph_summaries;
 pub use facts::{

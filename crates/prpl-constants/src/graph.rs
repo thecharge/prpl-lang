@@ -125,6 +125,36 @@ pub const EDGE_IDX_CI_WORKFLOW: &str = "idx:ci_workflow";
 pub const EDGE_IDX_TEST_SPAWN: &str = "idx:test_spawn";
 /// Edge kind for C11 blocking I/O calls under `pthread_mutex_lock` (`idx:c11_lock_io`).
 pub const EDGE_IDX_C11_LOCK_IO: &str = "idx:c11_lock_io";
+/// Relative path to typed security boundary validator rules (`Gate #2`).
+pub const VALIDATORS_TOML_REL: &str = "security/validators.toml";
+/// Relative path to typed 8-backend semantic parity matrix (`Gate #4`).
+pub const PARITY_MATRIX_TOML_REL: &str = "tooling/standards/parity_matrix.toml";
+/// Relative path to typed performance telemetry baselines (`Gate #8`).
+pub const PERF_BASELINES_TOML_REL: &str = "benchmarks/perf_baselines.toml";
+/// Edge kind for security boundary entry points (`idx:sec_entry`).
+pub const EDGE_IDX_SEC_ENTRY: &str = "idx:sec_entry";
+/// Edge kind for indexed call edges used in boundary dominance (`idx:call`).
+pub const EDGE_IDX_CALL: &str = "idx:call";
+/// Edge kind for security boundary validators (`idx:sec_validator`).
+pub const EDGE_IDX_SEC_VALIDATOR: &str = "idx:sec_validator";
+/// Edge kind for security boundary sinks (`idx:sec_sink`).
+pub const EDGE_IDX_SEC_SINK: &str = "idx:sec_sink";
+/// Edge kind for parity matrix features (`idx:feature`).
+pub const EDGE_IDX_FEATURE: &str = "idx:feature";
+/// Edge kind for backend parity runs (`run:parity`).
+pub const EDGE_RUN_PARITY: &str = "run:parity";
+/// Edge kind for C11 preprocessor guards (`idx:c11_ifdef`).
+pub const EDGE_IDX_C11_IFDEF: &str = "idx:c11_ifdef";
+/// Edge kind for embedded C11 hazards (`idx:c11_embed_hazard`).
+pub const EDGE_IDX_C11_EMBED_HAZARD: &str = "idx:c11_embed_hazard";
+/// Edge kind for embedded chip ASan/UBSan + `nm -u` verification runs (`run:embedded_chip`).
+pub const EDGE_RUN_EMBEDDED_CHIP: &str = "run:embedded_chip";
+/// Edge kind for static codegen guardrails (`idx:codegen_guard`).
+pub const EDGE_IDX_CODEGEN_GUARD: &str = "idx:codegen_guard";
+/// Edge kind for performance baseline observations (`obs:perf_baseline`).
+pub const EDGE_OBS_PERF_BASELINE: &str = "obs:perf_baseline";
+/// Edge kind for performance run observations (`obs:perf_run`).
+pub const EDGE_OBS_PERF_RUN: &str = "obs:perf_run";
 /// Rust IR enum types checked for exhaustive `match` handling (`Gate #1`).
 pub const IR_MATCH_ENUMS: &[&str] = &["PirStmt", "PirExpr", "TypeExpr", "Stmt", "Expr", "SsaOp"];
 /// C11 blocking I/O functions forbidden while holding a `pthread_mutex_lock` (`Gate #7b`).

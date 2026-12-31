@@ -343,6 +343,16 @@ fn check_triage_plans(store: &SqliteHyperGraph) {
             QueryFactory::SQL_FN_TRIAGE_STATS,
             &[&EDGE_IDX_FN.as_bytes(), &EDGE_IDX_DECL_RAW.as_bytes()],
         ),
+        (
+            "SQL_THREE_SLOT_EDGES_BY_KIND",
+            QueryFactory::SQL_THREE_SLOT_EDGES_BY_KIND,
+            &[&b"run:parity".as_slice()],
+        ),
+        (
+            "SQL_TWO_SLOT_EDGE_SAMPLES_BY_KIND",
+            QueryFactory::SQL_TWO_SLOT_EDGE_SAMPLES_BY_KIND,
+            &[&b"obs:perf_baseline".as_slice()],
+        ),
     ];
     for &(name, sql, params) in cases {
         check_plan(store, name, sql, params);

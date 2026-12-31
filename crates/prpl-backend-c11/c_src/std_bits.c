@@ -1,20 +1,87 @@
 // The standard library masks counts, including rotations by zero.
-static prpl_val_t pv_bit_count(const char *method, uint64_t bits) {
-    int64_t count = 0;
-    if (strcmp(method, "popcount") == 0) {
-        while (bits != 0) {
-            bits &= bits - 1;
-            ++count;
-        }
-    } else {
-        bool leading = strcmp(method, "clz") == 0;
-        uint64_t mask = leading ? ((uint64_t)1 << 63) : 1;
-        while (mask != 0 && (bits & mask) == 0) {
-            mask = leading ? mask >> 1 : mask << 1;
-            ++count;
-        }
+static int64_t prpl_bits_popcount(uint64_t bits) {
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(PRPL_BITS_FORCE_SWAR)
+    return (int64_t)__builtin_popcountll((unsigned long long)bits);
+#else
+    bits -= (bits >> 1) & UINT64_C(0x5555555555555555);
+    bits = (bits & UINT64_C(0x3333333333333333)) + ((bits >> 2) & UINT64_C(0x3333333333333333));
+    bits = (bits + (bits >> 4)) & UINT64_C(0x0f0f0f0f0f0f0f0f);
+    return (int64_t)((bits * UINT64_C(0x0101010101010101)) >> 56);
+#endif
+}
+
+static int64_t prpl_bits_clz(uint64_t bits) {
+    if (bits == 0)
+        return 64;
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(PRPL_BITS_FORCE_SWAR)
+    return (int64_t)__builtin_clzll((unsigned long long)bits);
+#else
+    int64_t n = 0;
+    if ((bits & UINT64_C(0xffffffff00000000)) == 0) {
+        n += 32;
+        bits <<= 32;
     }
-    return pv_int(count);
+    if ((bits & UINT64_C(0xffff000000000000)) == 0) {
+        n += 16;
+        bits <<= 16;
+    }
+    if ((bits & UINT64_C(0xff00000000000000)) == 0) {
+        n += 8;
+        bits <<= 8;
+    }
+    if ((bits & UINT64_C(0xf000000000000000)) == 0) {
+        n += 4;
+        bits <<= 4;
+    }
+    if ((bits & UINT64_C(0xc000000000000000)) == 0) {
+        n += 2;
+        bits <<= 2;
+    }
+    if ((bits & UINT64_C(0x8000000000000000)) == 0)
+        n += 1;
+    return n;
+#endif
+}
+
+static int64_t prpl_bits_ctz(uint64_t bits) {
+    if (bits == 0)
+        return 64;
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(PRPL_BITS_FORCE_SWAR)
+    return (int64_t)__builtin_ctzll((unsigned long long)bits);
+#else
+    int64_t n = 0;
+    if ((bits & UINT64_C(0x00000000ffffffff)) == 0) {
+        n += 32;
+        bits >>= 32;
+    }
+    if ((bits & UINT64_C(0x000000000000ffff)) == 0) {
+        n += 16;
+        bits >>= 16;
+    }
+    if ((bits & UINT64_C(0x00000000000000ff)) == 0) {
+        n += 8;
+        bits >>= 8;
+    }
+    if ((bits & UINT64_C(0x000000000000000f)) == 0) {
+        n += 4;
+        bits >>= 4;
+    }
+    if ((bits & UINT64_C(0x0000000000000003)) == 0) {
+        n += 2;
+        bits >>= 2;
+    }
+    if ((bits & UINT64_C(0x0000000000000001)) == 0)
+        n += 1;
+    return n;
+#endif
+}
+
+static prpl_val_t pv_bit_count(const char *method, uint64_t bits) {
+    if (strcmp(method, "popcount") == 0)
+        return pv_int(prpl_bits_popcount(bits));
+    if (strcmp(method, "clz") == 0)
+        return pv_int(prpl_bits_clz(bits));
+    return pv_int(prpl_bits_ctz(bits));
 }
 
 static prpl_val_t pv_carry_result(bool add, uint64_t a, uint64_t b, int argc,

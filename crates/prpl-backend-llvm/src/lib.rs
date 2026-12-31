@@ -10,7 +10,10 @@ pub mod ir_emit;
 pub mod wasm_freestanding;
 
 pub use imports::parse_wasm_imports;
-pub use ir_emit::{can_emit_llvm_fn, emit_typed_llvm_ir, emit_typed_llvm_ir_with_pco};
+pub use ir_emit::{
+    can_emit_llvm_fn, emit_typed_llvm_ir, emit_typed_llvm_ir_with_ledger,
+    emit_typed_llvm_ir_with_pco,
+};
 
 use prpl_backend::toolchain;
 use prpl_backend::{BackendAdapter, TargetCap, TargetCapabilities};
@@ -225,6 +228,19 @@ pub fn emit_llvm_ir_with_pco(
     out.push_str("; memory-backend = \"tree\"\n");
     out.push_str("!0 = !{!\"llvm.loop.vectorize.enable\", i1 true}\n");
     Ok((out, ledger))
+}
+
+/// Emit canonical LLVM IR (`.ll`) strictly gated by an explicit [`prpl_opt::PcoLedger`].
+pub fn emit_llvm_ir_with_ledger(
+    module: &PirModule,
+    target_triple: &str,
+    ledger: &prpl_opt::PcoLedger,
+) -> Result<String, String> {
+    pir_verify(module)?;
+    let mut out = ir_emit::emit_typed_llvm_ir_with_ledger(module, Some(target_triple), ledger);
+    out.push_str("; memory-backend = \"tree\"\n");
+    out.push_str("!0 = !{!\"llvm.loop.vectorize.enable\", i1 true}\n");
+    Ok(out)
 }
 
 /// Compile a verified [`PirModule`] to WebAssembly via LLVM (`zig cc`), enforcing

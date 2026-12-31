@@ -120,11 +120,11 @@ impl UnboxedSig {
     }
 
     pub(super) fn is_mut_scalar(&self, idx: usize) -> bool {
-        self.mut_params.get(idx).copied().unwrap_or(false)
+        self.mut_params.get(idx) == Some(&true)
             && self
                 .params
                 .get(idx)
-                .is_some_and(|(_, ty)| ty.list_accessor().is_none())
+                .is_some_and(|(_, t)| t.list_accessor().is_none())
     }
 }
 
@@ -148,15 +148,15 @@ fn candidate_signature(f: &PirFn, overloaded_bases: &BTreeSet<String>) -> Option
     let params = f
         .params
         .iter()
-        .map(|(name, ty)| {
-            let ty = UTy::from_ty(ty)?;
-            (ty != UTy::Void).then(|| (name.clone(), ty))
+        .map(|(n, ty)| {
+            UTy::from_ty(ty)
+                .filter(|&u| u != UTy::Void)
+                .map(|u| (n.clone(), u))
         })
         .collect::<Option<Vec<_>>>()?;
-    let mut_params = vec![false; params.len()];
     Some(UnboxedSig {
+        mut_params: vec![false; params.len()],
         params,
-        mut_params,
         ret,
         allocates_locals: false,
     })
@@ -311,7 +311,16 @@ fn check_stmt(
             check_expr(cond, env, sigs, consts, allocs) == Some(UTy::Bool)
         }
         PirStmt::Expr(e) => check_expr(e, env, sigs, consts, allocs).is_some(),
-        _ => false,
+        PirStmt::Let { array: Some(_), .. }
+        | PirStmt::LetPattern { .. }
+        | PirStmt::LoadCsv { .. }
+        | PirStmt::AssignTarget { .. }
+        | PirStmt::ForRecordList { .. }
+        | PirStmt::CapFor { .. }
+        | PirStmt::Defer(_)
+        | PirStmt::Yield(_)
+        | PirStmt::MemLimit { .. }
+        | PirStmt::Exit(_) => false,
     }
 }
 
@@ -319,26 +328,20 @@ fn is_numeric(ty: UTy) -> bool {
     matches!(ty, UTy::Int | UTy::Float)
 }
 
-fn is_addable(ty: UTy) -> bool {
-    matches!(ty, UTy::Int | UTy::Float | UTy::Text)
-}
-
-fn is_eq_scalar(ty: UTy) -> bool {
-    matches!(ty, UTy::Int | UTy::Float | UTy::Bool | UTy::Text)
-}
-
 pub(super) fn check_binary_ty(op: BinOp, lt: UTy, rt: UTy) -> Option<UTy> {
     if lt != rt {
         return None;
     }
     if op == BinOp::Add {
-        return is_addable(lt).then_some(lt);
+        return matches!(lt, UTy::Int | UTy::Float | UTy::Text).then_some(lt);
     }
     match op {
         BinOp::Sub | BinOp::Mul if is_numeric(lt) => Some(lt),
         BinOp::Div if lt == UTy::Float => Some(UTy::Float),
         BinOp::Rem | BinOp::Bit(_) if lt == UTy::Int => Some(UTy::Int),
-        BinOp::Eq | BinOp::Ne if is_eq_scalar(lt) => Some(UTy::Bool),
+        BinOp::Eq | BinOp::Ne if matches!(lt, UTy::Int | UTy::Float | UTy::Bool | UTy::Text) => {
+            Some(UTy::Bool)
+        }
         BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge if is_numeric(lt) => Some(UTy::Bool),
         BinOp::And | BinOp::Or if lt == UTy::Bool => Some(UTy::Bool),
         _ => None,
@@ -433,6 +436,9 @@ fn check_call(
     consts: &BTreeMap<String, ModuleConst>,
     allocs: &mut bool,
 ) -> Option<UTy> {
+    if let Some(ty) = algo::check_extremum_call(callee, args, env, sigs, consts, allocs) {
+        return Some(ty);
+    }
     let types = args
         .iter()
         .map(|arg| check_expr(arg, env, sigs, consts, allocs))
@@ -490,7 +496,7 @@ pub(super) fn emit_native_body(
     f: &PirFn,
     sig: &UnboxedSig,
     all_sigs: &BTreeMap<String, UnboxedSig>,
-    module_consts: &BTreeMap<String, ModuleConst>,
+    consts: &BTreeMap<String, ModuleConst>,
     external: bool,
 ) {
     let needs_cd = lists::calls_user_fn(&f.body, all_sigs);
@@ -501,37 +507,25 @@ pub(super) fn emit_native_body(
     let mut mut_scalars = Vec::new();
     for (idx, (pname, pty)) in sig.params.iter().enumerate() {
         if sig.is_mut_scalar(idx) {
-            let _ = writeln!(
-                out,
-                "    {} prpl_uv_{pname} = *prpl_up_{pname};",
-                pty.c_type()
-            );
+            let ct = pty.c_type();
+            let _ = writeln!(out, "    {ct} prpl_uv_{pname} = *prpl_up_{pname};");
             mut_scalars.push(pname.clone());
         }
         let _ = writeln!(out, "    (void)prpl_uv_{pname};");
     }
-    let needs_mark = sig.allocates_locals
-        && !matches!(
-            sig.ret,
-            UTy::Text | UTy::IntList | UTy::FloatList | UTy::BoolList | UTy::TextList
-        );
+    let needs_mark =
+        sig.allocates_locals && sig.ret != UTy::Text && sig.ret.list_accessor().is_none();
     if needs_mark {
         let _ = writeln!(out, "    prpl_arena_mark_t _umark = prpl_arena_save();");
     }
     let mut mutated = BTreeSet::new();
     bounds::collect_mutated_vars(&f.body, &mut mutated);
     let (mut const_lens, mut var_bounds) = (BTreeMap::new(), BTreeMap::new());
-    consts::seed_const_facts(
-        module_consts,
-        &f.params,
-        &f.body,
-        &mut const_lens,
-        &mut var_bounds,
-    );
+    consts::seed_const_facts(consts, &f.params, &f.body, &mut const_lens, &mut var_bounds);
     let mut env: BTreeMap<String, UTy> = sig.params.iter().cloned().collect();
     let mut ctx = UEmitCtx {
         sigs: all_sigs,
-        module_consts,
+        module_consts: consts,
         ret: sig.ret,
         has_mark: needs_mark,
         has_cd: needs_cd,
@@ -550,21 +544,14 @@ pub(super) fn emit_native_body(
     ctx.emit_block(&mut body, &f.body, &mut env, 1);
     out.push_str(&ctx.declarations);
     out.push_str(&body);
-    ctx.emit_writebacks(out, "    ");
-    if needs_mark {
-        let _ = writeln!(out, "    prpl_arena_rewind(_umark);");
-    }
-    if needs_cd {
-        let _ = writeln!(out, "    g_prpl_call_depth = _prpl_cd;");
-    }
-    let fallback_ret = match sig.ret {
+    ctx.emit_epilogue(out, "    ");
+    if let Some(expr) = match sig.ret {
         UTy::Int => Some("INT64_C(0)"),
         UTy::Float => Some("0.0"),
         UTy::Bool => Some("false"),
         UTy::Text => Some("prpl_utext_from_cstr(\"\")"),
         UTy::Void | UTy::FloatList | UTy::IntList | UTy::BoolList | UTy::TextList => None,
-    };
-    if let Some(expr) = fallback_ret {
+    } {
         let _ = writeln!(out, "    return {expr};");
     }
     let _ = writeln!(out, "}}");
@@ -600,7 +587,7 @@ impl UEmitCtx<'_> {
             || self
                 .sym_lens
                 .get(bname)
-                .is_some_and(|blen| self.sym_loop_vars.get(iname) == Some(blen))
+                .is_some_and(|l| self.sym_loop_vars.get(iname) == Some(l))
     }
 
     pub(super) fn vec_data_ptr(&self, bname: &str) -> String {
@@ -610,17 +597,21 @@ impl UEmitCtx<'_> {
             format!("prpl_uv_{bname}.data")
         }
     }
-}
 
-impl UEmitCtx<'_> {
     pub(super) fn fresh(&mut self, p: &str) -> String {
         self.tmp_id += 1;
         format!("_{p}{}", self.tmp_id)
     }
 
-    fn emit_writebacks(&self, out: &mut String, pad: &str) {
+    fn emit_epilogue(&self, out: &mut String, pad: &str) {
         for name in &self.mut_scalars {
             let _ = writeln!(out, "{pad}*prpl_up_{name} = prpl_uv_{name};");
+        }
+        if self.has_mark {
+            let _ = writeln!(out, "{pad}prpl_arena_rewind(_umark);");
+        }
+        if self.has_cd {
+            let _ = writeln!(out, "{pad}g_prpl_call_depth = _prpl_cd;");
         }
     }
 
@@ -646,13 +637,7 @@ impl UEmitCtx<'_> {
         env: &BTreeMap<String, UTy>,
     ) {
         let Some(e) = opt else {
-            self.emit_writebacks(out, pad);
-            if self.has_mark {
-                let _ = writeln!(out, "{pad}prpl_arena_rewind(_umark);");
-            }
-            if self.has_cd {
-                let _ = writeln!(out, "{pad}g_prpl_call_depth = _prpl_cd;");
-            }
+            self.emit_epilogue(out, pad);
             let _ = writeln!(out, "{pad}return;");
             return;
         };
@@ -685,13 +670,7 @@ impl UEmitCtx<'_> {
         let (vc, _) = self.emit_expr(e, env);
         let rv = self.fresh("urv");
         let _ = writeln!(out, "{pad}{} {rv} = {vc};", self.ret.c_type());
-        self.emit_writebacks(out, pad);
-        if self.has_mark {
-            let _ = writeln!(out, "{pad}prpl_arena_rewind(_umark);");
-        }
-        if self.has_cd {
-            let _ = writeln!(out, "{pad}g_prpl_call_depth = _prpl_cd;");
-        }
+        self.emit_epilogue(out, pad);
         let _ = writeln!(out, "{pad}return {rv};");
     }
 
@@ -743,14 +722,8 @@ impl UEmitCtx<'_> {
         } else {
             env.remove(var);
         }
-        bounds::leave_pco_range(
-            self,
-            out,
-            &pad,
-            var,
-            (prev_b, prev_sym, prev_pco),
-            hoisted_ptr,
-        );
+        let saved = (prev_b, prev_sym, prev_pco);
+        bounds::leave_pco_range(self, out, &pad, var, saved, hoisted_ptr);
         let _ = writeln!(out, "{pad}}}");
     }
 
@@ -825,15 +798,9 @@ impl UEmitCtx<'_> {
                 ..
             } => {
                 let (vc, _) = self.emit_expr(value, env);
-                crate::emit_sync::emit_scalar_assignment(
-                    out,
-                    &pad,
-                    &format!("prpl_uv_{name}"),
-                    *op,
-                    &vc,
-                    env.get(name) == Some(&UTy::Int),
-                    *line,
-                );
+                let lhs = format!("prpl_uv_{name}");
+                let is_int = env.get(name) == Some(&UTy::Int);
+                crate::emit_sync::emit_scalar_assignment(out, &pad, &lhs, *op, &vc, is_int, *line);
             }
             PirStmt::AssignTarget {
                 target, op, value, ..
@@ -856,12 +823,8 @@ impl UEmitCtx<'_> {
             | PirStmt::ForEach { .. }
             | PirStmt::While { .. }
             | PirStmt::Forever { .. } => lists::emit_loop_stmt(self, out, &pad, stmt, env, indent),
-            PirStmt::Stop => {
-                let _ = writeln!(out, "{pad}break;");
-            }
-            PirStmt::Skip => {
-                let _ = writeln!(out, "{pad}continue;");
-            }
+            PirStmt::Stop => drop(writeln!(out, "{pad}break;")),
+            PirStmt::Skip => drop(writeln!(out, "{pad}continue;")),
             PirStmt::Return(opt) => self.emit_return(out, &pad, opt.as_ref(), env),
             PirStmt::Print(parts) => lists::emit_print_stmt(self, out, &pad, parts, env),
             PirStmt::Assert {
@@ -870,11 +833,7 @@ impl UEmitCtx<'_> {
                 line,
             } => {
                 let (cc, _) = self.emit_expr(cond, env);
-                let msg = match message {
-                    PirExpr::Text(s) => s.as_str(),
-                    _ => "assertion failed",
-                };
-                let esc = escape_c_str(msg);
+                let esc = escape_c_str(assert_msg(message));
                 let _ = writeln!(
                     out,
                     "{pad}if (!(bool)({cc})) prpl_fault(PRPL_CODE_F001, \"{esc}\", {line});"
@@ -884,7 +843,14 @@ impl UEmitCtx<'_> {
                 let (vc, _) = self.emit_expr(e, env);
                 let _ = writeln!(out, "{pad}(void)({vc});");
             }
-            _ => {}
+            PirStmt::LetPattern { .. }
+            | PirStmt::LoadCsv { .. }
+            | PirStmt::ForRecordList { .. }
+            | PirStmt::CapFor { .. }
+            | PirStmt::Defer(_)
+            | PirStmt::Yield(_)
+            | PirStmt::MemLimit { .. }
+            | PirStmt::Exit(_) => {}
         }
     }
 
@@ -906,6 +872,9 @@ impl UEmitCtx<'_> {
         env: &BTreeMap<String, UTy>,
         line: usize,
     ) -> (String, UTy) {
+        if let Some(res) = algo::emit_extremum_call(self, callee, args, env) {
+            return res;
+        }
         let cargs: Vec<(String, UTy)> = args.iter().map(|a| self.emit_expr(a, env)).collect();
         if let Some(res) = algo::emit_builtin_call(callee, args, &cargs, &self.var_bounds, line) {
             return res;
@@ -988,3 +957,41 @@ impl UEmitCtx<'_> {
 mod alpha86_tests;
 #[cfg(test)]
 mod unboxed_tests;
+
+fn assert_msg(expr: &PirExpr) -> &str {
+    match expr {
+        PirExpr::Text(s) => s.as_str(),
+        PirExpr::Int(_)
+        | PirExpr::Word { .. }
+        | PirExpr::Float(_)
+        | PirExpr::Decimal(_)
+        | PirExpr::Bool(_)
+        | PirExpr::Null
+        | PirExpr::Format(_)
+        | PirExpr::Var(_, _)
+        | PirExpr::List { .. }
+        | PirExpr::RecordLit { .. }
+        | PirExpr::CheckContract { .. }
+        | PirExpr::CheckRecord { .. }
+        | PirExpr::Ternary { .. }
+        | PirExpr::Range { .. }
+        | PirExpr::Field { .. }
+        | PirExpr::FieldExpr { .. }
+        | PirExpr::ListLen(_)
+        | PirExpr::Unary { .. }
+        | PirExpr::Binary { .. }
+        | PirExpr::Call { .. }
+        | PirExpr::MethodCall { .. }
+        | PirExpr::IndirectCall { .. }
+        | PirExpr::Index { .. }
+        | PirExpr::Slice { .. }
+        | PirExpr::As { .. }
+        | PirExpr::Quantity { .. }
+        | PirExpr::CheckRange { .. }
+        | PirExpr::Is { .. }
+        | PirExpr::OrElse { .. }
+        | PirExpr::Lambda { .. }
+        | PirExpr::Spread(_)
+        | PirExpr::ForExpr(_, _) => "assertion failed",
+    }
+}

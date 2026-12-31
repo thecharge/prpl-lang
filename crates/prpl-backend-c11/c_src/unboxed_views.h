@@ -114,3 +114,88 @@ static inline double prpl_uvec_f64_at(prpl_uvec_f64_t vector, int64_t index, int
     int64_t at = pv_resolve_idx(index, vector.len, line);
     return at < 0 ? 0.0 : vector.data[at];
 }
+
+static inline int64_t prpl_umax_i64(int64_t a, int64_t b) { return b > a ? b : a; }
+
+static inline double prpl_umax_f64(double a, double b) { return b > a ? b : a; }
+
+static inline int64_t prpl_umin_i64(int64_t a, int64_t b) { return b < a ? b : a; }
+
+static inline double prpl_umin_f64(double a, double b) { return b < a ? b : a; }
+
+static inline int64_t prpl_ubits_popcount(uint64_t bits) {
+#if defined(__GNUC__) || defined(__clang__)
+    return (int64_t)__builtin_popcountll((unsigned long long)bits);
+#else
+    bits -= (bits >> 1) & UINT64_C(0x5555555555555555);
+    bits = (bits & UINT64_C(0x3333333333333333)) + ((bits >> 2) & UINT64_C(0x3333333333333333));
+    bits = (bits + (bits >> 4)) & UINT64_C(0x0f0f0f0f0f0f0f0f);
+    return (int64_t)((bits * UINT64_C(0x0101010101010101)) >> 56);
+#endif
+}
+
+static inline int64_t prpl_ubits_clz(uint64_t bits) {
+    if (bits == 0)
+        return 64;
+#if defined(__GNUC__) || defined(__clang__)
+    return (int64_t)__builtin_clzll((unsigned long long)bits);
+#else
+    int64_t n = 0;
+    if ((bits & UINT64_C(0xffffffff00000000)) == 0) {
+        n += 32;
+        bits <<= 32;
+    }
+    if ((bits & UINT64_C(0xffff000000000000)) == 0) {
+        n += 16;
+        bits <<= 16;
+    }
+    if ((bits & UINT64_C(0xff00000000000000)) == 0) {
+        n += 8;
+        bits <<= 8;
+    }
+    if ((bits & UINT64_C(0xf000000000000000)) == 0) {
+        n += 4;
+        bits <<= 4;
+    }
+    if ((bits & UINT64_C(0xc000000000000000)) == 0) {
+        n += 2;
+        bits <<= 2;
+    }
+    if ((bits & UINT64_C(0x8000000000000000)) == 0)
+        n += 1;
+    return n;
+#endif
+}
+
+static inline int64_t prpl_ubits_ctz(uint64_t bits) {
+    if (bits == 0)
+        return 64;
+#if defined(__GNUC__) || defined(__clang__)
+    return (int64_t)__builtin_ctzll((unsigned long long)bits);
+#else
+    int64_t n = 0;
+    if ((bits & UINT64_C(0x00000000ffffffff)) == 0) {
+        n += 32;
+        bits >>= 32;
+    }
+    if ((bits & UINT64_C(0x000000000000ffff)) == 0) {
+        n += 16;
+        bits >>= 16;
+    }
+    if ((bits & UINT64_C(0x00000000000000ff)) == 0) {
+        n += 8;
+        bits >>= 8;
+    }
+    if ((bits & UINT64_C(0x000000000000000f)) == 0) {
+        n += 4;
+        bits >>= 4;
+    }
+    if ((bits & UINT64_C(0x0000000000000003)) == 0) {
+        n += 2;
+        bits >>= 2;
+    }
+    if ((bits & UINT64_C(0x0000000000000001)) == 0)
+        n += 1;
+    return n;
+#endif
+}

@@ -1,0 +1,33 @@
+use `std/bits`
+use `std/math`
+
+fn unboxed_clz_max(xs: int[]): int {
+    let mut acc: int = 0
+    let mut best: int = -1000000
+    for i in 0..len(xs) {
+        let v = xs[i]
+        acc = acc + bits.clz(v)
+        best = max([best, v])
+    }
+    return acc * 1000 + best
+}
+
+fn unboxed_log_exp(xs: float[]): float {
+    let mut acc: float = 0.0
+    let mut best: float = -1.0e9
+    for i in 0..len(xs) {
+        let v = xs[i]
+        let e = math.exp(v)
+        let l = math.log(e)
+        acc = acc + l
+        best = max([best, e])
+    }
+    return acc + best
+}
+
+fn main() {
+    let ints = [0, 1, 2, 255, 65536, -1]
+    let floats = [0.0, 0.5, 1.0, 2.0, -0.25]
+    print(unboxed_clz_max(ints))
+    print(unboxed_log_exp(floats))
+}

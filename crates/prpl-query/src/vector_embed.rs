@@ -115,10 +115,11 @@ pub fn embed_function_struct(
         hasher.update(tok.as_bytes());
         hasher.update(b"\x1f");
         let h = fnv1a_32(tok.as_bytes());
-        let b1 = (h as usize) % 32;
+        let b1 = crate::fastrange::fast_range32(h, 32) as usize;
         raw[b1] += 1.0;
         if let Some(pb) = prev_bucket {
-            let b2 = 32 + ((pb * 31 + b1) % 16);
+            let bigram_hash = crate::fastrange::mix64(((pb as u64) << 8) ^ (b1 as u64));
+            let b2 = 32 + crate::fastrange::fast_range_usize(bigram_hash, 16);
             raw[b2] += 0.75;
         }
         prev_bucket = Some(b1);

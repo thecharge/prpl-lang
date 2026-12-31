@@ -1,6 +1,7 @@
 //! Statement, loop, defer, pattern-binding, and control-flow lowering for `ValEmitter`.
 
 mod cap_effects;
+mod collection_update;
 mod dot_pair;
 mod nested;
 use nested::StoreCheck;
@@ -162,25 +163,6 @@ fn set_item_can_borrow(item: &PirExpr) -> bool {
         | PirExpr::Lambda { .. }
         | PirExpr::Spread(_)
         | PirExpr::ForExpr(..) => false,
-    }
-}
-
-fn update_arguments<'a>(
-    target: &str,
-    module: &str,
-    method: &str,
-    args: &'a [PirExpr],
-) -> Option<(Option<&'a PirExpr>, &'a PirExpr)> {
-    let (PirExpr::Var(source, _), rest) = args.split_first()? else {
-        return None;
-    };
-    if source != target {
-        return None;
-    }
-    match (module, method, rest) {
-        ("map" | "std/map", "set", [key, item]) => Some((Some(key), item)),
-        ("set" | "std/set", "add", [item]) if set_item_can_borrow(item) => Some((None, item)),
-        _ => None,
     }
 }
 
@@ -768,59 +750,6 @@ impl ValEmitter<'_> {
             }
             self.emit_bind_pattern(out, pad, pat, &iv);
         }
-    }
-
-    fn emit_collection_update(
-        &mut self,
-        out: &mut String,
-        pad: &str,
-        name: &str,
-        value: &PirExpr,
-    ) -> bool {
-        let PirExpr::MethodCall {
-            receiver,
-            method,
-            args,
-            line,
-            ..
-        } = value
-        else {
-            return false;
-        };
-        let PirExpr::Var(module, _) = receiver.as_ref() else {
-            return false;
-        };
-        if self.is_any_local(module)
-            || !self.is_any_local(name)
-            || args
-                .iter()
-                .any(|a| matches!(a, PirExpr::Spread(_)) || self.may_write_var(a, name))
-        {
-            return false;
-        }
-        let Some((key, item)) = update_arguments(name, module, method, args) else {
-            return false;
-        };
-        let lhs = self.var_ref(name);
-        let saved = self.fresh("site");
-        let _ = writeln!(out, "{pad}int {saved} = prpl_allocation_site({line});");
-        if let Some(key) = key {
-            let mark = self.fresh("mm");
-            let _ = writeln!(out, "{pad}prpl_arena_mark_t {mark} = prpl_arena_save();");
-            let key_slot = self.fresh("key");
-            let key = self.emit_expr(out, key, pad);
-            let _ = writeln!(out, "{pad}prpl_val_t {key_slot} = {key};");
-            let item = self.emit_expr(out, item, pad);
-            let _ = writeln!(
-                out,
-                "{pad}{lhs} = pv_map_update_reclaim({lhs}, {key_slot}, {item}, true, {mark});"
-            );
-        } else {
-            let item = self.emit_expr(out, item, pad);
-            let _ = writeln!(out, "{pad}{lhs} = pv_set_update({lhs}, {item}, true);");
-        }
-        let _ = writeln!(out, "{pad}prpl_allocation_site({saved});");
-        true
     }
 
     fn emit_assign_set(&mut self, out: &mut String, pad: &str, name: &str, value: &PirExpr) {

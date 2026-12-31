@@ -1,0 +1,60 @@
+# Security boundary dominance policy enforced by Gate #2 (`gate_security_boundary_dominance`).
+#
+# Defines entry points, trusted validators, restricted sinks, and POSIX socket hardening
+# requirements (`SOCK_CLOEXEC` / `MSG_NOSIGNAL`) for validator-deleted BFS over `PackedCsrGraph`.
+
+[boundary]
+entry_prefixes = [
+    "http_handle_",
+    "prpl_stage_handle_",
+    "api_entry_",
+    "sec_entry_",
+]
+entry_names = [
+    "handle_http_request",
+    "handle_stage_request",
+    "dispatch_untrusted_request",
+]
+validator_prefixes = [
+    "validate_",
+    "verify_",
+    "sanitize_",
+    "check_auth",
+    "check_capability",
+    "enforce_sandbox",
+    "prpl_validate_",
+    "prpl_verify_",
+]
+sink_names = [
+    "exec_untrusted",
+    "raw_sql_exec",
+    "open_unconfined",
+    "eval_untrusted",
+    "system",
+    "popen",
+    "dlopen",
+]
+
+[socket_policy]
+enforce_cloexec = true
+enforce_nosignal = true
+socket_fns = ["socket", "accept", "accept4"]
+cloexec_tokens = ["SOCK_CLOEXEC", "FD_CLOEXEC", "O_CLOEXEC"]
+send_fns = ["send", "sendto", "sendmsg"]
+nosignal_tokens = ["MSG_NOSIGNAL", "SO_NOSIGPIPE"]
+# Legacy or non-HTTP socket helpers tracked separately while migration completes.
+exempt_paths = [
+    "runtime/c11/prpl_cluster.c",
+    "runtime/c11/test_cluster.c",
+    "crates/prpl-backend-c11/c_src/std_stage_rpc.c",
+    "crates/prpl-backend-c11/c_src/http_client.c",
+    "crates/prpl-backend-c11/c_src/http_pool.c",
+    "crates/prpl-backend-c11/c_src/http_epoll.c",
+    "crates/prpl-backend-c11/c_src/http_relay.c",
+    "crates/prpl-backend-c11/c_src/http_tls.c",
+    "crates/prpl-backend-c11/c_src/resp_server.c",
+    "crates/prpl-backend-c11/c_src/async_reactor.c",
+    "crates/prpl-backend-c11/c_src/std_db.c",
+    "crates/prpl-backend-c11/c_src/std_net.c",
+    "crates/prpl-backend-c11/c_src/time_ntp.c",
+]

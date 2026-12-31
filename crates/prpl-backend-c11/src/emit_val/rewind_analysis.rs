@@ -265,7 +265,17 @@ impl OuterMutation<'_> {
 fn is_mutating_method(method: &str) -> bool {
     matches!(
         method,
-        "push" | "put" | "set" | "get_or_make" | "delete" | "mock" | "mock_down" | "pop" | "run"
+        "push"
+            | "put"
+            | "set"
+            | "add_node"
+            | "add_edge"
+            | "get_or_make"
+            | "delete"
+            | "mock"
+            | "mock_down"
+            | "pop"
+            | "run"
     )
 }
 

@@ -1,0 +1,23 @@
+export fn sq8_dot(a: int[], b: int[]): int {
+    let mut acc: int = 0
+    for i in range(0, len(a)) {
+        acc = acc + a[i] * b[i]
+    }
+    return acc
+}
+
+export fn vec_add_i64(a: int[], b: int[]): int[] {
+    let mut out: int[] = []
+    for i in range(0, len(a)) {
+        out = out.push(a[i] + b[i])
+    }
+    return out
+}
+
+export fn saxpy(alpha: float, x: float[], y: float[]): float[] {
+    let mut out: float[] = []
+    for i in range(0, len(x)) {
+        out = out.push(alpha * x[i] + y[i])
+    }
+    return out
+}

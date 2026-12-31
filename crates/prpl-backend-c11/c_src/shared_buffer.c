@@ -10,8 +10,11 @@ static uint32_t prpl_buffer_width(uint32_t kind) {
     case PRPL_V1_F64:
         return 8;
     case PRPL_V1_I32:
+    case PRPL_V1_U32:
+    case PRPL_V1_F32:
         return 4;
     case PRPL_V1_U8:
+    case PRPL_V1_I8:
     case PRPL_V1_UTF8:
         return 1;
     default:

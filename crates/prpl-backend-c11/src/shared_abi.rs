@@ -11,6 +11,8 @@ use std::process::Command;
 pub enum SharedAbiError {
     /// Failed to emit underlying C11 translation unit.
     Emit(String),
+    /// Exported function signature is not supported by the shared C ABI.
+    UnsupportedExport(String),
     /// Failed to write temporary C source file.
     Io(String),
     /// C compiler failed to link the shared library.
@@ -21,19 +23,21 @@ impl std::fmt::Display for SharedAbiError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Emit(msg) => write!(f, "C11 shared emit failed: {msg}"),
+            Self::UnsupportedExport(msg) => write!(f, "unsupported shared export: {msg}"),
             Self::Io(msg) => write!(f, "shared build I/O failed: {msg}"),
             Self::Compile(msg) => write!(f, "shared library link failed: {msg}"),
         }
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum AbiTy {
     Int,
     Float,
     Bool,
     Text,
     IntList,
+    FloatList,
     Void,
 }
 
@@ -45,9 +49,14 @@ impl AbiTy {
             Ty::Bool => Some(Self::Bool),
             Ty::Text | Ty::Unknown => Some(Self::Text),
             Ty::List(inner) if matches!(inner.as_ref(), Ty::Int) => Some(Self::IntList),
+            Ty::List(inner) if matches!(inner.as_ref(), Ty::Float) => Some(Self::FloatList),
             Ty::Void => Some(Self::Void),
             _ => None,
         }
+    }
+
+    const fn is_list(self) -> bool {
+        matches!(self, Self::IntList | Self::FloatList)
     }
 
     const fn c_param_type(self) -> &'static str {
@@ -57,7 +66,15 @@ impl AbiTy {
             Self::Bool => "bool",
             Self::Text => "const char *",
             Self::IntList => "const int32_t *",
+            Self::FloatList => "const double *",
             Self::Void => "void",
+        }
+    }
+
+    const fn c_view_param_type(self) -> &'static str {
+        match self {
+            Self::IntList | Self::FloatList => "const prpl_view *",
+            _ => self.c_param_type(),
         }
     }
 
@@ -67,6 +84,7 @@ impl AbiTy {
             Self::Float => "double",
             Self::Bool => "bool",
             Self::Text => "char *",
+            Self::FloatList => "prpl_status",
             Self::Void => "void",
         }
     }
@@ -76,13 +94,36 @@ fn c_sig(f: &PirFn) -> Option<(Vec<(String, AbiTy)>, AbiTy)> {
     let mut params = Vec::with_capacity(f.params.len());
     for (name, ty) in &f.params {
         let abi = AbiTy::from_ty(ty)?;
-        if matches!(abi, AbiTy::Void | AbiTy::IntList) {
+        if matches!(abi, AbiTy::Void | AbiTy::IntList | AbiTy::FloatList) {
             return None;
         }
         params.push((name.clone(), abi));
     }
     let ret = AbiTy::from_ty(&f.ret)?;
+    if matches!(ret, AbiTy::FloatList) {
+        return None;
+    }
     Some((params, ret))
+}
+
+fn resolve_export_sig(f: &PirFn) -> Result<(Vec<(String, AbiTy)>, AbiTy), SharedAbiError> {
+    let mut params = Vec::with_capacity(f.params.len());
+    for (name, ty) in &f.params {
+        let Some(abi) = AbiTy::from_ty(ty).filter(|a| !matches!(a, AbiTy::Void)) else {
+            return Err(SharedAbiError::UnsupportedExport(format!(
+                "function `{}` parameter `{name}` has unsupported shared ABI type `{ty:?}`",
+                f.name
+            )));
+        };
+        params.push((name.clone(), abi));
+    }
+    let Some(ret) = AbiTy::from_ty(&f.ret) else {
+        return Err(SharedAbiError::UnsupportedExport(format!(
+            "function `{}` return type `{:?}` is unsupported by the shared ABI",
+            f.name, f.ret
+        )));
+    };
+    Ok((params, ret))
 }
 
 fn format_param_list(params: &[(String, AbiTy)], ret: AbiTy) -> String {
@@ -149,7 +190,7 @@ fn emit_wrapper_return(out: &mut String, ret: AbiTy) {
             out.push_str("    prpl_arena_rewind(_mark);\n");
             out.push_str("    return _out;\n");
         }
-        AbiTy::Void => {
+        AbiTy::FloatList | AbiTy::Void => {
             out.push_str("    (void)_ok_call;\n");
             out.push_str("    (void)_ret;\n");
             out.push_str("    prpl_arena_rewind(_mark);\n");
@@ -163,7 +204,7 @@ const fn fault_sentinel(ret: AbiTy) -> &'static str {
         AbiTy::Float => "return 0.0;",
         AbiTy::Bool => "return false;",
         AbiTy::Text => "return NULL;",
-        AbiTy::Int | AbiTy::IntList => "return 0;",
+        AbiTy::Int | AbiTy::IntList | AbiTy::FloatList => "return 0;",
     }
 }
 
@@ -190,7 +231,7 @@ fn emit_wrapper_args(out: &mut String, f: &PirFn, params: &[(String, AbiTy)]) {
                     "        _argv[{idx}] = pv_text({name} ? prpl_rt_strdup({name}) : \"\");"
                 );
             }
-            AbiTy::IntList | AbiTy::Void => {}
+            AbiTy::IntList | AbiTy::FloatList | AbiTy::Void => {}
         }
     }
     let _ = writeln!(
@@ -239,6 +280,167 @@ fn emit_wrapper(out: &mut String, f: &PirFn, params: &[(String, AbiTy)], ret: Ab
     out.push_str("    g_prpl_unwind = _frame.prev;\n");
     emit_wrapper_return(out, ret);
     out.push_str("}\n\n");
+}
+
+fn format_view_param_list(params: &[(String, AbiTy)], ret: AbiTy) -> String {
+    let mut parts: Vec<String> = params
+        .iter()
+        .map(|(name, ty)| {
+            let cty = ty.c_view_param_type();
+            if cty.ends_with('*') {
+                format!("{cty}{name}")
+            } else {
+                format!("{cty} {name}")
+            }
+        })
+        .collect();
+    match ret {
+        AbiTy::Int => parts.push("int64_t *out_result".to_owned()),
+        AbiTy::Float => parts.push("double *out_result".to_owned()),
+        AbiTy::Bool => parts.push("bool *out_result".to_owned()),
+        AbiTy::Text => parts.push("char **out_result".to_owned()),
+        AbiTy::IntList | AbiTy::FloatList => {
+            parts.push("prpl_view *out".to_owned());
+            parts.push("uint64_t *out_len".to_owned());
+        }
+        AbiTy::Void => {}
+    }
+    if parts.is_empty() {
+        return "void".to_owned();
+    }
+    parts.join(", ")
+}
+
+fn emit_view_validation(out: &mut String, params: &[(String, AbiTy)], ret: AbiTy) {
+    let mut list_names = Vec::new();
+    for (name, ty) in params {
+        if ty.is_list() {
+            let want_float = matches!(ty, AbiTy::FloatList);
+            let _ = writeln!(
+                out,
+                "    _st = prpl_view_validate_input({name}, {want_float});\n    if (_st != PRPL_V1_OK) return _st;"
+            );
+            list_names.push(name.as_str());
+        }
+    }
+    match ret {
+        AbiTy::Int | AbiTy::Float | AbiTy::Bool | AbiTy::Text => {
+            out.push_str("    if (!out_result) return PRPL_V1_INVALID;\n");
+        }
+        AbiTy::IntList | AbiTy::FloatList => {
+            let want_float = matches!(ret, AbiTy::FloatList);
+            out.push_str("    if (!out_len) return PRPL_V1_INVALID;\n");
+            if list_names.is_empty() {
+                let _ = writeln!(
+                    out,
+                    "    _st = prpl_view_validate_output(out, {want_float}, NULL, 0);"
+                );
+            } else {
+                let joined = list_names.join(", ");
+                let _ = writeln!(
+                    out,
+                    "    const prpl_view *_in_views[] = {{ {joined} }};\n    _st = prpl_view_validate_output(out, {want_float}, _in_views, {});",
+                    list_names.len()
+                );
+            }
+            out.push_str("    if (_st != PRPL_V1_OK) return _st;\n");
+        }
+        AbiTy::Void => {}
+    }
+}
+
+fn emit_view_call_args(out: &mut String, f: &PirFn, params: &[(String, AbiTy)]) {
+    if params.is_empty() {
+        let _ = writeln!(out, "        _ret = prpl_fn_{}(NULL, 0, NULL);", f.name);
+        return;
+    }
+    let _ = writeln!(out, "        prpl_val_t _argv[{}];", params.len());
+    for (idx, (name, ty)) in params.iter().enumerate() {
+        let conv = match ty {
+            AbiTy::Int => format!("pv_int({name})"),
+            AbiTy::Float => format!("pv_float({name})"),
+            AbiTy::Bool => format!("pv_bool({name})"),
+            AbiTy::Text => format!("pv_text({name} ? prpl_rt_strdup({name}) : \"\")"),
+            AbiTy::IntList => format!("prpl_view_to_int_list({name})"),
+            AbiTy::FloatList => format!("prpl_view_to_float_list({name})"),
+            AbiTy::Void => "pv_null()".to_owned(),
+        };
+        let _ = writeln!(out, "        _argv[{idx}] = {conv};");
+    }
+    let _ = writeln!(
+        out,
+        "        _ret = prpl_fn_{}(NULL, {}, _argv);",
+        f.name,
+        params.len()
+    );
+}
+
+fn emit_view_store_result(out: &mut String, ret: AbiTy) {
+    match ret {
+        AbiTy::Int => {
+            out.push_str(
+                "        if (_ret.tag == PV_INT) { *out_result = _ret.as.i; } else { _st = PRPL_V1_INVALID; }\n",
+            );
+        }
+        AbiTy::Float => {
+            out.push_str(
+                "        if (_ret.tag == PV_FLOAT) { *out_result = _ret.as.f; } else if (_ret.tag == PV_INT) { *out_result = (double)_ret.as.i; } else { _st = PRPL_V1_INVALID; }\n",
+            );
+        }
+        AbiTy::Bool => out.push_str("        *out_result = pv_truthy(_ret);\n"),
+        AbiTy::Text => {
+            out.push_str("        const char *_s = pv_to_str(_ret);\n");
+            out.push_str("        size_t _n = strlen(_s);\n");
+            out.push_str("        char *_copy = (char *)malloc(_n + 1u);\n");
+            out.push_str("        if (_copy) { memcpy(_copy, _s, _n + 1u); *out_result = _copy; } else { _st = PRPL_V1_ALLOCATION; }\n");
+        }
+        AbiTy::IntList => {
+            out.push_str("        _st = prpl_view_from_int_list(_ret, out, out_len);\n");
+        }
+        AbiTy::FloatList => {
+            out.push_str("        _st = prpl_view_from_float_list(_ret, out, out_len);\n");
+        }
+        AbiTy::Void => out.push_str("        (void)_ret;\n"),
+    }
+}
+
+fn emit_view_wrapper(
+    c: &mut String,
+    header: &mut String,
+    f: &PirFn,
+    params: &[(String, AbiTy)],
+    ret: AbiTy,
+) {
+    let plist = format_view_param_list(params, ret);
+    let sig = format!("prpl_status {}({plist})", f.name);
+    let _ = writeln!(header, "{sig};");
+    let _ = writeln!(c, "PRPL_EXPORT {sig} {{");
+    c.push_str("    prpl_shared_clear_fault();\n");
+    c.push_str("    prpl_status _st = PRPL_V1_OK;\n");
+    emit_view_validation(c, params, ret);
+    c.push_str(
+        "    if (!prpl_try_init()) { prpl_shared_set_init_fault(); return PRPL_V1_FAULT; }\n",
+    );
+    c.push_str("    prpl_arena_mark_t _mark = prpl_arena_save();\n");
+    c.push_str("    prpl_mem_budget_t *_budget = g_prpl_mem;\n");
+    c.push_str("    int _depth = g_prpl_otel_depth;\n");
+    c.push_str("    prpl_unwind_frame_t _frame = {0};\n");
+    c.push_str("    _frame.prev = g_prpl_unwind;\n");
+    c.push_str("    prpl_enter_frame(&_frame);\n");
+    c.push_str("    prpl_val_t _ret = pv_null();\n");
+    c.push_str("    if (setjmp(_frame.jb) == 0) {\n");
+    emit_view_call_args(c, f, params);
+    emit_view_store_result(c, ret);
+    c.push_str("    } else {\n");
+    c.push_str("        prpl_shared_record_fault();\n");
+    c.push_str("        g_prpl_in_fault = false;\n");
+    c.push_str("        g_prpl_mem = _budget;\n");
+    c.push_str("        g_prpl_otel_depth = _depth;\n");
+    c.push_str("        _st = prpl_last_status();\n");
+    c.push_str("    }\n");
+    c.push_str("    g_prpl_unwind = _frame.prev;\n");
+    c.push_str("    prpl_arena_rewind(_mark);\n");
+    c.push_str("    return _st;\n}\n\n");
 }
 
 fn emit_buffer_wrapper(c: &mut String, header: &mut String, f: &PirFn) {
@@ -301,16 +503,19 @@ pub fn emit_shared_c_and_header(
         if !use_all && !exported_names.iter().any(|n| n == &f.name) {
             continue;
         }
+        let (params, ret) = resolve_export_sig(f)?;
         emit_buffer_wrapper(&mut c_out, &mut hdr, f);
-        if let Some((params, ret)) = c_sig(f) {
-            emit_wrapper(&mut c_out, f, &params, ret);
+        if let Some((scalar_params, scalar_ret)) = c_sig(f) {
+            emit_wrapper(&mut c_out, f, &scalar_params, scalar_ret);
             let _ = writeln!(
                 hdr,
                 "{} {}({});",
-                ret.c_ret_type(),
+                scalar_ret.c_ret_type(),
                 f.name,
-                format_param_list(&params, ret)
+                format_param_list(&scalar_params, scalar_ret)
             );
+        } else {
+            emit_view_wrapper(&mut c_out, &mut hdr, f, &params, ret);
         }
     }
     hdr.push_str("\n#ifdef __cplusplus\n}\n#endif\n\n");

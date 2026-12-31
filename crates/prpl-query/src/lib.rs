@@ -4,6 +4,7 @@
 
 pub mod crate_test_cache;
 pub mod evidence;
+pub mod fastrange;
 pub mod graph;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod hypervec_analysis;

@@ -5,6 +5,8 @@ Dense linear algebra: `solve`, `det`, `norm`, `cholesky`, `qr`, `svd`, `lstsq`, 
 ## When to use
 
 Use `std/linalg` to solve linear systems and matrix factorizations.
+For SIMD `i8` dot products, use the built-in `dot_i8(a, b)`.
+For dense vector or matrix products, use `num.dot` or `num.matmul` in `std/num`.
 
 ## Capability and target support
 

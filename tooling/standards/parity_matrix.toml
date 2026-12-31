@@ -1,0 +1,53 @@
+# Multi-backend semantic parity matrix enforced by Gate #4 (`gate_backend_parity_matrix`).
+#
+# Every indexed feature with recorded `run:parity` observations must cover all required
+# backends with `COUNT(DISTINCT output_sha) == 1`.
+
+[parity]
+required_backends = [
+    "vm-tree",
+    "vm-slab",
+    "c11-o0",
+    "c11-o3",
+    "llvm",
+    "cranelift",
+    "wasm",
+    "embedded-rv32",
+]
+require_recorded_runs = false
+
+[[features]]
+id = "core.arithmetic"
+backends = ["vm-tree", "vm-slab", "c11-o0", "c11-o3", "llvm", "cranelift", "wasm", "embedded-rv32"]
+
+[[features]]
+id = "core.control_flow"
+backends = ["vm-tree", "vm-slab", "c11-o0", "c11-o3", "llvm", "cranelift", "wasm", "embedded-rv32"]
+
+[[features]]
+id = "core.records"
+backends = ["vm-tree", "vm-slab", "c11-o0", "c11-o3", "llvm", "cranelift", "wasm", "embedded-rv32"]
+
+[[features]]
+id = "core.enums"
+backends = ["vm-tree", "vm-slab", "c11-o0", "c11-o3", "llvm", "cranelift", "wasm", "embedded-rv32"]
+
+[[features]]
+id = "core.collections"
+backends = ["vm-tree", "vm-slab", "c11-o0", "c11-o3", "llvm", "cranelift", "wasm", "embedded-rv32"]
+
+[[features]]
+id = "std.math"
+backends = ["vm-tree", "vm-slab", "c11-o0", "c11-o3", "llvm", "cranelift", "wasm"]
+
+[[features]]
+id = "std.text"
+backends = ["vm-tree", "vm-slab", "c11-o0", "c11-o3", "llvm", "cranelift", "wasm", "embedded-rv32"]
+
+[[features]]
+id = "std.json"
+backends = ["vm-tree", "vm-slab", "c11-o0", "c11-o3", "llvm", "cranelift", "wasm"]
+
+[[features]]
+id = "std.http"
+backends = ["vm-tree", "vm-slab", "c11-o0", "c11-o3", "llvm", "cranelift"]

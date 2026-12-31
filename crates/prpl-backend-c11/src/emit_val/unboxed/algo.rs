@@ -4,6 +4,30 @@ use super::{UEmitCtx, UTy, UnboxedSig, check_expr};
 use prpl_pir::PirExpr;
 use std::collections::BTreeMap;
 
+fn check_scalar_method(
+    mod_name: &str,
+    method: &str,
+    arg_tys: &[UTy],
+    allocs: &mut bool,
+) -> Option<UTy> {
+    match (mod_name, method) {
+        ("text", "byte_len") if arg_tys == [UTy::Text] => Some(UTy::Int),
+        ("text", "byte_at") if arg_tys == [UTy::Text, UTy::Int] => Some(UTy::Int),
+        ("text", "slice") if arg_tys == [UTy::Text, UTy::Int, UTy::Int] => {
+            *allocs = true;
+            Some(UTy::Text)
+        }
+        ("bits", "and" | "or" | "xor" | "shl" | "shr" | "wrap_add" | "wrap_sub" | "wrap_mul")
+            if arg_tys == [UTy::Int, UTy::Int] =>
+        {
+            Some(UTy::Int)
+        }
+        ("bits", "not" | "clz" | "ctz" | "popcount") if arg_tys == [UTy::Int] => Some(UTy::Int),
+        ("math", "log" | "exp") if matches!(arg_tys, [UTy::Float | UTy::Int]) => Some(UTy::Float),
+        _ => None,
+    }
+}
+
 pub(super) fn check_method_call(
     receiver: &PirExpr,
     method: &str,
@@ -20,21 +44,9 @@ pub(super) fn check_method_call(
     for a in args {
         arg_tys.push(check_expr(a, env, sigs, consts, allocs)?);
     }
-    match (mod_name.as_str(), method) {
-        ("text", "byte_len") if arg_tys == [UTy::Text] => Some(UTy::Int),
-        ("text", "byte_at") if arg_tys == [UTy::Text, UTy::Int] => Some(UTy::Int),
-        ("text", "slice") if arg_tys == [UTy::Text, UTy::Int, UTy::Int] => {
-            *allocs = true;
-            Some(UTy::Text)
-        }
-        ("bits", "and" | "or" | "xor" | "shl" | "shr" | "wrap_add" | "wrap_sub" | "wrap_mul")
-            if arg_tys == [UTy::Int, UTy::Int] =>
-        {
-            Some(UTy::Int)
-        }
-        ("bits", "not") if arg_tys == [UTy::Int] => Some(UTy::Int),
-        ("sort" | "search", _) => check_algo_method(mod_name.as_str(), method, &arg_tys, allocs),
-        _ => None,
+    match mod_name.as_str() {
+        "sort" | "search" => check_algo_method(mod_name.as_str(), method, &arg_tys, allocs),
+        _ => check_scalar_method(mod_name.as_str(), method, &arg_tys, allocs),
     }
 }
 
@@ -94,6 +106,7 @@ pub(super) fn emit_method_expr(
         "search" => emit_search_method(method, &cargs),
         "text" => emit_text_method(method, &cargs),
         "bits" => (emit_bits_method(method, &cargs), UTy::Int),
+        "math" => emit_math_method(method, &cargs),
         _ => ("INT64_C(0)".to_owned(), UTy::Int),
     }
 }
@@ -131,6 +144,9 @@ fn emit_bits_method(method: &str, cargs: &[(String, UTy)]) -> String {
             cargs[0].0, cargs[1].0
         ),
         "not" => format!("((int64_t)(~(uint64_t)({})))", cargs[0].0),
+        "clz" => format!("prpl_ubits_clz((uint64_t)({}))", cargs[0].0),
+        "ctz" => format!("prpl_ubits_ctz((uint64_t)({}))", cargs[0].0),
+        "popcount" => format!("prpl_ubits_popcount((uint64_t)({}))", cargs[0].0),
         "shl" => format!(
             "((int64_t)((uint64_t)({}) << ((uint64_t)({}) & 63u)))",
             cargs[0].0, cargs[1].0
@@ -153,6 +169,67 @@ fn emit_bits_method(method: &str, cargs: &[(String, UTy)]) -> String {
         ),
         _ => "INT64_C(0)".to_owned(),
     }
+}
+
+fn emit_math_method(method: &str, cargs: &[(String, UTy)]) -> (String, UTy) {
+    match method {
+        "log" => (format!("log((double)({}))", cargs[0].0), UTy::Float),
+        "exp" => (format!("exp((double)({}))", cargs[0].0), UTy::Float),
+        _ => ("0.0".to_owned(), UTy::Float),
+    }
+}
+
+pub(super) fn check_extremum_call(
+    callee: &str,
+    args: &[PirExpr],
+    env: &BTreeMap<String, UTy>,
+    sigs: &BTreeMap<String, UnboxedSig>,
+    consts: &BTreeMap<String, ModuleConst>,
+    allocs: &mut bool,
+) -> Option<UTy> {
+    if !matches!(callee, "max" | "min") {
+        return None;
+    }
+    let [PirExpr::List { items, .. }] = args else {
+        return None;
+    };
+    let [(false, a), (false, b)] = items.as_slice() else {
+        return None;
+    };
+    let ta = check_expr(a, env, sigs, consts, allocs)?;
+    let tb = check_expr(b, env, sigs, consts, allocs)?;
+    match (ta, tb) {
+        (UTy::Int, UTy::Int) => Some(UTy::Int),
+        (UTy::Float, UTy::Float) => Some(UTy::Float),
+        _ => None,
+    }
+}
+
+pub(super) fn emit_extremum_call(
+    ctx: &mut UEmitCtx<'_>,
+    callee: &str,
+    args: &[PirExpr],
+    env: &BTreeMap<String, UTy>,
+) -> Option<(String, UTy)> {
+    if !matches!(callee, "max" | "min") {
+        return None;
+    }
+    let [PirExpr::List { items, .. }] = args else {
+        return None;
+    };
+    let [(false, a), (false, b)] = items.as_slice() else {
+        return None;
+    };
+    let (ac, at) = ctx.emit_expr(a, env);
+    let (bc, _) = ctx.emit_expr(b, env);
+    let func = match (callee, at) {
+        ("max", UTy::Int) => "prpl_umax_i64",
+        ("max", UTy::Float) => "prpl_umax_f64",
+        ("min", UTy::Int) => "prpl_umin_i64",
+        ("min", UTy::Float) => "prpl_umin_f64",
+        _ => return None,
+    };
+    Some((format!("{func}({ac}, {bc})"), at))
 }
 
 fn emit_sort_method(method: &str, cargs: &[(String, UTy)]) -> (String, UTy) {

@@ -5,17 +5,55 @@ static bool pv_csv_marker(prpl_val_t v) {
     return v.tag == PV_TEXT && *v.as.s && !strpbrk(v.as.s, ",\"\r\n");
 }
 
-static bool pv_frame_parse_number(const char *text, prpl_val_t dtype, prpl_val_t *out) {
-    if (!*text || strspn(text, "0123456789+-.eE") != strlen(text))
+static const char *pv_skip_digits(const char *p) {
+    while (*p >= '0' && *p <= '9')
+        ++p;
+    return p;
+}
+
+static bool pv_frame_valid_float(const char *s, const char **end_out) {
+    const char *p = s + (*s == '+' || *s == '-');
+    const char *after_int = pv_skip_digits(p);
+    bool has_digit = after_int > p;
+    p = after_int;
+    if (*p == '.') {
+        ++p;
+        const char *after_frac = pv_skip_digits(p);
+        has_digit = has_digit || after_frac > p;
+        p = after_frac;
+    }
+    if (!has_digit)
         return false;
-    char *end = NULL;
+    if (*p == 'e' || *p == 'E') {
+        ++p;
+        p += (*p == '+' || *p == '-');
+        const char *after_exp = pv_skip_digits(p);
+        if (after_exp == p)
+            return false;
+        p = after_exp;
+    }
+    if (*p != '\0')
+        return false;
+    *end_out = p;
+    return true;
+}
+
+static bool pv_frame_parse_number(const char *text, prpl_val_t dtype, prpl_val_t *out) {
+    if (!*text)
+        return false;
     if (pv_frame_type(dtype) == PV_FLOAT) {
-        double value = strtod(text, &end);
-        if (*end || !isfinite(value))
+        const char *end = NULL;
+        if (!pv_frame_valid_float(text, &end))
+            return false;
+        double value = pv_json_decimal(text, end);
+        if (!isfinite(value))
             return false;
         *out = pv_float(value);
         return true;
     }
+    if (strspn(text, "0123456789+-") != strlen(text))
+        return false;
+    char *end = NULL;
     errno = 0;
     long long value = strtoll(text, &end, 10);
     if (*end || errno == ERANGE)

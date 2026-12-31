@@ -45,26 +45,42 @@ pub mod edge_kind {
     pub const RUN_MUTANT: u8 = 12;
     /// `obs:*` dynamic observation
     pub const OBS: u8 = 13;
+    /// `idx:sec_entry`
+    pub const IDX_SEC_ENTRY: u8 = 14;
+    /// `idx:sec_validator`
+    pub const IDX_SEC_VALIDATOR: u8 = 15;
+    /// `idx:sec_sink`
+    pub const IDX_SEC_SINK: u8 = 16;
 }
+
+const EDGE_KIND_TABLE: &[(&str, u8)] = &[
+    (EDGE_IDX_FILE, edge_kind::IDX_FILE),
+    (EDGE_IDX_DEP, edge_kind::IDX_DEP),
+    (EDGE_IDX_FN, edge_kind::IDX_FN),
+    (EDGE_IDX_C11_SINK, edge_kind::IDX_C11_SINK),
+    (EDGE_IDX_SECURITY, edge_kind::IDX_SECURITY),
+    ("idx:loop_leak", edge_kind::IDX_LOOP_LEAK),
+    ("idx:call", edge_kind::IDX_CALL),
+    ("idx:covers", edge_kind::IDX_COVERS),
+    (EDGE_IDX_MUT_SITE, edge_kind::IDX_MUT_SITE),
+    (EDGE_RUN_FUZZ_TRACE, edge_kind::RUN_FUZZ_TRACE),
+    (EDGE_RUN_GATE, edge_kind::RUN_GATE),
+    (EDGE_RUN_MUTANT, edge_kind::RUN_MUTANT),
+    ("idx:sec_entry", edge_kind::IDX_SEC_ENTRY),
+    ("idx:sec_validator", edge_kind::IDX_SEC_VALIDATOR),
+    ("idx:sec_sink", edge_kind::IDX_SEC_SINK),
+];
 
 /// Map a slot-0 hyperedge kind key string to its compact `u8` discriminant (`Task 6.8`).
 #[must_use]
 pub fn classify_edge_kind(kind_key: &str) -> u8 {
-    match kind_key {
-        EDGE_IDX_FILE => edge_kind::IDX_FILE,
-        EDGE_IDX_DEP => edge_kind::IDX_DEP,
-        EDGE_IDX_FN => edge_kind::IDX_FN,
-        EDGE_IDX_C11_SINK => edge_kind::IDX_C11_SINK,
-        EDGE_IDX_SECURITY => edge_kind::IDX_SECURITY,
-        "idx:loop_leak" => edge_kind::IDX_LOOP_LEAK,
-        "idx:call" => edge_kind::IDX_CALL,
-        "idx:covers" => edge_kind::IDX_COVERS,
-        EDGE_IDX_MUT_SITE => edge_kind::IDX_MUT_SITE,
-        EDGE_RUN_FUZZ_TRACE => edge_kind::RUN_FUZZ_TRACE,
-        EDGE_RUN_GATE => edge_kind::RUN_GATE,
-        EDGE_RUN_MUTANT => edge_kind::RUN_MUTANT,
-        k if k.starts_with("obs:") => edge_kind::OBS,
-        _ => edge_kind::UNKNOWN,
+    if let Some(&(_, code)) = EDGE_KIND_TABLE.iter().find(|&&(k, _)| k == kind_key) {
+        return code;
+    }
+    if kind_key.starts_with("obs:") {
+        edge_kind::OBS
+    } else {
+        edge_kind::UNKNOWN
     }
 }
 

@@ -1,0 +1,9 @@
+use `std/bits`
+
+fn main() {
+    let vals = [0, 1, -1, 2, 42, 9223372036854775807, -9223372036854775807 - 1]
+    for i in range(0, len(vals)) {
+        let v = vals[i]
+        print(`{bits.popcount(v)} {bits.clz(v)} {bits.ctz(v)}`)
+    }
+}

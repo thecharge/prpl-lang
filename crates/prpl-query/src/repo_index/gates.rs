@@ -32,7 +32,7 @@ pub fn run_quality_gates(
     check_unreviewed_env_reads(store, &vendor_paths, &mut violations)?;
     check_forbid_unsafe(root, &mut violations)?;
     check_production_loop_leaks(store, &vendor_paths, &mut violations)?;
-    run_regression_gates(store, &mut violations)?;
+    run_regression_gates(store, root, &mut violations)?;
     check_version_consistency(root, &mut violations);
 
     let (indexed_files, mutable_sites, stride_controls, formal_artifacts) =
@@ -373,12 +373,17 @@ fn check_production_loop_leaks(
 
 fn run_regression_gates(
     store: &SqliteHyperGraph,
+    root: &Path,
     violations: &mut Vec<GateViolation>,
 ) -> io::Result<()> {
     gate_ir_wildcard_exhaustiveness(store, violations)?;
+    super::gate_security_boundary_dominance(store, violations)?;
+    super::gate_backend_parity_matrix(store, root, violations)?;
+    super::gate_embedded_parity_and_safety(store, None, violations)?;
     gate_ci_workflow_contracts(store, violations)?;
     gate_test_spawn_raii(store, violations)?;
-    gate_c11_lock_blocking_io(store, violations)
+    gate_c11_lock_blocking_io(store, violations)?;
+    super::gate_perf_telemetry_budget(store, root, violations)
 }
 
 /// Gate #1: fail closed on silent `_ => {}` / `false` / `Ok(())` IR enum match fallthroughs.

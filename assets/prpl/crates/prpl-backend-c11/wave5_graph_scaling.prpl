@@ -1,0 +1,18 @@
+use `std/graph`
+
+fn main() {
+    let mut g = graph.new()
+    for i in range(0, 4000) {
+        g = graph.add_node(g, `n{i}`)
+    }
+    for i in range(0, 3999) {
+        g = graph.add_edge(g, [`n{i}`, `n{i + 1}`], 1)
+    }
+    let snap = g
+    g = graph.add_node(g, `extra`)
+    g = graph.add_edge(g, [`n0`, `extra`], 7)
+    print(graph.len(snap))
+    print(graph.len(g))
+    print(len(graph.neighbors(snap, `n0`)))
+    print(len(graph.neighbors(g, `n0`)))
+}

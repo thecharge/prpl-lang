@@ -3,16 +3,24 @@
 //! Replaces external Python indexers and CSV ledgers (`hypergraph_db.py`, `complexity.py`,
 //! `readers.csv`) with native Rust delta indexing directly into the 3-table `UUIDv7` hypergraph.
 
+mod c11_pp;
 mod ci_workflow;
 mod gates;
 mod metrics;
+mod parity_matrix;
+mod perf_telemetry;
 mod rust_ast;
+mod sec_boundary;
 mod walker;
 
+pub use c11_pp::{gate_embedded_parity_and_safety, record_embedded_chip_run};
 pub use gates::{
     collect_heuristic_fn_advisories, gate_c11_lock_blocking_io, gate_ci_workflow_contracts,
     gate_ir_wildcard_exhaustiveness, gate_test_spawn_raii, run_quality_gates,
 };
+pub use parity_matrix::{CANONICAL_BACKENDS, gate_backend_parity_matrix, record_parity_run};
+pub use perf_telemetry::{gate_perf_telemetry_budget, record_perf_run};
+pub use sec_boundary::gate_security_boundary_dominance;
 
 use crate::graph::HyperGraph;
 use crate::red_green::QueryDb;
@@ -91,6 +99,8 @@ struct IndexPass<'a> {
     batch: HyperGraph,
     vectors: Vec<NodeVectorRecord>,
     ci_policy: ci_workflow::CiPolicy,
+    sec_policy: sec_boundary::SecurityBoundaryPolicy,
+    perf_cfg: perf_telemetry::PerfBaselinesConfig,
 }
 
 /// Incrementally index the repository into `store`, unloading deleted/changed files.
@@ -135,6 +145,8 @@ pub fn index_repo_with_options(
         batch: HyperGraph::new(),
         vectors: Vec::new(),
         ci_policy: ci_workflow::CiPolicy::load(root),
+        sec_policy: sec_boundary::SecurityBoundaryPolicy::load(root),
+        perf_cfg: perf_telemetry::PerfBaselinesConfig::load(root),
     };
 
     for path in &disk_files {
@@ -145,14 +157,20 @@ pub fn index_repo_with_options(
         pass.summary.unloaded += 1;
     }
 
-    walker::index_cargo_deps(pass.store, root, &mut pass.batch)?;
-    walker::index_stride_and_formal(pass.store, root, &mut pass.batch)?;
-    walker::index_supply_chain(pass.store, root, &mut pass.batch)?;
+    index_repo_manifests(&mut pass)?;
     flush_index_pass(&mut pass)?;
 
     pass.summary.parser_coverage = pass.store.parser_coverage().map_err(err_io)?;
     pass.summary.elapsed_ms = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
     Ok(pass.summary)
+}
+
+fn index_repo_manifests(pass: &mut IndexPass<'_>) -> io::Result<()> {
+    walker::index_cargo_deps(pass.store, pass.root, &mut pass.batch)?;
+    walker::index_stride_and_formal(pass.store, pass.root, &mut pass.batch)?;
+    walker::index_supply_chain(pass.store, pass.root, &mut pass.batch)?;
+    parity_matrix::index_parity_matrix(pass.store, pass.root, &mut pass.batch)?;
+    perf_telemetry::index_perf_baselines(pass.store, pass.root, &mut pass.batch)
 }
 
 fn flush_index_pass(pass: &mut IndexPass<'_>) -> io::Result<()> {
@@ -212,6 +230,9 @@ fn process_disk_file(pass: &mut IndexPass<'_>, path: &Path) -> io::Result<()> {
     );
     rust_ast::index_file(&mut pass.batch, &rel, &file_key, &bytes);
     ci_workflow::index_file(&mut pass.batch, &pass.ci_policy, &rel, &file_key, &bytes);
+    sec_boundary::index_file(&mut pass.batch, &pass.sec_policy, &rel, &file_key, &bytes);
+    c11_pp::index_file(&mut pass.batch, &rel, &file_key, &bytes);
+    perf_telemetry::index_file(&mut pass.batch, &pass.perf_cfg, &rel, &file_key, &bytes);
     pass.summary.updated += 1;
     Ok(())
 }

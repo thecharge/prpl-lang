@@ -33,6 +33,8 @@ pub enum ENode {
     Sub(EClassId, EClassId),
     /// Multiplication (`a * b`).
     Mul(EClassId, EClassId),
+    /// Signed remainder (`a % b`).
+    Rem(EClassId, EClassId),
     /// Bitwise XOR (`a ^ b`).
     BitXor(EClassId, EClassId),
     /// Bitwise AND (`a & b`).
@@ -52,6 +54,7 @@ impl ENode {
             Self::Add(a, b) => Self::Add(f(*a), f(*b)),
             Self::Sub(a, b) => Self::Sub(f(*a), f(*b)),
             Self::Mul(a, b) => Self::Mul(f(*a), f(*b)),
+            Self::Rem(a, b) => Self::Rem(f(*a), f(*b)),
             Self::BitXor(a, b) => Self::BitXor(f(*a), f(*b)),
             Self::BitAnd(a, b) => Self::BitAnd(f(*a), f(*b)),
             Self::BitOr(a, b) => Self::BitOr(f(*a), f(*b)),
@@ -72,24 +75,36 @@ impl ENode {
             | Self::BitOr(_, _)
             | Self::Shl(_, _) => 1,
             Self::Mul(_, _) => 3,
+            Self::Rem(_, _) => 4,
         }
     }
 }
 
-/// Hash-consed E-Graph with union-find and congruence closure.
+/// Hash-consed E-Graph with union-find, congruence closure, and checked-arithmetic guards.
 #[derive(Default)]
 pub struct EGraph {
     parents: Vec<EClassId>,
     classes: BTreeMap<EClassId, Vec<ENode>>,
     memo: BTreeMap<ENode, EClassId>,
     worklist: Vec<EClassId>,
+    /// Proven inclusive integer ranges `(min, max)` per variable for checked-arithmetic guards.
+    var_ranges: BTreeMap<String, (i64, i64)>,
 }
 
 impl EGraph {
-    /// Create an empty e-graph.
+    /// Create an empty e-graph with no proven variable bounds (fail-closed).
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Create an empty e-graph seeded with proven inclusive `(min, max)` ranges per variable.
+    #[must_use]
+    pub fn with_var_ranges(var_ranges: BTreeMap<String, (i64, i64)>) -> Self {
+        Self {
+            var_ranges,
+            ..Self::default()
+        }
     }
 
     /// Find the canonical representative of `id` with path compression.
@@ -212,12 +227,17 @@ impl EGraph {
             ENode::Add(a, b) => self.rewrite_add(cid, a, b, out),
             ENode::Sub(a, b) => self.rewrite_sub(cid, a, b, out),
             ENode::Mul(a, b) => self.rewrite_mul(cid, a, b, out),
+            ENode::Rem(a, b) => self.rewrite_rem(cid, a, b, out),
             ENode::BitXor(a, b) => self.rewrite_xor(cid, a, b, out),
             ENode::BitAnd(a, b) | ENode::BitOr(a, b) if a == b => {
                 self.copy_class_into(cid, a, out);
             }
             ENode::Neg(a) => self.rewrite_neg(cid, a, out),
-            _ => {}
+            ENode::Int(_)
+            | ENode::Var(_)
+            | ENode::BitAnd(_, _)
+            | ENode::BitOr(_, _)
+            | ENode::Shl(_, _) => {}
         }
     }
 
@@ -248,7 +268,8 @@ impl EGraph {
         b: EClassId,
         out: &mut Vec<(EClassId, ENode)>,
     ) {
-        if a == b {
+        // S10 guard: `(e) - (e) -> 0` is only sound when `e` cannot trap on overflow.
+        if a == b && self.is_proven_trap_free(a) {
             out.push((cid, ENode::Int(0)));
         } else if self.class_const(b) == Some(0) {
             self.copy_class_into(cid, a, out);
@@ -266,7 +287,7 @@ impl EGraph {
         b: EClassId,
         out: &mut Vec<(EClassId, ENode)>,
     ) {
-        if a == b {
+        if a == b && self.is_proven_trap_free(a) {
             out.push((cid, ENode::Int(0)));
         } else if self.class_const(b) == Some(0) {
             self.copy_class_into(cid, a, out);
@@ -274,13 +295,187 @@ impl EGraph {
     }
 
     fn rewrite_neg(&self, cid: EClassId, a: EClassId, out: &mut Vec<(EClassId, ENode)>) {
+        if let Some(v) = self.class_const(a)
+            && let Some(neg) = v.checked_neg()
+        {
+            out.push((cid, ENode::Int(neg)));
+        }
         if let Some(nodes) = self.classes.get(&a) {
             for inner in nodes {
-                if let ENode::Neg(x) = *inner {
+                // S08 guard: `-(-x) -> x` is only sound when `x != i64::MIN`.
+                if let ENode::Neg(x) = *inner
+                    && self.is_proven_not_min(x)
+                {
                     self.copy_class_into(cid, x, out);
                 }
             }
         }
+    }
+
+    fn rewrite_rem(
+        &self,
+        cid: EClassId,
+        a: EClassId,
+        b: EClassId,
+        out: &mut Vec<(EClassId, ENode)>,
+    ) {
+        if let (Some(x), Some(y)) = (self.class_const(a), self.class_const(b))
+            && y != 0
+            && let Some(rem) = x.checked_rem(y)
+        {
+            out.push((cid, ENode::Int(rem)));
+            return;
+        }
+        // S07 guard: `a % 2^k -> bits.and(a, 2^k - 1)` is only sound when `a >= 0`.
+        if let Some(m) = self.class_const(b)
+            && m > 0
+            && (m & (m - 1)) == 0
+            && self.is_proven_nonnegative(a)
+            && let Some(&mask_id) = self.memo.get(&ENode::Int(m - 1))
+        {
+            out.push((cid, ENode::BitAnd(a, mask_id)));
+        }
+    }
+
+    fn is_proven_not_min(&self, id: EClassId) -> bool {
+        let mut visited = BTreeSet::new();
+        self.class_range(id, &mut visited)
+            .is_some_and(|(lo, _)| lo > i64::MIN)
+    }
+
+    fn is_proven_nonnegative(&self, id: EClassId) -> bool {
+        let mut visited = BTreeSet::new();
+        self.class_range(id, &mut visited)
+            .is_some_and(|(lo, _)| lo >= 0)
+    }
+
+    fn is_proven_trap_free(&self, id: EClassId) -> bool {
+        let mut visited = BTreeSet::new();
+        self.class_trap_free(id, &mut visited)
+    }
+
+    fn class_range(&self, id: EClassId, visited: &mut BTreeSet<EClassId>) -> Option<(i64, i64)> {
+        if !visited.insert(id) {
+            return None;
+        }
+        let mut best: Option<(i64, i64)> = None;
+        for node in self.classes.get(&id)? {
+            if let Some((lo, hi)) = self.node_range(node, visited) {
+                best = Some(match best {
+                    None => (lo, hi),
+                    Some((blo, bhi)) => (blo.max(lo), bhi.min(hi)),
+                });
+            }
+        }
+        visited.remove(&id);
+        best.filter(|(lo, hi)| lo <= hi)
+    }
+
+    fn node_range(&self, node: &ENode, visited: &mut BTreeSet<EClassId>) -> Option<(i64, i64)> {
+        match *node {
+            ENode::Int(v) => Some((v, v)),
+            ENode::Var(ref name) => self.var_ranges.get(name).copied(),
+            ENode::Neg(x) => {
+                let (lo, hi) = self.class_range(x, visited)?;
+                Some((hi.checked_neg()?, lo.checked_neg()?))
+            }
+            ENode::Add(a, b) => self.add_range(a, b, visited),
+            ENode::Sub(a, b) => self.sub_range(a, b, visited),
+            ENode::BitAnd(_, b) => self.class_const(b).filter(|&m| m >= 0).map(|m| (0, m)),
+            ENode::Mul(_, _)
+            | ENode::Rem(_, _)
+            | ENode::BitXor(_, _)
+            | ENode::BitOr(_, _)
+            | ENode::Shl(_, _) => None,
+        }
+    }
+
+    fn add_range(
+        &self,
+        a: EClassId,
+        b: EClassId,
+        visited: &mut BTreeSet<EClassId>,
+    ) -> Option<(i64, i64)> {
+        let (alo, ahi) = self.class_range(a, visited)?;
+        let (blo, bhi) = self.class_range(b, visited)?;
+        Some((alo.checked_add(blo)?, ahi.checked_add(bhi)?))
+    }
+
+    fn sub_range(
+        &self,
+        a: EClassId,
+        b: EClassId,
+        visited: &mut BTreeSet<EClassId>,
+    ) -> Option<(i64, i64)> {
+        let (alo, ahi) = self.class_range(a, visited)?;
+        let (blo, bhi) = self.class_range(b, visited)?;
+        Some((alo.checked_sub(bhi)?, ahi.checked_sub(blo)?))
+    }
+
+    fn class_trap_free(&self, id: EClassId, visited: &mut BTreeSet<EClassId>) -> bool {
+        if !visited.insert(id) {
+            return false;
+        }
+        let ok = self
+            .classes
+            .get(&id)
+            .is_some_and(|nodes| nodes.iter().any(|n| self.node_trap_free(n, visited)));
+        visited.remove(&id);
+        ok
+    }
+
+    fn node_trap_free(&self, node: &ENode, visited: &mut BTreeSet<EClassId>) -> bool {
+        match *node {
+            ENode::Int(_) | ENode::Var(_) => true,
+            ENode::BitXor(a, b) | ENode::BitAnd(a, b) | ENode::BitOr(a, b) => {
+                self.both_trap_free(a, b, visited)
+            }
+            ENode::Neg(x) => self.class_trap_free(x, visited) && self.is_proven_not_min(x),
+            ENode::Add(a, b) => self.both_trap_free(a, b, visited) && self.add_safe(a, b),
+            ENode::Sub(a, b) => self.both_trap_free(a, b, visited) && self.sub_safe(a, b),
+            ENode::Mul(a, b) => self.both_trap_free(a, b, visited) && self.mul_safe(a, b),
+            ENode::Rem(_, _) | ENode::Shl(_, _) => false,
+        }
+    }
+
+    fn both_trap_free(&self, a: EClassId, b: EClassId, visited: &mut BTreeSet<EClassId>) -> bool {
+        self.class_trap_free(a, visited) && self.class_trap_free(b, visited)
+    }
+
+    fn add_safe(&self, a: EClassId, b: EClassId) -> bool {
+        self.class_const(a) == Some(0)
+            || self.class_const(b) == Some(0)
+            || self.add_no_overflow(a, b)
+    }
+
+    fn sub_safe(&self, a: EClassId, b: EClassId) -> bool {
+        a == b || self.class_const(b) == Some(0) || self.sub_no_overflow(a, b)
+    }
+
+    fn mul_safe(&self, a: EClassId, b: EClassId) -> bool {
+        matches!(self.class_const(a), Some(0 | 1)) || matches!(self.class_const(b), Some(0 | 1))
+    }
+
+    fn add_no_overflow(&self, a: EClassId, b: EClassId) -> bool {
+        let mut va = BTreeSet::new();
+        let mut vb = BTreeSet::new();
+        let (Some((alo, ahi)), Some((blo, bhi))) =
+            (self.class_range(a, &mut va), self.class_range(b, &mut vb))
+        else {
+            return false;
+        };
+        alo.checked_add(blo).is_some() && ahi.checked_add(bhi).is_some()
+    }
+
+    fn sub_no_overflow(&self, a: EClassId, b: EClassId) -> bool {
+        let mut va = BTreeSet::new();
+        let mut vb = BTreeSet::new();
+        let (Some((alo, ahi)), Some((blo, bhi))) =
+            (self.class_range(a, &mut va), self.class_range(b, &mut vb))
+        else {
+            return false;
+        };
+        alo.checked_sub(bhi).is_some() && ahi.checked_sub(blo).is_some()
     }
 
     fn rewrite_mul(
@@ -350,6 +545,7 @@ fn node_total_cost(node: &ENode, best: &BTreeMap<EClassId, (u32, ENode)>) -> Opt
         ENode::Add(a, b)
         | ENode::Sub(a, b)
         | ENode::Mul(a, b)
+        | ENode::Rem(a, b)
         | ENode::BitXor(a, b)
         | ENode::BitAnd(a, b)
         | ENode::BitOr(a, b)
@@ -373,6 +569,7 @@ fn reconstruct(id: EClassId, best: &BTreeMap<EClassId, (u32, ENode)>, line: usiz
         ENode::Add(a, b) => bin_pir(BinOp::Add, *a, *b, best, line),
         ENode::Sub(a, b) => bin_pir(BinOp::Sub, *a, *b, best, line),
         ENode::Mul(a, b) => bin_pir(BinOp::Mul, *a, *b, best, line),
+        ENode::Rem(a, b) => bin_pir(BinOp::Rem, *a, *b, best, line),
         ENode::BitXor(a, b) => call_bits("bits.xor", *a, *b, best, line),
         ENode::BitAnd(a, b) => call_bits("bits.and", *a, *b, best, line),
         ENode::BitOr(a, b) => call_bits("bits.or", *a, *b, best, line),
@@ -414,7 +611,16 @@ fn call_bits(
 /// Try to saturate a pure integer [`PirExpr`] through an E-Graph and return a cheaper form.
 #[must_use]
 pub fn saturate_int_expr(expr: &PirExpr) -> Option<PirExpr> {
-    let mut eg = EGraph::new();
+    saturate_int_expr_with_ranges(expr, &BTreeMap::new())
+}
+
+/// Saturate a pure integer [`PirExpr`] using proven inclusive variable ranges `(min, max)`.
+#[must_use]
+pub fn saturate_int_expr_with_ranges(
+    expr: &PirExpr,
+    var_ranges: &BTreeMap<String, (i64, i64)>,
+) -> Option<PirExpr> {
+    let mut eg = EGraph::with_var_ranges(var_ranges.clone());
     let root = lower_to_egraph(expr, &mut eg)?;
     let line = expr_line(expr);
     eg.saturate(8);
@@ -462,6 +668,16 @@ fn lower_binary_egraph(
         BinOp::Add => ENode::Add(a, b),
         BinOp::Sub => ENode::Sub(a, b),
         BinOp::Mul => ENode::Mul(a, b),
+        BinOp::Rem => {
+            if let Some(m) = eg.class_const(b)
+                && m > 0
+                && (m & (m - 1)) == 0
+            {
+                // Intern `m - 1` so guarded remainder-to-mask can emit `BitAnd(a, m - 1)`.
+                let _ = eg.add(ENode::Int(m - 1));
+            }
+            ENode::Rem(a, b)
+        }
         _ => return None,
     };
     Some(eg.add(node))

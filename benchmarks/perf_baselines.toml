@@ -1,0 +1,51 @@
+# Performance telemetry budgets and static codegen guardrails enforced by Gate #8
+# (`gate_perf_telemetry_budget` + `idx:codegen_guard`).
+
+[budget]
+# Maximum allowed regression over `obs:perf_baseline` before failing closed.
+max_regression_pct = 10.0
+# Maximum body lines for forced-inline (`PRPL_INLINE` / `always_inline` / `#[inline(always)]`) functions.
+max_inline_fn_lines = 60
+# Minimum initializer count for a non-`static` local `const` array table inside a C function
+# to be flagged as `.text`/stack spill instead of `.rodata`.
+max_non_static_const_table_elems = 16
+
+[[baselines]]
+benchmark = "http_ping"
+metric = "compile_ms"
+baseline_value = 850
+
+[[baselines]]
+benchmark = "http_ping"
+metric = "binary_size_bytes"
+baseline_value = 420000
+
+[[baselines]]
+benchmark = "http_ping"
+metric = "latency_us"
+baseline_value = 120
+
+[[baselines]]
+benchmark = "http_ping"
+metric = "rss_kb"
+baseline_value = 16384
+
+[[baselines]]
+benchmark = "hypergraph_csr"
+metric = "latency_us"
+baseline_value = 15000
+
+[[baselines]]
+benchmark = "hypergraph_csr"
+metric = "rss_kb"
+baseline_value = 32768
+
+[[baselines]]
+benchmark = "etl_1brc"
+metric = "latency_us"
+baseline_value = 250000
+
+[[baselines]]
+benchmark = "etl_1brc"
+metric = "rss_kb"
+baseline_value = 65536

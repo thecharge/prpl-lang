@@ -85,6 +85,11 @@ static prpl_val_t pv_graph_make(prpl_val_t nodes, prpl_val_t edges) {
     prpl_val_t rec = pv_rec_new();
     pv_rec_set_mut(rec.as.rec, prpl_rt_strdup("nodes"), nodes);
     pv_rec_set_mut(rec.as.rec, prpl_rt_strdup("edges"), edges);
+    /* Newly constructed graph exclusively owns its fresh nodes and edges lists. */
+    if (nodes.tag == PV_LIST && nodes.as.list)
+        nodes.as.list->shared = false;
+    if (edges.tag == PV_LIST && edges.as.list)
+        edges.as.list->shared = false;
     return rec;
 }
 
@@ -106,46 +111,124 @@ static prpl_val_t pv_graph_sorted_unique(const char **arr, int64_t count) {
     return out;
 }
 
-static prpl_val_t pv_graph_add_node(const prpl_vrec_t *g, prpl_val_t key_val) {
-    const prpl_vlist_t *nodes = pv_graph_field_list(g, "nodes");
-    const prpl_vlist_t *edges = pv_graph_field_list(g, "edges");
-    const char *key = pv_to_str(key_val);
-    prpl_val_t out_nodes = pv_graph_clone_list(nodes);
-    int exists = 0;
-    for (int64_t i = 0; nodes && i < nodes->len; i++) {
-        if (strcmp(pv_to_str(pv_at(nodes, i)), key) == 0) {
-            exists = 1;
-            break;
-        }
-    }
-    if (!exists)
-        pv_list_push_mut(out_nodes.as.list, pv_text(prpl_rt_strdup(key)));
-    return pv_graph_make(out_nodes, pv_graph_clone_list(edges));
+static prpl_vlist_t *pv_graph_field_list_mut(prpl_vrec_t *r, const char *field) {
+    if (!r)
+        return NULL;
+    int64_t pos = pv_rec_position(r, field);
+    if (pos < 0 || r->entries[pos].val.tag != PV_LIST)
+        return NULL;
+    return r->entries[pos].val.as.list;
 }
 
-static prpl_val_t pv_graph_add_edge(const prpl_vrec_t *g, const prpl_vlist_t *enodes,
-                                    int64_t weight) {
-    const prpl_vlist_t *nodes = pv_graph_field_list(g, "nodes");
-    const prpl_vlist_t *edges = pv_graph_field_list(g, "edges");
-    prpl_val_t out_nodes = pv_graph_clone_list(nodes);
-    prpl_val_t out_edges = pv_graph_clone_list(edges);
+static size_t pv_graph_node_slot(const prpl_vlist_t *list, const char *key) {
+    size_t mask = (size_t)list->cap * 2u - 1u;
+    size_t at = pv_graph_hash(key) & mask;
+    while (list->set_slots[at]) {
+        size_t pos = list->set_slots[at] - 1u;
+        if (strcmp(pv_to_str(list->items[pos]), key) == 0)
+            break;
+        at = (at + 1u) & mask;
+    }
+    return at;
+}
+
+static bool pv_graph_node_grow(prpl_vlist_t *list) {
+    if ((uint64_t)list->len >= UINT32_MAX ||
+        (uint64_t)list->cap > SIZE_MAX / (4u * sizeof(uint32_t))) {
+        prpl_fault(PRPL_CODE_F008, PRPL_MSG_LIST_CAPACITY_OVERFLOW, g_prpl_allocation_line);
+        return false;
+    }
+    if (!list->items)
+        pv_list_materialize_items(list);
+    if (list->len == list->cap)
+        pv_list_reserve(list, list->len);
+    if (list->len >= list->cap)
+        return false;
+    list->set_slots = (uint32_t *)prpl_rt_alloc((size_t)list->cap * 2u * sizeof(uint32_t));
+    if (!list->set_slots)
+        return false;
+    list->indexed = true;
+    for (int64_t i = 0; i < list->len; i++) {
+        size_t at = pv_graph_node_slot(list, pv_to_str(list->items[i]));
+        list->set_slots[at] = (uint32_t)i + 1u;
+    }
+    return true;
+}
+
+static void pv_graph_node_insert(prpl_vlist_t *list, const char *key) {
+    size_t at = list->indexed ? pv_graph_node_slot(list, key) : 0;
+    if (list->indexed && list->set_slots[at])
+        return;
+    if (!list->indexed || list->len == list->cap) {
+        if (!pv_graph_node_grow(list))
+            return;
+        at = pv_graph_node_slot(list, key);
+    }
+    list->items[list->len++] = pv_text(prpl_rt_strdup(key));
+    list->set_slots[at] = (uint32_t)list->len;
+}
+
+static prpl_val_t pv_graph_clone_nodes(const prpl_vlist_t *src) {
+    prpl_val_t out = pv_list_new();
+    for (int64_t i = 0; src && i < src->len; i++)
+        pv_graph_node_insert(out.as.list, pv_to_str(pv_at(src, i)));
+    return out;
+}
+
+static bool pv_graph_can_mutate(prpl_vrec_t *g, prpl_vlist_t **nodes_out,
+                                prpl_vlist_t **edges_out) {
+    if (!g || g->shared)
+        return false;
+    prpl_vlist_t *nodes = pv_graph_field_list_mut(g, "nodes");
+    prpl_vlist_t *edges = pv_graph_field_list_mut(g, "edges");
+    if (!nodes || nodes->shared || !edges || edges->shared)
+        return false;
+    if (!nodes->indexed && nodes->len > 0)
+        return false;
+    *nodes_out = nodes;
+    *edges_out = edges;
+    return true;
+}
+
+static prpl_val_t pv_graph_add_node_update(prpl_val_t base, prpl_val_t key_val, bool consume) {
+    const char *key = pv_to_str(key_val);
+    prpl_vrec_t *g = base.tag == PV_REC ? base.as.rec : NULL;
+    prpl_vlist_t *nodes = NULL;
+    prpl_vlist_t *edges = NULL;
+    if (consume && pv_graph_can_mutate(g, &nodes, &edges)) {
+        pv_graph_node_insert(nodes, key);
+        return base;
+    }
+    prpl_val_t out_nodes = pv_graph_clone_nodes(pv_graph_field_list(g, "nodes"));
+    pv_graph_node_insert(out_nodes.as.list, key);
+    return pv_graph_make(out_nodes, pv_graph_clone_list(pv_graph_field_list(g, "edges")));
+}
+
+static prpl_val_t pv_graph_add_edge_update(prpl_val_t base, prpl_val_t enodes_val,
+                                           prpl_val_t weight_val, bool consume) {
+    const prpl_vlist_t *enodes = enodes_val.tag == PV_LIST ? enodes_val.as.list : NULL;
+    int64_t weight = weight_val.tag == PV_INT ? weight_val.as.i : 0;
     prpl_val_t edge_list = pv_list_new();
     for (int64_t i = 0; enodes && i < enodes->len; i++) {
         const char *k = pv_to_str(pv_at(enodes, i));
         pv_list_push_mut(edge_list.as.list, pv_text(prpl_rt_strdup(k)));
-        int exists = 0;
-        for (int64_t j = 0; j < out_nodes.as.list->len; j++) {
-            if (strcmp(pv_to_str(pv_at(out_nodes.as.list, j)), k) == 0) {
-                exists = 1;
-                break;
-            }
-        }
-        if (!exists)
-            pv_list_push_mut(out_nodes.as.list, pv_text(prpl_rt_strdup(k)));
     }
     prpl_val_t edge = pv_rec_new();
     pv_rec_set_mut(edge.as.rec, prpl_rt_strdup("nodes"), edge_list);
     pv_rec_set_mut(edge.as.rec, prpl_rt_strdup("weight"), pv_int(weight));
+    prpl_vrec_t *g = base.tag == PV_REC ? base.as.rec : NULL;
+    prpl_vlist_t *nodes = NULL;
+    prpl_vlist_t *edges = NULL;
+    if (consume && pv_graph_can_mutate(g, &nodes, &edges)) {
+        for (int64_t i = 0; i < edge_list.as.list->len; i++)
+            pv_graph_node_insert(nodes, pv_at(edge_list.as.list, i).as.s);
+        pv_list_push_mut(edges, edge);
+        return base;
+    }
+    prpl_val_t out_nodes = pv_graph_clone_nodes(pv_graph_field_list(g, "nodes"));
+    prpl_val_t out_edges = pv_graph_clone_list(pv_graph_field_list(g, "edges"));
+    for (int64_t i = 0; i < edge_list.as.list->len; i++)
+        pv_graph_node_insert(out_nodes.as.list, pv_at(edge_list.as.list, i).as.s);
     pv_list_push_mut(out_edges.as.list, edge);
     return pv_graph_make(out_nodes, out_edges);
 }
@@ -357,11 +440,11 @@ static prpl_val_t pv_std_graph(const char *method, int argc, const prpl_val_t *a
         return pv_int(nodes ? nodes->len : 0);
     }
     if (strcmp(method, "add_node") == 0)
-        return pv_graph_add_node(g, argc > 1 ? argv[1] : pv_text(""));
-    if (strcmp(method, "add_edge") == 0) {
-        const prpl_vlist_t *en = (argc > 1 && argv[1].tag == PV_LIST) ? argv[1].as.list : NULL;
-        int64_t w = (argc > 2 && argv[2].tag == PV_INT) ? argv[2].as.i : 0;
-        return pv_graph_add_edge(g, en, w);
-    }
+        return pv_graph_add_node_update(argc > 0 ? argv[0] : pv_null(),
+                                        argc > 1 ? argv[1] : pv_text(""), false);
+    if (strcmp(method, "add_edge") == 0)
+        return pv_graph_add_edge_update(argc > 0 ? argv[0] : pv_null(),
+                                        argc > 1 ? argv[1] : pv_null(),
+                                        argc > 2 ? argv[2] : pv_int(0), false);
     return pv_std_graph_query(method, g, argc, argv);
 }

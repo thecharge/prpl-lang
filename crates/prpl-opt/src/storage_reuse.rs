@@ -106,7 +106,20 @@ fn lower_reuse_stmts(stmts: &mut Vec<PirStmt>, ctx: &mut ReuseLowerCtx<'_>) {
                 lower_reuse_stmts(then_body, ctx);
                 lower_reuse_stmts(else_body, ctx);
             }
-            _ => {}
+            PirStmt::Let { .. }
+            | PirStmt::LetPattern { .. }
+            | PirStmt::LoadCsv { .. }
+            | PirStmt::Assign { .. }
+            | PirStmt::AssignTarget { .. }
+            | PirStmt::Skip
+            | PirStmt::Stop
+            | PirStmt::Defer(_)
+            | PirStmt::Yield(_)
+            | PirStmt::Return(_)
+            | PirStmt::Print(_)
+            | PirStmt::Assert { .. }
+            | PirStmt::Exit(_)
+            | PirStmt::Expr(_) => {}
         }
         out.push(stmt);
     }
@@ -414,85 +427,148 @@ fn scan_reuse_candidates(
                 scan_reuse_candidates(then_body, aliased, function, site_counter, ledger, proved);
                 scan_reuse_candidates(else_body, aliased, function, site_counter, ledger, proved);
             }
-            _ => {}
+            PirStmt::Let { .. }
+            | PirStmt::LetPattern { .. }
+            | PirStmt::LoadCsv { .. }
+            | PirStmt::Assign { .. }
+            | PirStmt::AssignTarget { .. }
+            | PirStmt::Skip
+            | PirStmt::Stop
+            | PirStmt::Defer(_)
+            | PirStmt::Yield(_)
+            | PirStmt::Return(_)
+            | PirStmt::Print(_)
+            | PirStmt::Assert { .. }
+            | PirStmt::Exit(_)
+            | PirStmt::Expr(_) => {}
         }
+    }
+}
+
+struct AliasCollector {
+    aliased: BTreeSet<String>,
+}
+
+impl Visitor for AliasCollector {
+    type Break = ();
+
+    fn stmt(&mut self, stmt: &PirStmt) -> Result<(), ()> {
+        match stmt {
+            // `let alias = buf`, `other = buf`, `return buf`, or `yield buf` aliases `buf`.
+            PirStmt::Let {
+                value: PirExpr::Var(src, _),
+                ..
+            }
+            | PirStmt::AssignTarget {
+                value: PirExpr::Var(src, _),
+                ..
+            }
+            | PirStmt::Return(Some(PirExpr::Var(src, _)))
+            | PirStmt::Yield(PirExpr::Var(src, _)) => {
+                self.aliased.insert(src.clone());
+            }
+            PirStmt::Assign {
+                name,
+                value: PirExpr::Var(src, _),
+                ..
+            } if src != name => {
+                self.aliased.insert(src.clone());
+            }
+            PirStmt::Let { .. }
+            | PirStmt::LetPattern { .. }
+            | PirStmt::LoadCsv { .. }
+            | PirStmt::Assign { .. }
+            | PirStmt::AssignTarget { .. }
+            | PirStmt::If { .. }
+            | PirStmt::ForRange { .. }
+            | PirStmt::ForRecordList { .. }
+            | PirStmt::ForEach { .. }
+            | PirStmt::While { .. }
+            | PirStmt::Forever { .. }
+            | PirStmt::CapFor { .. }
+            | PirStmt::Skip
+            | PirStmt::Stop
+            | PirStmt::Defer(_)
+            | PirStmt::Yield(_)
+            | PirStmt::MemLimit { .. }
+            | PirStmt::Return(_)
+            | PirStmt::Print(_)
+            | PirStmt::Assert { .. }
+            | PirStmt::Exit(_)
+            | PirStmt::Expr(_) => {}
+        }
+        walk_stmt(self, stmt)
+    }
+
+    fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
+        match expr {
+            // Closures, list/record literals, and unknown calls can retain handles.
+            PirExpr::Lambda { body, .. } => {
+                collect_var_reads(body, &mut self.aliased);
+            }
+            PirExpr::List { items, .. } => {
+                for (_, item) in items {
+                    if let PirExpr::Var(v, _) = item {
+                        self.aliased.insert(v.clone());
+                    }
+                }
+            }
+            PirExpr::RecordLit { fields, .. } => {
+                for field in fields {
+                    match field {
+                        prpl_pir::PirRecordField::Field { value: val, .. }
+                        | prpl_pir::PirRecordField::Spread(val) => {
+                            if let PirExpr::Var(v, _) = val {
+                                self.aliased.insert(v.clone());
+                            }
+                        }
+                    }
+                }
+            }
+            PirExpr::Call { callee, args, .. } if callee != "len" => {
+                for arg in args {
+                    if let PirExpr::Var(v, _) = arg {
+                        self.aliased.insert(v.clone());
+                    }
+                }
+            }
+            PirExpr::Int(_)
+            | PirExpr::Word { .. }
+            | PirExpr::Float(_)
+            | PirExpr::Decimal(_)
+            | PirExpr::Bool(_)
+            | PirExpr::Null
+            | PirExpr::Text(_)
+            | PirExpr::Format(_)
+            | PirExpr::Var(_, _)
+            | PirExpr::CheckContract { .. }
+            | PirExpr::CheckRecord { .. }
+            | PirExpr::Ternary { .. }
+            | PirExpr::Range { .. }
+            | PirExpr::Field { .. }
+            | PirExpr::FieldExpr { .. }
+            | PirExpr::ListLen(_)
+            | PirExpr::Unary { .. }
+            | PirExpr::Binary { .. }
+            | PirExpr::Call { .. }
+            | PirExpr::MethodCall { .. }
+            | PirExpr::IndirectCall { .. }
+            | PirExpr::Index { .. }
+            | PirExpr::Slice { .. }
+            | PirExpr::As { .. }
+            | PirExpr::Quantity { .. }
+            | PirExpr::CheckRange { .. }
+            | PirExpr::Is { .. }
+            | PirExpr::OrElse { .. }
+            | PirExpr::Spread(_)
+            | PirExpr::ForExpr(_, _) => {}
+        }
+        walk_expr(self, expr)
     }
 }
 
 /// Conservatively collect every variable whose buffer handle may be aliased or escape.
 fn collect_aliased_buffers(stmts: &[PirStmt]) -> BTreeSet<String> {
-    struct AliasCollector {
-        aliased: BTreeSet<String>,
-    }
-
-    impl Visitor for AliasCollector {
-        type Break = ();
-
-        fn stmt(&mut self, stmt: &PirStmt) -> Result<(), ()> {
-            match stmt {
-                // `let alias = buf`, `other = buf`, `return buf`, or `yield buf` aliases `buf`.
-                PirStmt::Let {
-                    value: PirExpr::Var(src, _),
-                    ..
-                }
-                | PirStmt::AssignTarget {
-                    value: PirExpr::Var(src, _),
-                    ..
-                }
-                | PirStmt::Return(Some(PirExpr::Var(src, _)))
-                | PirStmt::Yield(PirExpr::Var(src, _)) => {
-                    self.aliased.insert(src.clone());
-                }
-                PirStmt::Assign {
-                    name,
-                    value: PirExpr::Var(src, _),
-                    ..
-                } if src != name => {
-                    self.aliased.insert(src.clone());
-                }
-                _ => {}
-            }
-            walk_stmt(self, stmt)
-        }
-
-        fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
-            match expr {
-                // Closures, list/record literals, and unknown calls can retain handles.
-                PirExpr::Lambda { body, .. } => {
-                    collect_var_reads(body, &mut self.aliased);
-                }
-                PirExpr::List { items, .. } => {
-                    for (_, item) in items {
-                        if let PirExpr::Var(v, _) = item {
-                            self.aliased.insert(v.clone());
-                        }
-                    }
-                }
-                PirExpr::RecordLit { fields, .. } => {
-                    for field in fields {
-                        match field {
-                            prpl_pir::PirRecordField::Field { value: val, .. }
-                            | prpl_pir::PirRecordField::Spread(val) => {
-                                if let PirExpr::Var(v, _) = val {
-                                    self.aliased.insert(v.clone());
-                                }
-                            }
-                        }
-                    }
-                }
-                PirExpr::Call { callee, args, .. } if callee != "len" => {
-                    for arg in args {
-                        if let PirExpr::Var(v, _) = arg {
-                            self.aliased.insert(v.clone());
-                        }
-                    }
-                }
-                _ => {}
-            }
-            walk_expr(self, expr)
-        }
-    }
-
     let mut collector = AliasCollector {
         aliased: BTreeSet::new(),
     };

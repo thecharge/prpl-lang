@@ -217,6 +217,31 @@ impl QueryFactory {
         CROSS JOIN nodes n2 ON n2.id = i2.node_id
         WHERE n0.key = ?1";
 
+    /// Query 3-slot `(slot1, slot2, slot3)` edges by slot-0 kind without joining `edges`.
+    pub const SQL_THREE_SLOT_EDGES_BY_KIND: &str = "
+        SELECT CAST(n1.key AS TEXT), CAST(n2.key AS TEXT), CAST(n3.key AS TEXT)
+        FROM nodes n0
+        CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+        CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
+        CROSS JOIN nodes n1 ON n1.id = i1.node_id
+        CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
+        CROSS JOIN nodes n2 ON n2.id = i2.node_id
+        CROSS JOIN incidence i3 ON i3.edge_id = i0.edge_id AND i3.position = 3
+        CROSS JOIN nodes n3 ON n3.id = i3.node_id
+        WHERE n0.key = ?1";
+
+    /// Query 2-slot `(slot1, slot2, samples)` observation edges by slot-0 kind.
+    pub const SQL_TWO_SLOT_EDGE_SAMPLES_BY_KIND: &str = "
+        SELECT CAST(n1.key AS TEXT), CAST(n2.key AS TEXT), e.samples
+        FROM nodes n0
+        CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+        CROSS JOIN edges e ON e.id = i0.edge_id
+        CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
+        CROSS JOIN nodes n1 ON n1.id = i1.node_id
+        CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
+        CROSS JOIN nodes n2 ON n2.id = i2.node_id
+        WHERE n0.key = ?1";
+
     /// Stream C11 boundary sink file keys without `edges` join or `TEMP B-TREE`.
     pub const SQL_SUPPLY_CHAIN_C11_SINKS: &str = "
         SELECT CAST(n1.key AS TEXT)
