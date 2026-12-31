@@ -32,6 +32,7 @@ macro_rules! scalar_catalog {
         pub const ALL_NAMES:&[&str]=&[$(stringify!($name),concat!(stringify!($name),"_f32"),)*
             "pi","tau","e","round","fract","sign","clamp","lerp","fmod",
             "gcd","lcm","to_radians","to_degrees","is_nan","is_inf","is_finite",
+            "min","max","ln","powi",
         ];
         pub(crate) const MEMBERS:&[StdMemberSpec]=&[$(
             std_m(stringify!($name),concat!("math.",stringify!($name),$sig),$doc),
@@ -53,6 +54,10 @@ macro_rules! scalar_catalog {
             std_m("is_nan","math.is_nan(x: float): bool","Return true when x is IEEE 754 NaN."),
             std_m("is_inf","math.is_inf(x: float): bool","Return true when x is positive or negative infinity."),
             std_m("is_finite","math.is_finite(x: float): bool","Return true when x is neither NaN nor infinite."),
+            std_m("min","math.min(a: float, b: float): float","Return the smaller of two floats (propagating NaN)."),
+            std_m("max","math.max(a: float, b: float): float","Return the larger of two floats (propagating NaN)."),
+            std_m("ln","math.ln(x: float): float","Natural logarithm of x."),
+            std_m("powi","math.powi(base: float, exp: int): float","Raise base to an integer exponent via binary exponentiation."),
         ];
     }
 }

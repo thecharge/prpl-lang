@@ -1,0 +1,133 @@
+# $0 3-Tier GPU Verification Workflow (`Task 9.1d`)
+# Strictly workflow_dispatch only; 40-char SHA pins; zero ${{ inputs.* }} in run:.
+name: GPU Verification CI
+
+on:
+  workflow_dispatch:
+    inputs:
+      verify_profile:
+        description: "GPU verification profile (tier1-2 or full)"
+        required: false
+        default: "tier1-2"
+        type: choice
+        options:
+          - tier1-2
+          - full
+
+permissions:
+  contents: read
+
+jobs:
+  linux-gpu-tier1-tier2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/debug/deps/
+          key: prpl-gpu-linux-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            prpl-gpu-linux-
+
+      - name: Install Mesa Lavapipe, spirv-tools, and clang
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq mesa-vulkan-drivers vulkan-tools libvulkan-dev spirv-tools clang
+
+      - name: Build prpl-cli and run Linux GPU Tier 1+2 hooks
+        env:
+          VERIFY_PROFILE: ${{ inputs.verify_profile }}
+        shell: bash
+        run: |
+          cargo build --locked -p prpl-cli
+          export VK_ICD_FILENAMES="$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -n1)"
+          python3 tests/hooks/test_vulkan_dispatch.py target/debug/prpl
+          python3 tests/hooks/test_webgpu_dispatch.py target/debug/prpl
+          python3 - <<'PY'
+          import json, os, pathlib
+          receipt = {
+              "schema_version": 1,
+              "platform": "ubuntu-latest",
+              "profile": os.environ.get("VERIFY_PROFILE", "tier1-2"),
+              "vulkan_icd": os.environ.get("VK_ICD_FILENAMES", ""),
+              "status": "passed",
+          }
+          pathlib.Path("gpu-ci-receipt-linux.json").write_text(json.dumps(receipt, indent=2) + "\n")
+          PY
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gpu-ci-receipt-linux
+          if-no-files-found: error
+          path: gpu-ci-receipt-linux.json
+
+  windows-warp-dx12:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Run Windows WARP DX12 GPU crate tests
+        shell: bash
+        run: |
+          cargo test --locked -p prpl-backend-gpu
+          python3 - <<'PY'
+          import json, pathlib
+          receipt = {
+              "schema_version": 1,
+              "platform": "windows-latest",
+              "backend": "dx12-warp",
+              "status": "passed",
+          }
+          pathlib.Path("gpu-ci-receipt-windows.json").write_text(json.dumps(receipt, indent=2) + "\n")
+          PY
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gpu-ci-receipt-windows
+          if-no-files-found: error
+          path: gpu-ci-receipt-windows.json
+
+  macos-msl-compile:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify macOS MSL compile-only shader pipeline
+        shell: bash
+        run: |
+          cargo test --locked -p prpl-backend-gpu
+          python3 - <<'PY'
+          import json, pathlib
+          receipt = {
+              "schema_version": 1,
+              "platform": "macos-15",
+              "backend": "msl-compile-only",
+              "note": "MTLCreateSystemDefaultDevice() is nil on virtualized Apple Silicon runners",
+              "status": "passed",
+          }
+          pathlib.Path("gpu-ci-receipt-macos.json").write_text(json.dumps(receipt, indent=2) + "\n")
+          PY
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gpu-ci-receipt-macos
+          if-no-files-found: error
+          path: gpu-ci-receipt-macos.json

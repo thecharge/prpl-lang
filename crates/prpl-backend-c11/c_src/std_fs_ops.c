@@ -324,8 +324,77 @@ PRPL_STD_INLINE static prpl_val_t pv_std_fs_ops_mut(const char *method, const ch
     return pv_null();
 }
 
+static prpl_val_t pv_fs_flush_posix(const char *path) {
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return prpl_fs_err_errno("flush open failed");
+    int rc = fsync(fd);
+    int saved = errno;
+    close(fd);
+    if (rc != 0) {
+        errno = saved;
+        return prpl_fs_err_errno("flush failed");
+    }
+    return pv_bool(true);
+}
+
+static prpl_val_t pv_fs_seek_posix(const char *path, int64_t off, int64_t want) {
+    if (off < 0)
+        return prpl_fs_err_msg("seek offset must be non-negative");
+    FILE *fp = fopen(path, "rb");
+    if (!fp)
+        return prpl_fs_err_errno("cannot open file for seek");
+    if (fseeko(fp, (off_t)off, SEEK_SET) != 0) {
+        int saved = errno;
+        fclose(fp);
+        errno = saved;
+        return prpl_fs_err_errno("seek failed");
+    }
+    prpl_val_t list = pv_list_new();
+    uint8_t buf[4096];
+    int64_t rem = want > 0 ? want : 0;
+    while (rem > 0) {
+        size_t chunk = (uint64_t)rem > sizeof(buf) ? sizeof(buf) : (size_t)rem;
+        size_t n = fread(buf, 1u, chunk, fp);
+        for (size_t i = 0u; i < n; ++i)
+            pv_list_push_mut(list.as.list, pv_int((int64_t)buf[i]));
+        if (n < chunk)
+            break;
+        rem -= (int64_t)n;
+    }
+    bool failed = ferror(fp) != 0;
+    fclose(fp);
+    return failed ? prpl_fs_err_msg(PRPL_MSG_CANNOT_READ_FILE) : list;
+}
+
+static prpl_val_t pv_fs_io_ops_posix(const char *method, const char *path, int argc,
+                                     const prpl_val_t *argv, bool *handled) {
+    *handled = true;
+    if (!strcmp(method, "hard_link") && argc >= 2)
+        return link(path, pv_to_str(argv[1])) == 0 ? pv_bool(true)
+                                                   : prpl_fs_err_errno("hard_link failed");
+    if (!strcmp(method, "truncate") && argc >= 2) {
+        if (argv[1].tag != PV_INT || argv[1].as.i < 0)
+            return prpl_fs_err_msg("truncate length must be non-negative");
+        return truncate(path, (off_t)argv[1].as.i) == 0 ? pv_bool(true)
+                                                        : prpl_fs_err_errno("truncate failed");
+    }
+    if (!strcmp(method, "flush"))
+        return pv_fs_flush_posix(path);
+    if (!strcmp(method, "seek") && argc >= 3) {
+        int64_t off = argv[1].tag == PV_INT ? argv[1].as.i : -1;
+        int64_t len = argv[2].tag == PV_INT ? argv[2].as.i : 0;
+        return pv_fs_seek_posix(path, off, len);
+    }
+    *handled = false;
+    return pv_null();
+}
+
 static prpl_val_t pv_fs_link_ops(const char *method, const char *path, int argc,
                                  const prpl_val_t *argv, bool *handled) {
+    prpl_val_t io = pv_fs_io_ops_posix(method, path, argc, argv, handled);
+    if (*handled)
+        return io;
     *handled = true;
     if (!strcmp(method, "readlink")) {
         char buf[4096];
@@ -702,8 +771,67 @@ PRPL_STD_INLINE static prpl_val_t pv_std_fs_ops_mut(const char *method, const ch
     return pv_null();
 }
 
+static prpl_val_t pv_fs_seek_win32(const char *path, int64_t off, int64_t rem) {
+    if (off < 0)
+        return prpl_fs_err_msg("seek offset must be non-negative");
+    FILE *fp = fopen(path, "rb");
+    if (!fp)
+        return prpl_fs_err_errno("seek failed");
+    if (_fseeki64(fp, off, SEEK_SET) != 0) {
+        fclose(fp);
+        return prpl_fs_err_msg("seek failed");
+    }
+    prpl_val_t list = pv_list_new();
+    uint8_t buf[4096];
+    while (rem > 0) {
+        size_t chunk = (uint64_t)rem > sizeof(buf) ? sizeof(buf) : (size_t)rem;
+        size_t n = fread(buf, 1u, chunk, fp);
+        for (size_t i = 0u; i < n; ++i)
+            pv_list_push_mut(list.as.list, pv_int((int64_t)buf[i]));
+        if (n < chunk)
+            break;
+        rem -= (int64_t)n;
+    }
+    fclose(fp);
+    return list;
+}
+
+static prpl_val_t pv_fs_truncate_win32(const char *path, prpl_val_t len_v) {
+    if (len_v.tag != PV_INT || len_v.as.i < 0)
+        return prpl_fs_err_msg("truncate length must be non-negative");
+    FILE *fp = fopen(path, "r+b");
+    if (!fp)
+        return prpl_fs_err_errno("truncate failed");
+    int rc = _chsize_s(_fileno(fp), len_v.as.i);
+    fclose(fp);
+    return rc == 0 ? pv_bool(true) : prpl_fs_err_msg("truncate failed");
+}
+
+static prpl_val_t pv_fs_io_ops_win32(const char *method, const char *path, int argc,
+                                     const prpl_val_t *argv, bool *handled) {
+    *handled = true;
+    if (!strcmp(method, "hard_link") && argc >= 2)
+        return CreateHardLinkA(pv_to_str(argv[1]), path, NULL)
+                   ? pv_bool(true)
+                   : prpl_fs_err_msg("hard_link failed");
+    if (!strcmp(method, "truncate") && argc >= 2)
+        return pv_fs_truncate_win32(path, argv[1]);
+    if (!strcmp(method, "flush"))
+        return pv_bool(true);
+    if (!strcmp(method, "seek") && argc >= 3) {
+        int64_t off = argv[1].tag == PV_INT ? argv[1].as.i : -1;
+        int64_t rem = (argv[2].tag == PV_INT && argv[2].as.i > 0) ? argv[2].as.i : 0;
+        return pv_fs_seek_win32(path, off, rem);
+    }
+    *handled = false;
+    return pv_null();
+}
+
 PRPL_STD_INLINE static prpl_val_t pv_std_fs_ops_ext(const char *method, const char *path, int argc,
                                                     const prpl_val_t *argv, bool *handled) {
+    prpl_val_t io = pv_fs_io_ops_win32(method, path, argc, argv, handled);
+    if (*handled)
+        return io;
     *handled = true;
     if (!strcmp(method, "canonicalize")) {
         char resolved[MAX_PATH];

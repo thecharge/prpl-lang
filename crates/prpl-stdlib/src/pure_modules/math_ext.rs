@@ -138,6 +138,55 @@ pub const fn is_finite(x: f64) -> bool {
     x.is_finite()
 }
 
+/// IEEE-754 minimum of two floats (propagates NaN, orders `-0.0 < +0.0`).
+#[allow(clippy::float_cmp)]
+pub fn min(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() {
+        return f64::NAN;
+    }
+    if a == 0.0 && b == 0.0 {
+        return if a.is_sign_negative() { a } else { b };
+    }
+    if a < b { a } else { b }
+}
+
+/// IEEE-754 maximum of two floats (propagates NaN, orders `+0.0 > -0.0`).
+#[allow(clippy::float_cmp)]
+pub fn max(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() {
+        return f64::NAN;
+    }
+    if a == 0.0 && b == 0.0 {
+        return if a.is_sign_negative() { b } else { a };
+    }
+    if a > b { a } else { b }
+}
+
+/// Natural logarithm (alias for `math.log`).
+pub fn ln(x: f64) -> f64 {
+    libm::log(x)
+}
+
+/// Raise `base` to an integer power `exp` via exact binary exponentiation.
+pub fn powi(base: f64, exp: i64) -> f64 {
+    if exp == 0 {
+        return 1.0;
+    }
+    let mut e = exp.unsigned_abs();
+    let mut acc = 1.0_f64;
+    let mut b = base;
+    while e > 0 {
+        if (e & 1) != 0 {
+            acc *= b;
+        }
+        e >>= 1;
+        if e > 0 {
+            b *= b;
+        }
+    }
+    if exp < 0 { 1.0 / acc } else { acc }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

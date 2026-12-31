@@ -226,6 +226,7 @@ fn render_stdlib_catalog_summary_for(names: &[&str]) -> (usize, String) {
             &[
                 "decimal",
                 "fft",
+                "fixed",
                 "gpu",
                 "integrate",
                 "interpolate",

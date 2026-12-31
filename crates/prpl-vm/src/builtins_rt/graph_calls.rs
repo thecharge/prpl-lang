@@ -193,6 +193,225 @@ fn eval_pack(args: &[Value]) -> Value {
     Value::Record(rec)
 }
 
+fn build_directed_adj(
+    node_names: &[String],
+    edges: &[Value],
+) -> (Vec<Vec<usize>>, Vec<Vec<usize>>) {
+    let index: HashMap<&str, usize> = node_names
+        .iter()
+        .enumerate()
+        .map(|(i, s)| (s.as_str(), i))
+        .collect();
+    let n = node_names.len();
+    let mut adj = vec![Vec::new(); n];
+    let mut radj = vec![Vec::new(); n];
+    for edge in edges {
+        let keys = edge_nodes(edge);
+        if keys.len() < 2 {
+            continue;
+        }
+        let Some(&u) = index.get(keys[0].as_str()) else {
+            continue;
+        };
+        for k in &keys[1..] {
+            if let Some(&v) = index.get(k.as_str()) {
+                adj[u].push(v);
+                radj[v].push(u);
+            }
+        }
+    }
+    (adj, radj)
+}
+
+fn kosaraju_finish_order(n: usize, adj: &[Vec<usize>]) -> Vec<usize> {
+    let mut vis = vec![false; n];
+    let mut order = Vec::with_capacity(n);
+    for start in 0..n {
+        if vis[start] {
+            continue;
+        }
+        let mut stack: Vec<(usize, usize)> = vec![(start, 0)];
+        vis[start] = true;
+        while let Some((u, idx)) = stack.last_mut() {
+            let u_val = *u;
+            if *idx < adj[u_val].len() {
+                let v = adj[u_val][*idx];
+                *idx += 1;
+                if !vis[v] {
+                    vis[v] = true;
+                    stack.push((v, 0));
+                }
+            } else {
+                stack.pop();
+                order.push(u_val);
+            }
+        }
+    }
+    order
+}
+
+fn eval_scc(args: &[Value]) -> Value {
+    let (nodes, edges) = graph_parts(args.first());
+    let node_names: Vec<String> = nodes.iter().map(show_value).collect();
+    let n = node_names.len();
+    if n == 0 {
+        return Value::List(Vec::new());
+    }
+    let (adj, radj) = build_directed_adj(&node_names, &edges);
+    let order = kosaraju_finish_order(n, &adj);
+    let mut vis = vec![false; n];
+    let mut comps: Vec<Vec<String>> = Vec::new();
+    for &root in order.iter().rev() {
+        if vis[root] {
+            continue;
+        }
+        let mut stack = vec![root];
+        vis[root] = true;
+        let mut comp = Vec::new();
+        while let Some(u) = stack.pop() {
+            comp.push(node_names[u].clone());
+            for &v in &radj[u] {
+                if !vis[v] {
+                    vis[v] = true;
+                    stack.push(v);
+                }
+            }
+        }
+        comp.sort();
+        comps.push(comp);
+    }
+    comps.sort_by(|a, b| a.first().cmp(&b.first()));
+    Value::List(
+        comps
+            .into_iter()
+            .map(|c| Value::List(c.into_iter().map(Value::Text).collect()))
+            .collect(),
+    )
+}
+
+fn build_undirected_adj(node_names: &[String], edges: &[Value]) -> Vec<Vec<usize>> {
+    let index: HashMap<&str, usize> = node_names
+        .iter()
+        .enumerate()
+        .map(|(i, s)| (s.as_str(), i))
+        .collect();
+    let n = node_names.len();
+    let mut adj = vec![Vec::new(); n];
+    for edge in edges {
+        let ords: Vec<usize> = edge_nodes(edge)
+            .iter()
+            .filter_map(|k| index.get(k.as_str()).copied())
+            .collect();
+        for &u in &ords {
+            for &v in &ords {
+                if u != v {
+                    adj[u].push(v);
+                }
+            }
+        }
+    }
+    for nbrs in &mut adj {
+        nbrs.sort_by(|&a, &b| node_names[a].cmp(&node_names[b]));
+        nbrs.dedup();
+    }
+    adj
+}
+
+fn reconstruct_bidir_path(
+    node_names: &[String],
+    par_f: &[Option<usize>],
+    par_b: &[Option<usize>],
+    meet: usize,
+) -> Value {
+    let mut left = Vec::new();
+    let mut cur = Some(meet);
+    while let Some(u) = cur {
+        left.push(node_names[u].clone());
+        cur = par_f[u];
+    }
+    left.reverse();
+    let mut cur = par_b[meet];
+    while let Some(u) = cur {
+        left.push(node_names[u].clone());
+        cur = par_b[u];
+    }
+    Value::List(left.into_iter().map(Value::Text).collect())
+}
+
+fn expand_bfs_level(
+    adj: &[Vec<usize>],
+    q: &mut VecDeque<usize>,
+    dist_own: &mut [Option<usize>],
+    par_own: &mut [Option<usize>],
+    dist_other: &[Option<usize>],
+    node_names: &[String],
+) -> Option<usize> {
+    let mut best: Option<(usize, usize)> = None;
+    let level_len = q.len();
+    for _ in 0..level_len {
+        let Some(u) = q.pop_front() else {
+            break;
+        };
+        let du = dist_own[u].unwrap_or(0);
+        for &v in &adj[u] {
+            if dist_own[v].is_none() {
+                dist_own[v] = Some(du + 1);
+                par_own[v] = Some(u);
+                q.push_back(v);
+                if let Some(dv_other) = dist_other[v] {
+                    let cand = (du + 1 + dv_other, v);
+                    let replace = match best {
+                        None => true,
+                        Some((bd, bv)) => {
+                            cand.0 < bd || (cand.0 == bd && node_names[v] < node_names[bv])
+                        }
+                    };
+                    if replace {
+                        best = Some(cand);
+                    }
+                }
+            }
+        }
+    }
+    best.map(|(_, v)| v)
+}
+
+fn eval_bidir_shortest_path(args: &[Value]) -> Value {
+    let (nodes, edges) = graph_parts(args.first());
+    let src_name = show_value(args.get(1).unwrap_or(&Value::Void));
+    let dst_name = show_value(args.get(2).unwrap_or(&Value::Void));
+    let node_names: Vec<String> = nodes.iter().map(show_value).collect();
+    let Some(src) = node_names.iter().position(|s| s == &src_name) else {
+        return Value::List(Vec::new());
+    };
+    let Some(dst) = node_names.iter().position(|s| s == &dst_name) else {
+        return Value::List(Vec::new());
+    };
+    if src == dst {
+        return Value::List(vec![Value::Text(src_name)]);
+    }
+    let adj = build_undirected_adj(&node_names, &edges);
+    let n = node_names.len();
+    let (mut dist_f, mut dist_b) = (vec![None; n], vec![None; n]);
+    let (mut par_f, mut par_b) = (vec![None; n], vec![None; n]);
+    let (mut qf, mut qb) = (VecDeque::new(), VecDeque::new());
+    dist_f[src] = Some(0);
+    dist_b[dst] = Some(0);
+    qf.push_back(src);
+    qb.push_back(dst);
+    while !qf.is_empty() && !qb.is_empty() {
+        let meet = if qf.len() <= qb.len() {
+            expand_bfs_level(&adj, &mut qf, &mut dist_f, &mut par_f, &dist_b, &node_names)
+        } else {
+            expand_bfs_level(&adj, &mut qb, &mut dist_b, &mut par_b, &dist_f, &node_names)
+        };
+        if let Some(m) = meet {
+            return reconstruct_bidir_path(&node_names, &par_f, &par_b, m);
+        }
+    }
+    Value::List(Vec::new())
+}
+
 pub(super) fn eval_std_graph_call(func: &str, args: &[Value]) -> Option<Value> {
     match func {
         "new" => Some(make_graph(Vec::new(), Vec::new())),
@@ -201,6 +420,8 @@ pub(super) fn eval_std_graph_call(func: &str, args: &[Value]) -> Option<Value> {
         "neighbors" => Some(eval_neighbors(args)),
         "affected" => Some(eval_affected(args)),
         "pack" => Some(eval_pack(args)),
+        "scc" => Some(eval_scc(args)),
+        "bidir_shortest_path" => Some(eval_bidir_shortest_path(args)),
         "len" => {
             let (nodes, _) = graph_parts(args.first());
             Some(Value::Int(i64::try_from(nodes.len()).unwrap_or(0)))

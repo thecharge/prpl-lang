@@ -203,7 +203,49 @@ static prpl_val_t pv_time_component(const char *method, int64_t ms) {
         return pv_int(p.minute);
     if (strcmp(method, "second") == 0)
         return pv_int(p.second);
+    if (strcmp(method, "weekday") == 0) {
+        int64_t days = pv_div_floor(ms, PV_MS_PER_DAY);
+        int64_t r = (days + 3) % 7;
+        if (r < 0)
+            r += 7;
+        return pv_int(r + 1);
+    }
+    if (strcmp(method, "day_of_year") == 0) {
+        int64_t diff =
+            pv_days_from_civil(p.year, p.month, p.day) - pv_days_from_civil(p.year, 1, 1) + 1;
+        return pv_int(diff);
+    }
+    if (strcmp(method, "is_leap_year") == 0)
+        return pv_bool(pv_is_leap_year(ms) != 0);
     return pv_null();
+}
+
+static prpl_val_t pv_time_add_months(int64_t ms, int64_t months) {
+    pv_civil_t p = pv_parts_from_unix_ms(ms);
+    int64_t rem = ms % PV_MS_PER_DAY;
+    if (rem < 0)
+        rem += PV_MS_PER_DAY;
+    int64_t ym = 0;
+    if (__builtin_mul_overflow(p.year, (int64_t)12, &ym))
+        return pv_err_path("ValidationError", PRPL_MSG_TIME_OVERFLOW, "months");
+    int64_t base_m = 0;
+    if (__builtin_add_overflow(ym, (int64_t)(p.month - 1), &base_m))
+        return pv_err_path("ValidationError", PRPL_MSG_TIME_OVERFLOW, "months");
+    int64_t total = 0;
+    if (__builtin_add_overflow(base_m, months, &total))
+        return pv_err_path("ValidationError", PRPL_MSG_TIME_OVERFLOW, "months");
+    int64_t ny = pv_div_floor(total, 12);
+    int nm = (int)(total - ny * 12) + 1;
+    int dim = pv_days_in_month(ny, nm);
+    int nd = p.day < dim ? p.day : dim;
+    int64_t days = pv_days_from_civil(ny, nm, nd);
+    int64_t day_ms = 0;
+    if (__builtin_mul_overflow(days, PV_MS_PER_DAY, &day_ms))
+        return pv_err_path("ValidationError", PRPL_MSG_TIME_OVERFLOW, "months");
+    int64_t out = 0;
+    if (__builtin_add_overflow(day_ms, rem, &out))
+        return pv_err_path("ValidationError", PRPL_MSG_TIME_OVERFLOW, "months");
+    return pv_int(out);
 }
 
 /* Match the legacy VM's saturating conversions without evaluating a signed overflow. */
@@ -295,6 +337,27 @@ PRPL_STD_INLINE static prpl_val_t pv_time_civil(const char *method, int argc,
                                                 const prpl_val_t *argv);
 static prpl_val_t pv_wall_read(const char *method);
 
+static prpl_val_t pv_time_calendar_ext(const char *method, int64_t a, int64_t b, int argc,
+                                       const prpl_val_t *argv, bool *handled) {
+    *handled = true;
+    if (strcmp(method, "days_in_month") == 0)
+        return pv_int((b >= 1 && b <= 12) ? pv_days_in_month(a, (int)b) : 0);
+    if (strcmp(method, "add_months") == 0)
+        return pv_time_add_months(a, b);
+    if (strcmp(method, "add_years") == 0) {
+        int64_t months = 0;
+        if (__builtin_mul_overflow(b, (int64_t)12, &months))
+            return pv_err_path("ValidationError", PRPL_MSG_TIME_OVERFLOW, "years");
+        return pv_time_add_months(a, months);
+    }
+    if (strcmp(method, "sleep_ms") == 0) {
+        pv_builtin_args call = {argc, argv, 0};
+        return pv_invoke_sleep(&call);
+    }
+    *handled = false;
+    return pv_null();
+}
+
 PRPL_STD_INLINE static prpl_val_t pv_std_time(const char *method, int argc,
                                               const prpl_val_t *argv) {
     int64_t a = argc > 0 ? argv[0].as.i : 0;
@@ -312,5 +375,9 @@ PRPL_STD_INLINE static prpl_val_t pv_std_time(const char *method, int argc,
     prpl_val_t comp = pv_time_component(method, a);
     if (comp.tag != PV_NULL)
         return comp;
+    bool handled = false;
+    prpl_val_t ext = pv_time_calendar_ext(method, a, b, argc, argv, &handled);
+    if (handled)
+        return ext;
     return pv_time_civil(method, argc, argv);
 }

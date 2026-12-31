@@ -1,0 +1,30 @@
+[package]
+name = "prpl-mcp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Built-in read-only Model Context Protocol (MCP) NDJSON stdio server for PRPL."
+
+[dependencies]
+prpl-backend-smt.workspace = true
+prpl-check.workspace = true
+prpl-config.workspace = true
+prpl-constants.workspace = true
+prpl-diag.workspace = true
+prpl-lsp.workspace = true
+prpl-pkg.workspace = true
+prpl-query.workspace = true
+prpl-syntax.workspace = true
+prpl-test.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+prpl-test-support.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -1,24 +1,24 @@
-//! PIR optimization passes (`Task 11.1`, `R-BLD-6`, `R25`–`R34`, `46.5`–`46.9`):
+//! PIR optimization passes (`Task 11.1`, `R-BLD-6`, `R25`–`R34`, `46.5`–`46.9`).
 #![allow(clippy::cast_possible_truncation)]
-//! 1. Unified PIR fact, purity, read-only borrow, and SCC catalog (`facts`)
-//! 2. Polyhedral L1 cache tiling and unit-stride loop interchange (`polyhedral`)
-//! 3. E-Graph equality saturation with hardware cycle-cost extraction (`egraph`)
-//! 4. Pure-call CSE (`R26`), guarded LICM (`R27`), constant folding, inlining, stream fusion (`passes`)
-//!
 //! Every optimized [`PirModule`] is validated by [`pir_verify`] before return.
 
 pub mod cost_model;
 pub mod cross_module;
 pub mod egraph;
 pub mod facts;
+pub mod hypergraph_fusion;
+pub mod kernel_algebra;
 pub mod passes;
 pub mod pco;
+pub mod pco_cost;
 pub mod polyhedral;
 pub mod pure_inline;
 pub mod regions;
 pub mod storage_reuse;
 pub mod stream_fusion;
 mod stream_hygiene;
+pub mod stream_plan;
+pub mod validator_pir;
 pub mod value_facts;
 
 pub use cost_model::{

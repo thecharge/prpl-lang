@@ -18,6 +18,7 @@ pub mod decimal;
 pub mod effect_modules;
 pub mod encoding;
 pub mod fft;
+pub mod fixed;
 pub mod frame;
 pub mod grid;
 pub mod http_utils;

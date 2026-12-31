@@ -1,0 +1,7 @@
+// Verified Design System CLI entrypoint (`examples/prpl_design/main.prpl`).
+
+export fn main() {
+    print(`tokens.json: {emit_tokens_json()}`)
+    print(`layout.json: {emit_layout_json()}`)
+    print(`focus_graph.json: {emit_focus_graph_json()}`)
+}

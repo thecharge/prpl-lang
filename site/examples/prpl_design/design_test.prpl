@@ -1,0 +1,45 @@
+// Unit tests for formally verified PRPL design system (`Task 9.3`).
+
+use `std/json`
+
+@unit
+test `contrast meets WCAG AA and AAA` {
+    assert(wcag_aaa(9200, 200))
+    assert(wcag_aa(4800, 200))
+    assert(!wcag_aa(300, 200))
+    assert(clamp_luminance(-5) == 0)
+    assert(clamp_luminance(15000) == 10000)
+}
+
+@unit
+test `focus graph reaches all nodes and escapes to root` {
+    assert(focus_step(0, 1) == 1)
+    assert(focus_step(0, 3) == 2)
+    assert(focus_step(2, 1) == 3)
+    assert(escape_to_root(0) == 0)
+    assert(escape_to_root(1) == 0)
+    assert(escape_to_root(2) == 0)
+    assert(escape_to_root(3) == 0)
+}
+
+@unit
+test `safe area layout fits Mobile Desktop and TV` {
+    assert(content_width(390, 0) == 358)
+    assert(content_width(1440, 1) == 1392)
+    assert(content_width(1920, 2) == 1824)
+    assert(content_height(1080, 2) == 984)
+}
+
+@unit
+test `emits verified JSON tables` {
+    let tokens = json.decode(emit_tokens_json()) or {}
+    assert(tokens[`text_aaa`] == true)
+    assert(tokens[`accent_aa`] == true)
+    let lay = json.decode(emit_layout_json()) or {}
+    assert(lay[`mobile_content_w`] == 358)
+    assert(lay[`desktop_content_w`] == 1392)
+    assert(lay[`tv_content_w`] == 1824)
+    let fg = json.decode(emit_focus_graph_json()) or {}
+    assert(fg[`nodes`] == 4)
+    assert(fg[`escape_from_footer`] == 0)
+}

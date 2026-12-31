@@ -237,18 +237,35 @@ impl Vm<'_> {
                     };
                     std::process::exit(code);
                 }
-                "stdout_write" => {
-                    self.write_raw(&sarg(args, 0));
-                    Some(Value::Void)
+                "stdout_write" | "stderr_write" | "stdin_read_all" | "stdin_read_bytes" => {
+                    self.eval_os_stdio(func, args)
                 }
-                "stderr_write" => {
-                    self.stderr.push_str(&sarg(args, 0));
-                    Some(Value::Void)
-                }
-                "stdin_read_all" => Some(self.eval_stdin_read_all()),
                 "run_opts" => Some(run_with_opts(self, args)),
                 _ => None,
             }
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn eval_os_stdio(&mut self, func: &str, args: &[Value]) -> Option<Value> {
+        match func {
+            "stdout_write" => {
+                self.write_raw(&sarg(args, 0));
+                Some(Value::Void)
+            }
+            "stderr_write" => {
+                self.stderr.push_str(&sarg(args, 0));
+                Some(Value::Void)
+            }
+            "stdin_read_all" => Some(self.eval_stdin_read_all()),
+            "stdin_read_bytes" => {
+                let max_n = match args.first() {
+                    Some(Value::Int(n)) if *n > 0 => usize::try_from(*n).unwrap_or(0),
+                    _ => 0,
+                };
+                Some(self.eval_stdin_read_bytes(max_n))
+            }
+            _ => None,
         }
     }
 
@@ -268,5 +285,32 @@ impl Vm<'_> {
         let mut buf = String::new();
         let _ = std::io::stdin().read_to_string(&mut buf);
         Value::Text(buf)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn eval_stdin_read_bytes(&mut self, max_bytes: usize) -> Value {
+        use std::io::Read;
+        if max_bytes == 0 {
+            return Value::List(Vec::new());
+        }
+        if let Some(lines) = &self.cfg.stdin_lines {
+            let rest = if self.stdin_cursor < lines.len() {
+                let s = lines[self.stdin_cursor..].join("\n");
+                self.stdin_cursor = lines.len();
+                s
+            } else {
+                String::new()
+            };
+            let take = rest.len().min(max_bytes);
+            return Value::List(
+                rest.as_bytes()[..take]
+                    .iter()
+                    .map(|&b| Value::Int(i64::from(b)))
+                    .collect(),
+            );
+        }
+        let mut buf = vec![0u8; max_bytes];
+        let n = std::io::stdin().read(&mut buf).unwrap_or(0);
+        Value::List(buf[..n].iter().map(|&b| Value::Int(i64::from(b))).collect())
     }
 }

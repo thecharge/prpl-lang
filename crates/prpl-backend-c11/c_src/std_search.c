@@ -554,11 +554,133 @@ static prpl_val_t pv_std_search_tree(const char *method, int argc, const prpl_va
     return pv_int(prpl_usearch_btree_i64(prpl_uvec_i64_from_pv(args[0]), args[1].as.i));
 }
 
+static void pv_min_heap_sift_down(int64_t *a, size_t n, size_t i) {
+    for (;;) {
+        size_t l = 2u * i + 1u, r = l + 1u, sm = i;
+        if (l < n && a[l] < a[sm])
+            sm = l;
+        if (r < n && a[r] < a[sm])
+            sm = r;
+        if (sm == i)
+            break;
+        int64_t tmp = a[i];
+        a[i] = a[sm];
+        a[sm] = tmp;
+        i = sm;
+    }
+}
+
+static prpl_val_t pv_search_heap_push(prpl_val_t list_val, int64_t val) {
+    const prpl_vlist_t *l = list_val.as.list;
+    size_t n = (size_t)l->len;
+    int64_t *a = (int64_t *)prpl_rt_alloc((n + 1u) * sizeof(int64_t));
+    for (size_t i = 0; i < n; ++i)
+        a[i] = pv_search_i64_at(l, (int64_t)i);
+    a[n] = val;
+    size_t idx = n;
+    while (idx > 0u) {
+        size_t p = (idx - 1u) / 2u;
+        if (a[p] <= a[idx])
+            break;
+        int64_t tmp = a[p];
+        a[p] = a[idx];
+        a[idx] = tmp;
+        idx = p;
+    }
+    prpl_val_t out = pv_list_new();
+    for (size_t i = 0; i <= n; ++i)
+        pv_list_push_mut(out.as.list, pv_int(a[i]));
+    return out;
+}
+
+static prpl_val_t pv_search_heap_pop(prpl_val_t list_val) {
+    const prpl_vlist_t *l = list_val.as.list;
+    prpl_val_t rec = pv_rec_new();
+    if (!l || l->len == 0) {
+        pv_rec_set_mut(rec.as.rec, "value", pv_int(0));
+        pv_rec_set_mut(rec.as.rec, "heap", pv_list_new());
+        return rec;
+    }
+    size_t n = (size_t)l->len;
+    int64_t min_v = pv_search_i64_at(l, 0);
+    int64_t *a = (int64_t *)prpl_rt_alloc(n * sizeof(int64_t));
+    for (size_t i = 0; i < n; ++i)
+        a[i] = pv_search_i64_at(l, (int64_t)i);
+    size_t rem = n - 1u;
+    if (rem > 0u) {
+        a[0] = a[rem];
+        pv_min_heap_sift_down(a, rem, 0u);
+    }
+    prpl_val_t heap_out = pv_list_new();
+    for (size_t i = 0; i < rem; ++i)
+        pv_list_push_mut(heap_out.as.list, pv_int(a[i]));
+    pv_rec_set_mut(rec.as.rec, "value", pv_int(min_v));
+    pv_rec_set_mut(rec.as.rec, "heap", heap_out);
+    return rec;
+}
+
+static prpl_val_t pv_search_topk(prpl_val_t list_val, int64_t k) {
+    const prpl_vlist_t *l = list_val.as.list;
+    prpl_val_t out = pv_list_new();
+    if (!l || l->len == 0 || k <= 0)
+        return out;
+    size_t n = (size_t)l->len;
+    size_t cap = (uint64_t)k < (uint64_t)n ? (size_t)k : n;
+    int64_t *h = (int64_t *)prpl_rt_alloc(cap * sizeof(int64_t));
+    size_t hlen = 0u;
+    for (size_t i = 0; i < n; ++i) {
+        int64_t x = pv_search_i64_at(l, (int64_t)i);
+        if (hlen < cap) {
+            h[hlen] = x;
+            size_t j = hlen++;
+            while (j > 0u && h[(j - 1u) / 2u] > h[j]) {
+                int64_t t = h[(j - 1u) / 2u];
+                h[(j - 1u) / 2u] = h[j];
+                h[j] = t;
+                j = (j - 1u) / 2u;
+            }
+        } else if (x > h[0]) {
+            h[0] = x;
+            pv_min_heap_sift_down(h, hlen, 0u);
+        }
+    }
+    int64_t *res = (int64_t *)prpl_rt_alloc(hlen * sizeof(int64_t));
+    size_t total = hlen;
+    while (hlen > 0u) {
+        res[hlen - 1u] = h[0];
+        hlen -= 1u;
+        if (hlen > 0u) {
+            h[0] = h[hlen];
+            pv_min_heap_sift_down(h, hlen, 0u);
+        }
+    }
+    for (size_t i = 0; i < total; ++i)
+        pv_list_push_mut(out.as.list, pv_int(res[i]));
+    return out;
+}
+
+static prpl_val_t pv_std_search_heap(const char *method, int argc, const prpl_val_t *args,
+                                     bool *handled) {
+    *handled = true;
+    if (strcmp(method, "min_heap_pop") == 0)
+        return pv_search_heap_pop(args[0]);
+    if (strcmp(method, "min_heap_push") == 0 && argc >= 2 && args[1].tag == PV_INT)
+        return pv_search_heap_push(args[0], args[1].as.i);
+    if (strcmp(method, "topk") == 0 && argc >= 2 && args[1].tag == PV_INT)
+        return pv_search_topk(args[0], args[1].as.i);
+    *handled = false;
+    return pv_null();
+}
+
 static prpl_val_t pv_std_search(const char *method, int argc, const prpl_val_t *args, int line) {
     if (argc < 1 || args[0].tag != PV_LIST) {
         prpl_fault(PRPL_CODE_F003, PRPL_MSG_ALGO_INVALID_ARGUMENT, line);
         return pv_null();
     }
+    bool handled = false;
+    prpl_val_t hr = pv_std_search_heap(method, argc, args, &handled);
+    if (handled)
+        return hr;
     if (strcmp(method, "eytzinger_build") == 0 || strcmp(method, "btree_build") == 0 ||
         strcmp(method, "eytzinger") == 0 || strcmp(method, "btree") == 0)
         return pv_std_search_tree(method, argc, args, line);

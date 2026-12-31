@@ -222,6 +222,16 @@ fft.rfft	true	true	false	false	fft.rfft(values: float[]): record
 fill	true	true	true	false	fn(count: int, value: T): T[]
 filter	true	true	true	false	fn(xs: T[], f: fn(T): bool): T[]
 first	true	true	true	false	fn(xs: T[]): T?
+fixed.add	true	true	true	false	fixed.add(a: int, b: int): int
+fixed.clamp	true	true	true	false	fixed.clamp(q: int, lo: int, hi: int): int
+fixed.div	true	true	true	false	fixed.div(a: int, b: int): int
+fixed.from_float	true	true	true	false	fixed.from_float(x: float): int
+fixed.from_int	true	true	true	false	fixed.from_int(n: int): int
+fixed.mul	true	true	true	false	fixed.mul(a: int, b: int): int
+fixed.relu_norm_q16	true	true	true	false	fixed.relu_norm_q16(xs: int[]): int[]
+fixed.sub	true	true	true	false	fixed.sub(a: int, b: int): int
+fixed.to_float	true	true	true	false	fixed.to_float(q: int): float
+fixed.to_int	true	true	true	false	fixed.to_int(q: int): int
 float	true	true	true	true	fn(x: int | float): float
 floor	true	true	true	true	fn(x: float): int
 frame.Categorical	true	true	false	false	frame.Categorical(values: text[], categories: text[]): record
@@ -277,6 +287,8 @@ fs.chmod	true	true	false	false	fs.chmod(path: text, mode: int): void or IoError
 fs.copy	true	true	false	false	fs.copy(from: text, to: text): int or IoError
 fs.exists	true	true	false	false	fs.exists(path: text): bool
 fs.file_size	true	true	false	false	fs.file_size(path: text): int
+fs.flush	true	true	false	false	fs.flush(path: text): void or IoError
+fs.hard_link	true	true	false	false	fs.hard_link(src: text, dst: text): void or IoError
 fs.is_dir	true	true	false	false	fs.is_dir(path: text): bool
 fs.is_file	true	true	false	false	fs.is_file(path: text): bool
 fs.is_stdin_pipe	true	true	false	false	fs.is_stdin_pipe(): bool
@@ -294,11 +306,13 @@ fs.remove	true	true	false	false	fs.remove(path: text): void or IoError
 fs.remove_all	true	true	false	false	fs.remove_all(path: text): void or IoError
 fs.rename	true	true	false	false	fs.rename(from: text, to: text): void or IoError
 fs.safe_path	true	true	false	false	fs.safe_path(base: text, rel: text): text or IoError
+fs.seek	true	true	false	false	fs.seek(path: text, offset: int, len: int): int[] or IoError
 fs.sha256	true	true	false	false	fs.sha256(path: text): text or IoError
 fs.stat_entry	true	true	false	false	fs.stat_entry(path: text, follow?: bool): record?
 fs.symlink	true	true	false	false	fs.symlink(target: text, link: text): void or IoError
 fs.temp_dir	true	true	false	false	fs.temp_dir(): text
 fs.temp_file	true	true	false	false	fs.temp_file(prefix?: text): text or IoError
+fs.truncate	true	true	false	false	fs.truncate(path: text, len: int): void or IoError
 fs.walk	true	true	false	false	fs.walk(root: text, glob?: text, include_hidden?: bool, no_ignore?: bool): text[]
 fs.walk_opts	true	true	false	false	fs.walk_opts(root: text, opts: record): text[]
 fs.write	true	true	false	false	fs.write(path: text, content: text): void or IoError
@@ -308,10 +322,12 @@ gpu.run	true	false	false	false	gpu.run(kernel, count: int, ...args): void
 graph.add_edge	true	true	true	false	graph.add_edge(g: record, nodes: text[], weight: int): record
 graph.add_node	true	true	true	false	graph.add_node(g: record, key: text): record
 graph.affected	true	true	true	false	graph.affected(g: record, seeds: text[]): text[]
+graph.bidir_shortest_path	true	true	true	false	graph.bidir_shortest_path(g: record, src: text, dst: text): text[]
 graph.len	true	true	true	false	graph.len(g: record): int
 graph.neighbors	true	true	true	false	graph.neighbors(g: record, node: text): text[]
 graph.new	true	true	true	false	graph.new(): record
 graph.pack	true	true	true	false	graph.pack(g: record): record
+graph.scc	true	true	true	false	graph.scc(g: record): text[][]
 grpc.decode_frame	true	true	true	false	grpc.decode_frame(frame_hex: text): record or ValidationError
 grpc.encode_frame	true	true	true	false	grpc.encode_frame(payload_hex: text, compressed: bool): text or ValidationError
 grpc.recv_frame	true	true	true	false	grpc.recv_frame(conn: int): record or NetError
@@ -352,6 +368,7 @@ http.set_cookie	true	true	false	false	http.set_cookie(name: text, value: text, o
 http.sse	true	true	false	false	http.sse(events: any): record
 http.stream	true	true	false	false	http.stream(chunks: any, content_type?: text): record
 http.text	true	true	false	false	http.text(status: int, body: text): record
+http.url_decode	true	true	false	false	http.url_decode(raw: text): text
 http.url_format	true	true	false	false	http.url_format(parts: record): text
 http.url_parse	true	true	false	false	http.url_parse(raw: text): record or HttpError
 http.url_resolve	true	true	false	false	http.url_resolve(base: text, rel: text): text or HttpError
@@ -504,6 +521,7 @@ math.ldexp_f32	true	true	true	false	math.ldexp_f32(x: float, exponent: int): flo
 math.lerp	true	true	true	false	math.lerp(a: float, b: float, t: float): float
 math.lgamma	true	true	true	false	math.lgamma(x: float): float
 math.lgamma_f32	true	true	true	false	math.lgamma_f32(x: float): float
+math.ln	true	true	true	false	math.ln(x: float): float
 math.log	true	true	true	false	math.log(x: float): float
 math.log10	true	true	true	false	math.log10(x: float): float
 math.log10_f32	true	true	true	false	math.log10_f32(x: float): float
@@ -512,11 +530,14 @@ math.log1p_f32	true	true	true	false	math.log1p_f32(x: float): float
 math.log2	true	true	true	false	math.log2(x: float): float
 math.log2_f32	true	true	true	false	math.log2_f32(x: float): float
 math.log_f32	true	true	true	false	math.log_f32(x: float): float
+math.max	true	true	true	false	math.max(a: float, b: float): float
+math.min	true	true	true	false	math.min(a: float, b: float): float
 math.nextafter	true	true	true	false	math.nextafter(x: float, y: float): float
 math.nextafter_f32	true	true	true	true	math.nextafter_f32(x: float, y: float): float
 math.pi	true	true	true	false	math.pi(): float
 math.pow	true	true	true	false	math.pow(x: float, y: float): float
 math.pow_f32	true	true	true	false	math.pow_f32(x: float, y: float): float
+math.powi	true	true	true	false	math.powi(base: float, exp: int): float
 math.round	true	true	true	false	math.round(x: float): float
 math.round_even	true	true	true	false	math.round_even(x: float): float
 math.round_even_f32	true	true	true	true	math.round_even_f32(x: float): float
@@ -610,6 +631,7 @@ os.run_opts	true	false	false	false	os.run_opts(cmd: text, args: text[], opts: re
 os.set_env	true	false	false	false	os.set_env(key: text, val: text): void
 os.stderr_write	true	false	false	false	os.stderr_write(s: text): void
 os.stdin_read_all	true	false	false	false	os.stdin_read_all(): text
+os.stdin_read_bytes	true	false	false	false	os.stdin_read_bytes(max_bytes: int): int[]
 os.stdout_write	true	false	false	false	os.stdout_write(s: text): void
 os.uid	true	false	false	false	os.uid(): int
 os.unset_env	true	false	false	false	os.unset_env(key: text): void
@@ -717,6 +739,9 @@ search.eytzinger	true	true	true	false	search.eytzinger(tree: int[], target: int)
 search.eytzinger_build	true	true	true	false	search.eytzinger_build(xs: int[]): int[]
 search.interp	true	true	true	false	search.interp(xs: int[] | float[], target: int | float): int
 search.lower_bound	true	true	true	false	search.lower_bound(xs: int[] | float[] | text[], target: int | float | text): int
+search.min_heap_pop	true	true	true	false	search.min_heap_pop(heap: int[]): { value: int, heap: int[] }
+search.min_heap_push	true	true	true	false	search.min_heap_push(heap: int[], val: int): int[]
+search.topk	true	true	true	false	search.topk(xs: int[], k: int): int[]
 search.upper_bound	true	true	true	false	search.upper_bound(xs: int[] | float[] | text[], target: int | float | text): int
 set.add	true	true	true	false	set.add(s: any[], item: any): any[]
 set.difference	true	true	true	false	set.difference(a: any[], b: any[]): any[]
@@ -749,7 +774,9 @@ sparse.matvec	true	true	false	false	sparse.matvec(matrix: record, vector: float[
 spatial.cdist	true	true	false	false	spatial.cdist(left: float[][], right: float[][]): float[][]
 spatial.kdtree	true	true	false	false	spatial.kdtree(points: float[][], queries: float[][]): record
 sqrt	true	true	true	true	fn(x: float): float
+stats.centered_cos_i8	true	true	false	false	stats.centered_cos_i8(a: int[], b: int[], mean: int[]): float
 stats.linregress	true	true	false	false	stats.linregress(x: float[], y: float[]): record
+stats.mahalanobis_diag	true	true	false	false	stats.mahalanobis_diag(x: float[], mean: float[], var: float[]): float
 stats.mean	true	true	true	false	stats.mean(xs: float[]): float
 stats.median	true	true	true	false	stats.median(xs: float[]): float
 stats.normal_cdf	true	true	false	false	stats.normal_cdf(x: float): float
@@ -757,6 +784,7 @@ stats.pearsonr	true	true	false	false	stats.pearsonr(x: float[], y: float[]): rec
 stats.stddev	true	true	true	false	stats.stddev(xs: float[]): float
 stats.ttest_ind	true	true	false	false	stats.ttest_ind(x: float[], y: float[]): record
 stats.variance	true	true	true	false	stats.variance(xs: float[]): float
+stats.welford	true	true	false	false	stats.welford(xs: float[]): { count: int, mean: float, variance: float, stddev: float }
 stats.zscore	true	true	false	false	stats.zscore(samples: float[]): float[]
 sum	true	true	true	false	fn(xs: int[] | float[]): int | float
 take	true	true	true	false	fn(xs: T[], n: int): T[]
@@ -785,8 +813,12 @@ text.upper	true	true	true	false	text.upper(s: text): text
 text.url_encode	true	true	true	false	text.url_encode(s: text): text
 time.add_calendar_days	true	true	true	false	time.add_calendar_days(ms: int, days: int, zone: text, policy: text): int or ValidationError
 time.add_days	true	true	true	false	time.add_days(ms: int, days: int): int or ValidationError
+time.add_months	true	true	true	false	time.add_months(ms: int, months: int): int or ValidationError
 time.add_ms	true	true	true	false	time.add_ms(ts_ms: int, delta_ms: int): int
+time.add_years	true	true	true	false	time.add_years(ms: int, years: int): int or ValidationError
 time.day	true	true	true	false	time.day(ms: int): int
+time.day_of_year	true	true	true	false	time.day_of_year(ms: int): int
+time.days_in_month	true	true	true	false	time.days_in_month(year: int, month: int): int
 time.diff_ms	true	true	true	false	time.diff_ms(a_ms: int, b_ms: int): int
 time.duration	true	true	true	false	time.duration(value: int, unit: text): Duration or ValidationError
 time.format	true	true	true	false	time.format(ms: int, zone: text, pattern: text): text or ValidationError
@@ -800,6 +832,7 @@ time.from_secs	true	true	true	false	time.from_secs(secs: int): int
 time.from_unix_secs	true	true	true	false	time.from_unix_secs(secs: int): int
 time.hour	true	true	true	false	time.hour(ms: int): int
 time.instant	true	true	true	false	time.instant(value: int, unit: text): Instant or ValidationError
+time.is_leap_year	true	true	true	false	time.is_leap_year(year: int): bool
 time.minute	true	true	true	false	time.minute(ms: int): int
 time.monotonic_ns	true	true	true	false	time.monotonic_ns(): int
 time.month	true	true	true	false	time.month(ms: int): int
@@ -812,9 +845,11 @@ time.plain_time	true	true	true	false	time.plain_time(raw: text): PlainTime or Va
 time.resolve	true	true	true	false	time.resolve(local_ms: int, zone: text, policy: text): int or ValidationError
 time.sample	true	true	true	false	time.sample(): ClockSample
 time.second	true	true	true	false	time.second(ms: int): int
+time.sleep_ms	true	true	true	false	time.sleep_ms(ms: int): void
 time.to_unix_secs	true	true	true	false	time.to_unix_secs(ms: int): int
 time.utc_now_ms	true	true	true	false	time.utc_now_ms(): int
 time.utc_now_ns	true	true	true	false	time.utc_now_ns(): int
+time.weekday	true	true	true	false	time.weekday(ms: int): int
 time.year	true	true	true	false	time.year(ms: int): int
 time.zoned	true	true	true	false	time.zoned(ms: int, zone: text): ZonedDateTime or ValidationError
 ui.UiNode	true	true	true	false	UiNode

@@ -1,0 +1,39 @@
+// Verified Design System JSON emitters (`tokens.json`, `layout.json`, `focus_graph.json`).
+
+use `std/json`
+
+export fn emit_tokens_json(): text {
+    let text_aaa = wcag_aaa(9200, 200)
+    let accent_aa = wcag_aa(4800, 200)
+    return json.format({
+            surface_lum: 200,
+            text_lum: 9200,
+            accent_lum: 4800,
+            text_aaa: text_aaa,
+            accent_aa: accent_aa,
+        })
+}
+
+export fn emit_layout_json(): text {
+    let mobile_w = content_width(390, 0)
+    let desktop_w = content_width(1440, 1)
+    let tv_w = content_width(1920, 2)
+    return json.format({
+            mobile_content_w: mobile_w,
+            desktop_content_w: desktop_w,
+            tv_content_w: tv_w,
+        })
+}
+
+export fn emit_focus_graph_json(): text {
+    let n0 = focus_step(0, 1)
+    let n1 = focus_step(1, 1)
+    let n2 = focus_step(2, 1)
+    let esc = escape_to_root(3)
+    return json.format({
+            nodes: 4,
+            root: 0,
+            down: [n0, n1, n2, 3],
+            escape_from_footer: esc,
+        })
+}

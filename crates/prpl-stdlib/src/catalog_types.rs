@@ -300,6 +300,8 @@ pub const GRAPH_NAMES: &[&str] = &[
     "affected",
     "pack",
     "len",
+    "scc",
+    "bidir_shortest_path",
 ];
 
 pub(crate) const GRAPH_MEMBERS: &[StdMemberSpec] = &[
@@ -337,6 +339,16 @@ pub(crate) const GRAPH_MEMBERS: &[StdMemberSpec] = &[
         "len",
         "graph.len(g: record): int",
         "Return the number of nodes in `g`.",
+    ),
+    std_m(
+        "scc",
+        "graph.scc(g: record): text[][]",
+        "Return canonical strongly connected components (sorted nodes per component, sorted by first node).",
+    ),
+    std_m(
+        "bidir_shortest_path",
+        "graph.bidir_shortest_path(g: record, src: text, dst: text): text[]",
+        "Return shortest path from src to dst using bidirectional BFS, or [] if unreachable.",
     ),
 ];
 

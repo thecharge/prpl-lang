@@ -191,31 +191,67 @@ pub(super) fn call_sort(
     }
 }
 
+fn call_search_heap(func: &str, args: &[Value], line: usize) -> Result<Option<Value>, Control> {
+    match func {
+        "min_heap_push" => {
+            let heap = expect_int_list(args.first(), "search.min_heap_push", line)?;
+            let val = expect_int(args.get(1), "search.min_heap_push", line)?;
+            Ok(Some(ints_to_val(search::min_heap_push_i64(&heap, val))))
+        }
+        "min_heap_pop" => {
+            let heap = expect_int_list(args.first(), "search.min_heap_pop", line)?;
+            let (val, rest) = search::min_heap_pop_i64(&heap);
+            let mut rec = indexmap::IndexMap::new();
+            rec.insert("value".to_owned(), Value::Int(val));
+            rec.insert("heap".to_owned(), ints_to_val(rest));
+            Ok(Some(Value::Record(rec)))
+        }
+        "topk" => {
+            let xs = expect_int_list(args.first(), "search.topk", line)?;
+            let k = expect_int(args.get(1), "search.topk", line)?;
+            Ok(Some(ints_to_val(search::topk_i64(&xs, k))))
+        }
+        _ => Ok(None),
+    }
+}
+
+fn call_search_tree(func: &str, args: &[Value], line: usize) -> Result<Option<Value>, Control> {
+    match func {
+        "eytzinger_build" => {
+            let xs = expect_int_list(args.first(), "search.eytzinger_build", line)?;
+            Ok(Some(ints_to_val(search::eytzinger_build(&xs))))
+        }
+        "eytzinger" => {
+            let tree = expect_int_list(args.first(), "search.eytzinger", line)?;
+            let target = expect_int(args.get(1), "search.eytzinger", line)?;
+            Ok(Some(Value::Int(search::eytzinger_search(&tree, target))))
+        }
+        "btree_build" => {
+            let xs = expect_int_list(args.first(), "search.btree_build", line)?;
+            Ok(Some(ints_to_val(search::btree_build(&xs))))
+        }
+        "btree" => {
+            let tree = expect_int_list(args.first(), "search.btree", line)?;
+            let target = expect_int(args.get(1), "search.btree", line)?;
+            Ok(Some(Value::Int(search::btree_search(&tree, target))))
+        }
+        _ => Ok(None),
+    }
+}
+
 pub(super) fn call_search(
     _vm: &mut Vm<'_>,
     func: &str,
     args: &[Value],
     line: usize,
 ) -> Result<Value, Control> {
+    if let Some(res) = call_search_heap(func, args, line)? {
+        return Ok(res);
+    }
+    if let Some(res) = call_search_tree(func, args, line)? {
+        return Ok(res);
+    }
     match func {
-        "eytzinger_build" => {
-            let xs = expect_int_list(args.first(), "search.eytzinger_build", line)?;
-            Ok(ints_to_val(search::eytzinger_build(&xs)))
-        }
-        "eytzinger" => {
-            let tree = expect_int_list(args.first(), "search.eytzinger", line)?;
-            let target = expect_int(args.get(1), "search.eytzinger", line)?;
-            Ok(Value::Int(search::eytzinger_search(&tree, target)))
-        }
-        "btree_build" => {
-            let xs = expect_int_list(args.first(), "search.btree_build", line)?;
-            Ok(ints_to_val(search::btree_build(&xs)))
-        }
-        "btree" => {
-            let tree = expect_int_list(args.first(), "search.btree", line)?;
-            let target = expect_int(args.get(1), "search.btree", line)?;
-            Ok(Value::Int(search::btree_search(&tree, target)))
-        }
         "binary" | "lower_bound" | "upper_bound" | "interp" => {
             let list_val = args
                 .first()

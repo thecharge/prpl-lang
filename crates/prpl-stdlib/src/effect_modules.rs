@@ -41,6 +41,13 @@ impl StdModuleSpec {
 /// Complete catalog of standard modules.
 pub const STD_MODULES: &[StdModuleSpec] = &[
     StdModuleSpec {
+        path: "std/fixed",
+        effectful: false,
+        capability: None,
+        targets: TargetSupport::ALL,
+        taint: TaintRole::Neutral,
+    },
+    StdModuleSpec {
         path: "std/interpolate",
         effectful: false,
         capability: None,

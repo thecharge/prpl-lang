@@ -223,6 +223,66 @@ fn eval_fs_ext_ops(vm: &Vm<'_>, func: &str, args: &[Value]) -> Option<Value> {
             std::env::temp_dir().to_string_lossy().into_owned(),
         )),
         "temp_file" => Some(temp_file_host(&sarg(args, 0))),
+        _ => eval_fs_io_ops(vm, func, &p, args),
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn eval_fs_seek(p: &Path, args: &[Value]) -> Value {
+    use std::io::{Read, Seek, SeekFrom};
+    let off = match args.get(1) {
+        Some(Value::Int(n)) if *n >= 0 => u64::try_from(*n).unwrap_or(0),
+        _ => return io_error("seek offset must be non-negative"),
+    };
+    let len = match args.get(2) {
+        Some(Value::Int(n)) if *n >= 0 => usize::try_from(*n).unwrap_or(0),
+        _ => 0,
+    };
+    let mut f = match std::fs::File::open(p) {
+        Ok(f) => f,
+        Err(e) => return io_err_msg(&e),
+    };
+    if let Err(e) = f.seek(SeekFrom::Start(off)) {
+        return io_err_msg(&e);
+    }
+    let mut buf = vec![0u8; len];
+    match f.read(&mut buf) {
+        Ok(n) => Value::List(buf[..n].iter().map(|&b| Value::Int(i64::from(b))).collect()),
+        Err(e) => io_err_msg(&e),
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn eval_fs_io_ops(vm: &Vm<'_>, func: &str, p: &Path, args: &[Value]) -> Option<Value> {
+    match func {
+        "truncate" => {
+            let len = match args.get(1) {
+                Some(Value::Int(n)) if *n >= 0 => u64::try_from(*n).unwrap_or(0),
+                _ => return Some(io_error("truncate length must be non-negative")),
+            };
+            Some(
+                match std::fs::OpenOptions::new()
+                    .write(true)
+                    .open(p)
+                    .and_then(|f| f.set_len(len))
+                {
+                    Ok(()) => Value::Bool(true),
+                    Err(e) => io_err_msg(&e),
+                },
+            )
+        }
+        "hard_link" => {
+            let dst = vm.resolve_fs_path(&sarg(args, 1));
+            Some(match std::fs::hard_link(p, &dst) {
+                Ok(()) => Value::Bool(true),
+                Err(e) => io_err_msg(&e),
+            })
+        }
+        "flush" => Some(match std::fs::File::open(p).and_then(|f| f.sync_all()) {
+            Ok(()) => Value::Bool(true),
+            Err(e) => io_err_msg(&e),
+        }),
+        "seek" => Some(eval_fs_seek(p, args)),
         _ => None,
     }
 }
@@ -235,7 +295,7 @@ pub(super) fn eval_std_fs_ops(vm: &Vm<'_>, func: &str, args: &[Value]) -> Option
         return match func {
             "list_names" | "mkdir" | "mkdir_all" | "remove" | "remove_all" | "rename" | "copy"
             | "append" | "read_bytes" | "write_bytes" | "readlink" | "symlink" | "canonicalize"
-            | "chmod" | "temp_dir" | "temp_file" => {
+            | "chmod" | "temp_dir" | "temp_file" | "truncate" | "hard_link" | "flush" | "seek" => {
                 Some(io_error("std/fs operation is unavailable on wasm32"))
             }
             _ => None,

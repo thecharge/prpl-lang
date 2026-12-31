@@ -36,6 +36,10 @@ pub const FS_NATIVE_NAMES: &[&str] = &[
     "chmod",
     "temp_dir",
     "temp_file",
+    "truncate",
+    "hard_link",
+    "flush",
+    "seek",
 ];
 
 /// Canonical native-dispatched method names for `std/os` (excluding global builtins `env`/`args`).
@@ -61,6 +65,7 @@ pub const OS_NATIVE_NAMES: &[&str] = &[
     "stdout_write",
     "stderr_write",
     "stdin_read_all",
+    "stdin_read_bytes",
 ];
 
 /// Canonical native-dispatched method names for `std/net`.
@@ -114,6 +119,7 @@ pub const HTTP_NATIVE_NAMES: &[&str] = &[
     "url_resolve",
     "query_parse",
     "query_stringify",
+    "url_decode",
     "parse_cookies",
     "set_cookie",
     "cors_headers",
@@ -288,6 +294,26 @@ pub const FS_MEMBERS: &[StdMemberSpec] = &[
         "fs.temp_file(prefix?: text): text or IoError",
         "Create a unique temporary file and return its path.",
     ),
+    std_m(
+        "truncate",
+        "fs.truncate(path: text, len: int): void or IoError",
+        "Truncate or extend a file to the specified byte length.",
+    ),
+    std_m(
+        "hard_link",
+        "fs.hard_link(src: text, dst: text): void or IoError",
+        "Create a hard link at dst referring to existing file src.",
+    ),
+    std_m(
+        "flush",
+        "fs.flush(path: text): void or IoError",
+        "Flush OS file buffers for path to stable storage.",
+    ),
+    std_m(
+        "seek",
+        "fs.seek(path: text, offset: int, len: int): int[] or IoError",
+        "Seek to byte offset in path and read up to len bytes (0..255).",
+    ),
 ];
 
 /// Canonical catalog entries for `std/os`.
@@ -376,6 +402,11 @@ pub const OS_MEMBERS: &[StdMemberSpec] = &[
         "stdin_read_all",
         "os.stdin_read_all(): text",
         "Read all available text from standard input until EOF.",
+    ),
+    std_m(
+        "stdin_read_bytes",
+        "os.stdin_read_bytes(max_bytes: int): int[]",
+        "Read up to max_bytes raw bytes (0..255) from standard input.",
     ),
 ];
 
@@ -595,6 +626,11 @@ pub const HTTP_MEMBERS: &[StdMemberSpec] = &[
         "serve_fixed",
         "http.serve_fixed(port: int, path: text, body: text): int or HttpError",
         "Serve one fixed GET route on Linux loopback.",
+    ),
+    std_m(
+        "url_decode",
+        "http.url_decode(raw: text): text",
+        "Percent-decode a URL/query component (+ decoded as space).",
     ),
     std_m(
         "url_parse",

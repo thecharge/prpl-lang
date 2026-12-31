@@ -466,6 +466,13 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
             "hour",
             "minute",
             "second",
+            "weekday",
+            "day_of_year",
+            "is_leap_year",
+            "days_in_month",
+            "add_months",
+            "add_years",
+            "sleep_ms",
         ],
     ),
     (
@@ -496,6 +503,7 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
     ("data", &["parse", "format"]),
     ("mem", &["rss_bytes", "used", "peak"]),
     ("probe", &["steps", "bytes"]),
+    ("fixed", prpl_stdlib::fixed::NAMES),
     (
         "meta",
         &[

@@ -267,6 +267,21 @@ static prpl_val_t pv_std_os_info_host(const char *method, bool *handled) {
     return pv_null();
 }
 
+static prpl_val_t pv_os_stdin_read_bytes(int64_t want) {
+    prpl_val_t list = pv_list_new();
+    uint8_t buf[4096];
+    while (want > 0) {
+        size_t chunk = (uint64_t)want > sizeof(buf) ? sizeof(buf) : (size_t)want;
+        size_t n = fread(buf, 1u, chunk, stdin);
+        for (size_t i = 0u; i < n; ++i)
+            pv_list_push_mut(list.as.list, pv_int((int64_t)buf[i]));
+        if (n < chunk)
+            break;
+        want -= (int64_t)n;
+    }
+    return list;
+}
+
 static prpl_val_t pv_std_os_stdio_host(const char *method, int argc, const prpl_val_t *argv,
                                        bool *handled) {
     *handled = true;
@@ -289,6 +304,10 @@ static prpl_val_t pv_std_os_stdio_host(const char *method, int argc, const prpl_
         while ((n = fread(buf, 1u, sizeof(buf), stdin)) > 0u)
             sb_append_n(&sb, buf, n);
         return pv_text(sb.data ? sb.data : "");
+    }
+    if (!strcmp(method, "stdin_read_bytes")) {
+        int64_t want = (argc >= 1 && argv[0].tag == PV_INT && argv[0].as.i > 0) ? argv[0].as.i : 0;
+        return pv_os_stdin_read_bytes(want);
     }
     *handled = false;
     return pv_null();

@@ -1,0 +1,66 @@
+// Formally verified safe-area layout solver across Mobile, Desktop, and TV (`Task 9.3`).
+
+export fn safe_inset(profile: int): int {
+    if profile == 0 {
+        return 16
+    }
+    if profile == 1 {
+        return 24
+    }
+    return 48
+}
+
+export fn content_x(profile: int): int {
+    return safe_inset(profile)
+}
+
+export fn content_width(viewport_w: int, profile: int): int {
+    let inset = safe_inset(profile)
+    let avail = viewport_w - 2 * inset
+    if avail < 1 {
+        return 1
+    }
+    return avail
+}
+
+export fn content_height(viewport_h: int, profile: int): int {
+    let inset = safe_inset(profile)
+    let avail = viewport_h - 2 * inset
+    if avail < 1 {
+        return 1
+    }
+    return avail
+}
+
+prove `mobile_desktop_tv_zero_safe_area_overflow` {
+    // Mobile: width in [320, 480], height in [568, 932]
+    let mw: int = any()
+    let mh: int = any()
+    if mw >= 320 && mw <= 480 && mh >= 568 && mh <= 932 {
+        let mx = content_x(0)
+        let mcw = content_width(mw, 0)
+        let mch = content_height(mh, 0)
+        assert(mx >= 16 && mx + mcw <= mw - 16 && mcw >= 288, `mobile safe area holds`)
+        assert(16 + mch <= mh - 16 && mch >= 536, `mobile vertical safe area holds`)
+    }
+    // Desktop: width in [1024, 2560], height in [720, 1440]
+    let dw: int = any()
+    let dh: int = any()
+    if dw >= 1024 && dw <= 2560 && dh >= 720 && dh <= 1440 {
+        let dx = content_x(1)
+        let dcw = content_width(dw, 1)
+        let dch = content_height(dh, 1)
+        assert(dx >= 24 && dx + dcw <= dw - 24 && dcw >= 976, `desktop safe area holds`)
+        assert(24 + dch <= dh - 24 && dch >= 672, `desktop vertical safe area holds`)
+    }
+    // TV: width in [1280, 3840], height in [720, 2160] with 48px overscan safe area
+    let tw: int = any()
+    let th: int = any()
+    if tw >= 1280 && tw <= 3840 && th >= 720 && th <= 2160 {
+        let tx = content_x(2)
+        let tcw = content_width(tw, 2)
+        let tch = content_height(th, 2)
+        assert(tx >= 48 && tx + tcw <= tw - 48 && tcw >= 1184, `tv safe area holds`)
+        assert(48 + tch <= th - 48 && tch >= 624, `tv vertical safe area holds`)
+    }
+}

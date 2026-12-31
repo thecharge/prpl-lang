@@ -1422,6 +1422,7 @@ dependencies = [
  "prpl-diag",
  "prpl-expand",
  "prpl-lsp",
+ "prpl-mcp",
  "prpl-opt",
  "prpl-pir",
  "prpl-pkg",
@@ -1515,6 +1516,27 @@ dependencies = [
  "prpl-vm",
  "serde",
  "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "prpl-mcp"
+version = "1.0.0-alpha.8.8"
+dependencies = [
+ "prpl-backend-smt",
+ "prpl-check",
+ "prpl-config",
+ "prpl-constants",
+ "prpl-diag",
+ "prpl-lsp",
+ "prpl-pkg",
+ "prpl-query",
+ "prpl-syntax",
+ "prpl-test",
+ "prpl-test-support",
+ "serde",
+ "serde_json",
+ "sha2",
  "tempfile",
 ]
 

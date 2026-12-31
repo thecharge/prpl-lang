@@ -57,6 +57,7 @@ fn requires_value(command: &str, flag: &str) -> bool {
                     | "--gpu-format"
             )
             | ("test", "--tier" | "--filter" | "--seed" | "--timeout-ms")
+            | ("mcp", "--root" | "--timeout-ms")
             | ("config", "--board")
             | ("profile", "--flamegraph")
             | ("publish", "--registry" | "--branch")
@@ -149,6 +150,12 @@ pub const CLI_COMMANDS: &[CliCommandSpec] = &[
         name: "lsp",
         usage: "prpl lsp",
         summary: "Start stdio JSON-RPC Language Server",
+        group: CommandGroup::Develop,
+    },
+    CliCommandSpec {
+        name: "mcp",
+        usage: "prpl mcp [--root <dir>] [--timeout-ms <n>]",
+        summary: "Start read-only stdio NDJSON Model Context Protocol (MCP) server",
         group: CommandGroup::Develop,
     },
     CliCommandSpec {

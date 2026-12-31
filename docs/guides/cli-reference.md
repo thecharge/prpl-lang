@@ -29,6 +29,7 @@ Square brackets mark optional arguments. Replace each value in angle brackets wi
 - `prpl fix <file.prpl>` — Apply automated diagnostic fix patches.
 - `prpl repl` — Start interactive stateful PRPL REPL.
 - `prpl lsp` — Start stdio JSON-RPC Language Server.
+- `prpl mcp [--root <dir>] [--timeout-ms <n>]` — Start read-only stdio NDJSON Model Context Protocol (MCP) server.
 - `prpl dap` — Start stdio Debug Adapter Protocol (DAP) debugger.
 - `prpl learn [topic]` — Interactive PRPL quick lessons with verified snippets.
 - `prpl resume <checkpoint.json>` — Resume an authenticated serialized PRPL checkpoint.

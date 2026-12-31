@@ -63,11 +63,11 @@ fn classify_core_builtin(name: &str) -> Option<EffectClass> {
 fn classify_std_module_builtin(name: &str) -> Option<EffectClass> {
     let (module, op) = name.split_once('.')?;
     match module {
-        "math" | "stats" | "linalg" | "fft" | "signal" | "interpolate" | "sparse" | "spatial"
-        | "ndimage" | "integrate" | "optimize" | "sort" | "search" | "bits" | "text"
-        | "decimal" | "iso" | "map" | "graph" | "path" | "set" | "buf" | "bytes" | "bpe"
-        | "encoding" | "csv" | "data" | "json" | "html" | "regex" | "compress" | "ui" | "pqc"
-        | "cert" | "crypto" => Some(classify_mostly_pure_module(module, op)),
+        "math" | "fixed" | "stats" | "linalg" | "fft" | "signal" | "interpolate" | "sparse"
+        | "spatial" | "ndimage" | "integrate" | "optimize" | "sort" | "search" | "bits"
+        | "text" | "decimal" | "iso" | "map" | "graph" | "path" | "set" | "buf" | "bytes"
+        | "bpe" | "encoding" | "csv" | "data" | "json" | "html" | "regex" | "compress" | "ui"
+        | "pqc" | "cert" | "crypto" => Some(classify_mostly_pure_module(module, op)),
         "time" => Some(match op {
             "now" | "now_ms" | "now_ns" | "local_zone" => EffectClass::ReadOnly,
             "sleep" | "sleep_ms" => EffectClass::Impure,

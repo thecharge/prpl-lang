@@ -12,6 +12,9 @@ pub const NAMES: &[&str] = &[
     "pearsonr",
     "ttest_ind",
     "linregress",
+    "welford",
+    "mahalanobis_diag",
+    "centered_cos_i8",
 ];
 pub(crate) const MEMBERS: &[StdMemberSpec] = &[
     std_m(
@@ -59,13 +62,29 @@ pub(crate) const MEMBERS: &[StdMemberSpec] = &[
         "stats.linregress(x: float[], y: float[]): record",
         "Fit a line. Return slope, intercept, rvalue, two-sided pvalue, stderr, intercept_stderr and iterations.",
     ),
+    std_m(
+        "welford",
+        "stats.welford(xs: float[]): { count: int, mean: float, variance: float, stddev: float }",
+        "Single-pass Welford online mean, population variance, and standard deviation.",
+    ),
+    std_m(
+        "mahalanobis_diag",
+        "stats.mahalanobis_diag(x: float[], mean: float[], var: float[]): float",
+        "Diagonal Mahalanobis distance with variance floor 1e-12.",
+    ),
+    std_m(
+        "centered_cos_i8",
+        "stats.centered_cos_i8(a: int[], b: int[], mean: int[]): float",
+        "Centered SQ8 cosine similarity with zero-norm dead-zone guard.",
+    ),
 ];
 /// Number of inputs to a hosted operation. Earlier reductions remain available separately.
 #[must_use]
 pub fn arity(method: &str) -> Option<usize> {
     match method {
-        "normal_cdf" | "zscore" => Some(1),
+        "normal_cdf" | "zscore" | "welford" => Some(1),
         "pearsonr" | "ttest_ind" | "linregress" => Some(2),
+        "mahalanobis_diag" | "centered_cos_i8" => Some(3),
         _ => None,
     }
 }
@@ -89,6 +108,61 @@ pub fn normal_cdf(x: f64) -> Result<f64, Error> {
         return Err(Error::Input);
     }
     Ok(0.5 * libm::erfc(-x * std::f64::consts::FRAC_1_SQRT_2))
+}
+
+/// Single-pass Welford online mean, population variance, and standard deviation.
+#[must_use]
+#[allow(clippy::cast_precision_loss)]
+pub fn welford(xs: &[f64]) -> (i64, f64, f64, f64) {
+    let mut n: i64 = 0;
+    let mut mean = 0.0_f64;
+    let mut m2 = 0.0_f64;
+    for &x in xs {
+        n += 1;
+        let delta = x - mean;
+        mean += delta / (n as f64);
+        let delta2 = x - mean;
+        m2 += delta * delta2;
+    }
+    if n == 0 {
+        return (0, 0.0, 0.0, 0.0);
+    }
+    let var = m2 / (n as f64);
+    (n, mean, var, libm::sqrt(var.max(0.0)))
+}
+
+/// Diagonal Mahalanobis distance `sqrt(sum((x[i] - mean[i])^2 / max(var[i], 1e-12)))`.
+#[must_use]
+pub fn mahalanobis_diag(x: &[f64], mean: &[f64], var: &[f64]) -> f64 {
+    let n = x.len().min(mean.len()).min(var.len());
+    let mut acc = 0.0_f64;
+    for i in 0..n {
+        let d = x[i] - mean[i];
+        let v = if var[i] > 1e-12 { var[i] } else { 1e-12 };
+        acc += (d * d) / v;
+    }
+    libm::sqrt(acc)
+}
+
+/// Centered SQ8 cosine similarity with zero-norm dead-zone guard.
+#[must_use]
+#[allow(clippy::cast_precision_loss)]
+pub fn centered_cos_i8(a: &[i64], b: &[i64], mean: &[i64]) -> f64 {
+    let n = a.len().min(b.len()).min(mean.len());
+    let mut dot: i128 = 0;
+    let mut na: i128 = 0;
+    let mut nb: i128 = 0;
+    for i in 0..n {
+        let ca = i128::from(a[i]) - i128::from(mean[i]);
+        let cb = i128::from(b[i]) - i128::from(mean[i]);
+        dot += ca * cb;
+        na += ca * ca;
+        nb += cb * cb;
+    }
+    if na == 0 || nb == 0 {
+        return 0.0;
+    }
+    (dot as f64) / libm::sqrt((na as f64) * (nb as f64))
 }
 
 fn finite(x: f64) -> Result<f64, Error> {

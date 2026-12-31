@@ -173,4 +173,39 @@ pub(crate) const TIME_MEMBERS: &[StdMemberSpec] = &[
         "time.second(ms: int): int",
         "Extract UTC second (`0..59`) from Unix milliseconds.",
     ),
+    std_m(
+        "weekday",
+        "time.weekday(ms: int): int",
+        "Return ISO-8601 weekday (`1` = Monday .. `7` = Sunday) for UTC Unix milliseconds.",
+    ),
+    std_m(
+        "day_of_year",
+        "time.day_of_year(ms: int): int",
+        "Return 1-based ordinal day of year (`1..366`) for UTC Unix milliseconds.",
+    ),
+    std_m(
+        "is_leap_year",
+        "time.is_leap_year(year: int): bool",
+        "Return true when year is a Gregorian leap year.",
+    ),
+    std_m(
+        "days_in_month",
+        "time.days_in_month(year: int, month: int): int",
+        "Return number of days in (year, month), or 0 if month is outside 1..12.",
+    ),
+    std_m(
+        "add_months",
+        "time.add_months(ms: int, months: int): int or ValidationError",
+        "Add calendar months to UTC Unix milliseconds, clamping day to month length.",
+    ),
+    std_m(
+        "add_years",
+        "time.add_years(ms: int, years: int): int or ValidationError",
+        "Add calendar years to UTC Unix milliseconds, clamping Feb 29 on non-leap years.",
+    ),
+    std_m(
+        "sleep_ms",
+        "time.sleep_ms(ms: int): void",
+        "Sleep for ms milliseconds (yields cooperatively when running inside an async fiber).",
+    ),
 ];

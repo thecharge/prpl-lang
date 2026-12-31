@@ -757,6 +757,12 @@ static prpl_val_t pv_std_http_url_ws(const char *method, int argc, const prpl_va
         return prpl_http_query_parse(pv_to_str(argv[0]));
     if (!strcmp(method, "query_stringify") && argc >= 1)
         return prpl_http_query_stringify(argv[0]);
+    if (!strcmp(method, "url_decode") && argc >= 1) {
+        const char *s = pv_to_str(argv[0]);
+        prpl_sbuf_t out = {0};
+        prpl_pct_decode_query(s, strlen(s), &out);
+        return pv_text(out.data ? out.data : "");
+    }
     return pv_std_http_ws_dispatch(method, argc, argv, handled);
 }
 #ifdef __wasm__

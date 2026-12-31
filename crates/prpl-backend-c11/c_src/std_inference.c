@@ -198,7 +198,80 @@ static prpl_val_t pv_sample_compare(const char *method, const prpl_val_t *args, 
     return pv_sample_record(fit, regression, welch);
 }
 
+static prpl_val_t pv_stats_welford(prpl_val_t list_val) {
+    prpl_val_t rec = pv_rec_new();
+    int64_t n = 0;
+    double mean = 0.0, m2 = 0.0;
+    if (list_val.tag == PV_LIST && list_val.as.list) {
+        const prpl_vlist_t *xs = list_val.as.list;
+        for (int64_t i = 0; i < xs->len; ++i) {
+            double x = pv_as_quantity(pv_at(xs, i)).val;
+            n += 1;
+            double delta = x - mean;
+            mean += delta / (double)n;
+            double delta2 = x - mean;
+            m2 += delta * delta2;
+        }
+    }
+    double var = n > 0 ? (m2 / (double)n) : 0.0;
+    pv_rec_set_mut(rec.as.rec, "count", pv_int(n));
+    pv_rec_set_mut(rec.as.rec, "mean", pv_float(mean));
+    pv_rec_set_mut(rec.as.rec, "variance", pv_float(var));
+    pv_rec_set_mut(rec.as.rec, "stddev", pv_float(sqrt(var > 0.0 ? var : 0.0)));
+    return rec;
+}
+
+static prpl_val_t pv_stats_mahalanobis_diag(prpl_val_t xv, prpl_val_t mv, prpl_val_t vv) {
+    if (xv.tag != PV_LIST || mv.tag != PV_LIST || vv.tag != PV_LIST || !xv.as.list || !mv.as.list ||
+        !vv.as.list)
+        return pv_float(0.0);
+    int64_t n = xv.as.list->len;
+    if (mv.as.list->len < n)
+        n = mv.as.list->len;
+    if (vv.as.list->len < n)
+        n = vv.as.list->len;
+    double acc = 0.0;
+    for (int64_t i = 0; i < n; ++i) {
+        double d =
+            pv_as_quantity(pv_at(xv.as.list, i)).val - pv_as_quantity(pv_at(mv.as.list, i)).val;
+        double v = pv_as_quantity(pv_at(vv.as.list, i)).val;
+        if (!(v > 1e-12))
+            v = 1e-12;
+        acc += (d * d) / v;
+    }
+    return pv_float(sqrt(acc));
+}
+
+static prpl_val_t pv_stats_centered_cos_i8(prpl_val_t av, prpl_val_t bv, prpl_val_t mv) {
+    if (av.tag != PV_LIST || bv.tag != PV_LIST || mv.tag != PV_LIST || !av.as.list || !bv.as.list ||
+        !mv.as.list)
+        return pv_float(0.0);
+    int64_t n = av.as.list->len;
+    if (bv.as.list->len < n)
+        n = bv.as.list->len;
+    if (mv.as.list->len < n)
+        n = mv.as.list->len;
+    double dot = 0.0, na = 0.0, nb = 0.0;
+    for (int64_t i = 0; i < n; ++i) {
+        double m = (double)pv_at(mv.as.list, i).as.i;
+        double ca = (double)pv_at(av.as.list, i).as.i - m;
+        double cb = (double)pv_at(bv.as.list, i).as.i - m;
+        dot += ca * cb;
+        na += ca * ca;
+        nb += cb * cb;
+    }
+    if (na == 0.0 || nb == 0.0)
+        return pv_float(0.0);
+    return pv_float(dot / sqrt(na * nb));
+}
+
 static prpl_val_t pv_std_inference(const char *method, int argc, const prpl_val_t *args, int line) {
+    if (!strcmp(method, "welford") && argc == 1)
+        return pv_stats_welford(args[0]);
+    if (!strcmp(method, "mahalanobis_diag") && argc == 3)
+        return pv_stats_mahalanobis_diag(args[0], args[1], args[2]);
+    if (!strcmp(method, "centered_cos_i8") && argc == 3)
+        return pv_stats_centered_cos_i8(args[0], args[1], args[2]);
     bool normal = !strcmp(method, "normal_cdf"), standardize = !strcmp(method, "zscore");
     if (argc != (normal || standardize ? 1 : 2))
         return pv_signal_error(PRPL_MSG_SAMPLE_INPUT, line);

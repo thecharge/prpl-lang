@@ -1,0 +1,11 @@
+// Tier-3 GPU compute smoke kernel (`benchmarks/gpu_compute/saxpy_smoke.prpl`)
+
+@gpu
+fn saxpy(a: float, x: float, y: float): float {
+    return a * x + y
+}
+
+let x = [1.0, 2.0, 3.0, 4.0]
+let y = [10.0, 20.0, 30.0, 40.0]
+let out = gpu.run(saxpy, 4, 2.0, x, y)
+print(out)

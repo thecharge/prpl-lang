@@ -67,6 +67,7 @@ pub(super) fn eval_std_pure_call(module: &str, func: &str, args: &[Value]) -> Op
     }
     match (module, func) {
         ("bits", f) => eval_bits_call(f, args),
+        ("fixed", f) => eval_std_fixed_call(f, args),
         ("path", f) => eval_std_path_call(f, args),
         ("math", f) => {
             eval_math_call(f, args).or_else(|| super::wave_b2_calls::eval_math_ext_call(f, args))
@@ -85,6 +86,38 @@ pub(super) fn eval_std_pure_call(module: &str, func: &str, args: &[Value]) -> Op
             format: "csv".to_owned(),
             raw: show_value(args.first().unwrap_or(&Value::Void)),
         }),
+        _ => None,
+    }
+}
+
+fn eval_std_fixed_call(func: &str, args: &[Value]) -> Option<Value> {
+    let a = as_i64(args.first());
+    let b = as_i64(args.get(1));
+    let c = as_i64(args.get(2));
+    match func {
+        "from_int" => Some(Value::Int(prpl_stdlib::fixed::from_int(a))),
+        "from_float" => Some(Value::Int(prpl_stdlib::fixed::from_float(
+            crate::eval::as_f64(args.first()),
+        ))),
+        "to_int" => Some(Value::Int(prpl_stdlib::fixed::to_int(a))),
+        "to_float" => Some(Value::Float(prpl_stdlib::fixed::to_float(a))),
+        "add" => Some(Value::Int(prpl_stdlib::fixed::add(a, b))),
+        "sub" => Some(Value::Int(prpl_stdlib::fixed::sub(a, b))),
+        "mul" => Some(Value::Int(prpl_stdlib::fixed::mul(a, b))),
+        "div" => Some(Value::Int(prpl_stdlib::fixed::div(a, b))),
+        "clamp" => Some(Value::Int(prpl_stdlib::fixed::clamp(a, b, c))),
+        "relu_norm_q16" => {
+            let xs: Vec<i64> = match args.first() {
+                Some(Value::List(items)) => items.iter().map(|v| as_i64(Some(v))).collect(),
+                _ => Vec::new(),
+            };
+            Some(Value::List(
+                prpl_stdlib::fixed::relu_norm_q16(&xs)
+                    .into_iter()
+                    .map(Value::Int)
+                    .collect(),
+            ))
+        }
         _ => None,
     }
 }
@@ -300,6 +333,38 @@ fn eval_std_time_component(func: &str, ms: i64) -> Option<Value> {
         "hour" => Some(Value::Int(i64::from(p.hour))),
         "minute" => Some(Value::Int(i64::from(p.minute))),
         "second" => Some(Value::Int(i64::from(p.second))),
+        "weekday" => Some(Value::Int(i64::from(prpl_stdlib::time::weekday(ms)))),
+        "day_of_year" => Some(Value::Int(i64::from(prpl_stdlib::time::day_of_year(ms)))),
+        "is_leap_year" => Some(Value::Bool(prpl_stdlib::time::is_leap_year(ms))),
+        _ => None,
+    }
+}
+
+fn eval_std_time_calendar_ext(func: &str, a: i64, b: i64) -> Option<Value> {
+    match func {
+        "days_in_month" => {
+            let m = u8::try_from(b).unwrap_or(0);
+            Some(Value::Int(i64::from(prpl_stdlib::time::days_in_month(
+                a, m,
+            ))))
+        }
+        "add_months" => Some(
+            prpl_stdlib::time::add_months(a, b)
+                .map_or_else(|e| validation_err("months", e), Value::Int),
+        ),
+        "add_years" => Some(
+            prpl_stdlib::time::add_years(a, b)
+                .map_or_else(|e| validation_err("years", e), Value::Int),
+        ),
+        "sleep_ms" => {
+            #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+            if a > 0 {
+                std::thread::sleep(std::time::Duration::from_millis(
+                    u64::try_from(a).unwrap_or(0),
+                ));
+            }
+            Some(Value::Void)
+        }
         _ => None,
     }
 }
@@ -327,6 +392,7 @@ fn eval_std_time_call(func: &str, args: &[Value]) -> Option<Value> {
         "monotonic_ns" => Some(Value::Int(prpl_stdlib::time::monotonic_ns())),
         _ => eval_std_time_duration(func, a, b)
             .or_else(|| eval_std_time_component(func, a))
+            .or_else(|| eval_std_time_calendar_ext(func, a, b))
             .or_else(|| super::temporal::call(func, args)),
     }
 }

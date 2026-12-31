@@ -567,6 +567,7 @@ const MODULE_MEMBERS: &[(&str, &[StdMemberSpec])] = &[
     ("decimal", crate::catalog_types::DECIMAL_MEMBERS),
     ("encoding", crate::catalog_types::ENCODING_MEMBERS),
     ("fft", crate::fft::MEMBERS),
+    ("fixed", crate::fixed::MEMBERS),
     ("frame", crate::frame::MEMBERS),
     ("fs", crate::catalog_sys::FS_MEMBERS),
     ("gpu", crate::catalog_types::GPU_MEMBERS),

@@ -366,7 +366,14 @@ impl AstVisitor for AstIndexer<'_> {
             Stmt::Return { line, .. } => {
                 self.record_mut_site("mut_op:return", *line);
             }
-            _ => {}
+            Stmt::Let { .. }
+            | Stmt::Assign { .. }
+            | Stmt::Yield { .. }
+            | Stmt::Defer { .. }
+            | Stmt::Exit { .. }
+            | Stmt::Skip { .. }
+            | Stmt::Stop { .. }
+            | Stmt::Expr { .. } => {}
         }
         walk_stmt(self, stmt);
     }
@@ -383,12 +390,11 @@ impl AstVisitor for AstIndexer<'_> {
             }
             Expr::Call { callee, line, .. } => {
                 self.report.calls += 1;
-                let target = match callee.as_ref() {
-                    Expr::Ident { name, .. } => {
-                        self.called_names.insert(name.clone());
-                        name.as_str()
-                    }
-                    _ => "<expr>",
+                let target = if let Expr::Ident { name, .. } = callee.as_ref() {
+                    self.called_names.insert(name.clone());
+                    name.as_str()
+                } else {
+                    "<expr>"
                 };
                 let decl = self.cur_decl.as_deref().unwrap_or(self.fkey);
                 self.graph.add_edge(
@@ -405,7 +411,24 @@ impl AstVisitor for AstIndexer<'_> {
             Expr::For { line, .. } | Expr::Ternary { line, .. } | Expr::Or { line, .. } => {
                 self.record_branch(*line);
             }
-            _ => {}
+            Expr::Int { .. }
+            | Expr::WideInt { .. }
+            | Expr::Float { .. }
+            | Expr::Decimal { .. }
+            | Expr::Bool { .. }
+            | Expr::Null { .. }
+            | Expr::Str { .. }
+            | Expr::Ident { .. }
+            | Expr::List { .. }
+            | Expr::Record { .. }
+            | Expr::Unary { .. }
+            | Expr::Range { .. }
+            | Expr::As { .. }
+            | Expr::Is { .. }
+            | Expr::Pipe { .. }
+            | Expr::Field { .. }
+            | Expr::Index { .. }
+            | Expr::Lambda { .. } => {}
         }
         walk_expr(self, expr);
     }
@@ -523,6 +546,226 @@ where
     let pass = format!("cgu_{backend}");
     let key = format!("{pir_digest}:{target_flags}");
     db.eval(&pass, decl, &key, elapsed_ns, compute)
+}
+
+/// Production incremental compiler query DAG driver (`HGRAPH-03`, Task 16.11).
+///
+/// Enforces exact dependency tracking, OR invalidation (any changed tail invalidates
+/// dependents), exact early cutoff when recomputed outputs match prior digests, and
+/// toggleable `cache_enabled` mode for cache-on vs cache-off oracle parity verification.
+#[derive(Debug)]
+pub struct CompilerDagDriver {
+    db: QueryDb,
+    cache_enabled: bool,
+    output_digests: std::collections::BTreeMap<String, String>,
+    dep_edges: std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
+    recompute_count: usize,
+}
+
+impl CompilerDagDriver {
+    /// Construct a compiler DAG driver bound to `compiler_digest`.
+    /// Set `cache_enabled = false` for oracle parity verification.
+    #[must_use]
+    pub fn new(compiler_digest: impl Into<String>, cache_enabled: bool) -> Self {
+        Self {
+            db: QueryDb::new(compiler_digest),
+            cache_enabled,
+            output_digests: std::collections::BTreeMap::new(),
+            dep_edges: std::collections::BTreeMap::new(),
+            recompute_count: 0,
+        }
+    }
+
+    /// Total number of `compute` closures actually executed by this driver.
+    #[must_use]
+    pub const fn recompute_count(&self) -> usize {
+        self.recompute_count
+    }
+
+    /// Read the recorded output digest for a node key (`"<pass>:<subject>"`).
+    #[must_use]
+    pub fn output_digest(&self, node: &str) -> Option<&str> {
+        self.output_digests.get(node).map(String::as_str)
+    }
+
+    /// Read recorded dependency tails for `head`.
+    #[must_use]
+    pub fn dependencies_of(&self, head: &str) -> Option<&std::collections::BTreeSet<String>> {
+        self.dep_edges.get(head)
+    }
+
+    fn combine_deps(&mut self, head: &str, base_key: &str, deps: &[&str]) -> String {
+        let entry = self.dep_edges.entry(head.to_owned()).or_default();
+        entry.clear();
+        let mut buf = String::from(base_key);
+        for &dep in deps {
+            entry.insert(dep.to_owned());
+            let d = self
+                .output_digests
+                .get(dep)
+                .map_or("missing", String::as_str);
+            buf.push('|');
+            buf.push_str(dep);
+            buf.push('=');
+            buf.push_str(d);
+        }
+        QueryDb::digest_bytes(buf.as_bytes())
+    }
+
+    fn run_node<F>(
+        &mut self,
+        node_key: String,
+        eval_fn: impl FnOnce(&mut QueryDb, Box<dyn FnOnce() -> Vec<u8> + '_>) -> (Vec<u8>, QueryStatus),
+        compute: F,
+    ) -> (Vec<u8>, QueryStatus)
+    where
+        F: FnOnce() -> Vec<u8>,
+    {
+        if !self.cache_enabled {
+            self.recompute_count += 1;
+            let bytes = compute();
+            let digest = QueryDb::digest_bytes(&bytes);
+            self.output_digests.insert(node_key, digest);
+            return (bytes, QueryStatus::RedChanged);
+        }
+        let mut ran = false;
+        let (bytes, status) = eval_fn(
+            &mut self.db,
+            Box::new(|| {
+                ran = true;
+                compute()
+            }),
+        );
+        if ran {
+            self.recompute_count += 1;
+        }
+        let digest = QueryDb::digest_bytes(&bytes);
+        self.output_digests.insert(node_key, digest);
+        (bytes, status)
+    }
+
+    /// Execute `expand` with explicit dependency tails (OR invalidation + cutoff).
+    pub fn expand<F>(
+        &mut self,
+        decl: &str,
+        decl_digest: &str,
+        decorator_digest: &str,
+        deps: &[&str],
+        compute: F,
+    ) -> (Vec<u8>, QueryStatus)
+    where
+        F: FnOnce() -> Vec<u8>,
+    {
+        let node = format!("expand:{decl}");
+        let dep_key = self.combine_deps(&node, decl_digest, deps);
+        self.run_node(
+            node,
+            |db, f| eval_expand(db, decl, &dep_key, decorator_digest, 1, f),
+            compute,
+        )
+    }
+
+    /// Execute `type_sig` with explicit dependency tails (early cutoff keeps callers green).
+    pub fn type_sig<F>(
+        &mut self,
+        decl: &str,
+        pkg_lock_digest: &str,
+        sig_digest: &str,
+        deps: &[&str],
+        compute: F,
+    ) -> (Vec<u8>, QueryStatus)
+    where
+        F: FnOnce() -> Vec<u8>,
+    {
+        let node = format!("type_sig:{decl}");
+        let dep_key = self.combine_deps(&node, sig_digest, deps);
+        self.run_node(
+            node,
+            |db, f| eval_type_sig(db, decl, pkg_lock_digest, &dep_key, 1, f),
+            compute,
+        )
+    }
+
+    /// Execute `type_body` with explicit dependency tails (OR invalidation).
+    pub fn type_body<F>(
+        &mut self,
+        decl: &str,
+        body_digest: &str,
+        deps: &[&str],
+        compute: F,
+    ) -> (Vec<u8>, QueryStatus)
+    where
+        F: FnOnce() -> Vec<u8>,
+    {
+        let node = format!("type_body:{decl}");
+        let dep_key = self.combine_deps(&node, body_digest, deps);
+        self.run_node(
+            node,
+            |db, f| eval_type_body(db, decl, body_digest, &dep_key, 1, f),
+            compute,
+        )
+    }
+
+    /// Execute `pir_fn` with explicit dependency tails.
+    pub fn pir_fn<F>(
+        &mut self,
+        decl: &str,
+        mono_digest: &str,
+        deps: &[&str],
+        compute: F,
+    ) -> (Vec<u8>, QueryStatus)
+    where
+        F: FnOnce() -> Vec<u8>,
+    {
+        let node = format!("pir_fn:{decl}");
+        let dep_key = self.combine_deps(&node, mono_digest, deps);
+        self.run_node(
+            node,
+            |db, f| eval_pir_fn(db, decl, &dep_key, mono_digest, 1, f),
+            compute,
+        )
+    }
+
+    /// Execute `opt_fn` with explicit dependency tails.
+    pub fn opt_fn<F>(
+        &mut self,
+        decl: &str,
+        opt_level: u8,
+        deps: &[&str],
+        compute: F,
+    ) -> (Vec<u8>, QueryStatus)
+    where
+        F: FnOnce() -> Vec<u8>,
+    {
+        let node = format!("opt_fn:{decl}");
+        let dep_key = self.combine_deps(&node, &format!("O{opt_level}"), deps);
+        self.run_node(
+            node,
+            |db, f| eval_opt_fn(db, decl, &dep_key, opt_level, 1, f),
+            compute,
+        )
+    }
+
+    /// Execute `cgu` with explicit dependency tails.
+    pub fn cgu<F>(
+        &mut self,
+        backend: &str,
+        decl: &str,
+        target_flags: &str,
+        deps: &[&str],
+        compute: F,
+    ) -> (Vec<u8>, QueryStatus)
+    where
+        F: FnOnce() -> Vec<u8>,
+    {
+        let node = format!("cgu_{backend}:{decl}");
+        let dep_key = self.combine_deps(&node, target_flags, deps);
+        self.run_node(
+            node,
+            |db, f| eval_cgu(db, backend, decl, &dep_key, target_flags, 1, f),
+            compute,
+        )
+    }
 }
 
 #[cfg(test)]

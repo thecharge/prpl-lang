@@ -1182,6 +1182,7 @@ This table lists registered members and backend target compatibility for every s
 
 | Module | Capability | VM | C11 | LLVM | WASM | GPU | Embedded | Registered members |
 | --- | --- | :---: | :---: | :---: | :---: | :---: | :---: | --- |
+| `std/fixed` | None | Yes | Yes | Yes | Yes | - | Yes | `from_int`, `from_float`, `to_int`, `to_float`, `add`, `sub`, `mul`, `div`, `clamp`, `relu_norm_q16` |
 | `std/interpolate` | None | Yes | Yes | Yes | Yes | - | - | `linear`, `pchip` |
 | `std/sparse` | None | Yes | Yes | Yes | Yes | - | - | `csr`, `matvec`, `cg` |
 | `std/spatial` | None | Yes | Yes | Yes | Yes | - | - | `cdist`, `kdtree` |
@@ -1211,23 +1212,24 @@ This table lists registered members and backend target compatibility for every s
 | `std/math` | | | | | | | | `atan2`, `atan2_f32`, `sinh`, `sinh_f32`, `cosh`, `cosh_f32`, `tanh`, `tanh_f32`, `asinh`, `asinh_f32`, `acosh`, `acosh_f32` |
 | `std/math` | | | | | | | | `atanh`, `atanh_f32`, `erf`, `erf_f32`, `erfc`, `erfc_f32`, `gamma`, `gamma_f32`, `lgamma`, `lgamma_f32`, `nextafter`, `nextafter_f32` |
 | `std/math` | | | | | | | | `ldexp`, `ldexp_f32`, `frexp`, `frexp_f32`, `pi`, `tau`, `e`, `round`, `fract`, `sign`, `clamp`, `lerp` |
-| `std/math` | | | | | | | | `fmod`, `gcd`, `lcm`, `to_radians`, `to_degrees`, `is_nan`, `is_inf`, `is_finite` |
+| `std/math` | | | | | | | | `fmod`, `gcd`, `lcm`, `to_radians`, `to_degrees`, `is_nan`, `is_inf`, `is_finite`, `min`, `max`, `ln`, `powi` |
 | `std/sort` | None | Yes | Yes | Yes | Yes | - | Yes | `radix`, `radix_parallel`, `unstable`, `stable`, `argsort`, `nth`, `topk`, `is_sorted` |
-| `std/search` | None | Yes | Yes | Yes | Yes | - | Yes | `binary`, `lower_bound`, `upper_bound`, `interp`, `eytzinger_build`, `eytzinger`, `btree_build`, `btree` |
+| `std/search` | None | Yes | Yes | Yes | Yes | - | Yes | `binary`, `lower_bound`, `upper_bound`, `interp`, `eytzinger_build`, `eytzinger`, `btree_build`, `btree`, `min_heap_push`, `min_heap_pop`, `topk` |
 | `std/bits` | None | Yes | Yes | Yes | Yes | Yes | Yes | `and`, `or`, `xor`, `not`, `shl`, `shr`, `rotl`, `rotr`, `popcount`, `clz`, `ctz`, `add_carry` |
 | `std/bits` | | | | | | | | `sub_borrow`, `wrap_add`, `wrap_sub`, `wrap_mul` |
 | `std/text` | None | Yes | Yes | Yes | Yes | - | Yes | `upper`, `lower`, `trim`, `split`, `byte_at`, `sha256`, `byte_len`, `replace`, `contains`, `starts_with`, `ends_with`, `slice` |
 | `std/text` | | | | | | | | `join`, `fmt`, `url_encode`, `shell_escape`, `regex_escape` |
 | `std/time` | None | Yes | Yes | Yes | Yes | - | Yes | `instant`, `duration`, `plain_date`, `plain_time`, `plain_datetime`, `zoned`, `resolve`, `add_calendar_days`, `format`, `parse`, `parse_rfc3339`, `parse_date` |
 | `std/time` | | | | | | | | `format_rfc3339`, `format_date`, `sample`, `utc_now_ms`, `utc_now_ns`, `monotonic_ns`, `from_ms`, `from_mins`, `add_days`, `from_secs`, `from_hours`, `from_days` |
-| `std/time` | | | | | | | | `add_ms`, `diff_ms`, `from_unix_secs`, `to_unix_secs`, `year`, `month`, `day`, `hour`, `minute`, `second` |
+| `std/time` | | | | | | | | `add_ms`, `diff_ms`, `from_unix_secs`, `to_unix_secs`, `year`, `month`, `day`, `hour`, `minute`, `second`, `weekday`, `day_of_year` |
+| `std/time` | | | | | | | | `is_leap_year`, `days_in_month`, `add_months`, `add_years`, `sleep_ms` |
 | `std/decimal` | None | Yes | Yes | Yes | Yes | - | Yes | `parse`, `add`, `sub`, `mul`, `div`, `round`, `cmp`, `from_int`, `to_float` |
 | `std/iso` | None | Yes | Yes | Yes | Yes | - | - | `language_tag`, `ulid`, `cidr`, `mac_addr`, `hostname`, `mime_type`, `phone`, `iban_info`, `bic`, `bic_info`, `email_info`, `uuid_info` |
 | `std/iso` | | | | | | | | `url_info`, `ip_info`, `semver_info`, `semver_compare`, `email`, `e164`, `country_code`, `currency`, `countries`, `country`, `currencies`, `currency_info` |
 | `std/iso` | | | | | | | | `country_currencies`, `iban`, `uuid`, `uuid_v7`, `uuid_v4`, `url`, `ip_addr`, `semver`, `iso8601_duration_parse`, `iso8601_duration_format`, `iso8601_week_date`, `iso8601_ordinal_date` |
 | `std/iso` | | | | | | | | `subdivision`, `language`, `mod97_compute`, `mod97_check`, `uuid_v5`, `ulid_new`, `ip_canonical`, `cidr_contains`, `semver_satisfies` |
 | `std/map` | None | Yes | Yes | Yes | Yes | - | Yes | `new`, `set`, `get`, `has`, `remove`, `keys`, `values`, `len`, `merge` |
-| `std/graph` | None | Yes | Yes | Yes | Yes | - | Yes | `new`, `add_node`, `add_edge`, `neighbors`, `affected`, `pack`, `len` |
+| `std/graph` | None | Yes | Yes | Yes | Yes | - | Yes | `new`, `add_node`, `add_edge`, `neighbors`, `affected`, `pack`, `len`, `scc`, `bidir_shortest_path` |
 | `std/path` | None | Yes | Yes | Yes | Yes | - | Yes | `join`, `dirname`, `basename`, `ext`, `stem`, `normalize`, `is_abs`, `relative`, `split`, `with_ext`, `sep` |
 | `std/set` | None | Yes | Yes | Yes | Yes | - | Yes | `new`, `from_list`, `add`, `remove`, `has`, `len`, `union`, `intersection`, `difference` |
 | `std/buf` | None | Yes | Yes | Yes | Yes | - | Yes | `new`, `push`, `extend`, `len`, `is_empty`, `freeze`, `text_new`, `text_push`, `text_finish` |
@@ -1241,7 +1243,7 @@ This table lists registered members and backend target compatibility for every s
 | `std/csv` | None | Yes | Yes | Yes | Yes | - | Yes | `parse`, `write` |
 | `std/data` | None | Yes | Yes | Yes | Yes | - | - | `parse`, `format` |
 | `std/json` | None | Yes | Yes | Yes | Yes | - | Yes | `parse`, `decode`, `format` |
-| `std/stats` | None | Yes | Yes | Yes | Yes | - | `mean`, `median`, `variance`, `stddev` | `mean`, `median`, `variance`, `stddev`, `normal_cdf`, `zscore`, `pearsonr`, `ttest_ind`, `linregress` |
+| `std/stats` | None | Yes | Yes | Yes | Yes | - | `mean`, `median`, `variance`, `stddev` | `mean`, `median`, `variance`, `stddev`, `normal_cdf`, `zscore`, `pearsonr`, `ttest_ind`, `linregress`, `welford`, `mahalanobis_diag`, `centered_cos_i8` |
 | `std/html` | None | Yes | Yes | Yes | Yes | - | Yes | `escape` |
 | `std/queue` | None | Yes | Yes | Yes | Yes | - | Yes | `ring`, `push`, `pop`, `items`, `len`, `Ring` |
 | `std/meta` | None | Yes | Yes | Yes | Yes | - | Yes | `version`, `author`, `about`, `license`, `git_rev`, `lock_sha256` |
@@ -1266,16 +1268,16 @@ This table lists registered members and backend target compatibility for every s
 | `std/regex` | fs:read | Yes | Yes | Yes | Yes | - | - | `is_match`, `is_match_i`, `find_all`, `replace`, `split`, `search_file`, `search_files` |
 | `std/http` | net | Yes | Yes | Yes | Yes | - | - | `Router`, `route`, `app`, `openapi`, `json`, `text`, `file`, `parse_multipart`, `sse`, `stream`, `params`, `with_params` |
 | `std/http` | | | | | | | | `get`, `post`, `put`, `patch`, `head`, `options`, `delete`, `request`, `fetch`, `fetch_stream`, `serve`, `serve_tls` |
-| `std/http` | | | | | | | | `serve_fixed`, `url_parse`, `url_format`, `url_resolve`, `query_parse`, `query_stringify`, `parse_cookies`, `set_cookie`, `cors_headers`, `ws_accept_key`, `ws_frame_encode`, `ws_frame_decode` |
-| `std/http` | | | | | | | | `ws_upgrade`, `ws_send`, `ws_recv`, `ws_close`, `HttpError`, `Response` |
+| `std/http` | | | | | | | | `serve_fixed`, `url_decode`, `url_parse`, `url_format`, `url_resolve`, `query_parse`, `query_stringify`, `parse_cookies`, `set_cookie`, `cors_headers`, `ws_accept_key`, `ws_frame_encode` |
+| `std/http` | | | | | | | | `ws_frame_decode`, `ws_upgrade`, `ws_send`, `ws_recv`, `ws_close`, `HttpError`, `Response` |
 | `std/net` | net | Yes | Yes | Yes | - | - | - | `tcp_listen`, `tcp_accept`, `tcp_connect`, `tcp_read`, `tcp_write`, `tcp_close`, `tcp_set_nodelay`, `unix_listen`, `unix_accept`, `unix_connect`, `tls_connect`, `udp_bind` |
 | `std/net` | | | | | | | | `udp_send_to`, `udp_recv_from`, `udp_close`, `dns_lookup`, `local_addr`, `NetError` |
 | `std/db` | fs:write | Yes | Yes | Yes | - | - | - | `query`, `query_with`, `exec`, `copy_in`, `listen`, `notify`, `redis`, `DbError` |
 | `std/fs` | fs:read | Yes | Yes | Yes | Yes | - | - | `read`, `write`, `exists`, `is_dir`, `is_file`, `file_size`, `walk`, `walk_opts`, `is_stdin_pipe`, `is_stdout_tty`, `lock_directory`, `modified_seconds` |
 | `std/fs` | | | | | | | | `sha256`, `safe_path`, `list_entries`, `list_names`, `stat_entry`, `mkdir`, `mkdir_all`, `remove`, `remove_all`, `rename`, `copy`, `append` |
-| `std/fs` | | | | | | | | `read_bytes`, `write_bytes`, `readlink`, `symlink`, `canonicalize`, `chmod`, `temp_dir`, `temp_file` |
+| `std/fs` | | | | | | | | `read_bytes`, `write_bytes`, `readlink`, `symlink`, `canonicalize`, `chmod`, `temp_dir`, `temp_file`, `truncate`, `hard_link`, `flush`, `seek` |
 | `std/os` | exec | Yes | Yes | Yes | - | - | - | `env`, `args`, `run`, `run_opts`, `env_all`, `set_env`, `unset_env`, `cwd`, `chdir`, `pid`, `ppid`, `uid` |
-| `std/os` | | | | | | | | `gid`, `hostname`, `platform`, `arch`, `cpu_count`, `exit`, `stdout_write`, `stderr_write`, `stdin_read_all` |
+| `std/os` | | | | | | | | `gid`, `hostname`, `platform`, `arch`, `cpu_count`, `exit`, `stdout_write`, `stderr_write`, `stdin_read_all`, `stdin_read_bytes` |
 | `std/board` | None | Yes | Yes | Yes | Yes | - | - | `open`, `get`, `put`, `get_or_make`, `delete`, `keys`, `len`, `Board` |
 | `std/mem` | None | Yes | Yes | Yes | Yes | - | Yes | `limit`, `used`, `peak`, `rss_bytes`, `MemoryError` |
 | `std/pool` | None | Yes | Yes | Yes | Yes | - | Yes | `new`, `release`, `acquire`, `len`, `capacity` |

@@ -63,6 +63,41 @@ pub fn days_in_month(year: i64, month: u8) -> u8 {
     }
 }
 
+/// ISO-8601 weekday for UTC Unix milliseconds (`1` = Monday .. `7` = Sunday).
+#[must_use]
+pub fn weekday(ms: i64) -> u8 {
+    let days = ms.div_euclid(MS_PER_DAY);
+    u8::try_from((days + 3).rem_euclid(7) + 1).unwrap_or(1)
+}
+
+/// 1-based ordinal day of year (`1..=366`) for UTC Unix milliseconds.
+#[must_use]
+pub fn day_of_year(ms: i64) -> u16 {
+    let p = parts_from_unix_ms(ms);
+    let diff = days_from_civil(p.year, p.month, p.day) - days_from_civil(p.year, 1, 1) + 1;
+    u16::try_from(diff).unwrap_or(1)
+}
+
+/// Add calendar months to UTC Unix milliseconds, clamping the day to month length.
+pub fn add_months(ms: i64, months: i64) -> Result<i64, &'static str> {
+    let p = parts_from_unix_ms(ms);
+    let rem_ms = ms.rem_euclid(MS_PER_DAY);
+    let total = i128::from(p.year) * 12 + i128::from(p.month - 1) + i128::from(months);
+    let ny = i64::try_from(total.div_euclid(12)).map_err(|_| prpl_diag::native::TIME_OVERFLOW)?;
+    let nm = u8::try_from(total.rem_euclid(12) + 1).unwrap_or(1);
+    let nd = p.day.min(days_in_month(ny, nm));
+    let out = i128::from(days_from_civil(ny, nm, nd)) * i128::from(MS_PER_DAY) + i128::from(rem_ms);
+    i64::try_from(out).map_err(|_| prpl_diag::native::TIME_OVERFLOW)
+}
+
+/// Add calendar years to UTC Unix milliseconds, clamping Feb 29 to Feb 28 on non-leap years.
+pub fn add_years(ms: i64, years: i64) -> Result<i64, &'static str> {
+    let months = years
+        .checked_mul(12)
+        .ok_or(prpl_diag::native::TIME_OVERFLOW)?;
+    add_months(ms, months)
+}
+
 /// Convert proleptic Gregorian `(year, month, day)` to days since `1970-01-01`.
 #[must_use]
 pub fn days_from_civil(year: i64, month: u8, day: u8) -> i64 {

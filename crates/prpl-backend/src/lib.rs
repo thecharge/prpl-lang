@@ -3,6 +3,7 @@
 use prpl_pir::PirModule;
 
 pub mod fn_cache;
+pub mod mobile_targets;
 pub mod toolchain;
 
 /// Individual capability flag for a backend adapter.

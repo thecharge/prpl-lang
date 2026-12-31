@@ -37,6 +37,7 @@ prpl-constants.workspace = true
 prpl-diag.workspace = true
 prpl-expand.workspace = true
 prpl-lsp.workspace = true
+prpl-mcp.workspace = true
 prpl-opt.workspace = true
 prpl-pir.workspace = true
 prpl-pkg.workspace = true

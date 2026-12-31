@@ -90,6 +90,45 @@ static bool prpl_math_is_nan(double x) { return isnan(x) != 0; }
 static bool prpl_math_is_inf(double x) { return isinf(x) != 0; }
 static bool prpl_math_is_finite(double x) { return isfinite(x) != 0; }
 
+static double prpl_math_min(double a, double b) {
+    if (isnan(a) || isnan(b)) {
+        return NAN;
+    }
+    if (a == 0.0 && b == 0.0) {
+        return signbit(a) ? a : b;
+    }
+    return a < b ? a : b;
+}
+
+static double prpl_math_max(double a, double b) {
+    if (isnan(a) || isnan(b)) {
+        return NAN;
+    }
+    if (a == 0.0 && b == 0.0) {
+        return signbit(a) ? b : a;
+    }
+    return a > b ? a : b;
+}
+
+static double prpl_math_powi(double base, int64_t exp) {
+    if (exp == 0) {
+        return 1.0;
+    }
+    uint64_t e = prpl_abs_u64(exp);
+    double acc = 1.0;
+    double b = base;
+    while (e > 0) {
+        if ((e & 1ULL) != 0) {
+            acc *= b;
+        }
+        e >>= 1;
+        if (e > 0) {
+            b *= b;
+        }
+    }
+    return exp < 0 ? 1.0 / acc : acc;
+}
+
 static double pv_math_ext_f64(int argc, const prpl_val_t *argv, int idx) {
     if (idx >= argc) {
         return 0.0;
@@ -162,6 +201,18 @@ static prpl_val_t pv_std_math_ext(const char *method, int argc, const prpl_val_t
     }
     if (strcmp(method, "fmod") == 0) {
         return pv_float(prpl_math_fmod(a, b));
+    }
+    if (strcmp(method, "min") == 0) {
+        return pv_float(prpl_math_min(a, b));
+    }
+    if (strcmp(method, "max") == 0) {
+        return pv_float(prpl_math_max(a, b));
+    }
+    if (strcmp(method, "ln") == 0) {
+        return pv_float(log(a));
+    }
+    if (strcmp(method, "powi") == 0) {
+        return pv_float(prpl_math_powi(a, pv_math_ext_i64(argc, argv, 1)));
     }
     return pv_std_math_ext_pred(method, a, argc, argv);
 }

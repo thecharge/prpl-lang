@@ -14,6 +14,7 @@
 mod arguments;
 pub mod group;
 mod hip;
+pub mod kernel_plan;
 pub mod ptx;
 pub mod spirv;
 mod spirv_reduce;
@@ -242,18 +243,53 @@ fn lane_u32_guard(stmt: &PirStmt, first_param: Option<&(String, prpl_check::Ty)>
     let Some((lane, prpl_check::Ty::Int)) = first_param else {
         return false;
     };
-    match stmt {
-        PirStmt::Expr(PirExpr::CheckRange {
-            expr,
-            lo: Some(prpl_pir::PirBound::Int(0)),
-            hi: Some(prpl_pir::PirBound::Int(4_294_967_295)),
-            ..
-        }) => matches!(expr.as_ref(), PirExpr::Var(name, _) if name == lane),
-        PirStmt::Expr(PirExpr::CheckContract { expr, guard, .. }) => {
-            guard.word() == prpl_syntax::bitwise::IntFormat::named("u32")
-                && matches!(expr.as_ref(), PirExpr::Var(name, _) if name == lane)
+    if let PirStmt::Expr(inner) = stmt {
+        match inner {
+            PirExpr::CheckRange {
+                expr,
+                lo: Some(prpl_pir::PirBound::Int(0)),
+                hi: Some(prpl_pir::PirBound::Int(4_294_967_295)),
+                ..
+            } => matches!(expr.as_ref(), PirExpr::Var(name, _) if name == lane),
+            PirExpr::CheckContract { expr, guard, .. } => {
+                guard.word() == prpl_syntax::bitwise::IntFormat::named("u32")
+                    && matches!(expr.as_ref(), PirExpr::Var(name, _) if name == lane)
+            }
+            PirExpr::Int(_)
+            | PirExpr::Word { .. }
+            | PirExpr::Float(_)
+            | PirExpr::Decimal(_)
+            | PirExpr::Bool(_)
+            | PirExpr::Null
+            | PirExpr::Text(_)
+            | PirExpr::Format(_)
+            | PirExpr::Var(_, _)
+            | PirExpr::List { .. }
+            | PirExpr::CheckRange { .. }
+            | PirExpr::RecordLit { .. }
+            | PirExpr::CheckRecord { .. }
+            | PirExpr::Ternary { .. }
+            | PirExpr::Range { .. }
+            | PirExpr::Field { .. }
+            | PirExpr::FieldExpr { .. }
+            | PirExpr::ListLen(_)
+            | PirExpr::Unary { .. }
+            | PirExpr::Binary { .. }
+            | PirExpr::Call { .. }
+            | PirExpr::MethodCall { .. }
+            | PirExpr::IndirectCall { .. }
+            | PirExpr::Index { .. }
+            | PirExpr::Slice { .. }
+            | PirExpr::As { .. }
+            | PirExpr::Quantity { .. }
+            | PirExpr::Is { .. }
+            | PirExpr::OrElse { .. }
+            | PirExpr::Lambda { .. }
+            | PirExpr::Spread(_)
+            | PirExpr::ForExpr(_, _) => false,
         }
-        _ => false,
+    } else {
+        false
     }
 }
 

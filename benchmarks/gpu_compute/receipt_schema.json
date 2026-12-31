@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PRPL Tier-3 GPU Hardware Receipt",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "provider",
+    "dry_run",
+    "status",
+    "device",
+    "kernels",
+    "vm_parity",
+    "generated_at"
+  ],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "provider": { "type": "string", "enum": ["cuda", "rocm", "metal", "modal", "none"] },
+    "dry_run": { "type": "boolean" },
+    "status": { "type": "string", "enum": ["passed", "dry_run_validated", "unavailable"] },
+    "device": { "type": "string" },
+    "kernels": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+    "vm_parity": { "type": "string", "enum": ["verified", "pending_dry_run", "unverified"] },
+    "generated_at": { "type": "string" }
+  }
+}

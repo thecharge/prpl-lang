@@ -25,6 +25,7 @@ members = [
     "crates/prpl-test",
     "crates/prpl-spell",
     "crates/prpl-lsp",
+    "crates/prpl-mcp",
     "crates/prpl-wasm-web",
     "crates/prpl-cli",
 ]
@@ -66,6 +67,7 @@ prpl-backend-wasm-lite = { path = "crates/prpl-backend-wasm-lite", version = "1.
 prpl-opt = { path = "crates/prpl-opt", version = "1.0.0-alpha.8.8" }
 prpl-interop = { path = "crates/prpl-interop", version = "1.0.0-alpha.8.8" }
 prpl-lsp = { path = "crates/prpl-lsp", version = "1.0.0-alpha.8.8" }
+prpl-mcp = { path = "crates/prpl-mcp", version = "1.0.0-alpha.8.8" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 toml = "0.8"

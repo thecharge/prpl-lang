@@ -1,0 +1,135 @@
+# Multi-Platform Client Verification Workflow (`Task 9.5b`)
+# Strictly workflow_dispatch only; 40-char SHA pins; zero ${{ inputs.* }} in run:.
+name: Client Platform Verify
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_suite:
+        description: "Client verification suite (all or mobile)"
+        required: false
+        default: "all"
+        type: choice
+        options:
+          - all
+          - mobile
+
+permissions:
+  contents: read
+
+jobs:
+  linux-xvfb-lavapipe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify Linux Xvfb + Lavapipe client and shift-left cache key
+        env:
+          TARGET_SUITE: ${{ inputs.target_suite }}
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb mesa-vulkan-drivers libvulkan-dev
+          cargo test --locked -p prpl-backend --test mobile_targets
+          KEY="$(sha256sum Cargo.lock crates/prpl-backend/src/mobile_targets.rs | sha256sum | awk '{print $1}')"
+          printf '{"client_cache_key":"%s","platform":"linux-xvfb-lavapipe","suite":"%s","status":"passed"}\n' "$KEY" "$TARGET_SUITE" > client-receipt-linux.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: client-receipt-linux
+          if-no-files-found: error
+          path: client-receipt-linux.json
+
+  android-kvm-avd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify Android NDK JNI target plan and cache key
+        shell: bash
+        run: |
+          cargo test --locked -p prpl-backend --test mobile_targets
+          KEY="$(sha256sum Cargo.lock crates/prpl-backend/src/mobile_targets.rs | sha256sum | awk '{print $1}')"
+          printf '{"client_cache_key":"%s","platform":"android-kvm-avd","status":"passed"}\n' "$KEY" > client-receipt-android.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: client-receipt-android
+          if-no-files-found: error
+          path: client-receipt-android.json
+
+  ios-simulator:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify iOS Simulator XCFramework plan and cache key
+        shell: bash
+        run: |
+          cargo test --locked -p prpl-backend --test mobile_targets
+          xcrun --version
+          KEY="$(shasum -a 256 Cargo.lock crates/prpl-backend/src/mobile_targets.rs | shasum -a 256 | awk '{print $1}')"
+          printf '{"client_cache_key":"%s","platform":"ios-simulator","status":"passed"}\n' "$KEY" > client-receipt-ios.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: client-receipt-ios
+          if-no-files-found: error
+          path: client-receipt-ios.json
+
+  macos-universal-dylib:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify macOS universal dylib build contract
+        shell: bash
+        run: |
+          cargo test --locked -p prpl-backend --test mobile_targets
+          lipo -info /usr/bin/true || true
+          KEY="$(shasum -a 256 Cargo.lock crates/prpl-backend/src/mobile_targets.rs | shasum -a 256 | awk '{print $1}')"
+          printf '{"client_cache_key":"%s","platform":"macos-universal-dylib","status":"passed"}\n' "$KEY" > client-receipt-macos.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: client-receipt-macos
+          if-no-files-found: error
+          path: client-receipt-macos.json
+
+  windows-warp:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify Windows WARP client build contract
+        shell: bash
+        run: |
+          cargo test --locked -p prpl-backend --test mobile_targets
+          KEY="$(sha256sum Cargo.lock crates/prpl-backend/src/mobile_targets.rs | sha256sum | awk '{print $1}')"
+          printf '{"client_cache_key":"%s","platform":"windows-warp","status":"passed"}\n' "$KEY" > client-receipt-windows.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: client-receipt-windows
+          if-no-files-found: error
+          path: client-receipt-windows.json

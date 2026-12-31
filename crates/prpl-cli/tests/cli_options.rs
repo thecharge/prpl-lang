@@ -190,6 +190,7 @@ fn examples() -> Vec<(&'static str, &'static str)> {
             "",
         ),
         ("help --man", "prpl help"),
+        ("mcp --root . --timeout-ms 5000", ""),
     ]
 }
 

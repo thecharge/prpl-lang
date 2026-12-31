@@ -21,6 +21,7 @@ mod commands_dev;
 mod commands_graph;
 mod commands_graph_analyze;
 mod commands_graph_migrate;
+mod commands_mcp;
 mod commands_otlp;
 mod commands_pkg_ops;
 mod commands_quality;
@@ -82,6 +83,7 @@ const HANDLERS: &[(&str, Handler)] = &[
     ("learn", commands_dev::cmd_learn),
     ("lock", commands_pkg_ops::cmd_lock),
     ("lsp", |_| commands_dev::cmd_lsp()),
+    ("mcp", commands_mcp::cmd_mcp),
     ("mutate", commands_test_doc::cmd_mutate),
     ("otlp", commands_otlp::cmd_otlp),
     ("profile", commands_pkg_ops::cmd_profile),

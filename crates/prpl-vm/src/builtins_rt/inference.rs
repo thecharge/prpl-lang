@@ -45,6 +45,50 @@ fn compute(op: &str, args: &[V]) -> Result<V, Error> {
         .collect();
     Ok(V::Record(fields))
 }
+fn extract_f64_list(v: &V) -> Vec<f64> {
+    crate::eval::extract_floats(Some(v))
+}
+
+fn extract_i64_list(v: &V) -> Vec<i64> {
+    let items: &[V] = match v {
+        V::List(xs) => xs,
+        V::InputList(xs) => xs,
+        _ => return Vec::new(),
+    };
+    items
+        .iter()
+        .map(|item| crate::eval::as_i64(Some(item)))
+        .collect()
+}
+
+fn compute_wave1(op: &str, args: &[V]) -> Option<V> {
+    match op {
+        "welford" => {
+            let xs = extract_f64_list(&args[0]);
+            let (count, mean, var, stddev) = inference::welford(&xs);
+            let mut rec = indexmap::IndexMap::new();
+            rec.insert("count".to_owned(), V::Int(count));
+            rec.insert("mean".to_owned(), V::Float(mean));
+            rec.insert("variance".to_owned(), V::Float(var));
+            rec.insert("stddev".to_owned(), V::Float(stddev));
+            Some(V::Record(rec))
+        }
+        "mahalanobis_diag" => {
+            let x = extract_f64_list(&args[0]);
+            let mean = extract_f64_list(&args[1]);
+            let var = extract_f64_list(&args[2]);
+            Some(V::Float(inference::mahalanobis_diag(&x, &mean, &var)))
+        }
+        "centered_cos_i8" => {
+            let a = extract_i64_list(&args[0]);
+            let b = extract_i64_list(&args[1]);
+            let mean = extract_i64_list(&args[2]);
+            Some(V::Float(inference::centered_cos_i8(&a, &b, &mean)))
+        }
+        _ => None,
+    }
+}
+
 pub(super) fn call(vm: &mut Vm<'_>, op: &str, args: &[V], line: usize) -> Result<V, Control> {
     let fault = |error| {
         let (code, message) = match error {
@@ -57,6 +101,9 @@ pub(super) fn call(vm: &mut Vm<'_>, op: &str, args: &[V], line: usize) -> Result
     };
     if inference::arity(op) != Some(args.len()) {
         return Err(fault(Error::Input));
+    }
+    if let Some(res) = compute_wave1(op, args) {
+        return Ok(res);
     }
     if op != "normal_cdf" {
         let mut bytes = 128;

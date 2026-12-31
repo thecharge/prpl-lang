@@ -212,6 +212,9 @@ fn eval_http_url_query(func: &str, args: &[Value]) -> Option<Value> {
             }
             Some(Value::Text(http_utils::query_stringify(&pairs)))
         }
+        "url_decode" => Some(Value::Text(http_utils::percent_decode_query(&sarg(
+            args, 0,
+        )))),
         _ => None,
     }
 }

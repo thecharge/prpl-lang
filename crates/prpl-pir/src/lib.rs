@@ -3,6 +3,7 @@
 //! OpenTelemetry pass tracing, and mandatory structural verifier (`Tasks 6.1–6.4`).
 
 pub mod array;
+pub mod array_view;
 pub mod lower;
 pub mod schemata;
 pub mod ssa;

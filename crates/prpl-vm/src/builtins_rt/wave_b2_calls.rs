@@ -827,6 +827,19 @@ pub(super) fn eval_math_ext_call(func: &str, args: &[Value]) -> Option<Value> {
             as_f64(args.first()),
             as_f64(args.get(1)),
         ))),
+        "min" => Some(Value::Float(math_ext::min(
+            as_f64(args.first()),
+            as_f64(args.get(1)),
+        ))),
+        "max" => Some(Value::Float(math_ext::max(
+            as_f64(args.first()),
+            as_f64(args.get(1)),
+        ))),
+        "ln" => Some(Value::Float(math_ext::ln(as_f64(args.first())))),
+        "powi" => Some(Value::Float(math_ext::powi(
+            as_f64(args.first()),
+            as_i64(args.get(1)),
+        ))),
         _ => None,
     }
 }

@@ -60,6 +60,21 @@ pub(crate) const MEMBERS: &[StdMemberSpec] = &[
         "search.btree(tree: int[], target: int): int",
         "Search an 8-way static B-tree using SIMD block compares and return slot index or -1.",
     ),
+    std_m(
+        "min_heap_push",
+        "search.min_heap_push(heap: int[], val: int): int[]",
+        "Push an integer onto a binary min-heap and return the updated heap.",
+    ),
+    std_m(
+        "min_heap_pop",
+        "search.min_heap_pop(heap: int[]): { value: int, heap: int[] }",
+        "Pop the minimum integer from a binary min-heap (returns value 0 and empty heap if empty).",
+    ),
+    std_m(
+        "topk",
+        "search.topk(xs: int[], k: int): int[]",
+        "Return the k largest integers in descending order using a bounded min-heap.",
+    ),
 ];
 
 /// Exported method names for C11 codegen and catalog checks.
@@ -72,12 +87,92 @@ pub const NAMES: &[&str] = &[
     "eytzinger",
     "btree_build",
     "btree",
+    "min_heap_push",
+    "min_heap_pop",
+    "topk",
 ];
 
 /// Branchless lower bound on sorted `int[]`.
 #[must_use]
 pub fn lower_bound_i64(xs: &[i64], target: i64) -> i64 {
     xs.partition_point(|&v| v < target) as i64
+}
+
+/// Push `val` onto a binary min-heap (`int[]`).
+#[must_use]
+pub fn min_heap_push_i64(heap: &[i64], val: i64) -> Vec<i64> {
+    let mut out = Vec::with_capacity(heap.len() + 1);
+    out.extend_from_slice(heap);
+    out.push(val);
+    let mut i = out.len() - 1;
+    while i > 0 {
+        let p = (i - 1) / 2;
+        if out[p] <= out[i] {
+            break;
+        }
+        out.swap(p, i);
+        i = p;
+    }
+    out
+}
+
+/// Pop the minimum element from a binary min-heap (`int[]`).
+#[must_use]
+pub fn min_heap_pop_i64(heap: &[i64]) -> (i64, Vec<i64>) {
+    if heap.is_empty() {
+        return (0, Vec::new());
+    }
+    let min_val = heap[0];
+    let mut out = heap.to_vec();
+    let last = out.pop().unwrap_or(0);
+    if !out.is_empty() {
+        out[0] = last;
+        let n = out.len();
+        let mut i = 0;
+        loop {
+            let l = 2 * i + 1;
+            let r = l + 1;
+            let mut sm = i;
+            if l < n && out[l] < out[sm] {
+                sm = l;
+            }
+            if r < n && out[r] < out[sm] {
+                sm = r;
+            }
+            if sm == i {
+                break;
+            }
+            out.swap(i, sm);
+            i = sm;
+        }
+    }
+    (min_val, out)
+}
+
+/// Return the `k` largest integers in descending order using a bounded min-heap.
+#[must_use]
+pub fn topk_i64(xs: &[i64], k: i64) -> Vec<i64> {
+    if k <= 0 || xs.is_empty() {
+        return Vec::new();
+    }
+    let cap = (k as usize).min(xs.len());
+    let mut heap: Vec<i64> = Vec::with_capacity(cap + 1);
+    for &x in xs {
+        if heap.len() < cap {
+            heap = min_heap_push_i64(&heap, x);
+        } else if x > heap[0] {
+            let (_, rest) = min_heap_pop_i64(&heap);
+            heap = min_heap_push_i64(&rest, x);
+        }
+    }
+    let mut out = Vec::with_capacity(heap.len());
+    while !heap.is_empty() {
+        let (v, rest) = min_heap_pop_i64(&heap);
+        out.push(v);
+        heap = rest;
+    }
+    out.reverse();
+    out
 }
 
 /// Branchless upper bound on sorted `int[]`.
