@@ -281,7 +281,7 @@ tasks:
             raise
         PY
 
-  gate-mutations-schemata:
+  mutate-schemata:
     desc: Function-scoped single-build schemata mutations keyed by rustc_version_digest()
     sources:
       - crates

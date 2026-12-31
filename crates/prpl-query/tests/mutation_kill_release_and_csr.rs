@@ -100,8 +100,30 @@ fn init_release_plan_git_repo(root: &Path, store: &SqliteHyperGraph) {
     .unwrap();
     git(root, &["add", "docs/research/hypergraph-vectors/paper.md"]);
 
-    let digest = SqliteHyperGraph::paths_closure_digest(root, &["VERSION".to_owned()]).unwrap();
+    let raw_closure =
+        SqliteHyperGraph::paths_closure_digest(root, &["VERSION".to_owned()]).unwrap();
+    let digest = sha256_hex(
+        serde_json::to_string(&[
+            "ver_digest_1",
+            raw_closure.as_str(),
+            "",
+            "env_digest_1",
+            "comp1",
+        ])
+        .unwrap()
+        .as_bytes(),
+    );
+    let inv = vec![format!("VERSION:{}", sha256_hex(b"1.2.3\n"))];
     for gate in ALL_RELEASE_GATES {
+        write_prpl_task_receipt(
+            root,
+            gate,
+            &digest,
+            "ver_digest_1",
+            "env_digest_1",
+            "comp1",
+            &inv,
+        );
         store
             .record_gate_run(gate, &digest, "comp1", "ok", 1, 500)
             .unwrap();
@@ -199,20 +221,7 @@ fn write_prpl_task_receipt(
     toolchain_digest: &str,
     inventory: &[String],
 ) -> PathBuf {
-    let inv_json = serde_json::to_string(inventory).unwrap();
-    let digest_input = serde_json::to_string(&[
-        task,
-        "hypergraph",
-        "tested",
-        closure_digest,
-        verifier_digest,
-        env_digest,
-        toolchain_digest,
-        inv_json.as_str(),
-    ])
-    .unwrap();
-    let receipt_digest = sha256_hex(digest_input.as_bytes());
-    let receipt_obj = serde_json::json!({
+    let mut receipt_obj = serde_json::json!({
         "task": task,
         "method": "hypergraph",
         "evidence": "tested",
@@ -222,8 +231,10 @@ fn write_prpl_task_receipt(
         "toolchain_digest": toolchain_digest,
         "cache_reason": "recorded",
         "closure_inventory": inventory,
-        "receipt_digest": receipt_digest,
     });
+    let receipt_digest =
+        prpl_query::evidence::compute_receipt_key_from_json(&receipt_obj.to_string()).unwrap();
+    receipt_obj["receipt_digest"] = serde_json::Value::String(receipt_digest);
     let dir = root.join(".task/receipts");
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join(format!("{}.json", sha256_hex(task.as_bytes())));
@@ -395,20 +406,7 @@ struct ReceiptSpec<'a> {
 }
 
 fn write_custom_receipt(root: &Path, spec: &ReceiptSpec<'_>, inventory: &[String]) -> PathBuf {
-    let inv_json = serde_json::to_string(inventory).unwrap();
-    let digest_input = serde_json::to_string(&[
-        spec.body_task,
-        spec.method,
-        spec.evidence,
-        spec.closure_digest,
-        "ver_digest_1",
-        "env_digest_1",
-        spec.toolchain_digest,
-        inv_json.as_str(),
-    ])
-    .unwrap();
-    let receipt_digest = sha256_hex(digest_input.as_bytes());
-    let receipt_obj = serde_json::json!({
+    let mut receipt_obj = serde_json::json!({
         "task": spec.body_task,
         "method": spec.method,
         "evidence": spec.evidence,
@@ -418,8 +416,11 @@ fn write_custom_receipt(root: &Path, spec: &ReceiptSpec<'_>, inventory: &[String
         "toolchain_digest": spec.toolchain_digest,
         "cache_reason": "recorded",
         "closure_inventory": inventory,
-        "receipt_digest": receipt_digest,
     });
+    let receipt_digest =
+        prpl_query::evidence::compute_receipt_key_from_json(&receipt_obj.to_string())
+            .unwrap_or_else(|_| sha256_hex(receipt_obj.to_string().as_bytes()));
+    receipt_obj["receipt_digest"] = serde_json::Value::String(receipt_digest);
     let dir = root.join(".task/receipts");
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join(format!("{}.json", sha256_hex(spec.file_task.as_bytes())));
