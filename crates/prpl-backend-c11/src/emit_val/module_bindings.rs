@@ -11,7 +11,25 @@ fn bindings(statement: &PirStmt, names: &mut BTreeSet<String>) {
             names.insert(name.clone());
         }
         PirStmt::LetPattern { names: pattern, .. } => names.extend(pattern.iter().cloned()),
-        _ => {}
+        PirStmt::Assign { .. }
+        | PirStmt::AssignTarget { .. }
+        | PirStmt::If { .. }
+        | PirStmt::ForRange { .. }
+        | PirStmt::ForRecordList { .. }
+        | PirStmt::ForEach { .. }
+        | PirStmt::While { .. }
+        | PirStmt::Forever { .. }
+        | PirStmt::CapFor { .. }
+        | PirStmt::Skip
+        | PirStmt::Stop
+        | PirStmt::Defer(_)
+        | PirStmt::Yield(_)
+        | PirStmt::MemLimit { .. }
+        | PirStmt::Return(_)
+        | PirStmt::Print(_)
+        | PirStmt::Assert { .. }
+        | PirStmt::Exit(_)
+        | PirStmt::Expr(_) => {}
     }
 }
 

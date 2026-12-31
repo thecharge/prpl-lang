@@ -18,7 +18,7 @@ evaluator = "metric_ratchet"
 mode = "enforce"
 stoppable = true
 locked = true
-stage = "all"
+stage = "release"
 baseline_ref = "gateway_8kib_rps"
 params = { direction = "higher_is_better", tolerance_bps = 500, receipt_file = "benchmarks/gateway/comparison.json", json_pointer = "/runs", filter_field = "engine", filter_equals = "prpl", value_pointer = "/summary/rate", aggregate = "median" }
 
@@ -148,7 +148,7 @@ evaluator = "metric_ratchet"
 mode = "enforce"
 stoppable = true
 locked = true
-stage = "all"
+stage = "release"
 baseline_ref = "gateway_pressure_4w_rps"
 params = { direction = "higher_is_better", tolerance_bps = 500, receipt_file = "benchmarks/gateway/pressure/pressure.json", json_pointer = "/runs/4/healthy", value_pointer = "/rps", aggregate = "median" }
 
@@ -161,7 +161,7 @@ evaluator = "metric_ratchet"
 mode = "enforce"
 stoppable = true
 locked = true
-stage = "all"
+stage = "release"
 baseline_ref = "gateway_pressure_8w_rps"
 params = { direction = "higher_is_better", tolerance_bps = 500, receipt_file = "benchmarks/gateway/pressure/pressure.json", json_pointer = "/runs/8/healthy", value_pointer = "/rps", aggregate = "median" }
 

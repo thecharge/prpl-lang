@@ -102,86 +102,93 @@ fn is_deprecated_alg_literal(lit: &str, profile: &str) -> bool {
     ) || (profile == "pqc-cnsa2" && matches!(lower.as_str(), "sha256" | "sha-256"))
 }
 
-fn check_pqc_profile(program: &Program, file: &str, profile: &str) -> Vec<Diagnostic> {
-    struct VisitorState<'a> {
-        file: &'a str,
-        profile: &'a str,
-        diags: Vec<Diagnostic>,
+struct PqcVisitor<'a> {
+    file: &'a str,
+    profile: &'a str,
+    diags: Vec<Diagnostic>,
+}
+
+impl PqcVisitor<'_> {
+    fn record_deprecated(&mut self, line: usize, label: &str) {
+        let severity = if self.profile == "pqc-cnsa2" {
+            Severity::Error
+        } else {
+            Severity::Warning
+        };
+        self.diags.push(Diagnostic {
+            code: prpl_diag::code::E036.to_owned(),
+            severity,
+            file: self.file.to_owned(),
+            line,
+            span: None,
+            message: format!(
+                "`--profile {}` flags classical algorithm `{label}`; migrate to ML-KEM-1024 / ML-DSA-87 / SLH-DSA-256f / SHA-384+.",
+                self.profile
+            ),
+            why: format!("profile `{}` enforces post-quantum readiness.", self.profile),
+            fix: "Use CNSA 2.0 primitives from `std/pqc` and SHA-384/SHA-512.".to_owned(),
+            patch: Vec::new(),
+        });
     }
 
-    impl VisitorState<'_> {
-        fn record_deprecated(&mut self, line: usize, label: &str) {
-            let severity = if self.profile == "pqc-cnsa2" {
-                Severity::Error
-            } else {
-                Severity::Warning
-            };
-            self.diags.push(Diagnostic {
-                code: prpl_diag::code::E036.to_owned(),
-                severity,
-                file: self.file.to_owned(),
-                line,
-                span: None,
-                message: format!(
-                    "`--profile {}` flags classical algorithm `{label}`; migrate to ML-KEM-1024 / ML-DSA-87 / SLH-DSA-256f / SHA-384+.",
-                    self.profile
-                ),
-                why: format!("profile `{}` enforces post-quantum readiness.", self.profile),
-                fix: "Use CNSA 2.0 primitives from `std/pqc` and SHA-384/SHA-512.".to_owned(),
-                patch: Vec::new(),
-            });
-        }
-
-        fn check_str_expr(&mut self, expr: &Expr, line: usize) {
-            if let Expr::Str { parts, .. } = expr {
-                for p in parts {
-                    if let StrPart::Literal(lit) = p
-                        && is_deprecated_alg_literal(lit, self.profile)
-                    {
-                        self.record_deprecated(line, lit);
-                    }
-                }
-            }
-        }
-    }
-
-    impl AstVisitor for VisitorState<'_> {
-        fn visit_stmt(&mut self, stmt: &Stmt) {
-            match stmt {
-                Stmt::Let { value, line, .. } | Stmt::Assign { value, line, .. } => {
-                    self.check_str_expr(value, *line);
-                }
-                _ => {}
-            }
-            visitor::walk_stmt(self, stmt);
-        }
-
-        fn visit_expr(&mut self, expr: &Expr) {
-            if let Expr::Call {
-                callee, args, line, ..
-            } = expr
-                && let Some(name) = dotted_callee_name(callee)
-            {
-                let lower = name.to_ascii_lowercase();
-                if lower.contains("ed25519") && !lower.contains("mldsa") {
-                    self.record_deprecated(*line, "Ed25519");
-                } else if lower.contains("x25519") && !lower.contains("mlkem") {
-                    self.record_deprecated(*line, "X25519");
-                } else if self.profile == "pqc-cnsa2"
-                    && lower.contains("sha256")
-                    && !lower.contains("lms")
+    fn check_str_expr(&mut self, expr: &Expr, line: usize) {
+        if let Expr::Str { parts, .. } = expr {
+            for p in parts {
+                if let StrPart::Literal(lit) = p
+                    && is_deprecated_alg_literal(lit, self.profile)
                 {
-                    self.record_deprecated(*line, "SHA-256");
-                }
-                for (_, arg) in args {
-                    self.check_str_expr(arg, *line);
+                    self.record_deprecated(line, lit);
                 }
             }
-            visitor::walk_expr(self, expr);
         }
     }
+}
 
-    let mut state = VisitorState {
+impl AstVisitor for PqcVisitor<'_> {
+    fn visit_stmt(&mut self, stmt: &Stmt) {
+        match stmt {
+            Stmt::Let { value, line, .. } | Stmt::Assign { value, line, .. } => {
+                self.check_str_expr(value, *line);
+            }
+            Stmt::If { .. }
+            | Stmt::Return { .. }
+            | Stmt::Yield { .. }
+            | Stmt::Defer { .. }
+            | Stmt::Exit { .. }
+            | Stmt::Skip { .. }
+            | Stmt::Stop { .. }
+            | Stmt::Expr { .. } => {}
+        }
+        visitor::walk_stmt(self, stmt);
+    }
+
+    fn visit_expr(&mut self, expr: &Expr) {
+        if let Expr::Call {
+            callee, args, line, ..
+        } = expr
+            && let Some(name) = dotted_callee_name(callee)
+        {
+            let lower = name.to_ascii_lowercase();
+            if lower.contains("ed25519") && !lower.contains("mldsa") {
+                self.record_deprecated(*line, "Ed25519");
+            } else if lower.contains("x25519") && !lower.contains("mlkem") {
+                self.record_deprecated(*line, "X25519");
+            } else if self.profile == "pqc-cnsa2"
+                && lower.contains("sha256")
+                && !lower.contains("lms")
+            {
+                self.record_deprecated(*line, "SHA-256");
+            }
+            for (_, arg) in args {
+                self.check_str_expr(arg, *line);
+            }
+        }
+        visitor::walk_expr(self, expr);
+    }
+}
+
+fn check_pqc_profile(program: &Program, file: &str, profile: &str) -> Vec<Diagnostic> {
+    let mut state = PqcVisitor {
         file,
         profile,
         diags: Vec::new(),

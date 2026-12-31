@@ -517,7 +517,23 @@ fn emit_control_stmt(out: &mut String, pad: &str, stmt: &PirStmt) {
         PirStmt::Expr(e) => {
             let _ = writeln!(out, "{pad}(void)({});", emit_expr(e));
         }
-        _ => {}
+        PirStmt::Let { .. }
+        | PirStmt::LetPattern { .. }
+        | PirStmt::LoadCsv { .. }
+        | PirStmt::Assign { .. }
+        | PirStmt::AssignTarget { .. }
+        | PirStmt::If { .. }
+        | PirStmt::ForRange { .. }
+        | PirStmt::ForRecordList { .. }
+        | PirStmt::ForEach { .. }
+        | PirStmt::While { .. }
+        | PirStmt::Forever { .. }
+        | PirStmt::CapFor { .. }
+        | PirStmt::Skip
+        | PirStmt::Stop
+        | PirStmt::Defer(_)
+        | PirStmt::Yield(_)
+        | PirStmt::MemLimit { .. } => {}
     }
 }
 
