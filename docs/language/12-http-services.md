@@ -1,5 +1,6 @@
 # Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI
 Build production HTTP APIs with typed route decorators, cryptographic JWT auth, X.509 TLS, and zero external frameworks.
+> **Why PRPL does this:** Declarative route decorators unify schema validation, middleware auth, and OpenAPI 3.1 generation in one source.
 ## Built-In HTTP Capabilities
 | Capability | Built-In API | Notes |
 | :--- | :--- | :--- |
@@ -9,16 +10,18 @@ Build production HTTP APIs with typed route decorators, cryptographic JWT auth, 
 | JWT Auth | `crypto.jwt_sign_hs256`, `crypto.jwt_verify_hs256`, `crypto.jwt_eddsa_sign`, `crypto.jwt_eddsa_verify` | Native HMAC-SHA256 and Ed25519 signed Bearer tokens |
 | TLS & Certificates | `http.serve_tls`, `cert.generate_self_signed`, `cert.verify_hostname` | Native HTTPS with PEM files or in-memory X.509 certs |
 | Streaming & Fetch | `@sse`, `@stream`, `http.fetch` | Server-Sent Events, chunked responses, web-standard fetch |
-
 Start HTTPS with certificate files on disk (`[capabilities] net = true, fs = "read"` in `pkg.toml`):
 ```prpl
 use `std/http`
 fn serve_https() { let _ = http.serve_tls(`0.0.0.0:8443`, { cert_path: `/etc/tls/fullchain.pem`, key_path: `/etc/tls/privkey.pem` }, http.app()) }
 ```
-## Error Anatomy and Tracing
-Invalid JSON fails at `@validate(Schema)` with HTTP `400`. Bad Bearer tokens fail at `@middleware` with HTTP `401`. Add `@span` for OpenTelemetry traces.
+## Common Errors
+Invalid JSON fails at `@validate(Schema)` with HTTP `400`. Bad Bearer tokens fail at `@middleware` with HTTP `401`.
+Calling `http.serve_tls` without `[capabilities] net = true` fails capability checks. Add `@span` for OpenTelemetry traces.
+Try it live: [Open in Browser IDE](https://prpl.sndv.xyz/ide/#code=dXNlIGBzdGQvaHR0cGAKQGdldChgL2hlYWx0aGApCmZuIGhlYWx0aChyZXE6IHJlY29yZCk6IHJlY29yZCB7IHJldHVybiBodHRwLmpzb24oMjAwLCB7IHN0YXR1czogYG9rYCB9KSB9CmxldCBhcHAgPSBodHRwLmFwcCgpCmxldCByZXMgPSBhcHAoeyBtZXRob2Q6IGBHRVRgLCBwYXRoOiBgL2hlYWx0aGAsIGhlYWRlcnM6IHt9IH0pCmFzc2VydChyZXMuc3RhdHVzID09IDIwMCkKcHJpbnQocmVzLmJvZHkpCg&level=2).
 ## Exercise
 Add a `GET /api/v1/me` route that returns the authenticated `claims.sub` and `claims.role`.
+<details><summary>Show solution</summary> `@group(`/api/v1`)`</details>
 
 ```prpl
 use `std/http`

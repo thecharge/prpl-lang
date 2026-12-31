@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
-  <title>TUI and Unified Design System Guide — PRPL Docs</title>
+  <title>Design System and TUI Guide — PRPL Docs</title>
   <link rel="canonical" href="https://prpl.sndv.xyz/guides/design-system-and-tui.html">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../assets/site.css">
@@ -72,6 +72,7 @@
 <li><a href="../dev/EMBEDDED_ECOSYSTEM_VISION.html">PRPL Production Embedded Ecosystem and Chip-Assurance Vision</a></li>
 <li><a href="../dev/LOCAL_SETUP.html">Local Development Setup</a></li>
 <li><a href="../dev/REGEX_ENGINE_RESEARCH.html">Regular expressions in PRPL</a></li>
+<li><a href="../dev/VISIBILITY_AND_ECOSYSTEM_TRACKER.html">PRPL Visibility and Ecosystem Tracker</a></li>
 <li><a href="../dev/WORKFLOW.html">Local Development Workflow</a></li>
 <li><a href="../dev/feature-tests.html">Language feature tests</a></li>
 <li><a href="../dev/formal-checks.html">What the formal checks cover</a></li>
@@ -156,9 +157,9 @@
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="../guides/design-system-and-tui.html" class="active" aria-current="page">TUI and Unified Design System Guide</a></li>
+<li><a href="../guides/design-system-and-tui.html" class="active" aria-current="page">Design System and TUI Guide</a></li>
 <li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
-<li><a href="../guides/editor-and-ide-setup.html">Installation, Editor, Browser IDE, and AI Agent Setup</a></li>
+<li><a href="../guides/editor-and-ide-setup.html">Editor, IDE, Browser IDE, and AI Agent Setup</a></li>
 <li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
 <li><a href="../guides/embedded-and-boards.html">Embedded Microcontrollers and Board Definitions Guide</a></li>
 <li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
@@ -182,8 +183,10 @@
 <li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
 <li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
 <li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/pqc-and-cnsa2.html">Post-Quantum Cryptography and CNSA 2.0 Guide</a></li>
 <li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
 <li><a href="../guides/release-pipeline.html">How the Hypergraph Release Pipeline Works</a></li>
+<li><a href="../guides/safety-manual.html">PRPL Tool Safety Manual</a></li>
 <li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
 <li><a href="../guides/stdlib-cookbook.html">Standard Library Cookbook</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
@@ -216,21 +219,21 @@
       </details>
     </aside>
     <main class="content" id="main-content" tabindex="-1">
-      <div class="breadcrumbs"><a href="../index.html">PRPL</a> / <a href="../docs.html">Guides</a> / <strong>TUI and Unified Design System Guide</strong></div>
-<h1 id="tui-and-unified-design-system-guide">TUI and Unified Design System Guide</h1>
-<p>PRPL drives terminal UIs (TUIs), browser WebAssembly views, and documentation sites from one shared DTCG token system.</p>
-<p>Use <a href="../std/ui.html"><code>std/ui</code></a> and <code>assets/ui/</code> so colors, spacing, contrast, and motion stay consistent across every surface.</p>
-<h2 id="why-one-unified-design-system">Why one unified design system</h2>
-<p>Hardcoding raw ANSI escape sequences, inline <code>&lt;style&gt;</code> tags, or <code>#hex</code> colors creates drift across apps.</p>
-<p>PRPL enforces one source of truth:</p>
-<ol>
-<li><strong>DTCG tokens (<code>brand.tokens.json</code> / <code>assets/ui/</code>):</strong> Define palette primitives, semantic roles, spacing, typography, and motion curves once.</li>
-<li><strong>Typed <code>std/ui</code> runtime:</strong> Load tokens, resolve semantic roles, emit CSS custom properties, and style terminal text safely.</li>
-<li><strong>Shared state reducer:</strong> Write one pure PRPL state machine and render it to both ANSI terminals and browser DOM/WASM.</li>
-</ol>
+      <div class="breadcrumbs"><a href="../index.html">PRPL</a> / <a href="../docs.html">Guides</a> / <strong>Design System and TUI Guide</strong></div>
+<h1 id="design-system-and-tui-guide">Design System and TUI Guide</h1>
+<p>PRPL drives terminal UIs (TUIs), browser WebAssembly views, and dashboards from one shared W3C DTCG token system.</p>
+<p>Use <a href="../std/ui.html"><code>std/ui</code></a> and <code>assets/ui/tokens.json</code> so colors, contrast, spacing, and motion stay identical everywhere.</p>
+<h2 id="shared-w3c-dtcg-token-assets">Shared W3C DTCG token assets</h2>
+<p>Hardcoding raw ANSI escape sequences, inline <code>&lt;style&gt;</code> tags, or <code>#hex</code> colors creates visual drift across apps.</p>
+<p>PRPL stores one canonical token set under <code>assets/ui/</code>:</p>
+<ul>
+<li><code>assets/ui/tokens.json</code> — W3C DTCG palette primitives, semantic roles (<code>accent</code>, <code>surface</code>, <code>danger</code>, <code>muted</code>), spacing, and motion curves.</li>
+<li><code>assets/ui/ui.toml</code> — Default theme (<code>dark</code>), contrast mode (<code>standard</code>), and refresh cadence.</li>
+<li><code>assets/ui/dashboard.css</code> and <code>assets/ui/shell.html</code> — Shared web dashboard shell generated from the same token roles.</li>
+</ul>
 <h2 id="core-std-ui-apis">Core <code>std/ui</code> APIs</h2>
 <p>Import <code>use `std/ui` </code> (no special capabilities needed):</p>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Function</th><th>Purpose</th></tr></thead><tbody><tr><td><code>ui.tokens_load(raw_json)</code></td><td>Parse a DTCG token JSON document into a validated token map</td></tr><tr><td><code>ui.tokens_resolve(tokens, path)</code></td><td>Resolve a semantic role reference such as <code>role.accent.dark</code></td></tr><tr><td><code>ui.tokens_css_vars(tokens)</code></td><td>Emit <code>:root { --token: value; }</code> CSS variables for web views</td></tr><tr><td><code>ui.ansi_style(label, style)</code></td><td>Wrap terminal text with clean ANSI color or emphasis codes</td></tr><tr><td><code>ui.strip_ansi(styled)</code></td><td>Strip ANSI escape codes for plain-text logs and golden test assertions</td></tr></tbody></table></div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Function</th><th>Purpose</th></tr></thead><tbody><tr><td><code>ui.tokens_load(raw_json)</code></td><td>Parse a DTCG token JSON document into a validated token map</td></tr><tr><td><code>ui.tokens_resolve(tokens, path)</code></td><td>Resolve a semantic role reference such as <code>role.accent.dark</code></td></tr><tr><td><code>ui.tokens_css_vars(tokens)</code></td><td>Emit <code>:root { --token: value; }</code> CSS variables for web views</td></tr><tr><td><code>ui.ansi_style(label, style)</code></td><td>Wrap terminal text with clean ANSI color or emphasis codes</td></tr><tr><td><code>ui.strip_ansi(styled)</code></td><td>Strip ANSI escape codes for plain-text logs and golden test assertions</td></tr><tr><td><code>ui.term_width()</code> / <code>ui.term_height()</code></td><td>Query terminal dimensions without OS-specific shell spawns</td></tr></tbody></table></div>
 <h2 id="quick-runnable-tui-styling-example">Quick runnable TUI styling example</h2>
 <p>Test terminal styling and plain-text stripping deterministically with <code>assert(...)</code>:</p>
 <div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvdWlgCgpmbiBzdGF0dXNfYmFkZ2UobGFiZWw6IHRleHQsIG9rOiBib29sKTogdGV4dCB7CiAgICBsZXQgY29sb3IgPSBvayA_IGBncmVlbmAgOiBgcmVkYAogICAgcmV0dXJuIHVpLmFuc2lfc3R5bGUoYFt7bGFiZWx9XWAsIGNvbG9yKQp9CgpAdW5pdAp0ZXN0IGBUVUkgc3RhdHVzIGJhZGdlcyBzdHlsZSBhbmQgc3RyaXAgY2xlYW5seWAgewogICAgbGV0IHBhc3NfYmFkZ2UgPSBzdGF0dXNfYmFkZ2UoYFBBU1NgLCB0cnVlKQogICAgbGV0IGZhaWxfYmFkZ2UgPSBzdGF0dXNfYmFkZ2UoYEZBSUxgLCBmYWxzZSkKICAgIGFzc2VydCh1aS5zdHJpcF9hbnNpKHBhc3NfYmFkZ2UpID09IGBbUEFTU11gLCBgc3RyaXBzIEFOU0kgY2xlYW5seSBmb3IgbG9nc2ApCiAgICBhc3NlcnQodWkuc3RyaXBfYW5zaShmYWlsX2JhZGdlKSA9PSBgW0ZBSUxdYCwgYHByZXNlcnZlcyBwbGFpbiB0ZXh0IGxhYmVsYCkKICAgIHByaW50KHBhc3NfYmFkZ2UsIGZhaWxfYmFkZ2UpCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/ui`</span>
@@ -248,60 +251,59 @@
     <span class="tok-bi">assert</span>(ui.strip_ansi(fail_badge) <span class="tok-op">==</span> <span class="tok-str">`[FAIL]`</span>, <span class="tok-str">`preserves plain text label`</span>)
     <span class="tok-bi">print</span>(pass_badge, fail_badge)
 }</code></pre></div>
-<h2 id="build-a-thermostat-with-two-views">Build a thermostat with two views</h2>
-<p>Open the <a href="../design-system.html">climate controller</a>. Raise the temperature to 22 °C.</p>
-<p>The slider moves and the terminal bar grows by one block.</p>
-<p>Both views get the new temperature from <a href="../examples/design_tokens_tui/main.prpl">the PRPL program</a>.</p>
-<h3 id="cancel-a-reset">Cancel a reset</h3>
+<h2 id="formally-verified-design-system-examples-prpl-design">Formally verified design system (<code>examples/prpl_design/</code>)</h2>
+<p>PRPL verifies accessibility, keyboard navigation, and responsive layout mathematically with vendored Z3 in <code>examples/prpl_design/</code>.</p>
+<ul>
+<li><strong><code>contrast.prpl</code> (WCAG 2.1 AA / AAA):</strong> Models relative luminance in fixed-point integers (<code>0..10000</code>). Proves <code>wcag_aa</code> (<code>4.5:1</code>) and <code>wcag_aaa</code> (<code>7.0:1</code>) contrast thresholds hold across light, dark, and high-contrast themes.</li>
+<li><strong><code>focus.prpl</code> (D-pad and keyboard focus graph):</strong> Models focus transitions across <code>Nav</code>, <code>Hero</code>, <code>PrimaryCta</code>, and <code>Footer</code>. Proves every interactive node is reachable with zero focus traps.</li>
+<li><strong><code>layout.prpl</code> (Safe-area layout solver):</strong> Computes <code>safe_inset</code>, <code>content_width</code>, and <code>content_height</code> for Mobile (<code>16px</code>), Desktop (<code>24px</code>), and TV (<code>48px</code>) viewports. Proves zero out-of-safe-area overflow across all viewport intervals.</li>
+<li><strong><code>emit.prpl</code> and <code>main.prpl</code>:</strong> Emits verified <code>tokens.json</code>, <code>layout.json</code>, and <code>focus_graph.json</code> artifacts directly from the proved model.</li>
+</ul>
+<p>Run tests and discharge every Z3 proof obligation:</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> test examples/prpl_design/
+<span class="tok-kw">prpl</span> prove examples/prpl_design/
+<span class="tok-kw">prpl</span> run <span class="tok-op">--vm</span> examples/prpl_design/main.prpl</code></pre></div>
+<h2 id="rendered-screenshots-across-four-form-factors">Rendered screenshots across four form factors</h2>
+<p>Regenerate all four views from <code>assets/ui/tokens.json</code> and <code>examples/prpl_design/main.prpl</code> with <code>python3 -B scripts/render_design_screenshots.py</code>.</p>
+<h3 id="desktop-os-1440-900">Desktop OS (1440×900)</h3>
+<p>!<a href="../assets/design-system/desktop-os.png">PRPL Desktop OS dashboard showing DTCG tokens, WCAG AAA badges, 24px safe insets, and Z3 proofs</a></p>
+<p><em>Desktop OS dashboard rendered at 1440×900 with 24px safe insets (<code>1392px</code> content width) and WCAG AAA text.</em></p>
+<h3 id="mobile-ios-and-android-390-844">Mobile iOS and Android (390×844)</h3>
+<p>!<a href="../assets/design-system/mobile-ios-android.png">PRPL Mobile viewport at 390x844 showing 16px safe-area guides, DTCG cards, and bottom tabs</a></p>
+<p><em>Mobile viewport rendered at 390×844 with 16px safe-area guides (<code>358px</code> content width) and bottom tabs.</em></p>
+<h3 id="tui-terminal-1280-760">TUI Terminal (1280×760)</h3>
+<p>!<a href="../assets/design-system/tui-terminal.png">PRPL TUI terminal at 1280x760 rendering prpl-task DAG output and titan_cli diffs with DTCG ANSI</a></p>
+<p><em>Terminal UI rendered at 1280×760 with <code>std/ui</code> DTCG ANSI roles for <code>prpl-task</code> and <code>titan_cli</code>.</em></p>
+<h3 id="tv-10-foot-interface-1920-1080">TV 10-Foot Interface (1920×1080)</h3>
+<p>!<a href="../assets/design-system/tv-10ft-focus.png">PRPL 10-foot TV UI at 1920x1080 showing 48px overscan safe frame and highlighted D-pad focus ring</a></p>
+<p><em>10-foot TV UI rendered at 1920×1080 with a 48px overscan frame (<code>1824px</code> width) and D-pad focus ring.</em></p>
+<h2 id="unified-tui-components-across-showcase-apps">Unified TUI components across showcase apps</h2>
+<p>Three production PRPL CLI tools share <code>assets/ui/</code> DTCG tokens and <code>std/ui</code> primitives:</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Showcase app</th><th>Shared UI components</th><th>Verification command</th></tr></thead><tbody><tr><td><code>examples/prpl_task/</code></td><td>Embedded <code>--ui FILE</code> DTCG HTML dashboard, live parallel <code>[task]</code> log prefixes, pass/fail badges</td><td><code>prpl test examples/prpl_task/</code></td></tr><tr><td><code>examples/prpl_lsd/</code></td><td>Semantic file-type color roles, aligned permission/size columns, tree connectors</td><td><code>prpl test examples/prpl_lsd/</code></td></tr><tr><td><code>examples/titan_cli/</code></td><td>T3-Code-inspired TUI with unified diffs, collapsible tool cards, status bar, bracketed paste</td><td><code>prpl test examples/titan_cli/</code></td></tr></tbody></table></div>
+<p>Follow three rules when building new PRPL TUI or web tools:</p>
 <ol>
-<li>Focus <strong>Control</strong> and press the right arrow to open <strong>Settings</strong>.</li>
-<li>Enable <strong>Eco mode</strong> with Space. Move to <strong>Heat</strong> with the arrow keys.</li>
-<li>Enter <code>31</code> and press Enter. The field keeps focus and explains the valid range.</li>
-<li>Enter <code>22</code> and press Enter. Open <strong>Reset</strong> and press Escape.</li>
-<li>Check that the terminal still shows 22 °C on <strong>Control</strong>. Settings retains Eco and Heat.</li>
-<li>Open <strong>Reset</strong> again. Choose <strong>Confirm reset</strong> to return to 21 °C, Auto and Eco off.</li>
+<li>Never hardcode <code>#hex</code> colors or inline CSS rules inside <code>.prpl</code> source files.</li>
+<li>Resolve semantic roles (<code>accent</code>, <code>surface</code>, <code>danger</code>, <code>muted</code>) from <code>assets/ui/tokens.json</code>.</li>
+<li>Use <code>ui.strip_ansi(...)</code> in <code>@unit</code> tests so layout assertions stay portable across CI runners.</li>
 </ol>
-<p>The example changes only its own state. It has no connection to a heating system.</p>
-<h3 id="replay-the-same-choices-in-the-terminal">Replay the same choices in the terminal</h3>
-<p>Run these commands from the PRPL checkout. Each invocation starts at 21 °C and prints the final frame.</p>
+<h2 id="build-a-thermostat-with-two-views">Build a thermostat with two views</h2>
+<p>Open the <a href="../design-system.html">climate controller</a> and raise the temperature to 22 °C.</p>
+<p>The slider moves and the terminal bar grows by one block.</p>
+<p>Both views execute the exact same reducer in <a href="../examples/design_tokens_tui/main.prpl">the PRPL program</a>.</p>
+<p>Replay the same key sequence in your terminal:</p>
 <div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> run <span class="tok-op">--vm</span> examples/design_tokens_tui/main.prpl <span class="tok-op">--</span> <span class="tok-op">--terminal</span> + settings eco heat reset cancel control
 <span class="tok-kw">prpl</span> run <span class="tok-op">--vm</span> examples/design_tokens_tui/main.prpl <span class="tok-op">--</span> <span class="tok-op">--terminal</span> + settings eco heat reset confirm</code></pre></div>
-<p>The first frame shows <code>22 °C</code>, a filled circle and <code>heat</code>. The second shows <code>21 °C</code>, an empty circle and <code>auto</code>.</p>
-<p>Omit the last word to inspect the preceding screen.</p>
-<p>Follow <code>action</code> in the program. It turns a key such as <code>+</code> into the intent <code>Intent.Increment</code>.</p>
-<p>The function <code>climate_step</code> applies that change and clamps the temperature.</p>
-<p>During reset it accepts only cancellation or confirmation.</p>
-<p>The browser passes each action to the same program in WebAssembly and updates existing controls to preserve focus.</p>
-<h2 id="themes-contrast-locales-and-motion">Themes, contrast, locales, and motion</h2>
-<p>Choose <strong>Light theme</strong> and then <strong>More contrast</strong>. The text changes to black in both views.</p>
-<p>Choose <strong>Български</strong> to check how longer labels fit. Change <strong>Motion</strong> to <strong>Off</strong> to skip movement.</p>
-<p>The <a href="../examples/design_tokens_tui/brand.tokens.json">token source</a> defines colors, sizes, spacing and durations.</p>
-<p>A role connects a purpose to a color. For example, <code>role.accent.dark</code> points to <code>color.accent.dark</code>.</p>
-<p>Edit that reference to <code>{color.blue.dark}</code> to try the blue accent.</p>
-<p>Run the generator again after restoring your choice.</p>
+<p>The first frame shows <code>22 °C</code>, a filled circle, and <code>heat</code>.</p>
+<p>The second confirms the reset and returns to <code>21 °C</code>, an empty circle, and <code>auto</code>.</p>
+<h2 id="themes-contrast-locales-and-token-sync">Themes, contrast, locales, and token sync</h2>
+<p>Edit <code>examples/design_tokens_tui/brand.tokens.json</code> to try alternate accent or contrast roles.</p>
+<p>Regenerate the shared palette and verify zero drift:</p>
 <div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">python3</span> scripts/design_tokens.py <span class="tok-op">--write</span>
 <span class="tok-kw">python3</span> scripts/design_tokens.py</code></pre></div>
-<p>The first command updates the PRPL palette and editor stylesheet.</p>
-<p>The second checks for stale output. The site builder reads the same roles for documentation and benchmarks.</p>
-<h2 id="keep-all-showcase-apps-unified">Keep all showcase apps unified</h2>
-<p>Apply the same token contract across every PRPL TUI and web app (<code>examples/design_tokens_tui/</code>, <code>examples/prpl_task/</code>, <code>examples/prpl_lsd/</code>):</p>
-<ul>
-<li>Never hardcode <code>#hex</code> colors or inline CSS rules inside <code>.prpl</code> source files.</li>
-<li>Resolve semantic roles (<code>accent</code>, <code>surface</code>, <code>danger</code>, <code>muted</code>) from <code>assets/ui/</code> tokens.</li>
-<li>Use <code>ui.strip_ansi(...)</code> in <code>@unit</code> tests so terminal layout assertions stay portable across CI runners.</li>
-</ul>
-<h2 id="source-previews-and-formal-limits">Source previews and formal limits</h2>
-<p>Choose <strong>Desktop</strong> under <strong>Source previews</strong>. Move the slider and find the new value in <code>target-c</code>.</p>
-<p>The mobile samples use the selected surface color. The MCU snippet packs red, green and blue into 5, 6 and 5 bits.</p>
-<p>The motion table stores every second sample as an integer. Divide a value by 16384 to recover its approximate position.</p>
-<p>Run the full test, Z3 proof, and benchmark suite for the design system:</p>
+<p>Run the thermostat tests, Z3 RGB565 proofs, and startup benchmark:</p>
 <div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> test examples/design_tokens_tui/main.prpl
 <span class="tok-kw">prpl</span> prove examples/design_tokens_tui/main.prpl
 <span class="tok-kw">python3</span> examples/design_tokens_tui/bench_design_system.py</code></pre></div>
-<p>The tests compare each channel with integer rounding.</p>
-<p>Z3 checks the packed RGB565 range and all three extracted channels for every 8-bit RGB input.</p>
-<p>It also checks the temperature clamp for inputs from −50 to 120 °C.</p>
-<p>The <a href="../benchmarks.html?suite=design_tokens_tui">benchmark</a> times native process startup, terminal output and source generation together.</p>
 <p>See also <a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a> and <a href="../std/ui.html"><code>std/ui</code></a>.</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/decorators-and-quality.html"><span class="dir">← Previous</span><span class="title">Decorators, Code Quality, Spell Check &amp; Profiling</span></a><a class="next" href="../guides/distributed-stages.html"><span class="dir">Next →</span><span class="title">Distributed @stage &amp; Checkpoints</span></a></nav>
       <footer class="site-footer">
@@ -309,7 +311,7 @@
         <p class="site-disclaimer"><strong>Alpha Software Notice:</strong> PRPL is active alpha software under development; syntax, APIs, and binary formats may evolve before v1.0.0. Provided &ldquo;as is&rdquo; under the MIT License without warranty. <strong>Independent Project &amp; Trademark Disclaimer:</strong> PRPL is an independent open-source programming language by Radoslav Sandov and is not affiliated with, endorsed by, or sponsored by the prpl Foundation, Purple Innovation, or any other third-party organization, product, or brand using &ldquo;PRPL&rdquo; or &ldquo;prpl&rdquo;. All third-party trademarks belong to their respective owners.</p>
       </footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#why-one-unified-design-system">Why one unified design system</a></li><li class="lvl2"><a href="#core-std-ui-apis">Core std/ui APIs</a></li><li class="lvl2"><a href="#quick-runnable-tui-styling-example">Quick runnable TUI styling example</a></li><li class="lvl2"><a href="#build-a-thermostat-with-two-views">Build a thermostat with two views</a></li><li class="lvl3"><a href="#cancel-a-reset">Cancel a reset</a></li><li class="lvl3"><a href="#replay-the-same-choices-in-the-terminal">Replay the same choices in the terminal</a></li><li class="lvl2"><a href="#themes-contrast-locales-and-motion">Themes, contrast, locales, and motion</a></li><li class="lvl2"><a href="#keep-all-showcase-apps-unified">Keep all showcase apps unified</a></li><li class="lvl2"><a href="#source-previews-and-formal-limits">Source previews and formal limits</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#shared-w3c-dtcg-token-assets">Shared W3C DTCG token assets</a></li><li class="lvl2"><a href="#core-std-ui-apis">Core std/ui APIs</a></li><li class="lvl2"><a href="#quick-runnable-tui-styling-example">Quick runnable TUI styling example</a></li><li class="lvl2"><a href="#formally-verified-design-system-examples-prpl-design">Formally verified design system (examples/prpl_design/)</a></li><li class="lvl2"><a href="#rendered-screenshots-across-four-form-factors">Rendered screenshots across four form factors</a></li><li class="lvl3"><a href="#desktop-os-1440-900">Desktop OS (1440×900)</a></li><li class="lvl3"><a href="#mobile-ios-and-android-390-844">Mobile iOS and Android (390×844)</a></li><li class="lvl3"><a href="#tui-terminal-1280-760">TUI Terminal (1280×760)</a></li><li class="lvl3"><a href="#tv-10-foot-interface-1920-1080">TV 10-Foot Interface (1920×1080)</a></li><li class="lvl2"><a href="#unified-tui-components-across-showcase-apps">Unified TUI components across showcase apps</a></li><li class="lvl2"><a href="#build-a-thermostat-with-two-views">Build a thermostat with two views</a></li><li class="lvl2"><a href="#themes-contrast-locales-and-token-sync">Themes, contrast, locales, and token sync</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
   <script src="../assets/explore.js" defer></script>

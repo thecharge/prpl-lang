@@ -72,6 +72,7 @@
 <li><a href="../dev/EMBEDDED_ECOSYSTEM_VISION.html">PRPL Production Embedded Ecosystem and Chip-Assurance Vision</a></li>
 <li><a href="../dev/LOCAL_SETUP.html">Local Development Setup</a></li>
 <li><a href="../dev/REGEX_ENGINE_RESEARCH.html">Regular expressions in PRPL</a></li>
+<li><a href="../dev/VISIBILITY_AND_ECOSYSTEM_TRACKER.html">PRPL Visibility and Ecosystem Tracker</a></li>
 <li><a href="../dev/WORKFLOW.html">Local Development Workflow</a></li>
 <li><a href="../dev/feature-tests.html">Language feature tests</a></li>
 <li><a href="../dev/formal-checks.html">What the formal checks cover</a></li>
@@ -156,9 +157,9 @@
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="../guides/design-system-and-tui.html">TUI and Unified Design System Guide</a></li>
+<li><a href="../guides/design-system-and-tui.html">Design System and TUI Guide</a></li>
 <li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
-<li><a href="../guides/editor-and-ide-setup.html">Installation, Editor, Browser IDE, and AI Agent Setup</a></li>
+<li><a href="../guides/editor-and-ide-setup.html">Editor, IDE, Browser IDE, and AI Agent Setup</a></li>
 <li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
 <li><a href="../guides/embedded-and-boards.html">Embedded Microcontrollers and Board Definitions Guide</a></li>
 <li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
@@ -182,8 +183,10 @@
 <li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
 <li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
 <li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/pqc-and-cnsa2.html">Post-Quantum Cryptography and CNSA 2.0 Guide</a></li>
 <li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
 <li><a href="../guides/release-pipeline.html">How the Hypergraph Release Pipeline Works</a></li>
+<li><a href="../guides/safety-manual.html">PRPL Tool Safety Manual</a></li>
 <li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
 <li><a href="../guides/stdlib-cookbook.html">Standard Library Cookbook</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
@@ -220,6 +223,7 @@
 <h1 id="chapter-7-zero-gc-memory-backends-mem-limit-ring-and-board">Chapter 7: Zero-GC Memory Backends, <code>mem.limit</code>, <code>Ring</code>, and <code>Board</code></h1><nav aria-label="Chapter navigation" class="chapter-steps"><a href="00-levels-and-grammar.html" title="Language Levels (`--level 0/1/2/3`) and Core Grammar" aria-label="Language Levels (`--level 0/1/2/3`) and Core Grammar">00</a><a href="01-hello-and-install.html" title="Chapter 1: Install and Hello World" aria-label="Chapter 1: Install and Hello World">01</a><a href="02-bindings-and-math.html" title="Chapter 2: Variables, Functions, Operators, and Checked Math" aria-label="Chapter 2: Variables, Functions, Operators, and Checked Math">02</a><a href="02a-permission-flags.html" title="Check file permissions" aria-label="Check file permissions">02a</a><a href="03-strings-and-text.html" title="Chapter 3: Unified Backtick Strings" aria-label="Chapter 3: Unified Backtick Strings">03</a><a href="04-slices-and-destructuring.html" title="Chapter 4: Lists, Slices, Spreads, Records, and Destructuring" aria-label="Chapter 4: Lists, Slices, Spreads, Records, and Destructuring">04</a><a href="04a-repair-readings.html" title="Repair one bad reading" aria-label="Repair one bad reading">04a</a><a href="05-schemas-and-validation.html" title="Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation" aria-label="Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation">05</a><a href="05a-counter-keys.html" title="Choose keys for a report" aria-label="Choose keys for a report">05a</a><a href="06-errors-enums-and-is.html" title="Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps" aria-label="Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps">06</a><a href="07-memory-ring-and-board.html" title="Chapter 7: Zero-GC Memory Backends, `mem.limit`, `Ring`, and `Board`" aria-label="Chapter 7: Zero-GC Memory Backends, `mem.limit`, `Ring`, and `Board`" aria-current="page">07</a><a href="07a-import-names.html" title="Give imports local names" aria-label="Give imports local names">07a</a><a href="08-cap-concurrency.html" title="Chapter 8: Run independent work with `cap`" aria-label="Chapter 8: Run independent work with `cap`">08</a><a href="09-streams-and-pipelines.html" title="Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers" aria-label="Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers">09</a><a href="10-physical-units.html" title="Chapter 10: Physical Units and Native `Decimal` Math" aria-label="Chapter 10: Physical Units and Native `Decimal` Math">10</a><a href="11-proofs-and-targets.html" title="Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets" aria-label="Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets">11</a><a href="12-http-services.html" title="Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI" aria-label="Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI">12</a><a href="13-gpu-kernels.html" title="Chapter 13: GPU Compute Kernels (CUDA, ROCm, SPIR-V, WGSL)" aria-label="Chapter 13: GPU Compute Kernels (CUDA, ROCm, SPIR-V, WGSL)">13</a><a href="14-embedded-mcus.html" title="Chapter 14: Bare-Metal Embedded MCUs and Static Arenas" aria-label="Chapter 14: Bare-Metal Embedded MCUs and Static Arenas">14</a><a href="15-distributed-stages.html" title="Chapter 15: Distributed `@stage`, `@checkpoint`, and Multi-Node Recovery" aria-label="Chapter 15: Distributed `@stage`, `@checkpoint`, and Multi-Node Recovery">15</a><a href="16-native-algorithms.html" title="Chapter 16: Native `std/sort` and `std/search` Algorithms" aria-label="Chapter 16: Native `std/sort` and `std/search` Algorithms">16</a></nav>
 <p>PRPL runs without a tracing garbage collector.</p>
 <p>It pairs deterministic tree or slab arenas with fixed-capacity <code>Ring&lt;T&gt;</code> and MVCC <code>Board&lt;T&gt;</code>.</p>
+<blockquote><strong>Why PRPL does this:</strong> Scoped arenas and fixed-capacity rings guarantee bounded latency with zero stop-the-world GC pauses.</blockquote>
 <h2 id="follow-the-telemetry-ring-and-metrics-board">Follow the Telemetry Ring and Metrics Board</h2>
 <ol>
 <li>Wrap batch aggregation inside <code>mem.limit(14&lt;MB&gt;)</code> to enforce a hard memory ceiling.</li>
@@ -229,9 +233,10 @@
 </ol>
 <h2 id="common-errors">Common Errors</h2>
 <p>Exceeding <code>mem.limit(...)</code> returns <code>MemoryError</code>. Always handle it with <code>or</code>.</p>
-<p><a href="../guides/memory-and-cluster.html#replay">Compare four storage engines</a> with two ring sizes.</p>
+<p><a href="../guides/memory-and-cluster.html#replay">Compare four storage engines</a> or <a href="https://prpl.sndv.xyz/ide/#code=dXNlIGBzdGQvcXVldWVgCmxldCBtdXQgcjogUmluZzxpbnQ-ID0gcXVldWUucmluZygzKQpmb3IgdiBpbiBbMTAsIDIwLCAzMCwgNDAsIDUwXSB7IHF1ZXVlLnB1c2gociwgdikgfQphc3NlcnQocXVldWUuaXRlbXMocikgPT0gWzMwLCA0MCwgNTBdKQpwcmludChxdWV1ZS5pdGVtcyhyKSkK&amp;level=2">Open in Browser IDE</a>.</p>
 <h2 id="exercise">Exercise</h2>
 <p>Push <code>50</code> into the 3-slot ring and assert that <code>queue.items(r)</code> equals <code>[30, 40, 50]</code>.</p>
+<p>&lt;details&gt;&lt;summary&gt;Show solution&lt;/summary&gt; <code>queue.push(latencies, 50); assert(queue.items(latencies) == [30, 40, 50])</code>&lt;/details&gt;</p>
 <div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbWVtYAoKdXNlIGBzdGQvcXVldWVgCgp1c2UgYHN0ZC9ib2FyZGAKCnVzZSBgc3RkL2JvYXJkYCBhcyBjb3VudGVycwoKdGVzdCBgQm91bmRlZCBNZW1vcnksIFJpbmcgQnVmZmVyLCBhbmQgTVZDQyBCb2FyZGAgewogICAgbGV0IGJvdW5kZWQgPSBtZW0ubGltaXQoMTQ8TUI-KSB7CiAgICAgICAgbGV0IG11dCB0b3RhbCA9IDAKICAgICAgICBmb3IgaSBpbiAxLi49MTAgeyB0b3RhbCArPSBpIH0KICAgICAgICByZXR1cm4gdG90YWwKICAgIH0gb3IgZXhpdCBgbWVtb3J5IGJ1ZGdldCBleGNlZWRlZGAKICAgIGxldCBtdXQgbGF0ZW5jaWVzOiBSaW5nPGludD4gPSBxdWV1ZS5yaW5nKDMpCiAgICBxdWV1ZS5wdXNoKGxhdGVuY2llcywgMTApCiAgICBxdWV1ZS5wdXNoKGxhdGVuY2llcywgMjApCiAgICBxdWV1ZS5wdXNoKGxhdGVuY2llcywgMzApCiAgICBxdWV1ZS5wdXNoKGxhdGVuY2llcywgNDApCiAgICBsZXQgcmVjZW50ID0gcXVldWUuaXRlbXMobGF0ZW5jaWVzKQogICAgbGV0IG11dCBtZXRyaWNzOiBCb2FyZDxpbnQ-ID0gYm9hcmQub3BlbigpCiAgICBib2FyZC5wdXQobWV0cmljcywgYHJlcXVlc3RzYCwgNykKICAgIGJvYXJkLnB1dChtZXRyaWNzLCBgcDk5X21zYCwgcmVjZW50Wy0xXSkKICAgIGxldCByZXF1ZXN0cyA9IGJvYXJkLmdldChtZXRyaWNzLCBgcmVxdWVzdHNgKSBvciAwCiAgICBsZXQgcDk5ID0gYm9hcmQuZ2V0KG1ldHJpY3MsIGBwOTlfbXNgKSBvciAwCiAgICBsZXQgdXNlZF9ieXRlcyA9IG1lbS51c2VkKCkKICAgIGxldCBwZWFrX2J5dGVzID0gbWVtLnBlYWsoKQogICAgYXNzZXJ0KGJvdW5kZWQgPT0gNTUgJiYgcmVjZW50ID09IFsyMCwgMzAsIDQwXSwgYG1lbS5saW1pdCBhbmQgcmluZyBldmljdGlvbmApCiAgICBhc3NlcnQocmVxdWVzdHMgPT0gNyAmJiBwOTkgPT0gNDAsIGBib2FyZCBwdWJsaXNoZXMgdGVsZW1ldHJ5IGNvdW50ZXJzYCkKICAgIGFzc2VydCh1c2VkX2J5dGVzID49IDAgJiYgcGVha19ieXRlcyA-PSB1c2VkX2J5dGVzLCBgbWVtb3J5IGNvdW50ZXJzIHN0YXkgbW9ub3RvbmljYCkKICAgIHByaW50KGBib3VuZGVkPXtib3VuZGVkfSByaW5nPXtyZWNlbnR9IHJlcXVlc3RzPXtyZXF1ZXN0c30gcDk5PXtwOTl9YCkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/mem`</span>
 
 <span class="tok-kw">use</span> <span class="tok-str">`std/queue`</span>

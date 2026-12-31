@@ -1,0 +1,10 @@
+// FPGA HDL simulation entrypoint (`examples/fpga_hdl/main.prpl`).
+
+export fn main() {
+    let s1 = controller_step(ControllerState.Idle, true, false, false)
+    let s2 = controller_step(s1, true, false, false)
+    let c1 = next_count(0, s2 is ControllerState.Active, 8)
+    let c2 = next_count(c1, s2 is ControllerState.Active, 8)
+    let mix = lane_mix(c2)
+    print(`fpga_hdl count={c2} mix={mix}`)
+}

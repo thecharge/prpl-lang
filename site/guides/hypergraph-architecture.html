@@ -72,6 +72,7 @@
 <li><a href="../dev/EMBEDDED_ECOSYSTEM_VISION.html">PRPL Production Embedded Ecosystem and Chip-Assurance Vision</a></li>
 <li><a href="../dev/LOCAL_SETUP.html">Local Development Setup</a></li>
 <li><a href="../dev/REGEX_ENGINE_RESEARCH.html">Regular expressions in PRPL</a></li>
+<li><a href="../dev/VISIBILITY_AND_ECOSYSTEM_TRACKER.html">PRPL Visibility and Ecosystem Tracker</a></li>
 <li><a href="../dev/WORKFLOW.html">Local Development Workflow</a></li>
 <li><a href="../dev/feature-tests.html">Language feature tests</a></li>
 <li><a href="../dev/formal-checks.html">What the formal checks cover</a></li>
@@ -156,9 +157,9 @@
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="../guides/design-system-and-tui.html">TUI and Unified Design System Guide</a></li>
+<li><a href="../guides/design-system-and-tui.html">Design System and TUI Guide</a></li>
 <li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
-<li><a href="../guides/editor-and-ide-setup.html">Installation, Editor, Browser IDE, and AI Agent Setup</a></li>
+<li><a href="../guides/editor-and-ide-setup.html">Editor, IDE, Browser IDE, and AI Agent Setup</a></li>
 <li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
 <li><a href="../guides/embedded-and-boards.html">Embedded Microcontrollers and Board Definitions Guide</a></li>
 <li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
@@ -182,8 +183,10 @@
 <li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
 <li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
 <li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/pqc-and-cnsa2.html">Post-Quantum Cryptography and CNSA 2.0 Guide</a></li>
 <li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
 <li><a href="../guides/release-pipeline.html">How the Hypergraph Release Pipeline Works</a></li>
+<li><a href="../guides/safety-manual.html">PRPL Tool Safety Manual</a></li>
 <li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
 <li><a href="../guides/stdlib-cookbook.html">Standard Library Cookbook</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
@@ -222,16 +225,14 @@
 <p>This guide explains how that graph is built, queried, and used by the compiler and by PRPL programs.</p>
 <h2 id="1-two-layers-durable-sqlite-fast-packed-csr">1. Two Layers: Durable SQLite + Fast Packed CSR</h2>
 <p>The hypergraph separates durable storage from fast memory queries.</p>
-<figure class="guide-figure" data-diagram="270932eefdc40920c7a9b15b4cd286c07d2da50cebc188123bbb9cfabc5eb02a">
-      <figcaption>How do SQLite, Packed CSR, and delta overlays stay in sync?</figcaption><div class="mermaid-wrap"><div class="mermaid">flowchart LR
+<div class="mermaid-wrap"><div class="mermaid">flowchart LR
     Src[&quot;Source files (.prpl, .rs, .c, .py)&quot;] --&gt; Idx[&quot;prpl graph index&quot;]
     Idx --&gt; DB[&quot;.prpl/hypergraph.sqlite\n(nodes, edges, incidence)&quot;]
     DB --&gt; CSR[&quot;Packed CSR Projection\n(in-memory contiguous arrays)&quot;]
     Delta[&quot;Sorted Delta Overlay\n(live edits, 23.7 us)&quot;] --&gt; CSR
     CSR --&gt; Q1[&quot;Impact &amp; Affected Gates&quot;]
     CSR --&gt; Q2[&quot;Risk Propagation &amp; Fuzz Targets&quot;]
-    CSR --&gt; Q3[&quot;Incremental Mutation Selection&quot;]</div></div><details><summary>Check the source</summary>
-      <ul><li><code>crates/prpl-query/src/packed_csr.rs</code></li><li><code>crates/prpl-query/src/red_green.rs</code></li><li><code>crates/prpl-query/src/evidence.rs</code></li></ul><p>Input revision SHA-256 <code>e662a566369b2af46dfadb5628553be5b305ae9f6b332ad076a0cd19fcf2ff5d</code></p></details></figure>
+    CSR --&gt; Q3[&quot;Incremental Mutation Selection&quot;]</div></div>
 <ul>
 <li><strong>SQLite is the source of truth.</strong> It holds three simple tables: <code>nodes</code>, <code>edges</code>, and <code>incidence</code>. Each record has a <code>UUIDv7</code> key and a content hash.</li>
 <li><strong>Packed CSR is a disposable read view.</strong> Heavy traversals project the SQLite incidence table into contiguous <code>u32</code> offset arrays in memory.</li>
@@ -286,14 +287,15 @@
 <span class="tok-kw">python3</span> <span class="tok-op">-B</span> scripts/verify_pco_receipt.py pco.json</code></pre></div>
 <h2 id="7-using-std-graph-inside-prpl-programs">7. Using <code>std/graph</code> Inside PRPL Programs</h2>
 <p>PRPL programs can build and query bounded in-memory hypergraphs directly using <code>std/graph</code>:</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvZ3JhcGhgCgpsZXQgZyA9IGdyYXBoLm5ldygpCmxldCBuMSA9IGdyYXBoLmFkZF9ub2RlKGcsIGBwYXJzZWApCmxldCBuMiA9IGdyYXBoLmFkZF9ub2RlKGcsIGBjaGVja2ApCmxldCBfID0gZ3JhcGguYWRkX2VkZ2UoZywgW24xLCBuMl0sIDEpCmxldCBjc3IgPSBncmFwaC5wYWNrKGcpCmxldCBoaXQgPSBncmFwaC5hZmZlY3RlZChjc3IsIFtuMV0p">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/graph`</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvZ3JhcGhgCgpsZXQgbXV0IGcgPSBncmFwaC5uZXcoKQpnID0gZ3JhcGguYWRkX25vZGUoZywgYHBhcnNlYCkKZyA9IGdyYXBoLmFkZF9ub2RlKGcsIGBjaGVja2ApCmcgPSBncmFwaC5hZGRfZWRnZShnLCBbYHBhcnNlYCwgYGNoZWNrYF0sIDEpCmxldCBjc3IgPSBncmFwaC5wYWNrKGcpCmxldCBoaXQgPSBncmFwaC5hZmZlY3RlZChnLCBbYHBhcnNlYF0pCmFzc2VydChjc3Iubm9kZV9jb3VudCA9PSAyICYmIGhpdC5sZW4gPT0gMiwgYHBhY2tlZCBjc3IgYW5kIGltcGFjdCBtYXRjaGAp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/graph`</span>
 
-<span class="tok-kw">let</span> g <span class="tok-op">=</span> graph.new()
-<span class="tok-kw">let</span> n1 <span class="tok-op">=</span> graph.add_node(g, <span class="tok-str">`parse`</span>)
-<span class="tok-kw">let</span> n2 <span class="tok-op">=</span> graph.add_node(g, <span class="tok-str">`check`</span>)
-<span class="tok-kw">let</span> _ <span class="tok-op">=</span> graph.add_edge(g, [n1, n2], <span class="tok-num">1</span>)
+<span class="tok-kw">let</span> <span class="tok-kw">mut</span> g <span class="tok-op">=</span> graph.new()
+g <span class="tok-op">=</span> graph.add_node(g, <span class="tok-str">`parse`</span>)
+g <span class="tok-op">=</span> graph.add_node(g, <span class="tok-str">`check`</span>)
+g <span class="tok-op">=</span> graph.add_edge(g, [<span class="tok-str">`parse`</span>, <span class="tok-str">`check`</span>], <span class="tok-num">1</span>)
 <span class="tok-kw">let</span> csr <span class="tok-op">=</span> graph.pack(g)
-<span class="tok-kw">let</span> hit <span class="tok-op">=</span> graph.affected(csr, [n1])</code></pre></div>
+<span class="tok-kw">let</span> hit <span class="tok-op">=</span> graph.affected(g, [<span class="tok-str">`parse`</span>])
+<span class="tok-bi">assert</span>(csr.node_count <span class="tok-op">==</span> <span class="tok-num">2</span> <span class="tok-op">&amp;&amp;</span> hit.len <span class="tok-op">==</span> <span class="tok-num">2</span>, <span class="tok-str">`packed csr and impact match`</span>)</code></pre></div>
 <ul>
 <li>Works identically on the Tier-0 VM, native C11, and LLVM.</li>
 <li>Runs inside <code>mem.limit</code> arenas with flat memory usage.</li>

@@ -72,6 +72,7 @@
 <li><a href="dev/EMBEDDED_ECOSYSTEM_VISION.html">PRPL Production Embedded Ecosystem and Chip-Assurance Vision</a></li>
 <li><a href="dev/LOCAL_SETUP.html">Local Development Setup</a></li>
 <li><a href="dev/REGEX_ENGINE_RESEARCH.html">Regular expressions in PRPL</a></li>
+<li><a href="dev/VISIBILITY_AND_ECOSYSTEM_TRACKER.html">PRPL Visibility and Ecosystem Tracker</a></li>
 <li><a href="dev/WORKFLOW.html">Local Development Workflow</a></li>
 <li><a href="dev/feature-tests.html">Language feature tests</a></li>
 <li><a href="dev/formal-checks.html">What the formal checks cover</a></li>
@@ -156,9 +157,9 @@
 <li><a href="guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="guides/concurrency-models.html">Concurrency model checks</a></li>
 <li><a href="guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="guides/design-system-and-tui.html">TUI and Unified Design System Guide</a></li>
+<li><a href="guides/design-system-and-tui.html">Design System and TUI Guide</a></li>
 <li><a href="guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
-<li><a href="guides/editor-and-ide-setup.html">Installation, Editor, Browser IDE, and AI Agent Setup</a></li>
+<li><a href="guides/editor-and-ide-setup.html">Editor, IDE, Browser IDE, and AI Agent Setup</a></li>
 <li><a href="guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
 <li><a href="guides/embedded-and-boards.html">Embedded Microcontrollers and Board Definitions Guide</a></li>
 <li><a href="guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
@@ -182,8 +183,10 @@
 <li><a href="guides/package-spelling.html">Configure package spelling</a></li>
 <li><a href="guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
 <li><a href="guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="guides/pqc-and-cnsa2.html">Post-Quantum Cryptography and CNSA 2.0 Guide</a></li>
 <li><a href="guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
 <li><a href="guides/release-pipeline.html">How the Hypergraph Release Pipeline Works</a></li>
+<li><a href="guides/safety-manual.html">PRPL Tool Safety Manual</a></li>
 <li><a href="guides/security-regression-tests.html">Security regression tests</a></li>
 <li><a href="guides/stdlib-cookbook.html">Standard Library Cookbook</a></li>
 <li><a href="guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
@@ -423,6 +426,7 @@ bash benchmarks/prpl_lsd/run.sh</code></pre></details>
       <p><a class="btn-secondary" href="benchmarks/hypergraph_csr_receipt.json">Inspect raw JSON receipt</a> · <a href="guides/incremental-native-builds.html#hypergraph">Explore the interactive hypergraph</a>.</p>
     </section>
       </details>
+<details class="bench-disclosure" id="dossier-perf-receipts" data-cat="systems"><summary>19 · Alpha 8.9 Evidence Receipts (PERF-2 W1/W5 &amp; PERF-3 W4 Shared-Table)</summary><section class="bench-panel"><span class="lab-hero-eyebrow">prpl 1.0.0-alpha.8.8 (775ce9bf) · 2026-12-31T16:05:23Z</span><h3>Tracked Compile, Footprint &amp; Shared-Table Concurrency Receipts</h3><ul><li><strong>W1 Cold Compile (PERF-2):</strong> 2244.21 ms (budget &lt; 3000 ms).</li><li><strong>W5 CLI Footprint (PERF-2):</strong> 79,984 bytes, 260 KiB peak RSS, 2.41 ms run.</li><li><strong>W4 Shared-Table 8T (PERF-3):</strong> 102.77 ms, 268 KiB peak RSS, verified=True.</li></ul><p><a href="benchmarks/lang_bench_360_perf_receipt.json">Raw PERF-2/PERF-3 JSON receipt</a> · <a href="benchmarks/gateway/comparison.json">Refreshed Gateway C11 HTTP receipt</a></p></section></details>
       <details class="bench-disclosure" id="dossier-prpl-lsd" data-cat="systems">
         <summary>17 · prpl-lsd 3-Way Benchmarks (PRPL vs Rust lsd 1.2.0 &amp; Blood blsd 0.1.0)</summary>
         
@@ -696,66 +700,18 @@ curl --noproxy '*' http://127.0.0.1:18082/ping</code></pre>
       </details>
       <details class="bench-disclosure" id="suite-gateway" data-cat="web">
         <summary>04 · Native epoll Gateway API &amp; Failover</summary>
-        <section class="bench-panel" id="gateway-api">
-    <span class="lab-hero-eyebrow">Linux x86-64 · local HTTP</span>
-    <h2>Did every lookup survive the outage?</h2>
-    <p>The primary stopped while it held item 2000. All 10,000 lookups returned the requested item exactly once.
-    The gateway retried 5,915 requests. The client saw no duplicate replies.</p>
-    <p>With 50 clients, the healthy run served 14,279 requests per second.
-    That falls short of the 50,000 target. Peak gateway memory was 8,248 KiB.
-    During 288.3 ms offline, 4,845 requests started and finished on backup.
-    Each row shows how long requests took. The p99 column covers 99 percent of calls.</p>
-    <div class="table-scroll" tabindex="0"><table>
-    <caption>Original lookup workload · milliseconds per request</caption>
-    <thead><tr><th scope="col">Traffic</th><th scope="col">Calls</th>
-    <th scope="col">Median</th><th scope="col">p95</th><th scope="col">p99</th>
-    <th scope="col">Slowest</th></tr></thead><tbody><tr><th scope="row">Healthy</th><td>5,000</td><td>2.678</td><td>5.988</td><td>16.524</td><td>65.682</td></tr><tr><th scope="row">Before stop</th><td>2,007</td><td>2.248</td><td>2.956</td><td>4.742</td><td>5.467</td></tr><tr><th scope="row">Stopping</th><td>99</td><td>4.440</td><td>70.141</td><td>72.150</td><td>72.150</td></tr><tr><th scope="row">Offline</th><td>4,845</td><td>2.463</td><td>4.496</td><td>6.744</td><td>24.009</td></tr><tr><th scope="row">Restarting</th><td>1,070</td><td>2.403</td><td>5.301</td><td>42.482</td><td>46.265</td></tr><tr><th scope="row">Recovered</th><td>1,979</td><td>1.890</td><td>2.900</td><td>3.927</td><td>4.768</td></tr></tbody></table></div>
-    <h3>What changes when clients also write and download?</h3>
-    <p>Eight clients completed 320 calls at 2,027 requests per second. Peak gateway memory was 4,348 KiB.
-    Each client repeated the five steps eight times. Both backends stayed online.
-    All 64 transfers matched their journal entries. Each event page contained at most 32 selections.</p>
-    <div class="table-scroll" tabindex="0"><table>
-    <caption>Mixed API workload · milliseconds per request</caption>
-    <thead><tr><th scope="col">Traffic</th><th scope="col">Calls</th>
-    <th scope="col">Median</th><th scope="col">p95</th><th scope="col">p99</th>
-    <th scope="col">Slowest</th></tr></thead><tbody><tr><th scope="row">Weighted lookup</th><td>64</td><td>1.660</td><td>4.769</td><td>9.516</td><td>9.516</td></tr><tr><th scope="row">Journal transfer</th><td>64</td><td>5.740</td><td>12.510</td><td>14.129</td><td>14.129</td></tr><tr><th scope="row">Priority lookup</th><td>64</td><td>4.591</td><td>10.528</td><td>13.081</td><td>13.081</td></tr><tr><th scope="row">Event feed</th><td>64</td><td>1.286</td><td>7.669</td><td>11.469</td><td>11.469</td></tr><tr><th scope="row">32 KiB download</th><td>64</td><td>1.612</td><td>6.122</td><td>14.688</td><td>14.688</td></tr></tbody></table></div>
-    <p>Both runs used four gateway workers. Each mixed request opened a new connection.
-    The lookup test reused connections. These rates measure different work.</p>
-    <h3>Can the same gateway serve 100 clients?</h3>
-      <p>These runs used the same gateway binary with a Go client and two Go upstreams.
-      The earlier lookup run used Node for all three. The change in throughput measures the whole setup.</p>
-      <p>Each worker setting ran three batches of 50,000 lookups at each client count.
-      The last two columns cover twelve outages at 50 clients and peak sampled memory across the run.</p>
-      <table><thead><tr><th>Workers</th><th>50 clients, requests/s</th><th>100 clients, p99</th>
-      <th>Offline requests/s</th><th>Live RSS</th></tr></thead><tbody><tr><th scope="row">4</th><td>128,762–135,007</td>
-          <td>1.631–1.710 ms</td><td>68,927–75,889</td>
-          <td>9,804 KiB</td></tr><tr><th scope="row">8</th><td>164,318–176,461</td>
-          <td>2.006–2.201 ms</td><td>89,061–114,132</td>
-          <td>10,528 KiB</td></tr></tbody></table>
-      <p>All 240,000 outage test calls returned the requested item. Both upstreams received 48 of those calls.
-      The offline rate includes only calls started and completed while the primary was down.
-      With four workers, the slowest outage batch reached 1.156 ms p99.</p>
-      <p><a href="benchmarks/gateway/pressure.json">Trial results and hardware</a> ·
-      <a href="benchmarks/gateway/pressure.tar.xz" download>Request logs and memory samples (14.5 MiB)</a></p>
-      <p>A longer run stopped the primary 96 times per worker setting.
-      The last twenty readings held at 9,660 KiB with four workers and 10,520 KiB with eight.
-      All replies matched, including a request that took 752.3 ms.</p>
-      <p><a href="benchmarks/gateway/soak.json">Longer run, memory readings and per-batch results</a></p>
-    <details><summary>Compare the same 8 KiB report on three servers</summary>
+        <section class="bench-panel" id="gateway-api"><span class="lab-hero-eyebrow">Hardened C11 HTTP · 2026-12-31T16:05:59Z · 1c6ebc89040e</span><h2>Hardened Gateway Comparison (PRPL vs NGINX &amp; Envoy)</h2><details><summary>Compare the same 8 KiB report on three servers</summary>
       <p>Each run used eight clients, one worker and one CPU. The order rotated over three runs.
       Each request opened a fresh connection. All 512 responses per run matched the same bytes.</p>
       <div class="table-scroll" tabindex="0"><table><caption>Healthy downloads per second and peak process memory</caption>
       <thead><tr><th scope="col">Server</th><th scope="col">Run 1</th><th scope="col">Run 2</th>
-      <th scope="col">Run 3</th><th scope="col">Peak KiB</th></tr></thead><tbody><tr><th scope="row">PRPL</th><td>6,635</td><td>6,459</td><td>6,065</td><td>1,104</td></tr><tr><th scope="row">NGINX 1.24.0</th><td>6,191</td><td>6,694</td><td>6,036</td><td>7,128</td></tr><tr><th scope="row">Envoy 1.40.2</th><td>5,374</td><td>5,772</td><td>4,923</td><td>66,412</td></tr></tbody></table></div>
+      <th scope="col">Run 3</th><th scope="col">Peak KiB</th></tr></thead><tbody><tr><th scope="row">PRPL</th><td>5,119</td><td>5,935</td><td>5,691</td><td>3,456</td></tr><tr><th scope="row">NGINX 1.24.0</th><td>6,191</td><td>6,694</td><td>6,036</td><td>7,128</td></tr><tr><th scope="row">Envoy 1.40.2</th><td>5,374</td><td>5,772</td><td>4,923</td><td>66,412</td></tr></tbody></table></div>
       <p>These short loopback runs include client and backend time. TLS, access logs and retries were off.
       The servers count connections differently near saturation. These measurements cover healthy traffic below the limits.</p>
       <p><a href="benchmarks/gateway/comparison.json">Inspect every timing</a> ·
       <a href="benchmarks/gateway/report.nginx">NGINX configuration</a> ·
       <a href="benchmarks/gateway/report.envoy.yaml">Envoy configuration</a> ·
-      <a href="benchmarks/gateway/report-origin.mjs">Report source</a></p></details>
-    <p><a href="examples/README.html#gateway">Run the gateway</a> ·
-    <a href="benchmarks/gateway/samples.zip">Download both request logs, journal entries and source digests</a></p>
-    </section>
+      <a href="benchmarks/gateway/report-origin.mjs">Report source</a></p></details></section>
       </details>
       <details class="bench-disclosure" id="suite-ledger" data-cat="streams">
         <summary>05 · Generated Payments Ledger (Integrity &amp; Scaling)</summary>
@@ -983,32 +939,7 @@ curl --noproxy '*' http://127.0.0.1:18082/ping</code></pre>
       </details>
       <details class="bench-disclosure" id="suite-math" data-cat="systems">
         <summary>07 · Scalar Math &amp; Exact Arithmetic Kernels</summary>
-            <section class="bench-panel" id="scalar-math">
-      <span class="lab-hero-eyebrow">Numerical accuracy · alpha.8 local run</span>
-      <h2>Which math functions passed?</h2>
-      <p>All 76 methods in <code>std/math</code> passed the same 816 cases on each of five paths.
-      Linux x86-64 ran the VM, C11, optimized C11 and LLVM. Chromium ran the WebAssembly VM.
-      The inputs include negative zero, very small values, infinities and angles very close to odd multiples of π/2.</p>
-      <p>Use <code>prpl run --backend llvm main.prpl</code> to select LLVM.
-      C11 is the default without a package override. Use <code>--vm</code> for the reference interpreter.</p>
-      <details>
-        <summary>Compare 32-bit and 64-bit results for 38 operations</summary>
-        <p>Each cell gives the number of cases per path and the largest allowed error for finite values.
-        One step is the distance to the next representable number. We check zero signs and infinity signs separately.
-        For NaN we check the classification. A case passing does not bound the error for every possible input.</p>
-        <table>
-          <thead><tr><th scope="col">Operation</th><th scope="col">f32</th><th scope="col">f64</th></tr></thead>
-          <tbody><tr><th scope="row">abs</th><td data-field="f32">10 · exact</td><td data-field="f64">10 · exact</td></tr><tr><th scope="row">acos</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">acosh</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">asin</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">asinh</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">atan</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">atan2</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">atanh</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">cbrt</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">ceil</th><td data-field="f32">10 · exact</td><td data-field="f64">10 · exact</td></tr><tr><th scope="row">copysign</th><td data-field="f32">10 · exact</td><td data-field="f64">10 · exact</td></tr><tr><th scope="row">cos</th><td data-field="f32">19 · ≤ 2 steps</td><td data-field="f64">19 · ≤ 2 steps</td></tr><tr><th scope="row">cosh</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">erf</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">erfc</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">exp</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">exp2</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">expm1</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">floor</th><td data-field="f32">10 · exact</td><td data-field="f64">10 · exact</td></tr><tr><th scope="row">fma</th><td data-field="f32">11 · exact</td><td data-field="f64">11 · exact</td></tr><tr><th scope="row">frexp</th><td data-field="f32">10 · exact</td><td data-field="f64">10 · exact</td></tr><tr><th scope="row">gamma</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">hypot</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">ldexp</th><td data-field="f32">10 · exact</td><td data-field="f64">10 · exact</td></tr><tr><th scope="row">lgamma</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">log</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">log10</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">log1p</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">log2</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">nextafter</th><td data-field="f32">10 · exact</td><td data-field="f64">10 · exact</td></tr><tr><th scope="row">pow</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">round_even</th><td data-field="f32">10 · exact</td><td data-field="f64">10 · exact</td></tr><tr><th scope="row">sin</th><td data-field="f32">19 · ≤ 2 steps</td><td data-field="f64">19 · ≤ 2 steps</td></tr><tr><th scope="row">sinh</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">sqrt</th><td data-field="f32">10 · exact</td><td data-field="f64">10 · exact</td></tr><tr><th scope="row">tan</th><td data-field="f32">19 · ≤ 2 steps</td><td data-field="f64">19 · ≤ 2 steps</td></tr><tr><th scope="row">tanh</th><td data-field="f32">10 · ≤ 2 steps</td><td data-field="f64">10 · ≤ 2 steps</td></tr><tr><th scope="row">trunc</th><td data-field="f32">10 · exact</td><td data-field="f64">10 · exact</td></tr></tbody>
-        </table>
-      </details>
-      <p>Use the plain name for 64-bit calculations and append <code>_f32</code> for 32-bit calculations.
-      Freestanding targets reject this module. Linux Arm64, macOS and Windows still need native runs.</p>
-      <p>Eight binary32 operations also passed 8,193 cases each on Google SwiftShader, a software WebGPU adapter.
-      <a href="guides/gpu-and-embedded.html#check-binary32-math">Run the WebGPU checks</a> to inspect the shader output and compare the results.</p>
-      <p><a href="benchmarks/scalar_math/qualified.json">Compiler, tool versions and scores</a> ·
-      <a href="benchmarks/scalar_math/scalar.txt">MPFR cases</a> ·
-      <a href="guides/stdlib-reference.html#choosing-a-precision">Choose a precision</a></p>
-    </section>
+        <section class="bench-panel" id="scalar-math"><span class="lab-hero-eyebrow">Numerical accuracy · extended in alpha.8.9</span><h2>Scalar Math Qualification (5 targets)</h2><p><code>std/math</code> gained new IEEE-754 operations in alpha.8.9; see <a href="benchmarks/scalar_math/qualified.json">qualified.json</a> and <a href="benchmarks/scalar_math/scalar.txt">MPFR vectors</a>.</p></section>
       </details>
       <details class="bench-disclosure" id="suite-terminal" data-cat="systems">
         <summary>08 · Agent Terminal &amp; Design Tokens TUI</summary>

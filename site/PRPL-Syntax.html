@@ -72,6 +72,7 @@
 <li><a href="dev/EMBEDDED_ECOSYSTEM_VISION.html">PRPL Production Embedded Ecosystem and Chip-Assurance Vision</a></li>
 <li><a href="dev/LOCAL_SETUP.html">Local Development Setup</a></li>
 <li><a href="dev/REGEX_ENGINE_RESEARCH.html">Regular expressions in PRPL</a></li>
+<li><a href="dev/VISIBILITY_AND_ECOSYSTEM_TRACKER.html">PRPL Visibility and Ecosystem Tracker</a></li>
 <li><a href="dev/WORKFLOW.html">Local Development Workflow</a></li>
 <li><a href="dev/feature-tests.html">Language feature tests</a></li>
 <li><a href="dev/formal-checks.html">What the formal checks cover</a></li>
@@ -156,9 +157,9 @@
 <li><a href="guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="guides/concurrency-models.html">Concurrency model checks</a></li>
 <li><a href="guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="guides/design-system-and-tui.html">TUI and Unified Design System Guide</a></li>
+<li><a href="guides/design-system-and-tui.html">Design System and TUI Guide</a></li>
 <li><a href="guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
-<li><a href="guides/editor-and-ide-setup.html">Installation, Editor, Browser IDE, and AI Agent Setup</a></li>
+<li><a href="guides/editor-and-ide-setup.html">Editor, IDE, Browser IDE, and AI Agent Setup</a></li>
 <li><a href="guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
 <li><a href="guides/embedded-and-boards.html">Embedded Microcontrollers and Board Definitions Guide</a></li>
 <li><a href="guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
@@ -182,8 +183,10 @@
 <li><a href="guides/package-spelling.html">Configure package spelling</a></li>
 <li><a href="guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
 <li><a href="guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="guides/pqc-and-cnsa2.html">Post-Quantum Cryptography and CNSA 2.0 Guide</a></li>
 <li><a href="guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
 <li><a href="guides/release-pipeline.html">How the Hypergraph Release Pipeline Works</a></li>
+<li><a href="guides/safety-manual.html">PRPL Tool Safety Manual</a></li>
 <li><a href="guides/security-regression-tests.html">Security regression tests</a></li>
 <li><a href="guides/stdlib-cookbook.html">Standard Library Cookbook</a></li>
 <li><a href="guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
@@ -231,13 +234,12 @@
 <p>How can you replace one value without changing the original list?</p>
 <p>The sensor recorded 90 instead of 30. Index zero is the first reading, so the mistake sits at index two.</p>
 <p>Save this level 1 program as <code>readings.prpl</code>. Run it with <code>prpl run readings.prpl</code> or open it in the editor.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="ide/index.html#code=bGV0IHJlYWRpbmdzID0gWzEwLCAyMCwgOTAsIDQwLCA1MF0KbGV0IGJlZm9yZSA9IHJlYWRpbmdzWy4uMl0KbGV0IGFmdGVyID0gcmVhZGluZ3NbMy4uXQpsZXQgZml4ZWQgPSBbLi4uYmVmb3JlLCAzMCwgLi4uYWZ0ZXJdCmxldCByZXBvcnQgPSB7IHZhbHVlczogcmVhZGluZ3MsIGNoZWNrZWQ6IGZhbHNlIH0KbGV0IHJldmlld2VkID0geyAuLi5yZXBvcnQsIHZhbHVlczogZml4ZWQsIGNoZWNrZWQ6IHRydWUgfQoKcHJpbnQoYmVmb3JlKQpwcmludChhZnRlcikKcHJpbnQocmV2aWV3ZWQudmFsdWVzKQpwcmludChyZXBvcnQudmFsdWVzKQpwcmludChyZXZpZXdlZC52YWx1ZXNbMS4uPTNdKQpwcmludChyZXZpZXdlZC52YWx1ZXNbLTFdKQ&amp;level=1">Run in Browser IDE · Level 1 →</a></div><pre><code class="lang-prpl"><span class="tok-kw">let</span> readings <span class="tok-op">=</span> [<span class="tok-num">10</span>, <span class="tok-num">20</span>, <span class="tok-num">90</span>, <span class="tok-num">40</span>, <span class="tok-num">50</span>]
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="ide/index.html#code=bGV0IHJlYWRpbmdzID0gWzEwLCAyMCwgOTAsIDQwLCA1MF0KbGV0IGJlZm9yZSA9IHJlYWRpbmdzWy4uMl0KbGV0IGFmdGVyID0gcmVhZGluZ3NbMy4uXQpsZXQgZml4ZWQgPSBbLi4uYmVmb3JlLCAzMCwgLi4uYWZ0ZXJdCmxldCByZXBvcnQgPSB7IHZhbHVlczogcmVhZGluZ3MsIGNoZWNrZWQ6IGZhbHNlIH0KbGV0IHJldmlld2VkID0geyAuLi5yZXBvcnQsIHZhbHVlczogZml4ZWQsIGNoZWNrZWQ6IHRydWUgfQpwcmludChiZWZvcmUpCnByaW50KGFmdGVyKQpwcmludChyZXZpZXdlZC52YWx1ZXMpCnByaW50KHJlcG9ydC52YWx1ZXMpCnByaW50KHJldmlld2VkLnZhbHVlc1sxLi49M10pCnByaW50KHJldmlld2VkLnZhbHVlc1stMV0p&amp;level=1">Run in Browser IDE · Level 1 →</a></div><pre><code class="lang-prpl"><span class="tok-kw">let</span> readings <span class="tok-op">=</span> [<span class="tok-num">10</span>, <span class="tok-num">20</span>, <span class="tok-num">90</span>, <span class="tok-num">40</span>, <span class="tok-num">50</span>]
 <span class="tok-kw">let</span> before <span class="tok-op">=</span> readings[<span class="tok-op">..</span><span class="tok-num">2</span>]
 <span class="tok-kw">let</span> after <span class="tok-op">=</span> readings[<span class="tok-num">3</span><span class="tok-op">..</span>]
 <span class="tok-kw">let</span> fixed <span class="tok-op">=</span> [<span class="tok-op">...</span>before, <span class="tok-num">30</span>, <span class="tok-op">...</span>after]
 <span class="tok-kw">let</span> report <span class="tok-op">=</span> { values: readings, checked: <span class="tok-kw">false</span> }
 <span class="tok-kw">let</span> reviewed <span class="tok-op">=</span> { <span class="tok-op">...</span>report, values: fixed, checked: <span class="tok-kw">true</span> }
-
 <span class="tok-bi">print</span>(before)
 <span class="tok-bi">print</span>(after)
 <span class="tok-bi">print</span>(reviewed.values)
@@ -251,7 +253,7 @@
 [10, 20, 90, 40, 50]
 [20, 30, 40]
 50</code></pre></div>
-<p>Verified test: <code>Save a corrected report</code> (<code>05f76a7994e2</code>).</p>
+<p>Verified test: <code>Save a corrected report</code> (<code>c79f2ee50789</code>).</p>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Expression</th><th>Indices</th><th>Values</th></tr></thead><tbody><tr><td><span class="construct" id="expression-72656164696e67735b2e2e325d"></span><code>readings[..2]</code></td><td>0 and 1, stopping before 2</td><td><code>[10, 20]</code></td></tr><tr><td><span class="construct" id="expression-72656164696e67735b332e2e5d"></span><code>readings[3..]</code></td><td>3 and 4, through the end</td><td><code>[40, 50]</code></td></tr><tr><td><span class="construct" id="expression-72657669657765642e76616c7565735b312e2e3d335d"></span><code>reviewed.values[1..=3]</code></td><td>1 through 3, including 3</td><td><code>[20, 30, 40]</code></td></tr><tr><td><span class="construct" id="expression-72657669657765642e76616c7565735b2d315d"></span><code>reviewed.values[-1]</code></td><td>Last item, index 4 here</td><td><code>50</code></td></tr></tbody></table></div>
 <p>Change <code>[..2]</code> to <code>[..3]</code> and run again. Line three now reads <code>[10, 20, 90, 30, 40, 50]</code>.</p>
 <p>The first slice kept the faulty reading at index two. Restore <code>[..2]</code> to drop it.</p>
@@ -662,7 +664,7 @@ corrected=[10, 20, 30, 40, 50] reverse_sample=[50, 30, 10]</code></pre></div>
 <h2 id="11-structured-concurrency-cap-distributed-stage-gpu-and-embedded">11. Structured Concurrency (<code>cap</code>), Distributed <code>@stage</code>, GPU, and Embedded</h2>
 <p>Bound parallel loops with <code>cap N</code> or <code>cap auto</code>.</p>
 <p>Scale across machines with <code>@stage</code> checkpoints, run <code>@gpu</code> kernels, or target embedded MCUs with board TOML definitions.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="ide/index.html#code=Zm4gc2NvcmVfbG9nX2JhdGNoKHZhbHVlczogaW50W10pOiBpbnQgewogICAgbGV0IG11dCByaXNrID0gMAogICAgZm9yIHYgaW4gdmFsdWVzIHsKICAgICAgICBpZiB2ID49IDUwMCB7IHJpc2sgKz0gMTAgfSBlbHNlIGlmIHYgPj0gNDAwIHsgcmlzayArPSAyIH0KICAgIH0KICAgIHJldHVybiByaXNrCn0KCnRlc3QgYEJvdW5kZWQgUGFyYWxsZWwgTG9vcHMgd2l0aCBjYXBgIHsKICAgIGxldCBiYXRjaGVzID0gW1syMDAsIDIwNCwgNDA0XSwgWzIwMCwgNTAwLCA1MDNdLCBbNDAwLCA0MDEsIDIwMF1dCiAgICBsZXQgc2NvcmVzID0gZm9yIGJhdGNoIGluIGJhdGNoZXMgY2FwIDIgewogICAgICAgIHlpZWxkIHNjb3JlX2xvZ19iYXRjaChiYXRjaCkKICAgIH0KICAgIGxldCB0b3RhbF9yaXNrID0gc2NvcmVzLnN1bSgpCiAgICBhc3NlcnQoc2NvcmVzID09IFsyLCAyMCwgNF0sIGBkZXRlcm1pbmlzdGljIHBhcmFsbGVsIGNhcCBsb29wIHByZXNlcnZlcyBvcmRlcmApCiAgICBhc3NlcnQodG90YWxfcmlzayA9PSAyNiwgYGFnZ3JlZ2F0ZWQgYmF0Y2ggcmlzayBtYXRjaGVzIHN1bWApCiAgICBwcmludChgc2NvcmVzPXtzY29yZXN9IHRvdGFsX3Jpc2s9e3RvdGFsX3Jpc2t9YCkKfQ&amp;level=2">Test in Browser IDE · Level 2 →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> score_log_batch(values: <span class="tok-ty">int</span>[]): <span class="tok-ty">int</span> {
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="ide/index.html#code=Zm4gc2NvcmVfbG9nX2JhdGNoKHZhbHVlczogaW50W10pOiBpbnQgewogICAgbGV0IG11dCByaXNrID0gMAogICAgZm9yIHYgaW4gdmFsdWVzIHsKICAgICAgICBpZiB2ID49IDUwMCB7IHJpc2sgKz0gMTAgfSBlbHNlIGlmIHYgPj0gNDAwIHsgcmlzayArPSAyIH0KICAgIH0KICAgIHJldHVybiByaXNrCn0KCnRlc3QgYEJvdW5kZWQgUGFyYWxsZWwgTG9vcHMgd2l0aCBjYXBgIHsKICAgIGxldCBiYXRjaGVzID0gW1syMDAsIDIwNCwgNDA0XSwgWzIwMCwgNTAwLCA1MDNdLCBbNDAwLCA0MDEsIDIwMF1dCiAgICBsZXQgc2NvcmVzID0gZm9yIGJhdGNoIGluIGJhdGNoZXMgY2FwIDIgewogICAgICAgIHlpZWxkIHNjb3JlX2xvZ19iYXRjaChiYXRjaCkKICAgIH0KICAgIGxldCB0b3RhbF9yaXNrID0gc2NvcmVzLnN1bSgpCiAgICBsZXQgbWF4X2JhdGNoID0gc2NvcmVzWzFdCiAgICBhc3NlcnQoc2NvcmVzLmxlbiA9PSAzICYmIHNjb3JlcyA9PSBbMiwgMjAsIDRdLCBgZGV0ZXJtaW5pc3RpYyBwYXJhbGxlbCBjYXAgbG9vcCBwcmVzZXJ2ZXMgb3JkZXJgKQogICAgYXNzZXJ0KHRvdGFsX3Jpc2sgPT0gMjYgJiYgbWF4X2JhdGNoID09IDIwLCBgYWdncmVnYXRlZCBiYXRjaCByaXNrIG1hdGNoZXMgc3VtYCkKICAgIHByaW50KGBzY29yZXM9e3Njb3Jlc30gdG90YWxfcmlzaz17dG90YWxfcmlza31gKQp9&amp;level=2">Test in Browser IDE · Level 2 →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> score_log_batch(values: <span class="tok-ty">int</span>[]): <span class="tok-ty">int</span> {
     <span class="tok-kw">let</span> <span class="tok-kw">mut</span> risk <span class="tok-op">=</span> <span class="tok-num">0</span>
     <span class="tok-kw">for</span> v <span class="tok-kw">in</span> values {
         <span class="tok-kw">if</span> v <span class="tok-op">&gt;=</span> <span class="tok-num">500</span> { risk <span class="tok-op">+</span><span class="tok-op">=</span> <span class="tok-num">10</span> } <span class="tok-kw">else</span> <span class="tok-kw">if</span> v <span class="tok-op">&gt;=</span> <span class="tok-num">400</span> { risk <span class="tok-op">+</span><span class="tok-op">=</span> <span class="tok-num">2</span> }
@@ -676,13 +678,14 @@ corrected=[10, 20, 30, 40, 50] reverse_sample=[50, 30, 10]</code></pre></div>
         <span class="tok-kw">yield</span> score_log_batch(batch)
     }
     <span class="tok-kw">let</span> total_risk <span class="tok-op">=</span> scores.<span class="tok-bi">sum</span>()
-    <span class="tok-bi">assert</span>(scores <span class="tok-op">==</span> [<span class="tok-num">2</span>, <span class="tok-num">20</span>, <span class="tok-num">4</span>], <span class="tok-str">`deterministic parallel cap loop preserves order`</span>)
-    <span class="tok-bi">assert</span>(total_risk <span class="tok-op">==</span> <span class="tok-num">26</span>, <span class="tok-str">`aggregated batch risk matches sum`</span>)
+    <span class="tok-kw">let</span> max_batch <span class="tok-op">=</span> scores[<span class="tok-num">1</span>]
+    <span class="tok-bi">assert</span>(scores.len <span class="tok-op">==</span> <span class="tok-num">3</span> <span class="tok-op">&amp;&amp;</span> scores <span class="tok-op">==</span> [<span class="tok-num">2</span>, <span class="tok-num">20</span>, <span class="tok-num">4</span>], <span class="tok-str">`deterministic parallel cap loop preserves order`</span>)
+    <span class="tok-bi">assert</span>(total_risk <span class="tok-op">==</span> <span class="tok-num">26</span> <span class="tok-op">&amp;&amp;</span> max_batch <span class="tok-op">==</span> <span class="tok-num">20</span>, <span class="tok-str">`aggregated batch risk matches sum`</span>)
     <span class="tok-bi">print</span>(<span class="tok-str">`scores=<span class="tok-interp">{scores}</span> total_risk=<span class="tok-interp">{total_risk}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">scores=[2, 20, 4] total_risk=26</code></pre></div>
-<p>Verified test: <code>Bounded Parallel Loops with cap</code> (<code>af5c3250679a</code>).</p>
+<p>Verified test: <code>Bounded Parallel Loops with cap</code> (<code>feee53d7c2fb</code>).</p>
 <h2 id="12-lazy-streams-pipelines-and-streaming-writers">12. Lazy Streams, Pipelines (<code>|&gt;</code>), and Streaming Writers</h2>
 <p>Process large files with O(1) memory using <code>read_lines</code>, <code>yield</code> generators, <code>|&gt;</code>, <code>filter</code>, and <code>map</code>.</p>
 <p>Write validated streams directly to disk with <code>write_csv</code>, <code>write_psv</code>, <code>write_tsv</code>, <code>write_json</code>, and <code>write_jsonl</code>.</p>
@@ -912,7 +915,11 @@ corrected=[10, 20, 30, 40, 50] reverse_sample=[50, 30, 10]</code></pre></div>
 <p>The name after <code>as</code> belongs to this file. Keep the path in backticks.</p>
 <p>Both modules below export <code>get</code>. The name before the dot tells you which one runs.</p>
 <p>Use different names for different imports. If you reuse a name, <code>E014</code> points to both declarations.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="ide/index.html#code=dXNlIGBzdGQvbWFwYCBhcyBsaW1pdHMKCnVzZSBgc3RkL2JvYXJkYCBhcyBjb3VudGVycwoKdGVzdCBgR2l2ZSBpbXBvcnRzIGxvY2FsIG5hbWVzYCB7CiAgICBsZXQgcXVvdGEgPSBsaW1pdHMuc2V0KGxpbWl0cy5uZXcoKSwgYHdlc3RgLCAxMCkKICAgIGxldCBoaXRzOiBCb2FyZDxpbnQ-ID0gY291bnRlcnMub3BlbigpCiAgICBjb3VudGVycy5wdXQoaGl0cywgYHdlc3RgLCA3KQogICAgbGV0IG1heGltdW0gPSBsaW1pdHMuZ2V0KHF1b3RhLCBgd2VzdGApIG9yIDAKICAgIGxldCB1c2VkID0gY291bnRlcnMuZ2V0KGhpdHMsIGB3ZXN0YCkgb3IgMAogICAgbGV0IHJlbWFpbmluZyA9IG1heGltdW0gLSB1c2VkCiAgICBhc3NlcnQocmVtYWluaW5nID09IDMpCiAgICBwcmludChgd2VzdCBoYXMge3JlbWFpbmluZ30gcmVxdWVzdHMgbGVmdGApCn0&amp;level=2">Test in Browser IDE · Level 2 →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/map`</span> <span class="tok-kw">as</span> limits
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="ide/index.html#code=dXNlIGBzdGQvYm9hcmRgCgp1c2UgYHN0ZC9tYXBgCgp1c2UgYHN0ZC9tYXBgIGFzIGxpbWl0cwoKdXNlIGBzdGQvYm9hcmRgIGFzIGNvdW50ZXJzCgp0ZXN0IGBHaXZlIGltcG9ydHMgbG9jYWwgbmFtZXNgIHsKICAgIGxldCBxdW90YSA9IGxpbWl0cy5zZXQobGltaXRzLm5ldygpLCBgd2VzdGAsIDEwKQogICAgbGV0IGhpdHM6IEJvYXJkPGludD4gPSBjb3VudGVycy5vcGVuKCkKICAgIGNvdW50ZXJzLnB1dChoaXRzLCBgd2VzdGAsIDcpCiAgICBsZXQgbWF4aW11bSA9IGxpbWl0cy5nZXQocXVvdGEsIGB3ZXN0YCkgb3IgMAogICAgbGV0IHVzZWQgPSBjb3VudGVycy5nZXQoaGl0cywgYHdlc3RgKSBvciAwCiAgICBsZXQgcmVtYWluaW5nID0gbWF4aW11bSAtIHVzZWQKICAgIGxldCB1bmtub3duID0gbGltaXRzLmdldChxdW90YSwgYG5vcnRoYCkgb3IgMAogICAgYXNzZXJ0KG1heGltdW0gPT0gMTAgJiYgdXNlZCA9PSA3LCBgYWxpYXNlZCBtYXAgYW5kIGJvYXJkIGxvb2t1cHMgc3VjY2VlZGApCiAgICBhc3NlcnQocmVtYWluaW5nID09IDMgJiYgdW5rbm93biA9PSAwLCBgcmVtYWluaW5nIHF1b3RhIGFuZCBtaXNzaW5nIGRlZmF1bHQgbWF0Y2hgKQogICAgcHJpbnQoYHdlc3QgaGFzIHtyZW1haW5pbmd9IHJlcXVlc3RzIGxlZnRgKQp9&amp;level=2">Test in Browser IDE · Level 2 →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/board`</span>
+
+<span class="tok-kw">use</span> <span class="tok-str">`std/map`</span>
+
+<span class="tok-kw">use</span> <span class="tok-str">`std/map`</span> <span class="tok-kw">as</span> limits
 
 <span class="tok-kw">use</span> <span class="tok-str">`std/board`</span> <span class="tok-kw">as</span> counters
 
@@ -923,12 +930,14 @@ corrected=[10, 20, 30, 40, 50] reverse_sample=[50, 30, 10]</code></pre></div>
     <span class="tok-kw">let</span> maximum <span class="tok-op">=</span> limits.get(quota, <span class="tok-str">`west`</span>) <span class="tok-kw">or</span> <span class="tok-num">0</span>
     <span class="tok-kw">let</span> used <span class="tok-op">=</span> counters.get(hits, <span class="tok-str">`west`</span>) <span class="tok-kw">or</span> <span class="tok-num">0</span>
     <span class="tok-kw">let</span> remaining <span class="tok-op">=</span> maximum <span class="tok-op">-</span> used
-    <span class="tok-bi">assert</span>(remaining <span class="tok-op">==</span> <span class="tok-num">3</span>)
+    <span class="tok-kw">let</span> unknown <span class="tok-op">=</span> limits.get(quota, <span class="tok-str">`north`</span>) <span class="tok-kw">or</span> <span class="tok-num">0</span>
+    <span class="tok-bi">assert</span>(maximum <span class="tok-op">==</span> <span class="tok-num">10</span> <span class="tok-op">&amp;&amp;</span> used <span class="tok-op">==</span> <span class="tok-num">7</span>, <span class="tok-str">`aliased map and board lookups succeed`</span>)
+    <span class="tok-bi">assert</span>(remaining <span class="tok-op">==</span> <span class="tok-num">3</span> <span class="tok-op">&amp;&amp;</span> unknown <span class="tok-op">==</span> <span class="tok-num">0</span>, <span class="tok-str">`remaining quota and missing default match`</span>)
     <span class="tok-bi">print</span>(<span class="tok-str">`west has <span class="tok-interp">{remaining}</span> requests left`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">west has 3 requests left</code></pre></div>
-<p>Verified test: <code>Give imports local names</code> (<code>0503359a3cef</code>).</p>
+<p>Verified test: <code>Give imports local names</code> (<code>2f3bbbf8e206</code>).</p>
 <h3 id="configure-a-package">Configure a package</h3>
 <p>Every PRPL package uses one <code>pkg.toml</code> manifest in the package root.</p>
 <div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[package]

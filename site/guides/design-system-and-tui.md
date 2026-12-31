@@ -1,16 +1,16 @@
-# TUI and Unified Design System Guide
+# Design System and TUI Guide
 
-PRPL drives terminal UIs (TUIs), browser WebAssembly views, and documentation sites from one shared DTCG token system.
-Use [`std/ui`](../std/ui.md) and `assets/ui/` so colors, spacing, contrast, and motion stay consistent across every surface.
+PRPL drives terminal UIs (TUIs), browser WebAssembly views, and dashboards from one shared W3C DTCG token system.
+Use [`std/ui`](../std/ui.md) and `assets/ui/tokens.json` so colors, contrast, spacing, and motion stay identical everywhere.
 
-## Why one unified design system
+## Shared W3C DTCG token assets
 
-Hardcoding raw ANSI escape sequences, inline `<style>` tags, or `#hex` colors creates drift across apps.
-PRPL enforces one source of truth:
+Hardcoding raw ANSI escape sequences, inline `<style>` tags, or `#hex` colors creates visual drift across apps.
+PRPL stores one canonical token set under `assets/ui/`:
 
-1. **DTCG tokens (`brand.tokens.json` / `assets/ui/`):** Define palette primitives, semantic roles, spacing, typography, and motion curves once.
-2. **Typed `std/ui` runtime:** Load tokens, resolve semantic roles, emit CSS custom properties, and style terminal text safely.
-3. **Shared state reducer:** Write one pure PRPL state machine and render it to both ANSI terminals and browser DOM/WASM.
+- `assets/ui/tokens.json` — W3C DTCG palette primitives, semantic roles (`accent`, `surface`, `danger`, `muted`), spacing, and motion curves.
+- `assets/ui/ui.toml` — Default theme (`dark`), contrast mode (`standard`), and refresh cadence.
+- `assets/ui/dashboard.css` and `assets/ui/shell.html` — Shared web dashboard shell generated from the same token roles.
 
 ## Core `std/ui` APIs
 
@@ -23,6 +23,7 @@ Import ``use `std/ui` `` (no special capabilities needed):
 | `ui.tokens_css_vars(tokens)` | Emit `:root { --token: value; }` CSS variables for web views |
 | `ui.ansi_style(label, style)` | Wrap terminal text with clean ANSI color or emphasis codes |
 | `ui.strip_ansi(styled)` | Strip ANSI escape codes for plain-text logs and golden test assertions |
+| `ui.term_width()` / `ui.term_height()` | Query terminal dimensions without OS-specific shell spawns |
 
 ## Quick runnable TUI styling example
 
@@ -46,73 +47,94 @@ test `TUI status badges style and strip cleanly` {
 }
 ```
 
+## Formally verified design system (`examples/prpl_design/`)
+
+PRPL verifies accessibility, keyboard navigation, and responsive layout mathematically with vendored Z3 in `examples/prpl_design/`.
+
+- **`contrast.prpl` (WCAG 2.1 AA / AAA):** Models relative luminance in fixed-point integers (`0..10000`). Proves `wcag_aa` (`4.5:1`) and `wcag_aaa` (`7.0:1`) contrast thresholds hold across light, dark, and high-contrast themes.
+- **`focus.prpl` (D-pad and keyboard focus graph):** Models focus transitions across `Nav`, `Hero`, `PrimaryCta`, and `Footer`. Proves every interactive node is reachable with zero focus traps.
+- **`layout.prpl` (Safe-area layout solver):** Computes `safe_inset`, `content_width`, and `content_height` for Mobile (`16px`), Desktop (`24px`), and TV (`48px`) viewports. Proves zero out-of-safe-area overflow across all viewport intervals.
+- **`emit.prpl` and `main.prpl`:** Emits verified `tokens.json`, `layout.json`, and `focus_graph.json` artifacts directly from the proved model.
+
+Run tests and discharge every Z3 proof obligation:
+
+```bash
+prpl test examples/prpl_design/
+prpl prove examples/prpl_design/
+prpl run --vm examples/prpl_design/main.prpl
+```
+
+## Rendered screenshots across four form factors
+
+Regenerate all four views from `assets/ui/tokens.json` and `examples/prpl_design/main.prpl` with `python3 -B scripts/render_design_screenshots.py`.
+
+### Desktop OS (1440×900)
+
+![PRPL Desktop OS dashboard showing DTCG tokens, WCAG AAA badges, 24px safe insets, and Z3 proofs](../assets/design-system/desktop-os.png)
+
+*Desktop OS dashboard rendered at 1440×900 with 24px safe insets (`1392px` content width) and WCAG AAA text.*
+
+### Mobile iOS and Android (390×844)
+
+![PRPL Mobile viewport at 390x844 showing 16px safe-area guides, DTCG cards, and bottom tabs](../assets/design-system/mobile-ios-android.png)
+
+*Mobile viewport rendered at 390×844 with 16px safe-area guides (`358px` content width) and bottom tabs.*
+
+### TUI Terminal (1280×760)
+
+![PRPL TUI terminal at 1280x760 rendering prpl-task DAG output and titan_cli diffs with DTCG ANSI](../assets/design-system/tui-terminal.png)
+
+*Terminal UI rendered at 1280×760 with `std/ui` DTCG ANSI roles for `prpl-task` and `titan_cli`.*
+
+### TV 10-Foot Interface (1920×1080)
+
+![PRPL 10-foot TV UI at 1920x1080 showing 48px overscan safe frame and highlighted D-pad focus ring](../assets/design-system/tv-10ft-focus.png)
+
+*10-foot TV UI rendered at 1920×1080 with a 48px overscan frame (`1824px` width) and D-pad focus ring.*
+
+## Unified TUI components across showcase apps
+
+Three production PRPL CLI tools share `assets/ui/` DTCG tokens and `std/ui` primitives:
+
+| Showcase app | Shared UI components | Verification command |
+| :--- | :--- | :--- |
+| `examples/prpl_task/` | Embedded `--ui FILE` DTCG HTML dashboard, live parallel `[task]` log prefixes, pass/fail badges | `prpl test examples/prpl_task/` |
+| `examples/prpl_lsd/` | Semantic file-type color roles, aligned permission/size columns, tree connectors | `prpl test examples/prpl_lsd/` |
+| `examples/titan_cli/` | T3-Code-inspired TUI with unified diffs, collapsible tool cards, status bar, bracketed paste | `prpl test examples/titan_cli/` |
+
+Follow three rules when building new PRPL TUI or web tools:
+
+1. Never hardcode `#hex` colors or inline CSS rules inside `.prpl` source files.
+2. Resolve semantic roles (`accent`, `surface`, `danger`, `muted`) from `assets/ui/tokens.json`.
+3. Use `ui.strip_ansi(...)` in `@unit` tests so layout assertions stay portable across CI runners.
+
 ## Build a thermostat with two views
 
-Open the [climate controller](../design-system.html). Raise the temperature to 22 °C.
+Open the [climate controller](../design-system.html) and raise the temperature to 22 °C.
 The slider moves and the terminal bar grows by one block.
-Both views get the new temperature from [the PRPL program](../examples/design_tokens_tui/main.prpl).
+Both views execute the exact same reducer in [the PRPL program](../examples/design_tokens_tui/main.prpl).
 
-### Cancel a reset
-
-1. Focus **Control** and press the right arrow to open **Settings**.
-2. Enable **Eco mode** with Space. Move to **Heat** with the arrow keys.
-3. Enter `31` and press Enter. The field keeps focus and explains the valid range.
-4. Enter `22` and press Enter. Open **Reset** and press Escape.
-5. Check that the terminal still shows 22 °C on **Control**. Settings retains Eco and Heat.
-6. Open **Reset** again. Choose **Confirm reset** to return to 21 °C, Auto and Eco off.
-
-The example changes only its own state. It has no connection to a heating system.
-
-### Replay the same choices in the terminal
-
-Run these commands from the PRPL checkout. Each invocation starts at 21 °C and prints the final frame.
+Replay the same key sequence in your terminal:
 
 ```bash
 prpl run --vm examples/design_tokens_tui/main.prpl -- --terminal + settings eco heat reset cancel control
 prpl run --vm examples/design_tokens_tui/main.prpl -- --terminal + settings eco heat reset confirm
 ```
 
-The first frame shows `22 °C`, a filled circle and `heat`. The second shows `21 °C`, an empty circle and `auto`.
-Omit the last word to inspect the preceding screen.
+The first frame shows `22 °C`, a filled circle, and `heat`.
+The second confirms the reset and returns to `21 °C`, an empty circle, and `auto`.
 
-Follow `action` in the program. It turns a key such as `+` into the intent `Intent.Increment`.
-The function `climate_step` applies that change and clamps the temperature.
-During reset it accepts only cancellation or confirmation.
-The browser passes each action to the same program in WebAssembly and updates existing controls to preserve focus.
+## Themes, contrast, locales, and token sync
 
-## Themes, contrast, locales, and motion
-
-Choose **Light theme** and then **More contrast**. The text changes to black in both views.
-Choose **Български** to check how longer labels fit. Change **Motion** to **Off** to skip movement.
-
-The [token source](../examples/design_tokens_tui/brand.tokens.json) defines colors, sizes, spacing and durations.
-A role connects a purpose to a color. For example, `role.accent.dark` points to `color.accent.dark`.
-Edit that reference to `{color.blue.dark}` to try the blue accent.
-Run the generator again after restoring your choice.
+Edit `examples/design_tokens_tui/brand.tokens.json` to try alternate accent or contrast roles.
+Regenerate the shared palette and verify zero drift:
 
 ```bash
 python3 scripts/design_tokens.py --write
 python3 scripts/design_tokens.py
 ```
 
-The first command updates the PRPL palette and editor stylesheet.
-The second checks for stale output. The site builder reads the same roles for documentation and benchmarks.
-
-## Keep all showcase apps unified
-
-Apply the same token contract across every PRPL TUI and web app (`examples/design_tokens_tui/`, `examples/prpl_task/`, `examples/prpl_lsd/`):
-
-- Never hardcode `#hex` colors or inline CSS rules inside `.prpl` source files.
-- Resolve semantic roles (`accent`, `surface`, `danger`, `muted`) from `assets/ui/` tokens.
-- Use `ui.strip_ansi(...)` in `@unit` tests so terminal layout assertions stay portable across CI runners.
-
-## Source previews and formal limits
-
-Choose **Desktop** under **Source previews**. Move the slider and find the new value in `target-c`.
-The mobile samples use the selected surface color. The MCU snippet packs red, green and blue into 5, 6 and 5 bits.
-The motion table stores every second sample as an integer. Divide a value by 16384 to recover its approximate position.
-
-Run the full test, Z3 proof, and benchmark suite for the design system:
+Run the thermostat tests, Z3 RGB565 proofs, and startup benchmark:
 
 ```bash
 prpl test examples/design_tokens_tui/main.prpl
@@ -120,9 +142,4 @@ prpl prove examples/design_tokens_tui/main.prpl
 python3 examples/design_tokens_tui/bench_design_system.py
 ```
 
-The tests compare each channel with integer rounding.
-Z3 checks the packed RGB565 range and all three extracted channels for every 8-bit RGB input.
-It also checks the temperature clamp for inputs from −50 to 120 °C.
-
-The [benchmark](../benchmarks.html?suite=design_tokens_tui) times native process startup, terminal output and source generation together.
 See also [Chapter 1: Install and Hello World](../language/01-hello-and-install.md) and [`std/ui`](../std/ui.md).

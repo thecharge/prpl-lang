@@ -2,9 +2,14 @@
 A permission mask stores several yes or no answers in one integer.
 Assign reading to bit zero and writing to bit one. A file with both permissions has mask three.
 Clear the write bit with `& ~write_bit`. Check the remaining mask before granting access.
-
+> **Why PRPL does this:** Explicit bitwise operators and `bool?` optionals separate missing values from `false`.
 A plain Boolean combines conditions with `or` or `||`. An optional Boolean only takes the default when missing.
-In alpha.7, `false or true` returned false. Keep just the first operand to preserve the old result.
+## Common Errors
+Mixing `bool` and `int` in a mask expression fails with `E005`. Compare masks explicitly with `!= 0`.
+Try it live: [Open in Browser IDE](https://prpl.sndv.xyz/ide/#code=bGV0IHIgPSAxCmxldCB3ID0gMSA8PCAxCmxldCBtYXNrID0gKHIgfCB3KSAmIH53CmFzc2VydCgobWFzayAmIHIpICE9IDAgJiYgKG1hc2sgJiB3KSA9PSAwKQpwcmludChgbWFzaz17bWFza31gKQo&level=1).
+## Exercise
+Add `exec_bit = 1 << 2`, combine it with `read_bit`, and assert `(mask & exec_bit) != 0`.
+<details><summary>Show solution</summary> `let exec_bit = 1 << 2`</details>
 
 ```prpl
 test `Check file permissions` {

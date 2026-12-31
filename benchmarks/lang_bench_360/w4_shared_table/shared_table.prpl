@@ -1,0 +1,78 @@
+// Apples-to-apples shared-table W4 concurrent benchmark variant (PERF-3).
+// Uses one shared MVCC Board<int> table across 8 `cap 8` threads alongside sharded W4.
+
+use `std/bits`
+use `std/board`
+use `std/sort`
+
+@allow_mutation(`shared_table_worker`)
+export fn shared_worker(table: Board<int>, tid: int, iters: int): int[] {
+    let mut rng = bits.xor(-7046029254386353131, bits.wrap_mul(tid + 1, -4658895280553007687))
+    let mut reads = 0
+    let mut writes = 0
+    let mut hits = 0
+    let max_samples = 1024
+    let mut samples = fill(max_samples, 0)
+    let mut count = 0
+    let keys = [`k0`, `k1`, `k2`, `k3`, `k4`, `k5`, `k6`, `k7`, `k8`, `k9`, `k10`, `k11`, `k12`, `k13`, `k14`, `k15`]
+    for i in 0..iters {
+        rng = bits.wrap_add(bits.wrap_mul(rng, 6364136223846793005), 1442695040888963407)
+        let r32 = bits.shr(rng, 32)
+        let q5 = bits.shr(bits.wrap_mul(r32, 3435973837), 34)
+        let is_write = r32 == bits.wrap_mul(q5, 5)
+        let idx = bits.and(bits.shr(rng, 40), 15)
+        let key = keys[idx]
+        let sample = bits.and(i, 63) == 0 && count < max_samples
+        let t0 = sample? now_ns(): 0
+        if is_write {
+            let val = bits.wrap_add(bits.and(rng, 65535), 1)
+            board.put(table, key, val)
+            writes = bits.wrap_add(writes, 1)
+        } else {
+            let got = board.get(table, key) or 0
+            if got != 0 {
+                hits = bits.wrap_add(hits, 1)
+            }
+            reads = bits.wrap_add(reads, 1)
+        }
+        if sample {
+            samples[count] = bits.wrap_sub(now_ns(), t0)
+            count = bits.wrap_add(count, 1)
+        }
+    }
+    let ordered = sort.radix(samples)
+    let p99_idx = count > 0? div(count * 99, 100): 0
+    return [reads, writes, hits, ordered[p99_idx]]
+}
+
+@allow_mutation(`merge_shared`)
+export fn run_shared_table(iters_per_thread: int): int[] {
+    let mut table: Board<int> = board.open()
+    let keys = [`k0`, `k1`, `k2`, `k3`, `k4`, `k5`, `k6`, `k7`, `k8`, `k9`, `k10`, `k11`, `k12`, `k13`, `k14`, `k15`]
+    for k in keys {
+        board.put(table, k, 1)
+    }
+    let rows = for tid in 0..8 cap 8 {
+        yield shared_worker(table, tid, iters_per_thread)
+    }
+    let mut reads = 0
+    let mut writes = 0
+    let mut hits = 0
+    let mut p99 = 0
+    for r in rows {
+        reads += r[0]
+        writes += r[1]
+        hits += r[2]
+        if r[3] > p99 {
+            p99 = r[3]
+        }
+    }
+    let mut nonzero = 0
+    for k in keys {
+        let v = board.get(table, k) or 0
+        if v != 0 {
+            nonzero += 1
+        }
+    }
+    return [reads, writes, hits, p99, nonzero]
+}

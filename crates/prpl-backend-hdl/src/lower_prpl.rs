@@ -15,10 +15,14 @@ use crate::ir::{
     HdlSignal, HdlSvaProperty, PortDir,
 };
 use prpl_syntax::ast::{
-    Block, ElseBranch, EnumDecl, Expr, FnDecl, ForKind, Item, Pattern, Program, ProveDecl, Stmt,
-    TypeArg, TypeExpr,
+    Block, ElseBranch, EnumDecl, Expr, ExternDecl, FnDecl, ForKind, ImportAlias, Item, LambdaBody,
+    OrAction, Pattern, Program, ProveDecl, RecordFieldInit, Stmt, StrPart, TypeArg, TypeExpr,
+    import_name,
 };
 use std::collections::{BTreeMap, BTreeSet};
+
+const SYNTHESIZABLE_STD: &[&str] = &["std/bits", "std/fixed", "std/math", "std/array"];
+const HOSTED_CALL_MODULES: &[&str] = &["http", "net", "fs", "os"];
 
 /// Optimal FSM state encoding inferred automatically from state count.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -118,6 +122,7 @@ pub fn lower_prpl_program(
 struct LowerCtx {
     module_name: String,
     enums: BTreeMap<String, Vec<String>>,
+    hosted_aliases: BTreeMap<String, String>,
     clocks: BTreeSet<ClockDomain>,
     ports: Vec<HdlPort>,
     signals: Vec<HdlSignal>,
@@ -132,6 +137,7 @@ impl LowerCtx {
         Self {
             module_name: module_name.to_owned(),
             enums: BTreeMap::new(),
+            hosted_aliases: BTreeMap::new(),
             clocks: BTreeSet::new(),
             ports: Vec::new(),
             signals: Vec::new(),
@@ -143,8 +149,10 @@ impl LowerCtx {
     }
 
     fn collect_decl(&mut self, item: &Item) {
-        if let Item::Use { path, .. } = item {
-            self.check_std_import(path);
+        if let Item::Use { path, alias, .. } = item {
+            self.check_std_import(path, alias.as_ref());
+        } else if let Item::ExternDecl(ext) = item {
+            self.reject_extern_c_ffi(ext);
         } else if let Item::EnumDecl(e) = item {
             self.register_enum(e);
         } else if let Item::Export { item: inner, .. } = item {
@@ -152,26 +160,28 @@ impl LowerCtx {
         }
     }
 
-    fn check_std_import(&mut self, path: &str) {
-        const SYNTHESIZABLE: &[&str] = &["std/bits", "std/fixed", "std/math", "std/array"];
-        const HOSTED_FORBIDDEN: &[&str] = &[
-            "std/fs",
-            "std/net",
-            "std/http",
-            "std/os",
-            "std/db",
-            "std/gpu",
-            "std/testing",
-        ];
-        if HOSTED_FORBIDDEN.contains(&path) {
+    fn check_std_import(&mut self, path: &str, alias: Option<&ImportAlias>) {
+        if (path == "std" || path.starts_with("std/")) && !SYNTHESIZABLE_STD.contains(&path) {
+            let local = import_name(path, alias).to_owned();
+            self.hosted_aliases.insert(local, path.to_owned());
             self.diags.push(HdlDiagnostic {
                 code: "HDL005".to_owned(),
                 message: format!(
-                    "hosted-only module `{path}` is not synthesizable for FPGA/ASIC hardware (allowed: {})",
-                    SYNTHESIZABLE.join(", ")
+                    "hosted/OS module `{path}` cannot synthesize to FPGA/ASIC hardware (hardware cannot execute OS or network calls like `http.fetch`); allowed synthesizable std modules: {}",
+                    SYNTHESIZABLE_STD.join(", ")
                 ),
             });
         }
+    }
+
+    fn reject_extern_c_ffi(&mut self, ext: &ExternDecl) {
+        self.diags.push(HdlDiagnostic {
+            code: "HDL006".to_owned(),
+            message: format!(
+                "external C FFI 'extern fn {}' cannot synthesize to FPGA/ASIC hardware; declare external SystemVerilog modules in hw/ips/*.toml instead",
+                ext.name
+            ),
+        });
     }
 
     fn register_enum(&mut self, decl: &EnumDecl) {
@@ -183,9 +193,187 @@ impl LowerCtx {
         if let Item::Export { item: inner, .. } = item {
             self.lower_item(inner);
         } else if let Item::FnDecl(func) = item {
+            self.scan_block_hosted_calls(&func.body);
             self.lower_fn(func);
         } else if let Item::ProveDecl(prove) = item {
+            self.scan_block_hosted_calls(&prove.body);
             self.lower_prove(prove);
+        } else if let Item::Stmt(stmt) = item {
+            self.scan_stmt_hosted_calls(stmt);
+        }
+    }
+
+    fn scan_block_hosted_calls(&mut self, block: &Block) {
+        for stmt in &block.stmts {
+            self.scan_stmt_hosted_calls(stmt);
+        }
+    }
+
+    fn scan_stmt_hosted_calls(&mut self, stmt: &Stmt) {
+        match stmt {
+            Stmt::Let { value, .. } | Stmt::Yield { value, .. } => {
+                self.scan_expr_hosted_calls(value);
+            }
+            Stmt::Assign { target, value, .. } => {
+                self.scan_expr_hosted_calls(target);
+                self.scan_expr_hosted_calls(value);
+            }
+            Stmt::If {
+                cond,
+                then_block,
+                else_branch,
+                ..
+            } => {
+                self.scan_expr_hosted_calls(cond);
+                self.scan_block_hosted_calls(then_block);
+                if let Some(ElseBranch::Block(b)) = else_branch {
+                    self.scan_block_hosted_calls(b);
+                } else if let Some(ElseBranch::ElseIf(next)) = else_branch {
+                    self.scan_stmt_hosted_calls(next);
+                }
+            }
+            Stmt::Return { value: Some(e), .. }
+            | Stmt::Exit {
+                message: Some(e), ..
+            }
+            | Stmt::Defer { expr: e, .. }
+            | Stmt::Expr { expr: e, .. } => self.scan_expr_hosted_calls(e),
+            Stmt::Return { value: None, .. }
+            | Stmt::Exit { message: None, .. }
+            | Stmt::Skip { .. }
+            | Stmt::Stop { .. } => {}
+        }
+    }
+
+    fn scan_expr_hosted_calls(&mut self, expr: &Expr) {
+        if let Expr::Call { callee, args, .. } = expr {
+            self.check_hosted_callee(callee);
+            self.scan_expr_hosted_calls(callee);
+            for (_, arg) in args {
+                self.scan_expr_hosted_calls(arg);
+            }
+            return;
+        }
+        self.scan_expr_children_hosted_calls(expr);
+    }
+
+    fn check_hosted_callee(&mut self, callee: &Expr) {
+        if let Expr::Field { value, field, .. } = callee
+            && let Expr::Ident { name, .. } = value.as_ref()
+        {
+            let origin = self.hosted_aliases.get(name).cloned().or_else(|| {
+                HOSTED_CALL_MODULES
+                    .contains(&name.as_str())
+                    .then(|| format!("std/{name}"))
+            });
+            if let Some(module_path) = origin {
+                self.diags.push(HdlDiagnostic {
+                    code: "HDL005".to_owned(),
+                    message: format!(
+                        "hosted/network call `{name}.{field}` (from `{module_path}`) cannot synthesize to FPGA/ASIC hardware (hardware cannot execute OS or network calls like `http.fetch`); allowed synthesizable std modules: {}",
+                        SYNTHESIZABLE_STD.join(", ")
+                    ),
+                });
+            }
+        }
+    }
+
+    fn scan_expr_children_hosted_calls(&mut self, expr: &Expr) {
+        match expr {
+            Expr::Unary { expr: inner, .. }
+            | Expr::As { expr: inner, .. }
+            | Expr::Is { expr: inner, .. }
+            | Expr::Field { value: inner, .. } => self.scan_expr_hosted_calls(inner),
+            Expr::Binary { left, right, .. }
+            | Expr::Range {
+                start: left,
+                end: right,
+                ..
+            }
+            | Expr::Pipe { left, right, .. } => {
+                self.scan_expr_hosted_calls(left);
+                self.scan_expr_hosted_calls(right);
+            }
+            Expr::Ternary {
+                cond,
+                then_expr,
+                else_expr,
+                ..
+            } => {
+                self.scan_expr_hosted_calls(cond);
+                self.scan_expr_hosted_calls(then_expr);
+                self.scan_expr_hosted_calls(else_expr);
+            }
+            Expr::Or { left, action, .. } => {
+                self.scan_expr_hosted_calls(left);
+                self.scan_or_action_hosted_calls(action);
+            }
+            other => self.scan_expr_collection_hosted_calls(other),
+        }
+    }
+
+    fn scan_expr_collection_hosted_calls(&mut self, expr: &Expr) {
+        match expr {
+            Expr::List { items, .. } => {
+                for (_, item) in items {
+                    self.scan_expr_hosted_calls(item);
+                }
+            }
+            Expr::Record { fields, .. } => {
+                for f in fields {
+                    match f {
+                        RecordFieldInit::Spread(e) | RecordFieldInit::Field { value: e, .. } => {
+                            self.scan_expr_hosted_calls(e);
+                        }
+                    }
+                }
+            }
+            Expr::Index { value, indices, .. } => {
+                self.scan_expr_hosted_calls(value);
+                for idx in indices {
+                    for e in idx.expressions() {
+                        self.scan_expr_hosted_calls(e);
+                    }
+                }
+            }
+            Expr::Lambda { body, .. } => match body {
+                LambdaBody::Expr(e) => self.scan_expr_hosted_calls(e),
+                LambdaBody::Block(b) => self.scan_block_hosted_calls(b),
+            },
+            Expr::For { body, .. } => self.scan_block_hosted_calls(body),
+            Expr::Str { parts, .. } => {
+                for part in parts {
+                    if let StrPart::Interp(e) = part {
+                        self.scan_expr_hosted_calls(e);
+                    }
+                }
+            }
+            Expr::Int { .. }
+            | Expr::WideInt { .. }
+            | Expr::Float { .. }
+            | Expr::Decimal { .. }
+            | Expr::Bool { .. }
+            | Expr::Null { .. }
+            | Expr::Ident { .. }
+            | Expr::Unary { .. }
+            | Expr::Binary { .. }
+            | Expr::Ternary { .. }
+            | Expr::Range { .. }
+            | Expr::As { .. }
+            | Expr::Is { .. }
+            | Expr::Or { .. }
+            | Expr::Pipe { .. }
+            | Expr::Call { .. }
+            | Expr::Field { .. } => {}
+        }
+    }
+
+    fn scan_or_action_hosted_calls(&mut self, action: &OrAction) {
+        match action {
+            OrAction::Default(e) | OrAction::Return(Some(e)) | OrAction::Exit(Some(e)) => {
+                self.scan_expr_hosted_calls(e);
+            }
+            OrAction::Return(None) | OrAction::Exit(None) | OrAction::Skip | OrAction::Stop => {}
         }
     }
 

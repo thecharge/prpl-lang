@@ -1,0 +1,25 @@
+@unit
+test `safe area computes portrait and landscape content bounds` {
+    assert(safe_content_width(390, 16, 16) == 358, `portrait width`)
+    assert(safe_content_height(844, 59, 34) == 751, `portrait height with notch and home bar`)
+    assert(safe_content_width(844, 59, 34) == 751, `landscape width with safe insets`)
+    assert(safe_content_height(390, 0, 21) == 369, `landscape height`)
+    assert(safe_content_width(32, 20, 20) == 1, `clamps to minimum 1px`)
+    assert(safe_content_width(-10, 0, 0) == 0, `rejects negative viewport`)
+}
+
+@unit
+test `prpl_view span validation checks bounds and stride` {
+    assert(prpl_view_span_valid(0, 4, 4, 4, 16), `contiguous i32 buffer`)
+    assert(prpl_view_span_valid(8, 0, 4, 4, 8), `empty view at end is valid`)
+    assert(!prpl_view_span_valid(0, 5, 4, 4, 16), `overflowing count fails closed`)
+    assert(!prpl_view_span_valid(0, 2, 2, 4, 16), `stride smaller than element width fails`)
+    assert(!prpl_view_span_valid(-1, 1, 4, 4, 16), `negative offset fails`)
+}
+
+@unit
+test `sq8_dot matches checked scalar reference` {
+    assert(sq8_dot([3, -2, 5, 4], [2, 4, 1, -1]) == -1, `dot product`)
+    assert(sq8_dot([10, 20], [3, 4]) == 110, `positive dot product`)
+    assert(sq8_dot([1, 2], [1]) == 0, `mismatched length returns 0`)
+}

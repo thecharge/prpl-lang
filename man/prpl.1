@@ -29,6 +29,9 @@ Start interactive stateful PRPL REPL
 .B prpl lsp
 Start stdio JSON-RPC Language Server
 .TP
+.B prpl mcp [--root <dir>] [--timeout-ms <n>]
+Start read-only stdio NDJSON Model Context Protocol (MCP) server
+.TP
 .B prpl dap
 Start stdio Debug Adapter Protocol (DAP) debugger
 .TP
@@ -58,6 +61,9 @@ Query, index, gate, mutate, and cache via the embedded SQLite hypergraph
 .TP
 .B prpl mutate <file.prpl>
 Run mutation testing with E044 exclusion audit
+.TP
+.B prpl quality [--gate] [--format text|json|sarif|html] [--profile standard|strict|enterprise|safety] [--semver-baseline <surface.json>] [--output <file>] [dir]
+Compute complexity, SQALE debt, duplication, architecture, supply-chain, and quality gate scorecards
 .TP
 .B prpl sec <file.prpl>
 Run AppSec taint, secret, crypto, freeze, and license audit

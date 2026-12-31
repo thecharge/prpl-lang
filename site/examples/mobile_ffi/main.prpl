@@ -1,0 +1,8 @@
+// Mobile FFI CLI entrypoint (`examples/mobile_ffi/main.prpl`).
+
+export fn main() {
+    let w = safe_content_width(390, 16, 16)
+    let h = safe_content_height(844, 59, 34)
+    let dot = sq8_dot([3, -2, 5, 4], [2, 4, 1, -1])
+    print(`mobile_ffi safe={w}x{h} dot={dot}`)
+}

@@ -64,7 +64,7 @@ Every diagnostic reports the file, line, cause, and one plain-English fix.
 | `W005` | `S-CON-3` | cap loop runs in order because parallel safety could not be proven. |
 | `W010` | `S-SPELL-1` | Possible spelling error or forbidden term in source or docs. |
 
-## Runtime Faults (`F001`–`F010`, Exit Code `2`)
+## Runtime Faults (`F001`–`F011`, Exit Code `2`)
 
 | Code | Rule | Meaning |
 | :--- | :--- | :--- |
@@ -78,4 +78,5 @@ Every diagnostic reports the file, line, cause, and one plain-English fix.
 | `F008` | `S-ERR-7` | Memory ran out outside every memory boundary. |
 | `F009` | `S-ERR-7` | Runtime array shapes did not match. |
 | `F010` | `S-ERR-7` | Invalid regular expression or pattern limit exceeded. |
+| `F011` | `S-ERR-7` | Platform sandbox or Landlock enforcement failed. |
 

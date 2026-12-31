@@ -1,0 +1,5 @@
+name = "uart_tx"
+version = "1.0.0"
+top_module = "uart_tx"
+clock_domains = ["clk_sys"]
+sources = ["rtl/uart_tx.sv"]

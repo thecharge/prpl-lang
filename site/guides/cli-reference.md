@@ -29,6 +29,7 @@ Square brackets mark optional arguments. Replace each value in angle brackets wi
 - `prpl fix <file.prpl>` — Apply automated diagnostic fix patches.
 - `prpl repl` — Start interactive stateful PRPL REPL.
 - `prpl lsp` — Start stdio JSON-RPC Language Server.
+- `prpl mcp [--root <dir>] [--timeout-ms <n>]` — Start read-only stdio NDJSON Model Context Protocol (MCP) server.
 - `prpl dap` — Start stdio Debug Adapter Protocol (DAP) debugger.
 - `prpl learn [topic]` — Interactive PRPL quick lessons with verified snippets.
 - `prpl resume <checkpoint.json>` — Resume an authenticated serialized PRPL checkpoint.
@@ -42,6 +43,7 @@ Square brackets mark optional arguments. Replace each value in angle brackets wi
 - `prpl prove <file.prpl> [--accept-bounded]` — Check proof blocks with Z3.
 - `prpl graph <index|gates|mutate|release-plan|clones|supply-chain|triage|propagate|fuzz-targets|fuzz-ingest|snapshot|drift|impact|affected|closure|cache-check|cache-record|gc|status> [--db <path>] [--json]` — Query, index, gate, mutate, and cache via the embedded SQLite hypergraph.
 - `prpl mutate <file.prpl>` — Run mutation testing with E044 exclusion audit.
+- `prpl quality [--gate] [--format text|json|sarif|html] [--profile standard|strict|enterprise|safety] [--semver-baseline <surface.json>] [--output <file>] [dir]` — Compute complexity, SQALE debt, duplication, architecture, supply-chain, and quality gate scorecards.
 - `prpl sec <file.prpl>` — Run AppSec taint, secret, crypto, freeze, and license audit.
 - `prpl otlp <port>` — Send JSON lines from stdin to a local OTLP HTTP trace receiver.
 - `prpl profile [--native] [--flamegraph <out>] [--slots] [--otel <mode>] [--otel-out <path>] [--json] <file>` — Profile wall timings, allocations, slab slots, and OTel spans.

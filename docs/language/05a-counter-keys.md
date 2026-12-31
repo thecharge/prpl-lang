@@ -2,9 +2,15 @@
 The index in `Test` applies to every field. An integer index would reject the text in `key_name`.
 Widen it to include the literal or separate the counters as in `Report`.
 A dynamic read can miss. Here a missing counter contributes zero.
-
+> **Why PRPL does this:** Mapped types (`[key in State]`) catch missing report keys at compile time instead of runtime.
 When you know all the keys, list them once in `State`. The mapped type requires one count per state.
 The patch copies the value types and makes each key optional. Applying it changes only the waiting count.
+## Common Errors
+Omitting a required key from `Counts` fails type checking with `E005`.
+Try it live: [Open in Browser IDE](https://prpl.sndv.xyz/ide/#code=dHlwZSBTdGF0ZSA9IGByZWFkeWAgfCBgd2FpdGluZ2AgfCBgZmFpbGVkYAp0eXBlIENvdW50cyA9IHsgW2sgaW4gU3RhdGVdOiBpbnQgfQpsZXQgYzogQ291bnRzID0geyByZWFkeTogMywgd2FpdGluZzogMSwgZmFpbGVkOiAwIH0KYXNzZXJ0KGMucmVhZHkgPT0gMykKcHJpbnQoYy53YWl0aW5nKQo&level=1).
+## Exercise
+Apply `{ failed: 1 }` as a `Patch<Counts>` onto `saved` and assert `next.failed == 1`.
+<details><summary>Show solution</summary> `let patch: Patch<Counts> = { failed: 1 }`</details>
 
 ```prpl
 use `std/text`

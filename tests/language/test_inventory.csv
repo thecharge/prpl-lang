@@ -445,3 +445,14 @@ examples/titan_cli/titan_test.prpl,"12.10 hierarchical AGENTS.md loader, SKILL.m
 examples/titan_cli/titan_test.prpl,"12.11 LSP registry auto-detection, stub stdio diagnostics feed, root jail, and crash backoff","12.11 LSP registry auto-detection, stub stdio diagnostics feed, root jail, and crash backoff",Unit,1,pass
 examples/titan_cli/titan_test.prpl,"12.12 plugin manifest parsing, trust gating, safe-mode block, and stdio JSON-RPC dispatch","12.12 plugin manifest parsing, trust gating, safe-mode block, and stdio JSON-RPC dispatch",Unit,1,pass
 examples/titan_cli/titan_test.prpl,"12.13 5-layer settings precedence, schema rejection, and /config provenance redaction","12.13 5-layer settings precedence, schema rejection, and /config provenance redaction",Unit,1,pass
+examples/mobile_ffi/mobile_test.prpl,safe area computes portrait and landscape content bounds,safe area computes portrait and landscape content bounds,Unit,1,pass
+examples/mobile_ffi/mobile_test.prpl,prpl_view span validation checks bounds and stride,prpl_view span validation checks bounds and stride,Unit,1,pass
+examples/mobile_ffi/mobile_test.prpl,sq8_dot matches checked scalar reference,sq8_dot matches checked scalar reference,Unit,1,pass
+examples/fpga_hdl/fpga_test.prpl,controller fsm transitions cleanly across cycles,controller fsm transitions cleanly across cycles,Unit,1,pass
+examples/fpga_hdl/fpga_test.prpl,counter saturates at limit and holds when disabled,counter saturates at limit and holds when disabled,Unit,1,pass
+examples/fpga_hdl/fpga_test.prpl,lane_mix unrolls four hardware lanes deterministically,lane_mix unrolls four hardware lanes deterministically,Unit,1,pass
+benchmarks/lang_bench_360/w4_shared_table/shared_table_test.prpl,shared table concurrent benchmark preserves exact ops and non-zero slots,shared table concurrent benchmark preserves exact ops and non-zero slots,Unit,1,pass
+examples/local_fs_ram_web_app/app_test.prpl,"RAM pool layout, alignment, checksum, and KV hit/miss tracking","RAM pool layout, alignment, checksum, and KV hit/miss tracking",Unit,1,pass
+examples/local_fs_ram_web_app/app_test.prpl,"Local FS atomic JSON persistence, reload, and SHA-256 integrity","Local FS atomic JSON persistence, reload, and SHA-256 integrity",Unit,1,pass
+examples/local_fs_ram_web_app/app_test.prpl,"HTTP router handles /health, /items, /sync, 400, and 404","HTTP router handles /health, /items, /sync, 400, and 404",Unit,1,pass
+examples/local_fs_ram_web_app/app_test.prpl,Web API fetch client validates URLs and recovers from errors,Web API fetch client validates URLs and recovers from errors,Unit,1,pass

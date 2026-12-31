@@ -8,7 +8,6 @@ Set `level = 1`, `2`, or `3` in `pkg.toml`, or pass `--level N` to `prpl check`,
 | `--level 1` | Script (default) | `let`, `mut`, `fn`, `type`, `enum`, `if ... is`, `or`, `test`, core `std/*` | Blocks Level 2/3 features with `E030` |
 | `--level 2` | App | `export`, generics, `yield`, `defer`, `cap`, `prove`, `std/mem`, `Ring`, `Board` | Enforces `[compliance]` metrics (`E017`) and blocks Level 3 (`E030`) |
 | `--level 3` | System | `@gpu`, `std/gpu`, `std/pool`, `extern fn`, `@stage`, `@checkpoint`, `@pack`/`@align`/`@pin` | Enforces mutation audits (`E018`) requiring `@allow_mutation(...)` |
-
 Using a higher-level feature in a lower-level package reports `E030` with the exact level needed.
 ## Core Grammar Cheat Sheet
 PRPL has 27 reserved keywords, zero semicolons, and one canonical format (`tests/grammar/prpl.gbnf`; see [Language Reference](../PRPL-Syntax.md)).

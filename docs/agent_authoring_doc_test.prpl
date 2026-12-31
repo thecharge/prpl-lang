@@ -48,5 +48,11 @@ test `Agent authoring guardrails and 500-token skill budget` {
         assert(false, msg)
     }
     assert(est_tokens > 0 && est_tokens <= 500, `skill stays within 500 tokens`)
+
+    let llms_raw = read(`llms.txt`) or exit `missing llms.txt`
+    let llms_text = text(llms_raw)
+    assert(llms_text.contains(`> PRPL is a typed systems language`), `llms.txt has llmstxt.org summary`)
+    assert(llms_text.contains(`## Optional`), `llms.txt has Optional section`)
+
     print(`agent_authoring_skill_ok tokens={est_tokens}`)
 }

@@ -10,7 +10,6 @@ Set `level = 1`, `2`, or `3` in `pkg.toml`, or pass `--level N` to `prpl check`,
 | `--level 1` | Script (default) | `let`, `mut`, `fn`, `type`, `enum`, `if ... is`, `or`, `test`, core `std/*` | Blocks Level 2/3 features with `E030` |
 | `--level 2` | App | `export`, generics, `yield`, `defer`, `cap`, `prove`, `std/mem`, `Ring`, `Board` | Enforces `[compliance]` metrics (`E017`) and blocks Level 3 (`E030`) |
 | `--level 3` | System | `@gpu`, `std/gpu`, `std/pool`, `extern fn`, `@stage`, `@checkpoint`, `@pack`/`@align`/`@pin` | Enforces mutation audits (`E018`) requiring `@allow_mutation(...)` |
-
 Using a higher-level feature in a lower-level package reports `E030` with the exact level needed.
 ## Core Grammar Cheat Sheet
 PRPL has 27 reserved keywords, zero semicolons, and one canonical format (`tests/grammar/prpl.gbnf`; see [Language Reference](../PRPL-Syntax.md)).
@@ -48,10 +47,14 @@ Install PRPL with one command, scaffold a project, and run verified tests.
 bash install.sh && export PATH="$HOME/.local/bin:$PATH" && prpl --version
 prpl init hello && prpl run --vm hello/main.prpl && prpl test --vm hello/main_test.prpl
 ```
-Double or single quotes fail with `E001`; use backticks (`` `Ada` ``). Start an interactive session with `prpl repl`.
-See the [Standard Library Index](../std/index.md) and [Design System & TUI Guide](../guides/design-system-and-tui.md).
+> **Why PRPL does this:** One string form and built-in tests remove syntax ambiguity for humans and AI agents.
+## Common Errors
+Double or single quotes fail with `E001`. Use backticks (`` `Ada` ``) for all text literals.
+Start an interactive session with `prpl repl`.
+See the [Standard Library Index](../std/index.md), [Design System and TUI Guide](../guides/design-system-and-tui.md), or [Open in Browser IDE](https://prpl.sndv.xyz/ide/#code=Zm4gY3ViZShuOiBpbnQpOiBpbnQgeyByZXR1cm4gbiAqIG4gKiBuIH0KbGV0IG11dCBzdW0gPSAwCmZvciBpIGluIDEuLj00IHsgc3VtICs9IGN1YmUoaSkgfQphc3NlcnQoc3VtID09IDEwMCkKcHJpbnQoYHN1bT17c3VtfWApCg&level=1).
 ## Exercise
 Write `fn cube(n: int): int` and assert that cubes of `1..=4` sum to `100`.
+<details><summary>Show solution</summary> `fn cube(n: int): int { return n * n * n }`</details>
 
 ```prpl
 use `std/text`
@@ -63,9 +66,16 @@ fn greet_banner(name: text, count: int): text { return `Hello, {name}! Processed
 test `Hello World and First Function` {
     let users = [`Ada`, `Linus`, `Grace`]
     let mut total_squares = 0
-    for i in 1..6 { total_squares += square(i) }
-    let banner = greet_banner(users[0], users.len)
-    assert(total_squares == 55 && banner == `Hello, Ada! Processed 3 items.`, `sum of squares and greeting`)
+    for i in 1..6 {
+        total_squares += square(i)
+    }
+    let first_user = users[0]
+    let banner = greet_banner(first_user, users.len)
+    let greeting = `Welcome, {first_user}!`
+    assert(users.len == 3, `three users in batch`)
+    assert(total_squares == 55, `sum of squares 1..=5 equals 55`)
+    assert(banner == `Hello, Ada! Processed 3 items.`, `banner formats name and count`)
+    assert(greeting == `Welcome, Ada!`, `backtick string interpolates binding`)
     print(`{banner} sum_of_squares={total_squares}`)
 }
 ```
@@ -76,12 +86,13 @@ Output:
 Hello, Ada! Processed 3 items. sum_of_squares=55
 ```
 
-Verified test: `Hello World and First Function` (`ef15f78df9d7`).
+Verified test: `Hello World and First Function` (`96456bb0dae8`).
 
 # Chapter 2: Variables, Functions, Operators, and Checked Math
 Use `let` for immutable bindings.
 Add `mut` (`let mut port = 443`) only when a value must change.
 End each statement with a newline.
+> **Why PRPL does this:** Immutable defaults and checked integer math stop silent overflow and accidental state mutation.
 ## Operators and Numeric Rules
 1. PRPL never coerces `int` and `float` silently. Convert explicitly when mixing them.
 2. Use `div(a, b)` for integer division because `/` returns a `float` or `decimal`.
@@ -94,10 +105,10 @@ Mixing incompatible types fails with `E005`.
 1. Bind a ranged `TcpPort` and increment it safely within `1..65535`.
 2. Compute channel capacity using binary literals, power, and `div`.
 3. Check every boundary with `assert(...)`.
-
-See the [Language Reference](../PRPL-Syntax.html) for the full precedence table.
+See the [Language Reference](../PRPL-Syntax.html) or [Open in Browser IDE](https://prpl.sndv.xyz/ide/#code=Zm4gYmFuZHdpZHRoKGNoOiBpbnQsIGticHM6IGludCk6IGludCB7IHJldHVybiBjaCAqIGticHMgfQpsZXQgdG90YWwgPSBiYW5kd2lkdGgoOCwgMTI4KQphc3NlcnQodG90YWwgPT0gMTAyNCkKcHJpbnQoYHRvdGFsPXt0b3RhbH1gKQo&level=1).
 ## Exercise
 Compute total bandwidth for 8 channels at 128 kbps and assert `1024`.
+<details><summary>Show solution</summary> `let total = bandwidth_kbps(8, 128); assert(total == 1024)`</details>
 
 ```prpl
 type Port = int(1, 65535, `choose a port`)
@@ -142,9 +153,14 @@ Verified test: `Bindings, Functions, and Checked Math` (`1685371aa794`).
 A permission mask stores several yes or no answers in one integer.
 Assign reading to bit zero and writing to bit one. A file with both permissions has mask three.
 Clear the write bit with `& ~write_bit`. Check the remaining mask before granting access.
-
+> **Why PRPL does this:** Explicit bitwise operators and `bool?` optionals separate missing values from `false`.
 A plain Boolean combines conditions with `or` or `||`. An optional Boolean only takes the default when missing.
-In alpha.7, `false or true` returned false. Keep just the first operand to preserve the old result.
+## Common Errors
+Mixing `bool` and `int` in a mask expression fails with `E005`. Compare masks explicitly with `!= 0`.
+Try it live: [Open in Browser IDE](https://prpl.sndv.xyz/ide/#code=bGV0IHIgPSAxCmxldCB3ID0gMSA8PCAxCmxldCBtYXNrID0gKHIgfCB3KSAmIH53CmFzc2VydCgobWFzayAmIHIpICE9IDAgJiYgKG1hc2sgJiB3KSA9PSAwKQpwcmludChgbWFzaz17bWFza31gKQo&level=1).
+## Exercise
+Add `exec_bit = 1 << 2`, combine it with `read_bit`, and assert `(mask & exec_bit) != 0`.
+<details><summary>Show solution</summary> `let exec_bit = 1 << 2`</details>
 
 ```prpl
 test `Check file permissions` {
@@ -178,6 +194,7 @@ Verified test: `Check file permissions` (`a1528ddeb901`).
 PRPL uses one string literal form: backticks (`` `...` ``).
 Backtick strings span one or many lines and interpolate `{expr}` directly.
 Check character length with `.len` and UTF-8 byte size with `.byte_len`.
+> **Why PRPL does this:** One multiline backtick form eliminates nested quote escaping in JSON, HTML, and shell text.
 ## Common Errors
 Double quotes (`"`) and single quotes (`'`) fail with `E001`.
 Escape a literal opening brace as `\{` so the parser does not interpolate it.
@@ -185,8 +202,10 @@ Escape a literal opening brace as `\{` so the parser does not interpolate it.
 1. Trim, lowercase, and replace spaces using `std/text`.
 2. Encode query parameters safely with `text.url_encode`.
 3. Split fixed-size chunks with `.chunks(n)` and iterate characters with `for ch in s`.
+Try it live: [Open in Browser IDE](https://prpl.sndv.xyz/ide/#code=dXNlIGBzdGQvdGV4dGAKbGV0IHNsdWcgPSB0ZXh0LnJlcGxhY2UodGV4dC5sb3dlcih0ZXh0LnRyaW0oYCAgUFJQTCBUb3VyICBgKSksIGAgYCwgYC1gKQphc3NlcnQoc2x1ZyA9PSBgcHJwbC10b3VyYCkKcHJpbnQoc2x1ZykK&level=1).
 ## Exercise
 Write a slug helper that trims `  PRPL Tour  ` and asserts `prpl-tour`.
+<details><summary>Show solution</summary> `let slug = sanitize_slug(`  PRPL Tour  `); assert(slug == `prpl-tour`)`</details>
 
 ```prpl
 use `std/text`
@@ -229,6 +248,7 @@ Verified test: `Unified Backtick Strings and Templating` (`b627cc4c41b3`).
 A `list` is an ordered array (`[10, 20, 30]`).
 A `record` is a named-field object (`{ name: \`Ada\`, age: 36 }`).
 Both values are immutable by default and copy cleanly with `...` spreads.
+> **Why PRPL does this:** Immutable spreads and checked slices prevent aliasing bugs and silent out-of-bounds reads.
 ## Common Errors
 Indexing past the end of a list triggers fault `F002`.
 Using a step of zero (`arr[::0]`) triggers fault `F003`.
@@ -236,8 +256,10 @@ Using a step of zero (`arr[::0]`) triggers fault `F003`.
 1. Slice pages with `arr[start..stop]`, `arr[1..=2]`, or reverse with `arr[::-1]`.
 2. Merge batches with `[...a, ...b]` and update records with `{ ...base, key: val }`.
 3. Unpack nested records and rest items with `let { meta: { nested_id: id }, items: [_, ...tail] } = payload`.
+Try it live: [Open in Browser IDE](https://prpl.sndv.xyz/ide/#code=bGV0IHhzID0gWzEwLCAyMCwgMzAsIDQwLCA1MF0KbGV0IHBhZ2UxID0geHNbMi4uNF0KYXNzZXJ0KHBhZ2UxID09IFszMCwgNDBdKQpwcmludChwYWdlMSkK&level=1).
 ## Exercise
 Return page 1 of size 2 from `[10, 20, 30, 40, 50]` and assert `[30, 40]`.
+<details><summary>Show solution</summary> `let page1 = paginate_ids([10, 20, 30, 40, 50], 1, 2)`</details>
 
 ```prpl
 use `std/text`
@@ -285,14 +307,19 @@ Verified test: `Lists, Slices, Spreads, and Nested Destructuring` (`98df8fab7589
 The sensor reported 300 instead of 30. The third reading has index two because indexing starts at zero.
 Copy the two readings before it with `[..2]`. Resume at index three with `[3..]`.
 Spread both slices into a new list with the correction between them. The original stays available for comparison.
+> **Why PRPL does this:** Returning a new corrected list preserves the original audit trail without in-place mutation.
 ## Check the boundaries
 The end of `[..2]` is exclusive. Including index two with `[..=2]` would keep the bad reading.
 Equal endpoints give an empty slice. Omit both endpoints to copy the full list.
-A step of negative two takes every second reading from the end. A zero step causes `F003`.
-The function checks the index first so an invalid correction leaves the list unchanged.
+## Common Errors
+A zero slice step (`readings[::0]`) traps with `F003`. Out-of-range indexing traps with `F002`.
 ## Record the revision
 Fields after a spread replace earlier values. The revision changes while the nested station stays the same.
 Unpack the station and the readings in one statement. The missing unit defaults to Celsius.
+Try it live: [Open in Browser IDE](https://prpl.sndv.xyz/ide/#code=bGV0IHJlYWRpbmdzID0gWzEwLCAyMCwgMzAwLCA0MCwgNTBdCmxldCBmaXhlZCA9IFsuLi5yZWFkaW5nc1suLjJdLCAzMCwgLi4ucmVhZGluZ3NbMy4uXV0KYXNzZXJ0KGZpeGVkID09IFsxMCwgMjAsIDMwLCA0MCwgNTBdKQpwcmludChmaXhlZCkK&level=1).
+## Exercise
+Replace index `0` in `[10, 20, 30]` with `15` using `correct(...)` and assert `[15, 20, 30]`.
+<details><summary>Show solution</summary> `let fixed = correct([10, 20, 30], 0, 15)`</details>
 
 ```prpl
 use `std/text`
@@ -337,6 +364,7 @@ Verified test: `Repair one bad reading` (`b72e841bba4b`).
 External data from files, JSON, or HTTP arrives as untrusted `Data`.
 Compose schemas by spreading reusable types (`...Identity`, `...Contact`).
 Attach custom messages to bounds like `int(1, 9999, \`id must be between 1 and 9999\`)`.
+> **Why PRPL does this:** Treating external payloads as untrusted `Data` forces validation at every system boundary.
 ## Common Errors
 Using raw `Data` before validating with `as Schema` fails type checking (`E005`).
 Always inspect `ValidationError` or supply a safe `or` fallback.
@@ -344,8 +372,10 @@ Always inspect `ValidationError` or supply a safe `or` fallback.
 1. Load `data/people.csv` and validate rows into `Person[]`.
 2. Parse a JSON signup payload via `std/data` and validate into `Account`.
 3. Catch invalid bounds with `if bad is ValidationError` and recover cleanly with `or`.
+Try it live: [Open in Browser IDE](https://prpl.sndv.xyz/ide/#code=dHlwZSBBY2MgPSB7IGlkOiBpbnQoMSwgOTk5OSksIGVtYWlsOiB0ZXh0KDMsIDEyMCksIGFjdGl2ZTogYm9vbCA9IHRydWUgfQpsZXQgYSA9IHsgaWQ6IDcsIGVtYWlsOiBgYm9iQHBycGwuZGV2YCB9IGFzIEFjYyBvciBleGl0IGBiYWRgCmFzc2VydChhLmFjdGl2ZSkKcHJpbnQoYS5lbWFpbCkK&level=1).
 ## Exercise
 Validate `{ id: 7, email: \`bob@prpl.dev\` }` as `Account` and assert `active == true`.
+<details><summary>Show solution</summary> `let acc = { id: 7, email: `bob@prpl.dev` } as Account or exit `invalid``</details>
 
 ```prpl
 use `std/json`
@@ -396,9 +426,15 @@ Verified test: `Multi-Type Spreads and Custom Validation Messages` (`215edb73b7b
 The index in `Test` applies to every field. An integer index would reject the text in `key_name`.
 Widen it to include the literal or separate the counters as in `Report`.
 A dynamic read can miss. Here a missing counter contributes zero.
-
+> **Why PRPL does this:** Mapped types (`[key in State]`) catch missing report keys at compile time instead of runtime.
 When you know all the keys, list them once in `State`. The mapped type requires one count per state.
 The patch copies the value types and makes each key optional. Applying it changes only the waiting count.
+## Common Errors
+Omitting a required key from `Counts` fails type checking with `E005`.
+Try it live: [Open in Browser IDE](https://prpl.sndv.xyz/ide/#code=dHlwZSBTdGF0ZSA9IGByZWFkeWAgfCBgd2FpdGluZ2AgfCBgZmFpbGVkYAp0eXBlIENvdW50cyA9IHsgW2sgaW4gU3RhdGVdOiBpbnQgfQpsZXQgYzogQ291bnRzID0geyByZWFkeTogMywgd2FpdGluZzogMSwgZmFpbGVkOiAwIH0KYXNzZXJ0KGMucmVhZHkgPT0gMykKcHJpbnQoYy53YWl0aW5nKQo&level=1).
+## Exercise
+Apply `{ failed: 1 }` as a `Patch<Counts>` onto `saved` and assert `next.failed == 1`.
+<details><summary>Show solution</summary> `let patch: Patch<Counts> = { failed: 1 }`</details>
 
 ```prpl
 use `std/text`
@@ -439,6 +475,7 @@ Verified test: `Choose keys for a report` (`b024310e2373`).
 # Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps
 PRPL has no hidden exceptions and no silent null crashes.
 Handle fallible values at the call site with `or`, `or return`, or `or exit`.
+> **Why PRPL does this:** Explicit error propagation makes every failure path visible in code review and static analysis.
 ## Common Errors
 Putting a literal inside `Enum.Variant(...)` in an `if x is ...` check fails parsing.
 Bind a variable name like `if outcome is ParseOutcome.Ready(v)` and test `v` inside the block.
@@ -446,8 +483,10 @@ Bind a variable name like `if outcome is ParseOutcome.Ready(v)` and test `v` ins
 1. Return a closed `enum` (`ParseOutcome`) from a config parser.
 2. Narrow both `Ready(v)` and `Missing(reason)` branches explicitly.
 3. Map `Role` keys in `std/map` and default unknown roles with `or`.
+Try it live: [Open in Browser IDE](https://prpl.sndv.xyz/ide/#code=dXNlIGBzdGQvbWFwYAplbnVtIFJvbGUgeyBBZG1pbiwgRWRpdG9yLCBWaWV3ZXIgfQpsZXQgcGVybXMgPSBtYXAubmV3KCkgfD4gbWFwLnNldChgZWRpdG9yYCwgYHdyaXRlLWRyYWZ0YCkKYXNzZXJ0KChtYXAuZ2V0KHBlcm1zLCBgZWRpdG9yYCkgb3IgYG5vbmVgKSA9PSBgd3JpdGUtZHJhZnRgKQpwcmludChgb2tgKQo&level=1).
 ## Exercise
 Add a `Role.Editor` entry with `write-draft` and assert that lookup returns it.
+<details><summary>Show solution</summary> `let perms2 = map.set(perms, role_key(Role.Editor), `write-draft`); assert((map.get(perms2, role_key(Role.Editor)) or `none`) == `write-draft`)`</details>
 
 ```prpl
 use `std/map`
@@ -504,6 +543,7 @@ Verified test: `Explicit Errors, Enums, and Enum-Keyed Maps` (`82960f724be0`).
 # Chapter 7: Zero-GC Memory Backends, `mem.limit`, `Ring`, and `Board`
 PRPL runs without a tracing garbage collector.
 It pairs deterministic tree or slab arenas with fixed-capacity `Ring<T>` and MVCC `Board<T>`.
+> **Why PRPL does this:** Scoped arenas and fixed-capacity rings guarantee bounded latency with zero stop-the-world GC pauses.
 ## Follow the Telemetry Ring and Metrics Board
 1. Wrap batch aggregation inside `mem.limit(14<MB>)` to enforce a hard memory ceiling.
 2. Inspect live memory usage with `mem.used()` and `mem.peak()`.
@@ -511,10 +551,10 @@ It pairs deterministic tree or slab arenas with fixed-capacity `Ring<T>` and MVC
 4. Publish summary counters to a snapshot-isolated `Board<int>`.
 ## Common Errors
 Exceeding `mem.limit(...)` returns `MemoryError`. Always handle it with `or`.
-
-[Compare four storage engines](../guides/memory-and-cluster.md#replay) with two ring sizes.
+[Compare four storage engines](../guides/memory-and-cluster.md#replay) or [Open in Browser IDE](https://prpl.sndv.xyz/ide/#code=dXNlIGBzdGQvcXVldWVgCmxldCBtdXQgcjogUmluZzxpbnQ-ID0gcXVldWUucmluZygzKQpmb3IgdiBpbiBbMTAsIDIwLCAzMCwgNDAsIDUwXSB7IHF1ZXVlLnB1c2gociwgdikgfQphc3NlcnQocXVldWUuaXRlbXMocikgPT0gWzMwLCA0MCwgNTBdKQpwcmludChxdWV1ZS5pdGVtcyhyKSkK&level=2).
 ## Exercise
 Push `50` into the 3-slot ring and assert that `queue.items(r)` equals `[30, 40, 50]`.
+<details><summary>Show solution</summary> `queue.push(latencies, 50); assert(queue.items(latencies) == [30, 40, 50])`</details>
 
 ```prpl
 use `std/mem`
@@ -563,12 +603,21 @@ Verified test: `Bounded Memory, Ring Buffer, and MVCC Board` (`b99f59aaeecd`).
 A report compares a configured limit with a live count.
 A map stores the limit and a board holds the count. Both modules provide a function named `get`.
 Use `as` to name each module for its job in this file.
-
+> **Why PRPL does this:** Import aliases resolve module name collisions locally without changing package capabilities.
 The first lookup reads the maximum number of requests. The second reads how many arrived.
 Each lookup handles an absent key. Subtract the count from the limit to find the remaining allowance.
-Renaming either import leaves its package path and required permissions unchanged.
+## Common Errors
+Reusing the same alias for two imports fails with `E002`. Choose distinct local names.
+Try it live: [Open in Browser IDE](https://prpl.sndv.xyz/ide/#code=dXNlIGBzdGQvbWFwYCBhcyBsaW1pdHMKdXNlIGBzdGQvYm9hcmRgIGFzIGNvdW50ZXJzCmxldCBxID0gbGltaXRzLnNldChsaW1pdHMubmV3KCksIGB3ZXN0YCwgMTApCmxldCBiOiBCb2FyZDxpbnQ-ID0gY291bnRlcnMub3BlbigpCmNvdW50ZXJzLnB1dChiLCBgd2VzdGAsIDcpCmFzc2VydCgobGltaXRzLmdldChxLCBgd2VzdGApIG9yIDApIC0gKGNvdW50ZXJzLmdldChiLCBgd2VzdGApIG9yIDApID09IDMpCnByaW50KGBva2ApCg&level=2).
+## Exercise
+Add a second region `east` with limit `20` and `12` hits, then assert `8` remaining.
+<details><summary>Show solution</summary> `let q2 = limits.set(quota, `east`, 20)`</details>
 
 ```prpl
+use `std/board`
+
+use `std/map`
+
 use `std/map` as limits
 
 use `std/board` as counters
@@ -580,7 +629,9 @@ test `Give imports local names` {
     let maximum = limits.get(quota, `west`) or 0
     let used = counters.get(hits, `west`) or 0
     let remaining = maximum - used
-    assert(remaining == 3)
+    let unknown = limits.get(quota, `north`) or 0
+    assert(maximum == 10 && used == 7, `aliased map and board lookups succeed`)
+    assert(remaining == 3 && unknown == 0, `remaining quota and missing default match`)
     print(`west has {remaining} requests left`)
 }
 ```
@@ -591,11 +642,12 @@ Output:
 west has 3 requests left
 ```
 
-Verified test: `Give imports local names` (`0503359a3cef`).
+Verified test: `Give imports local names` (`2f3bbbf8e206`).
 
 # Chapter 8: Run independent work with `cap`
 Imagine calculating a square for every number in a list. Each calculation can start before its neighbor finishes.
 `cap 2` lets two workers share the calculations. The output list keeps the original order.
+> **Why PRPL does this:** Bounded `cap` loops deliver structured parallelism with deterministic output order and zero thread leaks.
 The cap sets a maximum. A loop with shared effects can still run sequentially.
 ## Keep the results in order
 1. Write a pure function for one work item.
@@ -608,19 +660,15 @@ The first setting limits the native pool to two workers. The second prints a sta
 prpl build --level 3 benchmarks/workers/squares.prpl -o ./squares
 PRPL_THREADS=2 PRPL_TRACE_WORKERS=1 ./squares
 ```
-
 The program prints `[1, 4, 9, 16, 25, 36, 49]`. Look for three kinds of trace lines.
-
 | Line | How to read it |
 | --- | --- |
 | `workers cap=4 allowance=2 active=2 queue=shared` | The program asks for four workers. The limit allows two, including the caller. They use one queue. |
 | `cpu id=1 socket=0 core=0 node=0 l3=0` | Logical CPU 1 belongs to processor package 0, core 0, memory node 0 and level-three cache 0. |
 | `worker id=1 cpu=0` | Worker 1 started on logical CPU 0. Match the CPU number to its row to find the memory node. |
-
 CPU numbers and worker order vary. Two logical CPUs with the same socket and core share a physical core.
 A socket can contain several memory nodes. A value of `-1` means the operating system did not supply that information.
 The operating system can move workers after startup. The trace cannot tell you where every later allocation lives.
-
 Try `PRPL_THREADS=1` and compare the results. Only the caller runs the work.
 With `cap auto`, the runtime uses the available CPU budget. Process affinity and CPU quotas can lower that budget.
 ## Work on other devices
@@ -630,8 +678,10 @@ For microcontrollers, select an embedded profile and verify the pins against you
 ## Common Errors
 Mutating an outer variable inside a `cap` loop triggers warning `W005`.
 Yield each worker result instead and aggregate after the loop finishes.
+Try it live: [Open in Browser IDE](https://prpl.sndv.xyz/ide/#code=bGV0IGJhdGNoZXMgPSBbWzIwMF0sIFs1MDBdLCBbNDAwXSwgWzUwMCwgNTAyXV0KbGV0IHNjb3JlcyA9IGZvciBiIGluIGJhdGNoZXMgY2FwIDIgeyB5aWVsZCBiLmxlbiB9CmFzc2VydChzY29yZXMubGVuID09IDQpCnByaW50KHNjb3JlcykK&level=2).
 ## Exercise
 Add a fourth batch `[500, 502]` and assert the returned scores list has length 4.
+<details><summary>Show solution</summary> `let batches4 = [[200, 204, 404], [200, 500, 503], [400, 401, 200], [500, 502]]`</details>
 
 ```prpl
 fn score_log_batch(values: int[]): int {
@@ -648,8 +698,9 @@ test `Bounded Parallel Loops with cap` {
         yield score_log_batch(batch)
     }
     let total_risk = scores.sum()
-    assert(scores == [2, 20, 4], `deterministic parallel cap loop preserves order`)
-    assert(total_risk == 26, `aggregated batch risk matches sum`)
+    let max_batch = scores[1]
+    assert(scores.len == 3 && scores == [2, 20, 4], `deterministic parallel cap loop preserves order`)
+    assert(total_risk == 26 && max_batch == 20, `aggregated batch risk matches sum`)
     print(`scores={scores} total_risk={total_risk}`)
 }
 ```
@@ -660,11 +711,12 @@ Output:
 scores=[2, 20, 4] total_risk=26
 ```
 
-Verified test: `Bounded Parallel Loops with cap` (`af5c3250679a`).
+Verified test: `Bounded Parallel Loops with cap` (`feee53d7c2fb`).
 
 # Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers
 A `: yield T` function is a lazy generator that produces one item at a time.
 Chain streams with `|>` (`filter`, `map`, `take`) so memory stays O(1).
+> **Why PRPL does this:** Lazy generators and streaming writers process huge logs in bounded RAM without buffering entire files.
 ## True Streaming Validated File Writers
 Stream validated rows directly to disk without buffering the whole file in RAM:
 `write_csv`, `write_psv`, `write_tsv`, `write_json`, and `write_jsonl`.
@@ -674,8 +726,10 @@ Unvalidated JSON lines fail `as EventRow`. Use `or skip` to count and bypass mal
 1. Open `data/events.jsonl` lazily with `read_lines(path)`.
 2. Decode and validate each line with `json.decode(line)` and `as EventRow`.
 3. Stream a typed summary record to disk with `write_jsonl` inside a temporary directory.
+Try it live: [Open in Browser IDE](https://prpl.sndv.xyz/ide/#code=Zm4gZXZlbnMobjogaW50KTogeWllbGQgaW50IHsgZm9yIGkgaW4gMC4ubiB7IGlmIGkgJSAyID09IDAgeyB5aWVsZCBpIH0gfSB9CmxldCB0b3AgPSBldmVucygyMCkgfD4gZmlsdGVyKHggPT4geCA-IDQpIHw-IG1hcCh4ID0-IHggKiAxMCkgfD4gdGFrZSg0KSB8PiBjb2xsZWN0KCkKYXNzZXJ0KHRvcCA9PSBbNjAsIDgwLCAxMDAsIDEyMF0pCnByaW50KHRvcCkK&level=2).
 ## Exercise
 Change `take(3)` to `take(4)` on `even_numbers(20)` and assert `[60, 80, 100, 120]`.
+<details><summary>Show solution</summary> Replace `take(3)` with `take(4)` and assert `[60, 80, 100, 120]`.</details>
 
 ```prpl
 use `std/map`
@@ -741,6 +795,7 @@ Verified test: `Lazy JSONL Streaming Pipeline and Safe Recovery` (`0d917984617c`
 # Chapter 10: Physical Units and Native `Decimal` Math
 Attach SI units (`<m>`, `<s>`, `<kg>`, `<m/s>`) directly to floats.
 The compiler checks dimensional algebra at compile time and erases units at runtime.
+> **Why PRPL does this:** Compile-time SI units prevent unit-conversion crashes while base-10 decimals eliminate binary rounding drift in finance.
 ## First-Class `Decimal` Literals and Financial Rounding
 Suffix exact base-10 numbers with `d` (`19.99d`, `10d`) or convert with `decimal(x)`.
 Use `+`, `-`, `*`, `/`, `^`, and comparisons directly without boilerplate calls.
@@ -751,8 +806,10 @@ Adding mismatched units (`10.0<m> + 5.0<s>`) fails at compile time with `E005`.
 1. Compute speed (`<m/s>`) and acceleration (`<m/s^2>`) with checked SI units.
 2. Sum invoice line items in exact `decimal` and apply 8% tax.
 3. Round the final invoice to two decimal places with `decimal.round`.
+Try it live: [Open in Browser IDE](https://prpl.sndv.xyz/ide/#code=bGV0IHNwZWVkID0gMjUwLjA8bT4gLyAyNS4wPHM-CmFzc2VydChzcGVlZCA9PSAxMC4wPG0vcz4pCmxldCB0b3RhbCA9IDE5Ljk5ZCAqIDIKYXNzZXJ0KHRvdGFsID09IDM5Ljk4ZCkKcHJpbnQoYHtzcGVlZH0ge3RvdGFsfWApCg&level=2).
 ## Exercise
 Compute `250.0<m> / 25.0<s>` and assert `10.0<m/s>`.
+<details><summary>Show solution</summary> `let speed = 250.0<m> / 25.0<s>; assert(speed == 10.0<m/s>)`</details>
 
 ```prpl
 use `std/decimal`
@@ -784,7 +841,7 @@ Verified test: `Physical Units and Native Decimal Equations` (`16951faaa7a9`).
 
 # Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets
 PRPL builds four verification layers directly into the compiler.
-
+> **Why PRPL does this:** Built-in testing, fuzzing, and vendored Z3 proofs verify safety invariants without external frameworks.
 | Layer | What It Checks | Command |
 | :--- | :--- | :--- |
 | `test` | Unit, integration, or E2E assertions | `prpl test app.prpl` |
@@ -800,6 +857,8 @@ prove `clamp_unit always stays within 0..=100` {
     assert(y >= 0 && y <= 100)
 }
 ```
+## Common Errors
+Using `prove` in a Level 1 package fails with `E030`. Set `level = 2` in `pkg.toml` or pass `--level 2`.
 ## Security, Mutation, and Multi-Target Builds
 Run `prpl sec app.prpl` for AppSec taint checks and `prpl mutate app.prpl` for mutation testing.
 Compile one source file to native, shared C ABI, WASM, GPU, or OCI container:
@@ -809,8 +868,10 @@ prpl build --shared lib.prpl -o libapp.so
 prpl build --target wasm32-wasip1 app.prpl -o app.wasm
 prpl build --container app.prpl -o oci_bundle
 ```
+Try it live: [Open in Browser IDE](https://prpl.sndv.xyz/ide/#code=Zm4gY2xhbXBfdW5pdCh4OiBpbnQpOiBpbnQgeyBpZiB4IDwgMCB7IHJldHVybiAwIH0gZWxzZSBpZiB4ID4gMTAwIHsgcmV0dXJuIDEwMCB9IHJldHVybiB4IH0KYXNzZXJ0KGNsYW1wX3VuaXQoLTEwMDApID09IDAgJiYgY2xhbXBfdW5pdCgxMDAwKSA9PSAxMDApCnByaW50KGBva2ApCg&level=2).
 ## Exercise
 Add a boundary case for `-1000` and `1000` and assert `clamp_unit` stays within `0..=100`.
+<details><summary>Show solution</summary> `assert(clamp_unit(-1000) == 0 && clamp_unit(1000) == 100)`</details>
 
 ```prpl
 fn clamp_unit(x: int): int {
@@ -841,6 +902,7 @@ Verified test: `Formal Invariants and Verified Clamping` (`96186cae6c68`).
 
 # Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI
 Build production HTTP APIs with typed route decorators, cryptographic JWT auth, X.509 TLS, and zero external frameworks.
+> **Why PRPL does this:** Declarative route decorators unify schema validation, middleware auth, and OpenAPI 3.1 generation in one source.
 ## Built-In HTTP Capabilities
 | Capability | Built-In API | Notes |
 | :--- | :--- | :--- |
@@ -850,16 +912,18 @@ Build production HTTP APIs with typed route decorators, cryptographic JWT auth, 
 | JWT Auth | `crypto.jwt_sign_hs256`, `crypto.jwt_verify_hs256`, `crypto.jwt_eddsa_sign`, `crypto.jwt_eddsa_verify` | Native HMAC-SHA256 and Ed25519 signed Bearer tokens |
 | TLS & Certificates | `http.serve_tls`, `cert.generate_self_signed`, `cert.verify_hostname` | Native HTTPS with PEM files or in-memory X.509 certs |
 | Streaming & Fetch | `@sse`, `@stream`, `http.fetch` | Server-Sent Events, chunked responses, web-standard fetch |
-
 Start HTTPS with certificate files on disk (`[capabilities] net = true, fs = "read"` in `pkg.toml`):
 ```prpl
 use `std/http`
 fn serve_https() { let _ = http.serve_tls(`0.0.0.0:8443`, { cert_path: `/etc/tls/fullchain.pem`, key_path: `/etc/tls/privkey.pem` }, http.app()) }
 ```
-## Error Anatomy and Tracing
-Invalid JSON fails at `@validate(Schema)` with HTTP `400`. Bad Bearer tokens fail at `@middleware` with HTTP `401`. Add `@span` for OpenTelemetry traces.
+## Common Errors
+Invalid JSON fails at `@validate(Schema)` with HTTP `400`. Bad Bearer tokens fail at `@middleware` with HTTP `401`.
+Calling `http.serve_tls` without `[capabilities] net = true` fails capability checks. Add `@span` for OpenTelemetry traces.
+Try it live: [Open in Browser IDE](https://prpl.sndv.xyz/ide/#code=dXNlIGBzdGQvaHR0cGAKQGdldChgL2hlYWx0aGApCmZuIGhlYWx0aChyZXE6IHJlY29yZCk6IHJlY29yZCB7IHJldHVybiBodHRwLmpzb24oMjAwLCB7IHN0YXR1czogYG9rYCB9KSB9CmxldCBhcHAgPSBodHRwLmFwcCgpCmxldCByZXMgPSBhcHAoeyBtZXRob2Q6IGBHRVRgLCBwYXRoOiBgL2hlYWx0aGAsIGhlYWRlcnM6IHt9IH0pCmFzc2VydChyZXMuc3RhdHVzID09IDIwMCkKcHJpbnQocmVzLmJvZHkpCg&level=2).
 ## Exercise
 Add a `GET /api/v1/me` route that returns the authenticated `claims.sub` and `claims.role`.
+<details><summary>Show solution</summary> `@group(`/api/v1`)`</details>
 
 ```prpl
 use `std/http`
@@ -985,17 +1049,20 @@ Verified test: `HTTP Route Decorators, JWT Auth, Validation, OpenAPI, and TLS` (
 # Chapter 13: GPU Compute Kernels (CUDA, ROCm, SPIR-V, WGSL)
 Write portable compute kernels once with `@gpu`.
 Target NVIDIA CUDA PTX, AMD ROCm HIP, Vulkan SPIR-V, or WebGPU WGSL.
+> **Why PRPL does this:** One typed `@gpu` kernel runs on the host VM and targets four GPU backends.
 ## GPU Targets
 | Backend | Flag | Output |
 | :--- | :--- | :--- |
 | Vulkan | `--backend gpu --gpu-format spirv` | Binary `.spv` compute shader |
 | NVIDIA CUDA | `--backend gpu --gpu-format ptx` | Portable PTX assembly |
-| AMD ROCm | `--backend gpu --gpu-format rocm` | AMDGPU code object |
+| AMD ROCm | `--backend gpu --gpu-format hip` | HIP / AMDGPU code object |
 | WebGPU | `--backend gpu --gpu-format wgsl` | Browser and native WGSL |
-Keep `@gpu` kernels pure numeric functions with `@allow_mutation(...)` on in-place output buffers.
-Read the full [GPU Programming Guide](../guides/gpu-programming.md) for `.shared` memory and profiling.
+## Common Errors
+Using `@gpu` without Level 3 fails with `E030`. Omitting `@allow_mutation(...)` on output buffers fails with `E018`.
+Read the full [GPU Programming Guide](../guides/gpu-programming.md) or [Open in Browser IDE](https://prpl.sndv.xyz/ide/#code=dXNlIGBzdGQvZ3B1YApAZ3B1CkBhbGxvd19tdXRhdGlvbihgY2xhbXAgcGl4ZWxzYCkKZm4gYnJpZ2h0ZW4oaTogaW50LCBnOiBmbG9hdCwgc3JjOiBmbG9hdFtdLCBtdXQgZHN0OiBmbG9hdFtdKSB7IGxldCBzID0gc3JjW2ldICogZzsgZHN0W2ldID0gcyA-IDI1NS4wPyAyNTUuMDogcyB9CkBhbGxvd19tdXRhdGlvbihgb3V0YCkKbGV0IG11dCBvdXQgPSBbMC4wLCAwLjBdCmdwdS5ydW4oYnJpZ2h0ZW4sIDIsIDIuMCwgWzEwMC4wLCAyMDAuMF0sIG91dCkKYXNzZXJ0KG91dCA9PSBbMjAwLjAsIDI1NS4wXSkKcHJpbnQob3V0KQo&level=3).
 ## Exercise
 Change `gain` from `1.5` to `2.0` and assert that pixel `200.0` clamps to `255.0`.
+<details><summary>Show solution</summary> `gpu.run(book_brighten, 4, 2.0, pixels, bright); assert(bright[2] == 255.0)`</details>
 
 ```prpl
 use `std/gpu`
@@ -1040,16 +1107,20 @@ Verified test: `GPU SAXPY Compute Kernel` (`62c90eac140a`).
 
 # Chapter 14: Bare-Metal Embedded MCUs and Static Arenas
 Compile typed PRPL code to bare-metal microcontrollers with zero GC and fixed RAM budgets.
+> **Why PRPL does this:** Static slabs, `mem.limit`, and `-fstack-usage` bounds catch RAM and stack overflows before flashing hardware.
 ## Supported Board Presets
 | Family | Targets | Highlights |
 | :--- | :--- | :--- |
 | Espressif RISC-V | `esp32c3`, `esp32c6`, `esp32c61` | Static slab, UART, CAN, USB Serial/JTAG |
 | WCH RISC-V | `ch32v003`, `ch32v307` | Fits in 2 KiB RAM and 16 KiB flash |
-| ARM Cortex-M | `stm32f4`, `stm32h7`, `rp2040` | CAN FD, USB device/host, DMA-ready buffers |
+| ARM Cortex-M | `stm32f4`, `stm32h7`, `rp2040`, `rp2350`, `nrf52840` | CAN FD, USB, BLE, DMA-ready buffers |
+## Common Errors
+Omitting `@stack_bytes(N)` on a freestanding `extern fn` fails stack-budget verification at build time.
 Bound controller loops inside `mem.limit(...)`, align DMA slabs with `std/ram`, and build via `prpl build --mcu stm32f4 main.prpl -o main.o`.
-Read the full [Embedded and Boards Guide](../guides/embedded-and-boards.md) for `boards/*.toml`, QEMU, and WCET proofs.
+Read the full [Embedded and Boards Guide](../guides/embedded-and-boards.md) or [Open in Browser IDE](https://prpl.sndv.xyz/ide/#code=dXNlIGBzdGQvcmFtYApsZXQgYWxpZ25lZCA9IHJhbS5hbGlnbl91cCgxMDAsIDMyKSBvciBleGl0IGBhbGlnbmAKYXNzZXJ0KGFsaWduZWQgPT0gMTI4KQpwcmludChhbGlnbmVkKQo&level=3).
 ## Exercise
 Compute `ram.align_up(100, 32)` and assert that it returns `128`.
+<details><summary>Show solution</summary> `let aligned = ram.align_up(100, 32) or exit `align failed`; assert(aligned == 128)`</details>
 
 ```prpl
 use `std/mem`
@@ -1075,7 +1146,8 @@ test `Embedded PWM Ramp in Bounded Arena` {
         for step in 0..=10 { total += book_pwm_duty(step, 10) }
         return { duty_sum: total, pid_out: book_pid_step(80, 60, 15) }
     } or exit `embedded arena limit exceeded`
-    assert(aligned_dma == 512 && checksum > 0 && result.duty_sum == 5500 && result.pid_out == 65, `DMA, PWM ramp, and PID clamp`)
+    assert(aligned_dma == 512 && checksum > 0, `DMA buffer aligns to 32 bytes with valid checksum`)
+    assert(result.duty_sum == 5500 && result.pid_out == 65, `PWM ramp and PID clamp match exact bounds`)
     print(`mcu_pwm_sum={result.duty_sum} pid={result.pid_out} dma_bytes={aligned_dma}`)
 }
 ```
@@ -1086,10 +1158,11 @@ Output:
 mcu_pwm_sum=5500 pid=65 dma_bytes=512
 ```
 
-Verified test: `Embedded PWM Ramp in Bounded Arena` (`e80cdcfa41ab`).
+Verified test: `Embedded PWM Ramp in Bounded Arena` (`2b09a4758cae`).
 
 # Chapter 15: Distributed `@stage`, `@checkpoint`, and Multi-Node Recovery
 Scale from multi-core loops on one host to multi-node TCP pipelines with zero glue code.
+> **Why PRPL does this:** Built-in `@stage`, `@checkpoint`, and `@span` replace fragile RPC boilerplate with typed, resumable stages.
 ## Distributed Primitives
 | Primitive | Purpose | Failure Handling |
 | :--- | :--- | :--- |
@@ -1097,9 +1170,13 @@ Scale from multi-core loops on one host to multi-node TCP pipelines with zero gl
 | `@stage` | Remote TCP RPC worker stage | Caller handles `NodeError` with `or` |
 | `@checkpoint` | Persists stage return values to JSON | Resume with `prpl resume state.json` |
 | `@span` | Emits linked OpenTelemetry traces | Connects coordinator and worker spans |
-Always attach `or fallback` to `@stage` calls so a dropped worker never crashes the coordinator. Serve any stage over TCP with `./app --serve-stage book_score --listen 127.0.0.1:9001`.
+## Common Errors
+Calling a `@stage` function without `or` leaves `NodeError` unhandled. Using `@stage` below Level 3 fails with `E030`.
+Serve any stage over TCP with `./app --serve-stage book_score --listen 127.0.0.1:9001`.
+Try it live: [Open in Browser IDE](https://prpl.sndv.xyz/ide/#code=QHN0YWdlKGBzdW1fYmF0Y2hgKQpmbiBzdW1fYmF0Y2goeHM6IGludFtdKTogaW50IHsgcmV0dXJuIHhzLnN1bSgpIH0KbGV0IHNjb3JlcyA9IGZvciBiIGluIFtbMTAsIDIwXSwgWzMwLCA0MF0sIFsxMCwgMzBdXSBjYXAgMiB7IHlpZWxkIHN1bV9iYXRjaChiKSBvciAwIH0KYXNzZXJ0KHNjb3Jlcy5zdW0oKSA9PSAxNDApCnByaW50KHNjb3JlcykK&level=3).
 ## Exercise
 Add a fourth batch `[10, 30]` and assert that `book_finalize_total` returns `400`.
+<details><summary>Show solution</summary> See the verified example above.</details>
 
 ```prpl
 @stage(`book_score`)
@@ -1120,7 +1197,8 @@ test `Distributed Stage with Bounded Fallback` {
     let batches = [[10, 20, 30], [40, 50], [60, 70, 80]]
     let scores = for b in batches cap 2 { yield book_score_batch(b) or 0 }
     let total = book_finalize_total(scores) or 0
-    assert(scores == [60, 90, 210] && total == 360, `ordered stage totals and checkpointed finalize`)
+    assert(scores.len == 3 && scores == [60, 90, 210], `ordered stage scores match batches`)
+    assert(total == 360, `checkpointed finalize stage returns total`)
     print(`stage_scores={scores} stage_total={total}`)
 }
 ```
@@ -1131,10 +1209,11 @@ Output:
 stage_scores=[60, 90, 210] stage_total=360
 ```
 
-Verified test: `Distributed Stage with Bounded Fallback` (`d8ac95aa8b86`).
+Verified test: `Distributed Stage with Bounded Fallback` (`6a5556b4df83`).
 
 # Chapter 16: Native `std/sort` and `std/search` Algorithms
 Use cache-friendly sorting and searching compiled directly to native C11 and LLVM SIMD loops.
+> **Why PRPL does this:** Built-in radix sort and Eytzinger search deliver predictable cache-line performance without manual pointer math.
 ## Built-In Algorithms and Complexity
 | Algorithm | Function | Time Complexity | Best For |
 | :--- | :--- | :--- | :--- |
@@ -1142,9 +1221,13 @@ Use cache-friendly sorting and searching compiled directly to native C11 and LLV
 | Stable Sort | `sort.stable` | `O(n log n)` | Preserving equal-key order |
 | Top-K / Nth | `sort.topk`, `sort.nth` | `O(n)` average | Latency percentiles and anomaly alerts |
 | Eytzinger Layout | `search.eytzinger_build`, `search.eytzinger` | `O(log n)` | L1-cache-friendly repeated lookups |
+## Common Errors
+Running `search.binary` or `search.eytzinger_build` on an unsorted list returns wrong indices. Sort first with `sort.radix_parallel`.
 Compile with `prpl build --optimize app.prpl -o app` and profile via `prpl profile --native app.prpl`.
+Try it live: [Open in Browser IDE](https://prpl.sndv.xyz/ide/#code=dXNlIGBzdGQvc29ydGAKbGV0IHJhdyA9IFs5MCwgMTAsIDUwLCAzMCwgNzAsIDIwLCA4MCwgNDAsIDYwXQpsZXQgdG9wMiA9IHNvcnQudG9wayhyYXcsIDIpCmFzc2VydCh0b3AyID09IFs5MCwgODBdKQpwcmludCh0b3AyKQo&level=3).
 ## Exercise
 Find the top 2 readings from `raw` with `sort.topk(raw, 2)` and assert `[90, 80]`.
+<details><summary>Show solution</summary> `let top2 = sort.topk(raw, 2); assert(top2 == [90, 80])`</details>
 
 ```prpl
 use `std/sort`

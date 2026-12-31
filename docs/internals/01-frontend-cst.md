@@ -2,7 +2,6 @@
 The lexer separates names, numbers and operators. The parser groups them into expressions.
 The concrete syntax tree keeps spaces and comments for the formatter.
 The type checker uses the abstract syntax tree to check operations before execution.
-
 In this example the multiplication runs before addition. Parentheses change the grouping.
 Try replacing the final number with `true`. The checker rejects that operand.
 

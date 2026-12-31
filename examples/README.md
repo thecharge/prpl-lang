@@ -35,6 +35,9 @@ Every track below includes a short summary, a local command, and a Browser IDE l
 | `hypergraph_flow/` | Pack a typed `std/graph` CSR index and run impact queries. | `prpl test examples/hypergraph_flow/main_test.prpl` | [Open in IDE](../site/ide/index.html#project=hypergraph_flow) |
 | `classical_mechanics/` | Solve SI-unit kinematics, energy, and orbital physics in native LLVM. | `prpl test examples/classical_mechanics/mechanics_test.prpl` | [Open in IDE](../site/ide/index.html#project=quadratic_math) |
 | `bpe_tokenizer/` | Compile a shared BPE tokenizer library for Python `ctypes` FFI. | `prpl test examples/bpe_tokenizer/lib/lib_test.prpl` | [Open in IDE](../site/ide/index.html#project=examples) |
+| `verified_systems_primitives/` | Prove allocation caps, strided views, and signed byte math with Z3. | `prpl test examples/verified_systems_primitives/` | [Open in IDE](../site/ide/index.html#project=examples) |
+| `hypergraph_compiler_kernels/` | Run matched stream fusion and CSR graph query compiler kernels. | `prpl test examples/hypergraph_compiler_kernels/` | [Open in IDE](../site/ide/index.html#project=hypergraph_flow) |
+| `mobile_ffi/` | Export checked `prpl_view` FFI and mobile safe-area helpers for Android/iOS. | `prpl test examples/mobile_ffi/` | [Open in IDE](../site/ide/index.html#project=examples) |
 | `16_wasm_target.prpl` | Compile a standalone PRPL module to `wasm32-wasip1`. | `prpl run examples/16_wasm_target.prpl` | [Open in IDE](../site/ide/index.html#project=wasm_jit) |
 
 ## HTTP/APIs & Auth
@@ -93,13 +96,14 @@ Check hourly taxi demand forecasts and household electricity peaks locally.
 | `mandelbulb/` | Compute a Gray-Scott reaction-diffusion surface in native code. | `prpl run examples/mandelbulb/main.prpl` | [Open in IDE](../site/ide/index.html#project=mandelbulb) |
 | `chaos_attractors/` | Integrate Galaxy and Halvorsen chaotic trajectories. | `prpl run examples/chaos_attractors/main.prpl` | [Open in IDE](../site/ide/index.html#project=chaos_attractors) |
 
-## Embedded/MCU
+## Embedded/MCU & FPGA/HDL
 
 | Example | Description | Local Command | Browser IDE |
 | :--- | :--- | :--- | :--- |
 | `17_embedded_no_std.prpl` | Compile bare-metal `no_std` code with a static slab arena. | `prpl run examples/17_embedded_no_std.prpl` | [Open in IDE](../site/ide/index.html#project=esp32c61_neopixel) |
 | `embedded_mcu/` | Replay UART sensor telemetry and repair damaged frames offline. | `python3 -B examples/embedded_mcu/telemetry_replay/replay.py` | [Open in IDE](../site/ide/index.html#project=esp32c61_neopixel) |
 | `site_showcase/esp32c61_neopixel/` | Drive ESP32-C61 NeoPixel frames from GPIO9 button state. | `prpl test examples/site_showcase/esp32c61_neopixel/esp32c61_neopixel.prpl` | [Open in IDE](../site/ide/index.html#project=esp32c61_neopixel) |
+| `fpga_hdl/` | Simulate a decorator-free PRPL hardware FSM with iCE40/Sky130 manifests. | `prpl test examples/fpga_hdl/` | [Open in IDE](../site/ide/index.html#project=examples) |
 
 ### Embedded replay
 
@@ -112,11 +116,12 @@ Replay a sensor disconnect and verify repaired frames without hardware.
 | Example | Description | Local Command | Browser IDE |
 | :--- | :--- | :--- | :--- |
 | `design_tokens_tui/` | Render a thermostat TUI and emit cross-platform DTCG tokens. | `prpl test examples/design_tokens_tui/main.prpl` | [Open in IDE](../site/ide/index.html#project=design_tokens_tui) |
+| `prpl_design/` | Prove WCAG contrast, focus reachability, and safe-area layouts with Z3. | `prpl test examples/prpl_design/` | [Open in IDE](../site/ide/index.html#project=design_tokens_tui) |
 | `pulse/` | Monitor devices and run three checksum-verified lab workloads. | `prpl test examples/pulse/main.prpl` | [Open in IDE](../site/ide/index.html#project=pulse) |
 | `opentui_rune_adapter/` | Lay out virtual rows with dirty-cell diffing at 57K FPS. | `prpl test examples/opentui_rune_adapter/main.prpl` | [Open in IDE](../site/ide/index.html#project=design_tokens_tui) |
 | `event_horizon/` | Render live ANSI light curves using shared design tokens. | `prpl run examples/event_horizon/main.prpl` | [Open in IDE](../site/ide/index.html#project=design_tokens_tui) |
 | `agent_workspace/` | Connect an interactive terminal client to scripted protocol peers. | `bash examples/agent_workspace/build.sh "$(command -v prpl)"` | [Open in IDE](../site/ide/index.html#project=design_tokens_tui) |
-| `titan_cli/` | Run a terminal coding assistant with live SSE streaming and tool calls. | `prpl check examples/titan_cli/` | [Open in IDE](../site/ide/index.html#project=design_tokens_tui) |
+| `titan_cli/` | Run a terminal coding assistant with live SSE streaming and tool calls. | `prpl test examples/titan_cli/` | [Open in IDE](../site/ide/index.html#project=design_tokens_tui) |
 | `echo_vault/` | Cast rays through a 3D maze with tick-by-tick rewind. | `prpl test examples/echo_vault/main.prpl` | [Open in IDE](../site/ide/index.html#project=missing_link_studio) |
 | `hopf_loom/` | Rotate 1,128 linked geometry pairs and export an STL mesh. | `prpl run examples/hopf_loom/main.prpl` | [Open in IDE](../site/ide/index.html#project=missing_link_studio) |
 | `yesterday/` | Search 60-bit Conway Life boards to match the PRPL logo. | `prpl run examples/yesterday/main.prpl` | [Open in IDE](../site/ide/index.html#project=heartbeat_wave) |

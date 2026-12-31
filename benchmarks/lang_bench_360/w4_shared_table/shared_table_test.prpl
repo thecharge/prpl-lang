@@ -1,0 +1,12 @@
+@unit
+test `shared table concurrent benchmark preserves exact ops and non-zero slots` {
+    let stats = run_shared_table(1000)
+    let reads = stats[0]
+    let writes = stats[1]
+    let hits = stats[2]
+    let nonzero = stats[4]
+    assert(reads + writes == 8000, `8 threads x 1000 ops`)
+    assert(reads > 0 && writes > 0, `mixed read and write traffic`)
+    assert(hits == reads, `all initialized keys hit`)
+    assert(nonzero == 16, `shared table keeps all 16 slots populated`)
+}

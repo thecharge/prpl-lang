@@ -2,14 +2,19 @@
 The sensor reported 300 instead of 30. The third reading has index two because indexing starts at zero.
 Copy the two readings before it with `[..2]`. Resume at index three with `[3..]`.
 Spread both slices into a new list with the correction between them. The original stays available for comparison.
+> **Why PRPL does this:** Returning a new corrected list preserves the original audit trail without in-place mutation.
 ## Check the boundaries
 The end of `[..2]` is exclusive. Including index two with `[..=2]` would keep the bad reading.
 Equal endpoints give an empty slice. Omit both endpoints to copy the full list.
-A step of negative two takes every second reading from the end. A zero step causes `F003`.
-The function checks the index first so an invalid correction leaves the list unchanged.
+## Common Errors
+A zero slice step (`readings[::0]`) traps with `F003`. Out-of-range indexing traps with `F002`.
 ## Record the revision
 Fields after a spread replace earlier values. The revision changes while the nested station stays the same.
 Unpack the station and the readings in one statement. The missing unit defaults to Celsius.
+Try it live: [Open in Browser IDE](https://prpl.sndv.xyz/ide/#code=bGV0IHJlYWRpbmdzID0gWzEwLCAyMCwgMzAwLCA0MCwgNTBdCmxldCBmaXhlZCA9IFsuLi5yZWFkaW5nc1suLjJdLCAzMCwgLi4ucmVhZGluZ3NbMy4uXV0KYXNzZXJ0KGZpeGVkID09IFsxMCwgMjAsIDMwLCA0MCwgNTBdKQpwcmludChmaXhlZCkK&level=1).
+## Exercise
+Replace index `0` in `[10, 20, 30]` with `15` using `correct(...)` and assert `[15, 20, 30]`.
+<details><summary>Show solution</summary> `let fixed = correct([10, 20, 30], 0, 15)`</details>
 
 ```prpl
 use `std/text`

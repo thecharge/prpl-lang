@@ -1,0 +1,14 @@
+[package]
+name = "fpga_hdl"
+version = "1.0.0"
+level = 3
+license = "MIT"
+description = "Pure decorator-free PRPL hardware state machine with FPGA and ASIC manifests"
+
+[capabilities]
+fs = "none"
+net = false
+exec = false
+env = false
+ffi = false
+gpu = false

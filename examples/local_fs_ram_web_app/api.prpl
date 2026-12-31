@@ -1,0 +1,119 @@
+// Local HTTP Web API router (/health, /items, /sync) and capability-gated http.fetch client.
+use `std/http`
+use `std/json`
+
+let api_router = http.Router([
+        `GET /health`,
+        `GET /items`,
+        `POST /items`,
+        `POST /sync`,
+    ])
+
+export fn fetch_remote_json(url: text): record {
+    let parsed = http.url_parse(url) or return {
+        ok: false,
+        status: 0,
+        error: `invalid_url`,
+        url: url,
+    }
+    if parsed.scheme != `http` && parsed.scheme != `https` {
+        return {
+            ok: false,
+            status: 0,
+            error: `unsupported_scheme`,
+            url: url,
+        }
+    }
+    let resp = http.fetch(url, { method: `GET` }) or return {
+        ok: false,
+        status: 0,
+        error: `fetch_failed`,
+        url: url,
+    }
+    return {
+        ok: resp.status >= 200 && resp.status < 300,
+        status: resp.status,
+        error: ``,
+        body: resp.body,
+        url: url,
+    }
+}
+
+fn handle_get_items(req: record): record {
+    let q = http.query_parse(req.query or ``)
+    let key = q.key or ``
+    if key.len > 0 {
+        let found = ram_get(key)
+        if found == null {
+            return http.json(404, { error: `not_found`, key: key })
+        }
+        return http.json(200, { key: key, value: found, source: `ram` })
+    }
+    return http.json(200, {
+            keys: ram_all_keys(),
+            stats: ram_stats(),
+        })
+}
+
+fn handle_post_item(req: record, data_dir: text): record {
+    let body = json.decode(req.body or ``) or return http.json(400, { error: `invalid_json` })
+    let key = `{body.key or ``}`.trim()
+    let val = `{body.value or ``}`
+    if key.len == 0 {
+        return http.json(400, { error: `missing_key` })
+    }
+    let stored = ram_put(key, val)
+    let flushed = store_flush(data_dir)
+    if !flushed.ok {
+        return http.json(500, { error: flushed.error })
+    }
+    return http.json(201, {
+            ok: true,
+            key: stored.key,
+            value: stored.value,
+            aligned_bytes: stored.aligned_bytes,
+            disk_sha256: flushed.sha256,
+        })
+}
+
+fn handle_post_sync(req: record, data_dir: text): record {
+    let body = json.decode(req.body or `\{"mode":"flush"}`) or return http.json(400, { error: `invalid_json` })
+    let mode = `{body.mode or `flush`}`
+    if mode == `flush` {
+        let flushed = store_flush(data_dir)
+        return http.json(flushed.ok? 200: 500, flushed)
+    }
+    if mode == `reload` {
+        let loaded = store_reload(data_dir)
+        return http.json(loaded.ok? 200: 500, loaded)
+    }
+    if mode == `remote` {
+        let url = `{body.url or ``}`
+        let remote = fetch_remote_json(url)
+        return http.json(remote.ok? 200: 502, remote)
+    }
+    return http.json(400, { error: `unknown_sync_mode`, mode: mode })
+}
+
+export fn handle_request(req: record, data_dir: text): record {
+    let method = req.method or `GET`
+    let path = req.path or `/`
+    let idx = http.route(api_router, method, path)
+    if idx == 0 {
+        return http.json(200, {
+                ok: true,
+                service: `local-fs-ram-web-app`,
+                ram: ram_stats(),
+            })
+    }
+    if idx == 1 {
+        return handle_get_items(req)
+    }
+    if idx == 2 {
+        return handle_post_item(req, data_dir)
+    }
+    if idx == 3 {
+        return handle_post_sync(req, data_dir)
+    }
+    return http.json(404, { error: `route_not_found`, method: method, path: path })
+}

@@ -72,6 +72,7 @@
 <li><a href="../dev/EMBEDDED_ECOSYSTEM_VISION.html">PRPL Production Embedded Ecosystem and Chip-Assurance Vision</a></li>
 <li><a href="../dev/LOCAL_SETUP.html">Local Development Setup</a></li>
 <li><a href="../dev/REGEX_ENGINE_RESEARCH.html">Regular expressions in PRPL</a></li>
+<li><a href="../dev/VISIBILITY_AND_ECOSYSTEM_TRACKER.html">PRPL Visibility and Ecosystem Tracker</a></li>
 <li><a href="../dev/WORKFLOW.html">Local Development Workflow</a></li>
 <li><a href="../dev/feature-tests.html">Language feature tests</a></li>
 <li><a href="../dev/formal-checks.html">What the formal checks cover</a></li>
@@ -156,9 +157,9 @@
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="../guides/design-system-and-tui.html">TUI and Unified Design System Guide</a></li>
+<li><a href="../guides/design-system-and-tui.html">Design System and TUI Guide</a></li>
 <li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
-<li><a href="../guides/editor-and-ide-setup.html">Installation, Editor, Browser IDE, and AI Agent Setup</a></li>
+<li><a href="../guides/editor-and-ide-setup.html">Editor, IDE, Browser IDE, and AI Agent Setup</a></li>
 <li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
 <li><a href="../guides/embedded-and-boards.html">Embedded Microcontrollers and Board Definitions Guide</a></li>
 <li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
@@ -182,8 +183,10 @@
 <li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
 <li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
 <li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/pqc-and-cnsa2.html">Post-Quantum Cryptography and CNSA 2.0 Guide</a></li>
 <li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
 <li><a href="../guides/release-pipeline.html">How the Hypergraph Release Pipeline Works</a></li>
+<li><a href="../guides/safety-manual.html">PRPL Tool Safety Manual</a></li>
 <li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
 <li><a href="../guides/stdlib-cookbook.html">Standard Library Cookbook</a></li>
 <li><a href="../guides/targets-and-os.html" class="active" aria-current="page">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
@@ -221,12 +224,10 @@
 <p>Start with the artifact you need. A processor can run an executable that matches its operating system and architecture.</p>
 <p>A GPU kernel needs a host program. A microcontroller object needs startup code and a linker script.</p>
 <p>Run the examples from the checkout with the matching compiler on your path. Create an empty <code>out</code> directory first.</p>
-<figure class="guide-figure" data-diagram="1769fd7905f4470600a711057fb0caec6052d0c8dfb675ef4470625b4a73a5e3">
-      <figcaption>Which output needs a firmware linker?</figcaption><div class="mermaid-wrap"><div class="mermaid">flowchart TD
+<div class="mermaid-wrap"><div class="mermaid">flowchart TD
   Build[&quot;prpl build&quot;] --&gt;|--target| CPU[&quot;Executable for the selected system&quot;]
   Build --&gt;|--backend gpu| GPU[&quot;Kernel for a host program&quot;]
-  Build --&gt;|--mcu| MCU[&quot;Object for a firmware linker&quot;]</div></div><details><summary>Check the source</summary>
-      <ul><li><code>crates/prpl-cli/tests/cli_options.rs</code></li></ul><p>Input revision SHA-256 <code>fa25b65dc526c49e6cf5050158fc1758a230ae34a6b3a263519869680fe7effa</code></p></details></figure>
+  Build --&gt;|--mcu| MCU[&quot;Object for a firmware linker&quot;]</div></div>
 <h2 id="cross-os-interop-native-sandboxes">Cross-OS Interop &amp; Native Sandboxes</h2>
 <p><code>runtime/c11/prpl_os.h</code> and <code>runtime/c11/prpl_sandbox.c</code> provide unified threading, clocks, RSS, sockets, and sandboxes.</p>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Target OS</th><th><code>--target</code> Flag</th><th>Native Kernel Sandbox</th></tr></thead><tbody><tr><td>Linux x86_64 / ARM64</td><td><code>linux-x86_64</code>, <code>linux-aarch64</code></td><td>Landlock LSM + seccomp-bpf</td></tr><tr><td>macOS ARM64 / x86_64</td><td><code>macos-aarch64</code>, <code>macos-x86_64</code></td><td>Apple Seatbelt (<code>sandbox_init</code>)</td></tr><tr><td>Windows x86_64</td><td><code>windows-x86_64</code></td><td>Win32 Job Object + memory cap</td></tr><tr><td>FreeBSD x86_64</td><td><code>freebsd-x86_64</code></td><td>Capsicum (<code>cap_enter</code>)</td></tr><tr><td>OpenBSD x86_64</td><td><code>openbsd-x86_64</code></td><td><code>pledge</code> + <code>unveil</code></td></tr></tbody></table></div>

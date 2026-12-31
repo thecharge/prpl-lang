@@ -2,6 +2,7 @@
 A `list` is an ordered array (`[10, 20, 30]`).
 A `record` is a named-field object (`{ name: \`Ada\`, age: 36 }`).
 Both values are immutable by default and copy cleanly with `...` spreads.
+> **Why PRPL does this:** Immutable spreads and checked slices prevent aliasing bugs and silent out-of-bounds reads.
 ## Common Errors
 Indexing past the end of a list triggers fault `F002`.
 Using a step of zero (`arr[::0]`) triggers fault `F003`.
@@ -9,8 +10,10 @@ Using a step of zero (`arr[::0]`) triggers fault `F003`.
 1. Slice pages with `arr[start..stop]`, `arr[1..=2]`, or reverse with `arr[::-1]`.
 2. Merge batches with `[...a, ...b]` and update records with `{ ...base, key: val }`.
 3. Unpack nested records and rest items with `let { meta: { nested_id: id }, items: [_, ...tail] } = payload`.
+Try it live: [Open in Browser IDE](https://prpl.sndv.xyz/ide/#code=bGV0IHhzID0gWzEwLCAyMCwgMzAsIDQwLCA1MF0KbGV0IHBhZ2UxID0geHNbMi4uNF0KYXNzZXJ0KHBhZ2UxID09IFszMCwgNDBdKQpwcmludChwYWdlMSkK&level=1).
 ## Exercise
 Return page 1 of size 2 from `[10, 20, 30, 40, 50]` and assert `[30, 40]`.
+<details><summary>Show solution</summary> `let page1 = paginate_ids([10, 20, 30, 40, 50], 1, 2)`</details>
 
 ```prpl
 use `std/text`

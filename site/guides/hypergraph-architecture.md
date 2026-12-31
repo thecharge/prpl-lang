@@ -94,12 +94,13 @@ PRPL programs can build and query bounded in-memory hypergraphs directly using `
 ```prpl
 use `std/graph`
 
-let g = graph.new()
-let n1 = graph.add_node(g, `parse`)
-let n2 = graph.add_node(g, `check`)
-let _ = graph.add_edge(g, [n1, n2], 1)
+let mut g = graph.new()
+g = graph.add_node(g, `parse`)
+g = graph.add_node(g, `check`)
+g = graph.add_edge(g, [`parse`, `check`], 1)
 let csr = graph.pack(g)
-let hit = graph.affected(csr, [n1])
+let hit = graph.affected(g, [`parse`])
+assert(csr.node_count == 2 && hit.len == 2, `packed csr and impact match`)
 ```
 
 - Works identically on the Tier-0 VM, native C11, and LLVM.

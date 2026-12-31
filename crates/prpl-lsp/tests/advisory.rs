@@ -3,10 +3,12 @@
 use prpl_config::graph_advisory::LspAdvisoryConfig;
 use prpl_lsp::LspServer;
 use prpl_lsp::advisory::{
-    AdvisoryEngine, LSP_SEVERITY_HINT, LSP_SEVERITY_INFORMATION, build_advisory_code_actions,
+    AdvisoryEngine, ExternalModuleKind, LSP_SEVERITY_ERROR, LSP_SEVERITY_HINT,
+    LSP_SEVERITY_INFORMATION, build_advisory_code_actions, inspect_hardware_external_diagnostics,
 };
 use serde_json::json;
 use std::fmt::Write as _;
+use std::fs;
 use std::time::Instant;
 
 fn make_1000_line_prpl_file() -> String {
@@ -167,5 +169,119 @@ fn advisory_wired_into_lsp_server_code_actions() {
         acts.iter()
             .any(|a| a["title"].as_str().unwrap_or("").contains("ADV003")),
         "expected ADV003 CodeAction quick-fix: {acts:?}"
+    );
+}
+
+#[test]
+fn lsp_hardware_external_distinction_fpga_http_c_ffi_and_sv_ip() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    fs::create_dir_all(dir.path().join("hw").join("boards")).expect("hw/boards");
+    fs::create_dir_all(dir.path().join("hw").join("ips")).expect("hw/ips");
+    fs::write(
+        dir.path().join("hw").join("boards").join("ice40.toml"),
+        "name = \"ice40_hx8k\"\nfamily = \"ice40\"\ndevice = \"hx8k\"\npackage = \"ct256\"\nclock_hz = 12000000\n",
+    )
+    .expect("board toml");
+    fs::write(
+        dir.path().join("hw").join("ips").join("uart_core.toml"),
+        "name = \"uart_core\"\nversion = \"1.0.0\"\ntop_module = \"uart_tx\"\nclock_domains = [\"clk_sys\", \"clk_io\"]\nsources = [\"rtl/uart_tx.sv\"]\n",
+    )
+    .expect("ip toml");
+
+    // 1. FPGA + http.fetch -> HDL005 pointing at exact lines.
+    let src_http = "use `std/http`\nfn run(x: u8): u8 {\n    let _r = http.fetch(`https://example.com`)\n    return x\n}\n";
+    let res_http = inspect_hardware_external_diagnostics(dir.path(), src_http);
+    assert!(
+        res_http
+            .diagnostics
+            .iter()
+            .any(|d| d.code == "HDL005" && d.severity == LSP_SEVERITY_ERROR && d.line == 0),
+        "expected HDL005 on line 0 for use std/http: {:?}",
+        res_http.diagnostics
+    );
+    assert!(
+        res_http
+            .diagnostics
+            .iter()
+            .any(|d| d.code == "HDL005" && d.line == 2 && d.symbol == "http.fetch"),
+        "expected HDL005 on line 2 for http.fetch: {:?}",
+        res_http.diagnostics
+    );
+
+    // 2. FPGA + C extern fn -> HDL006 + CExternFfi classification.
+    let src_ffi = "fn ok(a: u8): u8 { return a }\nextern fn c_helper(x: int): int\n";
+    let res_ffi = inspect_hardware_external_diagnostics(dir.path(), src_ffi);
+    assert!(
+        res_ffi
+            .external_modules
+            .contains(&ExternalModuleKind::CExternFfi)
+    );
+    assert!(
+        res_ffi
+            .diagnostics
+            .iter()
+            .any(|d| d.code == "HDL006" && d.line == 1 && d.symbol == "c_helper"),
+        "expected HDL006 on line 1 for extern fn c_helper: {:?}",
+        res_ffi.diagnostics
+    );
+
+    // 3. FPGA + hw/ips/*.toml SystemVerilog IP -> recognized as SystemVerilogIp with 0 errors.
+    let src_clean = "use `std/bits`\nfn top(a: u8): u8 { return a }\n";
+    let res_clean = inspect_hardware_external_diagnostics(dir.path(), src_clean);
+    assert!(
+        res_clean.diagnostics.is_empty(),
+        "clean synthesizable FPGA source with hw/ips/*.toml must emit 0 errors: {:?}",
+        res_clean.diagnostics
+    );
+    assert!(
+        res_clean
+            .external_modules
+            .contains(&ExternalModuleKind::SystemVerilogIp {
+                top_module: "uart_tx".to_owned(),
+                clock_domains: vec!["clk_sys".to_owned(), "clk_io".to_owned()],
+            })
+    );
+}
+
+#[test]
+fn lsp_mcu_target_flags_extern_without_stack_bytes_and_hosted_imports() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    fs::create_dir_all(dir.path().join("boards")).expect("boards");
+    fs::write(
+        dir.path().join("boards").join("stm32f4.toml"),
+        "name = \"stm32f407\"\narch = \"thumbv7em\"\n",
+    )
+    .expect("mcu board toml");
+
+    let src_bad = "use `std/http`\nextern fn hal_spi(x: u32): u32\n";
+    let res_bad = inspect_hardware_external_diagnostics(dir.path(), src_bad);
+    assert!(
+        res_bad
+            .external_modules
+            .contains(&ExternalModuleKind::CExternFfi)
+    );
+    assert!(
+        res_bad
+            .diagnostics
+            .iter()
+            .any(|d| d.code == "MCU002" && d.line == 0 && d.symbol == "std/http"),
+        "expected MCU002 on line 0 for std/http: {:?}",
+        res_bad.diagnostics
+    );
+    assert!(
+        res_bad
+            .diagnostics
+            .iter()
+            .any(|d| d.code == "MCU001" && d.line == 1 && d.symbol == "hal_spi"),
+        "expected MCU001 on line 1 for extern fn lacking @stack_bytes: {:?}",
+        res_bad.diagnostics
+    );
+
+    let src_ok = "@stack_bytes(256)\nextern fn hal_spi(x: u32): u32\n";
+    let res_ok = inspect_hardware_external_diagnostics(dir.path(), src_ok);
+    assert!(
+        res_ok.diagnostics.is_empty(),
+        "MCU extern fn with @stack_bytes(256) must emit 0 errors: {:?}",
+        res_ok.diagnostics
     );
 }

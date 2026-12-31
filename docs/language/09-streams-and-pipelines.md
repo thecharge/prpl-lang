@@ -1,6 +1,7 @@
 # Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers
 A `: yield T` function is a lazy generator that produces one item at a time.
 Chain streams with `|>` (`filter`, `map`, `take`) so memory stays O(1).
+> **Why PRPL does this:** Lazy generators and streaming writers process huge logs in bounded RAM without buffering entire files.
 ## True Streaming Validated File Writers
 Stream validated rows directly to disk without buffering the whole file in RAM:
 `write_csv`, `write_psv`, `write_tsv`, `write_json`, and `write_jsonl`.
@@ -10,8 +11,10 @@ Unvalidated JSON lines fail `as EventRow`. Use `or skip` to count and bypass mal
 1. Open `data/events.jsonl` lazily with `read_lines(path)`.
 2. Decode and validate each line with `json.decode(line)` and `as EventRow`.
 3. Stream a typed summary record to disk with `write_jsonl` inside a temporary directory.
+Try it live: [Open in Browser IDE](https://prpl.sndv.xyz/ide/#code=Zm4gZXZlbnMobjogaW50KTogeWllbGQgaW50IHsgZm9yIGkgaW4gMC4ubiB7IGlmIGkgJSAyID09IDAgeyB5aWVsZCBpIH0gfSB9CmxldCB0b3AgPSBldmVucygyMCkgfD4gZmlsdGVyKHggPT4geCA-IDQpIHw-IG1hcCh4ID0-IHggKiAxMCkgfD4gdGFrZSg0KSB8PiBjb2xsZWN0KCkKYXNzZXJ0KHRvcCA9PSBbNjAsIDgwLCAxMDAsIDEyMF0pCnByaW50KHRvcCkK&level=2).
 ## Exercise
 Change `take(3)` to `take(4)` on `even_numbers(20)` and assert `[60, 80, 100, 120]`.
+<details><summary>Show solution</summary> Replace `take(3)` with `take(4)` and assert `[60, 80, 100, 120]`.</details>
 
 ```prpl
 use `std/map`

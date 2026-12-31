@@ -8,14 +8,51 @@ use prpl_constants::graph::{
 };
 use prpl_query::pipeline::strip_trivia;
 use prpl_query::red_green::SymbolFacets;
+use prpl_syntax::ast::{
+    Block, ElseBranch, Expr, ExternDecl, ImportAlias, Item, LambdaBody, OrAction, RecordFieldInit,
+    Stmt, StrPart, import_name,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::Path;
 
+/// LSP diagnostic severity `ERROR` (1).
+pub const LSP_SEVERITY_ERROR: u8 = 1;
+/// LSP diagnostic severity `WARNING` (2).
+pub const LSP_SEVERITY_WARNING: u8 = 2;
 /// LSP diagnostic severity `INFORMATION` (3).
 pub const LSP_SEVERITY_INFORMATION: u8 = 3;
 /// LSP diagnostic severity `HINT` (4).
 pub const LSP_SEVERITY_HINT: u8 = 4;
+
+const SYNTHESIZABLE_STD: &[&str] = &["std/bits", "std/fixed", "std/math", "std/array"];
+const HOSTED_STD_MODULES: &[&str] = &["std/http", "std/net", "std/fs", "std/os"];
+const HOSTED_CALL_RECEIVERS: &[&str] = &["http", "net", "fs", "os"];
+
+/// Distinction between C FFI (`extern fn`) and external `SystemVerilog` IP cores (`hw/ips/*.toml`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub enum ExternalModuleKind {
+    /// External C FFI declaration (`extern fn ...`) valid for hosted or MCU targets only.
+    CExternFfi,
+    /// External `SystemVerilog` RTL IP core declared in `hw/ips/*.toml`.
+    SystemVerilogIp {
+        /// Top-level `SystemVerilog` module name.
+        top_module: String,
+        /// Clock domains declared by the IP manifest.
+        clock_domains: Vec<String>,
+    },
+}
+
+/// Workspace-aware hardware capability and external-module inspection result.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct HardwareExternalInspection {
+    /// External modules recognized across `hw/ips/*.toml` and PRPL `extern fn` declarations.
+    pub external_modules: Vec<ExternalModuleKind>,
+    /// Hardware capability diagnostics (`HDL005`, `HDL006`, `MCU001`, `MCU002`).
+    pub diagnostics: Vec<AdvisoryItem>,
+}
 
 /// Single incremental LSP advisory diagnostic (`ADV001-ADV004`).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -486,6 +523,376 @@ fn collect_body_identifiers(body: &str, out: &mut BTreeSet<String>) {
             if !tok.is_empty() {
                 out.insert(tok.to_string());
             }
+        }
+    }
+}
+
+/// Inspect a workspace and PRPL source for external module classification (`CExternFfi` vs
+/// `SystemVerilogIp`) and target-specific hardware capability diagnostics:
+/// - `hw/ips/*.toml`: recognized as [`ExternalModuleKind::SystemVerilogIp`].
+/// - `hw/boards/*.toml` (FPGA/HDL): emits `HDL005` on hosted `std/*` imports/calls and `HDL006`
+///   on C `extern fn` declarations.
+/// - `boards/*.toml` (Embedded MCU): emits `MCU001` when `extern fn` lacks `@stack_bytes(N)` and
+///   `MCU002` on hosted `std/http`/`std/net`/`std/fs`/`std/os` imports or calls.
+#[must_use]
+pub fn inspect_hardware_external_diagnostics(
+    workspace_root: &Path,
+    source: &str,
+) -> HardwareExternalInspection {
+    let external_modules = scan_hw_ip_manifests(&workspace_root.join("hw").join("ips"));
+    let is_fpga = dir_has_toml_files(&workspace_root.join("hw").join("boards"));
+    let is_mcu = dir_has_toml_files(&workspace_root.join("boards"));
+    let parsed = prpl_syntax::parse(source, "<lsp>");
+
+    let mut inspector = HwExternalInspector {
+        is_fpga,
+        is_mcu,
+        hosted_aliases: BTreeMap::new(),
+        external_modules,
+        diagnostics: Vec::new(),
+    };
+    for item in &parsed.program.items {
+        inspector.visit_item(item);
+    }
+
+    HardwareExternalInspection {
+        external_modules: inspector.external_modules,
+        diagnostics: inspector.diagnostics,
+    }
+}
+
+fn dir_has_toml_files(dir: &Path) -> bool {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return false;
+    };
+    entries
+        .flatten()
+        .any(|e| e.path().extension().and_then(|s| s.to_str()) == Some("toml"))
+}
+
+fn scan_hw_ip_manifests(ips_dir: &Path) -> Vec<ExternalModuleKind> {
+    let Ok(entries) = fs::read_dir(ips_dir) else {
+        return Vec::new();
+    };
+    let mut paths: Vec<_> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("toml"))
+        .collect();
+    paths.sort();
+
+    let mut out = Vec::new();
+    for path in paths {
+        if let Ok(raw) = fs::read_to_string(&path)
+            && let Some(ip) = parse_hw_ip_summary(&raw)
+        {
+            out.push(ip);
+        }
+    }
+    out
+}
+
+fn parse_hw_ip_summary(raw: &str) -> Option<ExternalModuleKind> {
+    let mut top_module = String::new();
+    let mut clock_domains = Vec::new();
+    for line in raw.lines() {
+        let trimmed = line.split('#').next().unwrap_or(line).trim();
+        if let Some(rest) = trimmed.strip_prefix("top_module")
+            && let Some(val) = rest.trim_start().strip_prefix('=')
+        {
+            val.trim().trim_matches('"').clone_into(&mut top_module);
+        } else if let Some(rest) = trimmed.strip_prefix("clock_domains")
+            && let Some(val) = rest.trim_start().strip_prefix('=')
+        {
+            let inner = val.trim().trim_start_matches('[').trim_end_matches(']');
+            clock_domains = inner
+                .split(',')
+                .map(|s| s.trim().trim_matches('"').to_owned())
+                .filter(|s| !s.is_empty())
+                .collect();
+        }
+    }
+    if top_module.is_empty() {
+        None
+    } else {
+        Some(ExternalModuleKind::SystemVerilogIp {
+            top_module,
+            clock_domains,
+        })
+    }
+}
+
+struct HwExternalInspector {
+    is_fpga: bool,
+    is_mcu: bool,
+    hosted_aliases: BTreeMap<String, String>,
+    external_modules: Vec<ExternalModuleKind>,
+    diagnostics: Vec<AdvisoryItem>,
+}
+
+impl HwExternalInspector {
+    fn visit_item(&mut self, item: &Item) {
+        match item {
+            Item::Use {
+                path, alias, line, ..
+            } => self.check_use(path, alias.as_ref(), *line),
+            Item::ExternDecl(ext) => self.check_extern_decl(ext),
+            Item::Export { item: inner, .. } => self.visit_item(inner),
+            Item::FnDecl(func) => self.scan_block(&func.body),
+            Item::ProveDecl(prove) => self.scan_block(&prove.body),
+            Item::Stmt(stmt) => self.scan_stmt(stmt),
+            Item::TypeDecl(_) | Item::EnumDecl(_) | Item::TestDecl(_) => {}
+        }
+    }
+
+    fn check_use(&mut self, path: &str, alias: Option<&ImportAlias>, line: usize) {
+        let is_non_synth_std =
+            (path == "std" || path.starts_with("std/")) && !SYNTHESIZABLE_STD.contains(&path);
+        let is_hosted_std = HOSTED_STD_MODULES.contains(&path);
+        if is_non_synth_std || is_hosted_std {
+            self.hosted_aliases
+                .insert(import_name(path, alias).to_owned(), path.to_owned());
+        }
+        let lsp_line = line.saturating_sub(1);
+        if self.is_fpga && is_non_synth_std {
+            self.diagnostics.push(AdvisoryItem {
+                code: "HDL005".to_owned(),
+                severity: LSP_SEVERITY_ERROR,
+                line: lsp_line,
+                symbol: path.to_owned(),
+                message: format!(
+                    "hosted/OS module `{path}` cannot synthesize to FPGA/ASIC hardware (allowed: {})",
+                    SYNTHESIZABLE_STD.join(", ")
+                ),
+            });
+        }
+        if self.is_mcu && is_hosted_std {
+            self.diagnostics.push(AdvisoryItem {
+                code: "MCU002".to_owned(),
+                severity: LSP_SEVERITY_ERROR,
+                line: lsp_line,
+                symbol: path.to_owned(),
+                message: format!(
+                    "hosted module `{path}` is unavailable on bare-metal MCU targets (boards/*.toml)"
+                ),
+            });
+        }
+    }
+
+    fn check_extern_decl(&mut self, ext: &ExternDecl) {
+        self.external_modules.push(ExternalModuleKind::CExternFfi);
+        let lsp_line = ext.line.saturating_sub(1);
+        if self.is_fpga {
+            self.diagnostics.push(AdvisoryItem {
+                code: "HDL006".to_owned(),
+                severity: LSP_SEVERITY_ERROR,
+                line: lsp_line,
+                symbol: ext.name.clone(),
+                message: format!(
+                    "external C FFI 'extern fn {}' cannot synthesize to FPGA/ASIC hardware; declare external SystemVerilog modules in hw/ips/*.toml instead",
+                    ext.name
+                ),
+            });
+        }
+        if self.is_mcu && !ext.decorators.iter().any(|d| d.name == "stack_bytes") {
+            self.diagnostics.push(AdvisoryItem {
+                code: "MCU001".to_owned(),
+                severity: LSP_SEVERITY_ERROR,
+                line: lsp_line,
+                symbol: ext.name.clone(),
+                message: format!(
+                    "MCU target requires `@stack_bytes(N)` on external C FFI 'extern fn {}'",
+                    ext.name
+                ),
+            });
+        }
+    }
+
+    fn scan_block(&mut self, block: &Block) {
+        for stmt in &block.stmts {
+            self.scan_stmt(stmt);
+        }
+    }
+
+    fn scan_stmt(&mut self, stmt: &Stmt) {
+        match stmt {
+            Stmt::Let { value, .. } | Stmt::Yield { value, .. } => self.scan_expr(value),
+            Stmt::Assign { target, value, .. } => {
+                self.scan_expr(target);
+                self.scan_expr(value);
+            }
+            Stmt::If {
+                cond,
+                then_block,
+                else_branch,
+                ..
+            } => {
+                self.scan_expr(cond);
+                self.scan_block(then_block);
+                if let Some(ElseBranch::Block(b)) = else_branch {
+                    self.scan_block(b);
+                } else if let Some(ElseBranch::ElseIf(next)) = else_branch {
+                    self.scan_stmt(next);
+                }
+            }
+            Stmt::Return { value: Some(e), .. }
+            | Stmt::Exit {
+                message: Some(e), ..
+            }
+            | Stmt::Defer { expr: e, .. }
+            | Stmt::Expr { expr: e, .. } => self.scan_expr(e),
+            Stmt::Return { value: None, .. }
+            | Stmt::Exit { message: None, .. }
+            | Stmt::Skip { .. }
+            | Stmt::Stop { .. } => {}
+        }
+    }
+
+    fn scan_expr(&mut self, expr: &Expr) {
+        if let Expr::Call {
+            callee, args, line, ..
+        } = expr
+        {
+            self.check_hosted_call(callee, *line);
+            self.scan_expr(callee);
+            for (_, arg) in args {
+                self.scan_expr(arg);
+            }
+            return;
+        }
+        self.scan_expr_children(expr);
+    }
+
+    fn check_hosted_call(&mut self, callee: &Expr, line: usize) {
+        if let Expr::Field { value, field, .. } = callee
+            && let Expr::Ident { name, .. } = value.as_ref()
+        {
+            let origin = self.hosted_aliases.get(name).cloned().or_else(|| {
+                HOSTED_CALL_RECEIVERS
+                    .contains(&name.as_str())
+                    .then(|| format!("std/{name}"))
+            });
+            let Some(module_path) = origin else {
+                return;
+            };
+            let sym = format!("{name}.{field}");
+            let lsp_line = line.saturating_sub(1);
+            if self.is_fpga {
+                self.diagnostics.push(AdvisoryItem {
+                    code: "HDL005".to_owned(),
+                    severity: LSP_SEVERITY_ERROR,
+                    line: lsp_line,
+                    symbol: sym.clone(),
+                    message: format!(
+                        "hosted/network call `{sym}` (from `{module_path}`) cannot synthesize to FPGA/ASIC hardware"
+                    ),
+                });
+            }
+            if self.is_mcu && HOSTED_STD_MODULES.contains(&module_path.as_str()) {
+                self.diagnostics.push(AdvisoryItem {
+                    code: "MCU002".to_owned(),
+                    severity: LSP_SEVERITY_ERROR,
+                    line: lsp_line,
+                    symbol: sym,
+                    message: format!(
+                        "hosted/network call `{name}.{field}` is unavailable on bare-metal MCU targets"
+                    ),
+                });
+            }
+        }
+    }
+
+    fn scan_expr_children(&mut self, expr: &Expr) {
+        match expr {
+            Expr::Unary { expr: inner, .. }
+            | Expr::As { expr: inner, .. }
+            | Expr::Is { expr: inner, .. }
+            | Expr::Field { value: inner, .. } => self.scan_expr(inner),
+            Expr::Binary { left, right, .. }
+            | Expr::Range {
+                start: left,
+                end: right,
+                ..
+            }
+            | Expr::Pipe { left, right, .. } => {
+                self.scan_expr(left);
+                self.scan_expr(right);
+            }
+            Expr::Ternary {
+                cond,
+                then_expr,
+                else_expr,
+                ..
+            } => {
+                self.scan_expr(cond);
+                self.scan_expr(then_expr);
+                self.scan_expr(else_expr);
+            }
+            Expr::Or { left, action, .. } => {
+                self.scan_expr(left);
+                if let OrAction::Default(e) | OrAction::Return(Some(e)) | OrAction::Exit(Some(e)) =
+                    action
+                {
+                    self.scan_expr(e);
+                }
+            }
+            other => self.scan_expr_collection_children(other),
+        }
+    }
+
+    fn scan_expr_collection_children(&mut self, expr: &Expr) {
+        match expr {
+            Expr::List { items, .. } => {
+                for (_, item) in items {
+                    self.scan_expr(item);
+                }
+            }
+            Expr::Record { fields, .. } => {
+                for f in fields {
+                    match f {
+                        RecordFieldInit::Spread(e) | RecordFieldInit::Field { value: e, .. } => {
+                            self.scan_expr(e);
+                        }
+                    }
+                }
+            }
+            Expr::Index { value, indices, .. } => {
+                self.scan_expr(value);
+                for idx in indices {
+                    for e in idx.expressions() {
+                        self.scan_expr(e);
+                    }
+                }
+            }
+            Expr::Lambda { body, .. } => match body {
+                LambdaBody::Expr(e) => self.scan_expr(e),
+                LambdaBody::Block(b) => self.scan_block(b),
+            },
+            Expr::For { body, .. } => self.scan_block(body),
+            Expr::Str { parts, .. } => {
+                for part in parts {
+                    if let StrPart::Interp(e) = part {
+                        self.scan_expr(e);
+                    }
+                }
+            }
+            Expr::Int { .. }
+            | Expr::WideInt { .. }
+            | Expr::Float { .. }
+            | Expr::Decimal { .. }
+            | Expr::Bool { .. }
+            | Expr::Null { .. }
+            | Expr::Ident { .. }
+            | Expr::Unary { .. }
+            | Expr::Binary { .. }
+            | Expr::Ternary { .. }
+            | Expr::Range { .. }
+            | Expr::As { .. }
+            | Expr::Is { .. }
+            | Expr::Or { .. }
+            | Expr::Pipe { .. }
+            | Expr::Call { .. }
+            | Expr::Field { .. } => {}
         }
     }
 }

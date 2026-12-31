@@ -1,0 +1,13 @@
+use `std/mem`
+
+export fn main(args: text[]) {
+    let iters = 50000
+    mem.limit(32<MB>) {
+        let stats = run_shared_table(iters)
+        let ops = stats[0] + stats[1]
+        assert(ops == iters * 8, `exact shared-table ops`)
+        assert(stats[4] == 16, `all 16 shared slots non-zero`)
+        print(`W4_SHARED threads=8 ops={ops} reads={stats[0]} writes={stats[1]} hits={stats[2]} p99_ns={stats[3]}`)
+        return true
+    } or exit `memory limit exceeded`
+}

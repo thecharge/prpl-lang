@@ -270,3 +270,83 @@ fn infers_bit_widths_fsm_memory_and_rejects_hosted_stdlib() {
         prpl_backend_hdl::MemoryResource::BlockRam
     );
 }
+
+#[test]
+fn strict_allowlist_hdl005_rejects_http_fetch_and_aliased_hosted_calls() {
+    let http_src = r"
+use `std/http`
+fn poll_api(x: u8): u8 {
+    let _resp = http.fetch(`https://example.com`)
+    return x
+}
+";
+    let err = prpl_backend_hdl::emit_from_prpl_source("bad_http", http_src, None, 8)
+        .expect_err("std/http + http.fetch must fail closed with HDL005");
+    assert!(
+        err.iter().any(|d| d.code == "HDL005"
+            && d.message.contains("std/http")
+            && d.message.contains("std/bits")),
+        "expected HDL005 naming std/http and allowed synthesizable modules, got: {err:?}"
+    );
+
+    let aliased_src = r"
+use `std/http` as web
+fn poll_alias(x: u8): u8 {
+    let _resp = web.fetch(`https://example.com`)
+    return x
+}
+";
+    let err_alias = prpl_backend_hdl::emit_from_prpl_source("bad_alias", aliased_src, None, 8)
+        .expect_err("aliased web.fetch must fail closed with HDL005");
+    assert!(
+        err_alias.iter().any(|d| d.code == "HDL005"
+            && d.message.contains("hosted/network call")
+            && d.message.contains("fetch")),
+        "expected HDL005 detecting aliased web.fetch call, got: {err_alias:?}"
+    );
+
+    let non_allowlisted = "use `std/json`\nfn f(x: u8): u8 { return x }\n";
+    let err_json = prpl_backend_hdl::emit_from_prpl_source("bad_json", non_allowlisted, None, 8)
+        .expect_err("any std/* outside SYNTHESIZABLE allowlist must fail closed with HDL005");
+    assert!(
+        err_json
+            .iter()
+            .any(|d| d.code == "HDL005" && d.message.contains("std/json")),
+        "diags: {err_json:?}"
+    );
+}
+
+#[test]
+fn c_extern_fn_rejected_hdl006_while_hw_ip_toml_succeeds_with_cdc() {
+    let c_ffi_src = r"
+extern fn c_helper(x: int): int
+fn top(a: u8): u8 { return a }
+";
+    let err = prpl_backend_hdl::emit_from_prpl_source("bad_ffi", c_ffi_src, None, 8)
+        .expect_err("C extern fn must fail closed in FPGA/ASIC backend");
+    let expected_msg = "external C FFI 'extern fn c_helper' cannot synthesize to FPGA/ASIC hardware; declare external SystemVerilog modules in hw/ips/*.toml instead";
+    assert!(
+        err.iter()
+            .any(|d| d.code == "HDL006" && d.message == expected_msg),
+        "expected exact HDL006 diagnostic, got: {err:?}"
+    );
+
+    // Positive control: external SystemVerilog IP declared via hw/ips/*.toml with CDC domains.
+    let ip = load_hw_ip_toml(
+        "name = \"spi_bridge\"\nversion = \"1.2.0\"\ntop_module = \"spi_cdc_top\"\nclock_domains = [\"clk_a\", \"clk_b\"]\nsources = [\"rtl/spi_cdc_top.sv\"]\n",
+    )
+    .expect("valid hw/ips/*.toml manifest");
+    assert_eq!(ip.top_module, "spi_cdc_top");
+    assert_eq!(ip.clock_domains, vec!["clk_a", "clk_b"]);
+
+    let module = base_counter_module();
+    let bundle = compile_hdl_module(&module, None, 12)
+        .expect("HDL module paired with external SV IP CDC domains must compile cleanly");
+    for dom in &ip.clock_domains {
+        assert!(
+            bundle.clock_domains.contains(dom),
+            "expected CDC domain `{dom}` tracked in bundle: {:?}",
+            bundle.clock_domains
+        );
+    }
+}

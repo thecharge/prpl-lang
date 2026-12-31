@@ -1,6 +1,7 @@
 # Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps
 PRPL has no hidden exceptions and no silent null crashes.
 Handle fallible values at the call site with `or`, `or return`, or `or exit`.
+> **Why PRPL does this:** Explicit error propagation makes every failure path visible in code review and static analysis.
 ## Common Errors
 Putting a literal inside `Enum.Variant(...)` in an `if x is ...` check fails parsing.
 Bind a variable name like `if outcome is ParseOutcome.Ready(v)` and test `v` inside the block.
@@ -8,8 +9,10 @@ Bind a variable name like `if outcome is ParseOutcome.Ready(v)` and test `v` ins
 1. Return a closed `enum` (`ParseOutcome`) from a config parser.
 2. Narrow both `Ready(v)` and `Missing(reason)` branches explicitly.
 3. Map `Role` keys in `std/map` and default unknown roles with `or`.
+Try it live: [Open in Browser IDE](https://prpl.sndv.xyz/ide/#code=dXNlIGBzdGQvbWFwYAplbnVtIFJvbGUgeyBBZG1pbiwgRWRpdG9yLCBWaWV3ZXIgfQpsZXQgcGVybXMgPSBtYXAubmV3KCkgfD4gbWFwLnNldChgZWRpdG9yYCwgYHdyaXRlLWRyYWZ0YCkKYXNzZXJ0KChtYXAuZ2V0KHBlcm1zLCBgZWRpdG9yYCkgb3IgYG5vbmVgKSA9PSBgd3JpdGUtZHJhZnRgKQpwcmludChgb2tgKQo&level=1).
 ## Exercise
 Add a `Role.Editor` entry with `write-draft` and assert that lookup returns it.
+<details><summary>Show solution</summary> `let perms2 = map.set(perms, role_key(Role.Editor), `write-draft`); assert((map.get(perms2, role_key(Role.Editor)) or `none`) == `write-draft`)`</details>
 
 ```prpl
 use `std/map`

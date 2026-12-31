@@ -72,6 +72,7 @@
 <li><a href="../dev/EMBEDDED_ECOSYSTEM_VISION.html">PRPL Production Embedded Ecosystem and Chip-Assurance Vision</a></li>
 <li><a href="../dev/LOCAL_SETUP.html">Local Development Setup</a></li>
 <li><a href="../dev/REGEX_ENGINE_RESEARCH.html">Regular expressions in PRPL</a></li>
+<li><a href="../dev/VISIBILITY_AND_ECOSYSTEM_TRACKER.html">PRPL Visibility and Ecosystem Tracker</a></li>
 <li><a href="../dev/WORKFLOW.html">Local Development Workflow</a></li>
 <li><a href="../dev/feature-tests.html">Language feature tests</a></li>
 <li><a href="../dev/formal-checks.html">What the formal checks cover</a></li>
@@ -156,9 +157,9 @@
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="../guides/design-system-and-tui.html">TUI and Unified Design System Guide</a></li>
+<li><a href="../guides/design-system-and-tui.html">Design System and TUI Guide</a></li>
 <li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
-<li><a href="../guides/editor-and-ide-setup.html">Installation, Editor, Browser IDE, and AI Agent Setup</a></li>
+<li><a href="../guides/editor-and-ide-setup.html">Editor, IDE, Browser IDE, and AI Agent Setup</a></li>
 <li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
 <li><a href="../guides/embedded-and-boards.html">Embedded Microcontrollers and Board Definitions Guide</a></li>
 <li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
@@ -182,8 +183,10 @@
 <li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
 <li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
 <li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/pqc-and-cnsa2.html">Post-Quantum Cryptography and CNSA 2.0 Guide</a></li>
 <li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
 <li><a href="../guides/release-pipeline.html">How the Hypergraph Release Pipeline Works</a></li>
+<li><a href="../guides/safety-manual.html">PRPL Tool Safety Manual</a></li>
 <li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
 <li><a href="../guides/stdlib-cookbook.html">Standard Library Cookbook</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
@@ -220,6 +223,7 @@
 <h1 id="chapter-8-run-independent-work-with-cap">Chapter 8: Run independent work with <code>cap</code></h1><nav aria-label="Chapter navigation" class="chapter-steps"><a href="00-levels-and-grammar.html" title="Language Levels (`--level 0/1/2/3`) and Core Grammar" aria-label="Language Levels (`--level 0/1/2/3`) and Core Grammar">00</a><a href="01-hello-and-install.html" title="Chapter 1: Install and Hello World" aria-label="Chapter 1: Install and Hello World">01</a><a href="02-bindings-and-math.html" title="Chapter 2: Variables, Functions, Operators, and Checked Math" aria-label="Chapter 2: Variables, Functions, Operators, and Checked Math">02</a><a href="02a-permission-flags.html" title="Check file permissions" aria-label="Check file permissions">02a</a><a href="03-strings-and-text.html" title="Chapter 3: Unified Backtick Strings" aria-label="Chapter 3: Unified Backtick Strings">03</a><a href="04-slices-and-destructuring.html" title="Chapter 4: Lists, Slices, Spreads, Records, and Destructuring" aria-label="Chapter 4: Lists, Slices, Spreads, Records, and Destructuring">04</a><a href="04a-repair-readings.html" title="Repair one bad reading" aria-label="Repair one bad reading">04a</a><a href="05-schemas-and-validation.html" title="Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation" aria-label="Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation">05</a><a href="05a-counter-keys.html" title="Choose keys for a report" aria-label="Choose keys for a report">05a</a><a href="06-errors-enums-and-is.html" title="Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps" aria-label="Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps">06</a><a href="07-memory-ring-and-board.html" title="Chapter 7: Zero-GC Memory Backends, `mem.limit`, `Ring`, and `Board`" aria-label="Chapter 7: Zero-GC Memory Backends, `mem.limit`, `Ring`, and `Board`">07</a><a href="07a-import-names.html" title="Give imports local names" aria-label="Give imports local names">07a</a><a href="08-cap-concurrency.html" title="Chapter 8: Run independent work with `cap`" aria-label="Chapter 8: Run independent work with `cap`" aria-current="page">08</a><a href="09-streams-and-pipelines.html" title="Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers" aria-label="Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers">09</a><a href="10-physical-units.html" title="Chapter 10: Physical Units and Native `Decimal` Math" aria-label="Chapter 10: Physical Units and Native `Decimal` Math">10</a><a href="11-proofs-and-targets.html" title="Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets" aria-label="Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets">11</a><a href="12-http-services.html" title="Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI" aria-label="Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI">12</a><a href="13-gpu-kernels.html" title="Chapter 13: GPU Compute Kernels (CUDA, ROCm, SPIR-V, WGSL)" aria-label="Chapter 13: GPU Compute Kernels (CUDA, ROCm, SPIR-V, WGSL)">13</a><a href="14-embedded-mcus.html" title="Chapter 14: Bare-Metal Embedded MCUs and Static Arenas" aria-label="Chapter 14: Bare-Metal Embedded MCUs and Static Arenas">14</a><a href="15-distributed-stages.html" title="Chapter 15: Distributed `@stage`, `@checkpoint`, and Multi-Node Recovery" aria-label="Chapter 15: Distributed `@stage`, `@checkpoint`, and Multi-Node Recovery">15</a><a href="16-native-algorithms.html" title="Chapter 16: Native `std/sort` and `std/search` Algorithms" aria-label="Chapter 16: Native `std/sort` and `std/search` Algorithms">16</a></nav>
 <p>Imagine calculating a square for every number in a list. Each calculation can start before its neighbor finishes.</p>
 <p><code>cap 2</code> lets two workers share the calculations. The output list keeps the original order.</p>
+<blockquote><strong>Why PRPL does this:</strong> Bounded <code>cap</code> loops deliver structured parallelism with deterministic output order and zero thread leaks.</blockquote>
 <p>The cap sets a maximum. A loop with shared effects can still run sequentially.</p>
 <h2 id="keep-the-results-in-order">Keep the results in order</h2>
 <ol>
@@ -246,9 +250,11 @@ PRPL_THREADS=2 PRPL_TRACE_WORKERS=1 ./squares</code></pre></div>
 <h2 id="common-errors">Common Errors</h2>
 <p>Mutating an outer variable inside a <code>cap</code> loop triggers warning <code>W005</code>.</p>
 <p>Yield each worker result instead and aggregate after the loop finishes.</p>
+<p>Try it live: <a href="https://prpl.sndv.xyz/ide/#code=bGV0IGJhdGNoZXMgPSBbWzIwMF0sIFs1MDBdLCBbNDAwXSwgWzUwMCwgNTAyXV0KbGV0IHNjb3JlcyA9IGZvciBiIGluIGJhdGNoZXMgY2FwIDIgeyB5aWVsZCBiLmxlbiB9CmFzc2VydChzY29yZXMubGVuID09IDQpCnByaW50KHNjb3JlcykK&amp;level=2">Open in Browser IDE</a>.</p>
 <h2 id="exercise">Exercise</h2>
 <p>Add a fourth batch <code>[500, 502]</code> and assert the returned scores list has length 4.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Zm4gc2NvcmVfbG9nX2JhdGNoKHZhbHVlczogaW50W10pOiBpbnQgewogICAgbGV0IG11dCByaXNrID0gMAogICAgZm9yIHYgaW4gdmFsdWVzIHsKICAgICAgICBpZiB2ID49IDUwMCB7IHJpc2sgKz0gMTAgfSBlbHNlIGlmIHYgPj0gNDAwIHsgcmlzayArPSAyIH0KICAgIH0KICAgIHJldHVybiByaXNrCn0KCnRlc3QgYEJvdW5kZWQgUGFyYWxsZWwgTG9vcHMgd2l0aCBjYXBgIHsKICAgIGxldCBiYXRjaGVzID0gW1syMDAsIDIwNCwgNDA0XSwgWzIwMCwgNTAwLCA1MDNdLCBbNDAwLCA0MDEsIDIwMF1dCiAgICBsZXQgc2NvcmVzID0gZm9yIGJhdGNoIGluIGJhdGNoZXMgY2FwIDIgewogICAgICAgIHlpZWxkIHNjb3JlX2xvZ19iYXRjaChiYXRjaCkKICAgIH0KICAgIGxldCB0b3RhbF9yaXNrID0gc2NvcmVzLnN1bSgpCiAgICBhc3NlcnQoc2NvcmVzID09IFsyLCAyMCwgNF0sIGBkZXRlcm1pbmlzdGljIHBhcmFsbGVsIGNhcCBsb29wIHByZXNlcnZlcyBvcmRlcmApCiAgICBhc3NlcnQodG90YWxfcmlzayA9PSAyNiwgYGFnZ3JlZ2F0ZWQgYmF0Y2ggcmlzayBtYXRjaGVzIHN1bWApCiAgICBwcmludChgc2NvcmVzPXtzY29yZXN9IHRvdGFsX3Jpc2s9e3RvdGFsX3Jpc2t9YCkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> score_log_batch(values: <span class="tok-ty">int</span>[]): <span class="tok-ty">int</span> {
+<p>&lt;details&gt;&lt;summary&gt;Show solution&lt;/summary&gt; <code>let batches4 = [[200, 204, 404], [200, 500, 503], [400, 401, 200], [500, 502]]</code>&lt;/details&gt;</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Zm4gc2NvcmVfbG9nX2JhdGNoKHZhbHVlczogaW50W10pOiBpbnQgewogICAgbGV0IG11dCByaXNrID0gMAogICAgZm9yIHYgaW4gdmFsdWVzIHsKICAgICAgICBpZiB2ID49IDUwMCB7IHJpc2sgKz0gMTAgfSBlbHNlIGlmIHYgPj0gNDAwIHsgcmlzayArPSAyIH0KICAgIH0KICAgIHJldHVybiByaXNrCn0KCnRlc3QgYEJvdW5kZWQgUGFyYWxsZWwgTG9vcHMgd2l0aCBjYXBgIHsKICAgIGxldCBiYXRjaGVzID0gW1syMDAsIDIwNCwgNDA0XSwgWzIwMCwgNTAwLCA1MDNdLCBbNDAwLCA0MDEsIDIwMF1dCiAgICBsZXQgc2NvcmVzID0gZm9yIGJhdGNoIGluIGJhdGNoZXMgY2FwIDIgewogICAgICAgIHlpZWxkIHNjb3JlX2xvZ19iYXRjaChiYXRjaCkKICAgIH0KICAgIGxldCB0b3RhbF9yaXNrID0gc2NvcmVzLnN1bSgpCiAgICBsZXQgbWF4X2JhdGNoID0gc2NvcmVzWzFdCiAgICBhc3NlcnQoc2NvcmVzLmxlbiA9PSAzICYmIHNjb3JlcyA9PSBbMiwgMjAsIDRdLCBgZGV0ZXJtaW5pc3RpYyBwYXJhbGxlbCBjYXAgbG9vcCBwcmVzZXJ2ZXMgb3JkZXJgKQogICAgYXNzZXJ0KHRvdGFsX3Jpc2sgPT0gMjYgJiYgbWF4X2JhdGNoID09IDIwLCBgYWdncmVnYXRlZCBiYXRjaCByaXNrIG1hdGNoZXMgc3VtYCkKICAgIHByaW50KGBzY29yZXM9e3Njb3Jlc30gdG90YWxfcmlzaz17dG90YWxfcmlza31gKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> score_log_batch(values: <span class="tok-ty">int</span>[]): <span class="tok-ty">int</span> {
     <span class="tok-kw">let</span> <span class="tok-kw">mut</span> risk <span class="tok-op">=</span> <span class="tok-num">0</span>
     <span class="tok-kw">for</span> v <span class="tok-kw">in</span> values {
         <span class="tok-kw">if</span> v <span class="tok-op">&gt;=</span> <span class="tok-num">500</span> { risk <span class="tok-op">+</span><span class="tok-op">=</span> <span class="tok-num">10</span> } <span class="tok-kw">else</span> <span class="tok-kw">if</span> v <span class="tok-op">&gt;=</span> <span class="tok-num">400</span> { risk <span class="tok-op">+</span><span class="tok-op">=</span> <span class="tok-num">2</span> }
@@ -262,13 +268,14 @@ PRPL_THREADS=2 PRPL_TRACE_WORKERS=1 ./squares</code></pre></div>
         <span class="tok-kw">yield</span> score_log_batch(batch)
     }
     <span class="tok-kw">let</span> total_risk <span class="tok-op">=</span> scores.<span class="tok-bi">sum</span>()
-    <span class="tok-bi">assert</span>(scores <span class="tok-op">==</span> [<span class="tok-num">2</span>, <span class="tok-num">20</span>, <span class="tok-num">4</span>], <span class="tok-str">`deterministic parallel cap loop preserves order`</span>)
-    <span class="tok-bi">assert</span>(total_risk <span class="tok-op">==</span> <span class="tok-num">26</span>, <span class="tok-str">`aggregated batch risk matches sum`</span>)
+    <span class="tok-kw">let</span> max_batch <span class="tok-op">=</span> scores[<span class="tok-num">1</span>]
+    <span class="tok-bi">assert</span>(scores.len <span class="tok-op">==</span> <span class="tok-num">3</span> <span class="tok-op">&amp;&amp;</span> scores <span class="tok-op">==</span> [<span class="tok-num">2</span>, <span class="tok-num">20</span>, <span class="tok-num">4</span>], <span class="tok-str">`deterministic parallel cap loop preserves order`</span>)
+    <span class="tok-bi">assert</span>(total_risk <span class="tok-op">==</span> <span class="tok-num">26</span> <span class="tok-op">&amp;&amp;</span> max_batch <span class="tok-op">==</span> <span class="tok-num">20</span>, <span class="tok-str">`aggregated batch risk matches sum`</span>)
     <span class="tok-bi">print</span>(<span class="tok-str">`scores=<span class="tok-interp">{scores}</span> total_risk=<span class="tok-interp">{total_risk}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">scores=[2, 20, 4] total_risk=26</code></pre></div>
-<p>Verified test: <code>Bounded Parallel Loops with cap</code> (<code>af5c3250679a</code>).</p>
+<p>Verified test: <code>Bounded Parallel Loops with cap</code> (<code>feee53d7c2fb</code>).</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/07a-import-names.html"><span class="dir">← Previous</span><span class="title">Give imports local names</span></a><a class="next" href="../language/09-streams-and-pipelines.html"><span class="dir">Next →</span><span class="title">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</span></a></nav>
       <footer class="site-footer">
         <div>PRPL v1.0.0-alpha.8.8 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.8" target="_blank" rel="noopener">Releases</a> · MIT License</div>

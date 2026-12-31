@@ -20,17 +20,21 @@ Use one codebase for host simulation, QEMU parity checks, stack budget proofs, a
 
 See individual board notes in `docs/guides/mcu-*.md` and [Chapter 14: Bare-Metal Embedded MCUs](../language/14-embedded-mcus.md).
 
-## Drop-in `boards/*.toml` definitions
+## Pluggable `boards/*.toml` definitions
 
-PRPL separates board wiring from application code using declarative `boards/*.toml` manifests.
+PRPL separates board wiring from application code using declarative board manifests.
 Inspect any board definition directly from the CLI before compiling:
 
 ```bash
-prpl config --board boards/st/stm32f4.toml
-prpl config --json --board boards/wch/ch32v003.toml
+prpl config --board boards/stm32f4_nucleo.toml
+prpl config --board boards/raspberrypi/rp2040.toml
+prpl config --board boards/raspberrypi/rp2350.toml
+prpl config --board boards/nordic/nrf52840.toml
+prpl config --board boards/esp32c6_devkitc1.toml
+prpl config --json --board boards/ch32v003_evt.toml
 ```
 
-A custom board manifest declares MCU, architecture, clock speed, flash/RAM limits, stack size, pins, and named ports:
+A custom board manifest declares MCU, architecture, clock speed, flash/RAM limits, `stack_bytes`, pins, and named ports:
 
 ```toml
 [board]
@@ -75,7 +79,7 @@ exec = false
 ## Vendor registers with CMSIS-SVD
 
 Import chip-vendor CMSIS-SVD XML files to map peripheral base addresses and bitfield masks without manual typos.
-Keep generated register constants in a dedicated board header and check pin assignments with `prpl config --board`.
+Keep generated register constants in a dedicated board header and validate pin maps with `prpl config --board`.
 Never scatter raw magic addresses inside control loops.
 
 ## Volatile MMIO, DMA alignment, and wire codecs
@@ -87,7 +91,7 @@ Size DMA buffers and static pools deterministically using [`std/ram`](../std/ram
 - `ram.pool_layout(block_size, count, align)` computes total slab bytes and stride.
 - `ram.dma_checksum(payload_hex)` checks DMA transfer integrity before processing frames.
 
-Pair `std/ram` with freestanding-compatible protocol codecs: [`std/bits`](../std/bits.md), [`std/hid`](../std/hid.md), [`std/usb`](../std/usb.md), [`std/sdio`](../std/sdio.md), [`std/ble`](../std/ble.md), and [`std/wifi`](../std/wifi.md).
+Pair `std/ram` with freestanding-compatible codecs: [`std/bits`](../std/bits.md), [`std/hid`](../std/hid.md), [`std/usb`](../std/usb.md), [`std/sdio`](../std/sdio.md), [`std/ble`](../std/ble.md), and [`std/wifi`](../std/wifi.md).
 
 ## End-to-end bounded controller example
 
@@ -132,11 +136,19 @@ prpl check --level 3 motor_ctrl.prpl
 prpl test --vm --level 3 motor_ctrl.prpl
 ```
 
-## Static stack budgets, WCET, and `chip-assurance.json`
+## Static stack budgets, `@stack_bytes(N)`, WCET, and `chip-assurance.json`
 
 Freestanding builds forbid unbounded recursion and dynamic heap growth.
-The C11 embedded backend measures worst-case call-graph stack frames using GCC/Clang `-fstack-usage` output.
-It aligns every function frame to the target ABI boundary and checks the sum against `stack_bytes`.
+The C11 embedded backend measures worst-case call-graph stack frames using GCC or Clang `-fstack-usage` (`.su`) output.
+It aligns every frame to the target ABI boundary and checks the sum against `stack_bytes`.
+
+Every freestanding `extern fn` must declare an explicit `@stack_bytes(N)` annotation.
+The compiler merges those bounds with cross-TU `.su` records and fails closed if any `extern fn` omits `@stack_bytes(N)`.
+
+```prpl
+@stack_bytes(64)
+extern fn hal_uart_write_byte(byte: int): int
+```
 
 Record formal bounds alongside stack checks using Z3 `prove` blocks:
 
@@ -149,7 +161,7 @@ prove `clamp_pwm stays inside hardware timer range` {
 ```
 
 Run `prpl prove motor_ctrl.prpl` to discharge integer range proofs mathematically before flashing.
-Release builds emit `chip-assurance.json` receipts capturing target arch, stack bytes, and proof pass status.
+Release and CI builds emit `chip-assurance.json` receipts capturing target arch, stack bytes, and proof pass status.
 
 ## Cross-compiling and QEMU parity checks
 
@@ -157,12 +169,20 @@ Compile freestanding object files directly with `--mcu`:
 
 ```bash
 prpl build --mcu stm32f4 --optimize motor_ctrl.prpl -o motor_stm32f4.o
-prpl build --mcu ch32v003 --optimize motor_ctrl.prpl -o motor_ch32v003.o
-prpl build --mcu esp32c3 --optimize motor_ctrl.prpl -o motor_esp32c3.o
 prpl build --mcu rp2040 --optimize motor_ctrl.prpl -o motor_rp2040.o
+prpl build --mcu rp2350 --optimize motor_ctrl.prpl -o motor_rp2350.o
+prpl build --mcu nrf52840 --optimize motor_ctrl.prpl -o motor_nrf52840.o
+prpl build --mcu esp32c6 --optimize motor_ctrl.prpl -o motor_esp32c6.o
+prpl build --mcu ch32v003 --optimize motor_ctrl.prpl -o motor_ch32v003.o
 ```
 
-Check bit-for-bit parity between host native execution and QEMU user-mode or system emulation:
+Run the automated QEMU system-mode verification suite to emit `chip-assurance.json`:
+
+```bash
+bash scripts/verify_embedded_qemu.sh
+```
+
+Check bit-for-bit parity between host native execution and QEMU user-mode emulation:
 
 ```bash
 prpl build --optimize motor_ctrl.prpl -o motor_host
@@ -181,11 +201,12 @@ Link the compiled `.o` file with your board startup script and flash with standa
 | :--- | :--- | :--- |
 | ARM Cortex-M (`stm32f4`, `stm32h7`, `rp2040`, `rp2350`, `nrf52840`) | `probe-rs` | `probe-rs run --chip STM32F407VGTx firmware.elf` |
 | ARM Cortex-M (SWD/JTAG) | `openocd` | `openocd -f interface/stlink.cfg -f target/stm32f4x.cfg -c "program firmware.elf verify reset exit"` |
-| Espressif RISC-V (`esp32c3`, `esp32c6`) | `esptool.py` | `esptool.py --chip esp32c3 write_flash 0x0 firmware.bin` |
+| Espressif RISC-V (`esp32c3`, `esp32c6`) | `esptool.py` | `esptool.py --chip esp32c6 write_flash 0x0 firmware.bin` |
 | WCH RISC-V (`ch32v003`, `ch32v307`) | `wlink` | `wlink flash firmware.bin` |
 
 ## Troubleshooting
 
 - **Stack overflow rejected at build time:** Lower local array sizes or increase `stack_bytes` after auditing ISR depth.
+- **Missing `@stack_bytes(N)` on `extern fn`:** Measure the C helper with `-fstack-usage` and annotate its exact bound.
 - **Unsupported `std/*` module error:** Check the `Embedded` column in the [Standard Library Index](../std/index.md).
 - **Unexpected RAM growth:** Set `preferred = "slab"` and `spill_policy = "deny"` in `pkg.toml`. Wrap hot paths in `mem.limit(...)`.

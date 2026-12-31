@@ -1,5 +1,6 @@
 # Chapter 16: Native `std/sort` and `std/search` Algorithms
 Use cache-friendly sorting and searching compiled directly to native C11 and LLVM SIMD loops.
+> **Why PRPL does this:** Built-in radix sort and Eytzinger search deliver predictable cache-line performance without manual pointer math.
 ## Built-In Algorithms and Complexity
 | Algorithm | Function | Time Complexity | Best For |
 | :--- | :--- | :--- | :--- |
@@ -7,9 +8,13 @@ Use cache-friendly sorting and searching compiled directly to native C11 and LLV
 | Stable Sort | `sort.stable` | `O(n log n)` | Preserving equal-key order |
 | Top-K / Nth | `sort.topk`, `sort.nth` | `O(n)` average | Latency percentiles and anomaly alerts |
 | Eytzinger Layout | `search.eytzinger_build`, `search.eytzinger` | `O(log n)` | L1-cache-friendly repeated lookups |
+## Common Errors
+Running `search.binary` or `search.eytzinger_build` on an unsorted list returns wrong indices. Sort first with `sort.radix_parallel`.
 Compile with `prpl build --optimize app.prpl -o app` and profile via `prpl profile --native app.prpl`.
+Try it live: [Open in Browser IDE](https://prpl.sndv.xyz/ide/#code=dXNlIGBzdGQvc29ydGAKbGV0IHJhdyA9IFs5MCwgMTAsIDUwLCAzMCwgNzAsIDIwLCA4MCwgNDAsIDYwXQpsZXQgdG9wMiA9IHNvcnQudG9wayhyYXcsIDIpCmFzc2VydCh0b3AyID09IFs5MCwgODBdKQpwcmludCh0b3AyKQo&level=3).
 ## Exercise
 Find the top 2 readings from `raw` with `sort.topk(raw, 2)` and assert `[90, 80]`.
+<details><summary>Show solution</summary> `let top2 = sort.topk(raw, 2); assert(top2 == [90, 80])`</details>
 
 ```prpl
 use `std/sort`

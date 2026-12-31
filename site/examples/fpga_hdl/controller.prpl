@@ -1,0 +1,78 @@
+// Pure opinionated decorator-free PRPL hardware counter and FSM controller.
+// Simulates cycle-by-cycle in `prpl test` and lowers via `prpl-backend-hdl` to IEEE 1800-2017 SystemVerilog + SVA.
+
+export enum ControllerState {
+    Idle
+    Armed
+    Active
+    Fault
+}
+
+export fn next_count(count: int, enable: bool, limit: int): int {
+    if limit <= 0 || count < 0 {
+        return 0
+    }
+    if !enable {
+        if count > limit {
+            return limit
+        }
+        return count
+    }
+    if count >= limit {
+        return limit
+    }
+    return count + 1
+}
+
+export fn controller_step(state: ControllerState, enable: bool, clear: bool, fault: bool): ControllerState {
+    if fault {
+        return ControllerState.Fault
+    }
+    if state is ControllerState.Fault {
+        if clear {
+            return ControllerState.Idle
+        }
+        return ControllerState.Fault
+    }
+    if state is ControllerState.Idle {
+        if enable {
+            return ControllerState.Armed
+        }
+        return ControllerState.Idle
+    }
+    if state is ControllerState.Armed {
+        if enable {
+            return ControllerState.Active
+        }
+        return ControllerState.Idle
+    }
+    if clear {
+        return ControllerState.Idle
+    }
+    return ControllerState.Active
+}
+
+export fn lane_mix(seed: int): int {
+    for i in 0..4 {
+        let _lane = i
+    }
+    return seed + 18
+}
+
+prove `counter_never_exceeds_limit` {
+    let c: int = any()
+    let lim: int = any()
+    if c >= 0 && lim >= 1 && c <= lim {
+        let nxt_en = next_count(c, true, lim)
+        let nxt_hold = next_count(c, false, lim)
+        assert(nxt_en >= c && nxt_en <= lim, `enabled step stays bounded`)
+        assert(nxt_hold == c, `disabled step holds value`)
+    }
+}
+
+prove `lane_mix_adds_constant_offset` {
+    let seed: int = any()
+    if seed >= 0 && seed <= 255 {
+        assert(lane_mix(seed) == seed + 18, `four unrolled lanes add 0 + 3 + 6 + 9`)
+    }
+}

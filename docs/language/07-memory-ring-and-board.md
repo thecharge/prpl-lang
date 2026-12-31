@@ -1,6 +1,7 @@
 # Chapter 7: Zero-GC Memory Backends, `mem.limit`, `Ring`, and `Board`
 PRPL runs without a tracing garbage collector.
 It pairs deterministic tree or slab arenas with fixed-capacity `Ring<T>` and MVCC `Board<T>`.
+> **Why PRPL does this:** Scoped arenas and fixed-capacity rings guarantee bounded latency with zero stop-the-world GC pauses.
 ## Follow the Telemetry Ring and Metrics Board
 1. Wrap batch aggregation inside `mem.limit(14<MB>)` to enforce a hard memory ceiling.
 2. Inspect live memory usage with `mem.used()` and `mem.peak()`.
@@ -8,10 +9,10 @@ It pairs deterministic tree or slab arenas with fixed-capacity `Ring<T>` and MVC
 4. Publish summary counters to a snapshot-isolated `Board<int>`.
 ## Common Errors
 Exceeding `mem.limit(...)` returns `MemoryError`. Always handle it with `or`.
-
-[Compare four storage engines](../guides/memory-and-cluster.md#replay) with two ring sizes.
+[Compare four storage engines](../guides/memory-and-cluster.md#replay) or [Open in Browser IDE](https://prpl.sndv.xyz/ide/#code=dXNlIGBzdGQvcXVldWVgCmxldCBtdXQgcjogUmluZzxpbnQ-ID0gcXVldWUucmluZygzKQpmb3IgdiBpbiBbMTAsIDIwLCAzMCwgNDAsIDUwXSB7IHF1ZXVlLnB1c2gociwgdikgfQphc3NlcnQocXVldWUuaXRlbXMocikgPT0gWzMwLCA0MCwgNTBdKQpwcmludChxdWV1ZS5pdGVtcyhyKSkK&level=2).
 ## Exercise
 Push `50` into the 3-slot ring and assert that `queue.items(r)` equals `[30, 40, 50]`.
+<details><summary>Show solution</summary> `queue.push(latencies, 50); assert(queue.items(latencies) == [30, 40, 50])`</details>
 
 ```prpl
 use `std/mem`

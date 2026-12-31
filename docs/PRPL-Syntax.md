@@ -13,7 +13,6 @@ let after = readings[3..]
 let fixed = [...before, 30, ...after]
 let report = { values: readings, checked: false }
 let reviewed = { ...report, values: fixed, checked: true }
-
 print(before)
 print(after)
 print(reviewed.values)
@@ -33,7 +32,7 @@ Output:
 50
 ```
 
-Verified test: `Save a corrected report` (`05f76a7994e2`).
+Verified test: `Save a corrected report` (`c79f2ee50789`).
 
 | Expression | Indices | Values |
 | --- | --- | --- |
@@ -721,8 +720,9 @@ test `Bounded Parallel Loops with cap` {
         yield score_log_batch(batch)
     }
     let total_risk = scores.sum()
-    assert(scores == [2, 20, 4], `deterministic parallel cap loop preserves order`)
-    assert(total_risk == 26, `aggregated batch risk matches sum`)
+    let max_batch = scores[1]
+    assert(scores.len == 3 && scores == [2, 20, 4], `deterministic parallel cap loop preserves order`)
+    assert(total_risk == 26 && max_batch == 20, `aggregated batch risk matches sum`)
     print(`scores={scores} total_risk={total_risk}`)
 }
 ```
@@ -733,7 +733,7 @@ Output:
 scores=[2, 20, 4] total_risk=26
 ```
 
-Verified test: `Bounded Parallel Loops with cap` (`af5c3250679a`).
+Verified test: `Bounded Parallel Loops with cap` (`feee53d7c2fb`).
 
 ## 12. Lazy Streams, Pipelines (`|>`), and Streaming Writers
 
@@ -1022,6 +1022,10 @@ Both modules below export `get`. The name before the dot tells you which one run
 Use different names for different imports. If you reuse a name, `E014` points to both declarations.
 
 ```prpl
+use `std/board`
+
+use `std/map`
+
 use `std/map` as limits
 
 use `std/board` as counters
@@ -1033,7 +1037,9 @@ test `Give imports local names` {
     let maximum = limits.get(quota, `west`) or 0
     let used = counters.get(hits, `west`) or 0
     let remaining = maximum - used
-    assert(remaining == 3)
+    let unknown = limits.get(quota, `north`) or 0
+    assert(maximum == 10 && used == 7, `aliased map and board lookups succeed`)
+    assert(remaining == 3 && unknown == 0, `remaining quota and missing default match`)
     print(`west has {remaining} requests left`)
 }
 ```
@@ -1044,7 +1050,7 @@ Output:
 west has 3 requests left
 ```
 
-Verified test: `Give imports local names` (`0503359a3cef`).
+Verified test: `Give imports local names` (`2f3bbbf8e206`).
 
 ### Configure a package
 

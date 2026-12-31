@@ -72,6 +72,7 @@
 <li><a href="../dev/EMBEDDED_ECOSYSTEM_VISION.html">PRPL Production Embedded Ecosystem and Chip-Assurance Vision</a></li>
 <li><a href="../dev/LOCAL_SETUP.html">Local Development Setup</a></li>
 <li><a href="../dev/REGEX_ENGINE_RESEARCH.html">Regular expressions in PRPL</a></li>
+<li><a href="../dev/VISIBILITY_AND_ECOSYSTEM_TRACKER.html">PRPL Visibility and Ecosystem Tracker</a></li>
 <li><a href="../dev/WORKFLOW.html">Local Development Workflow</a></li>
 <li><a href="../dev/feature-tests.html">Language feature tests</a></li>
 <li><a href="../dev/formal-checks.html">What the formal checks cover</a></li>
@@ -156,9 +157,9 @@
 <li><a href="../guides/building-from-source.html" class="active" aria-current="page">Building PRPL From Source</a></li>
 <li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="../guides/design-system-and-tui.html">TUI and Unified Design System Guide</a></li>
+<li><a href="../guides/design-system-and-tui.html">Design System and TUI Guide</a></li>
 <li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
-<li><a href="../guides/editor-and-ide-setup.html">Installation, Editor, Browser IDE, and AI Agent Setup</a></li>
+<li><a href="../guides/editor-and-ide-setup.html">Editor, IDE, Browser IDE, and AI Agent Setup</a></li>
 <li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
 <li><a href="../guides/embedded-and-boards.html">Embedded Microcontrollers and Board Definitions Guide</a></li>
 <li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
@@ -182,8 +183,10 @@
 <li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
 <li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
 <li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/pqc-and-cnsa2.html">Post-Quantum Cryptography and CNSA 2.0 Guide</a></li>
 <li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
 <li><a href="../guides/release-pipeline.html">How the Hypergraph Release Pipeline Works</a></li>
+<li><a href="../guides/safety-manual.html">PRPL Tool Safety Manual</a></li>
 <li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
 <li><a href="../guides/stdlib-cookbook.html">Standard Library Cookbook</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
@@ -220,16 +223,14 @@
 <h1 id="building-prpl-from-source">Building PRPL From Source</h1>
 <p>Which build makes the command-line tools?</p>
 <p>Cargo builds the compiler. The release script uses that compiler to build three Linux tools.</p>
-<figure class="guide-figure" data-diagram="b7ce797735d91f10e465dfbb1b30a161dc14d79fce7a20f11325c75e1b907eb5">
-      <figcaption>Which build creates each tool?</figcaption><div class="mermaid-wrap"><div class="mermaid">flowchart LR
+<div class="mermaid-wrap"><div class="mermaid">flowchart LR
   Repo[&quot;PRPL checkout&quot;] --&gt; Rust[&quot;Cargo builds prpl&quot;]
   Rust --&gt; JQ[&quot;prpl build --level 3 examples/prpl_jq/main.prpl&quot;]
   JQ --&gt; Json[&quot;prpl-jq&quot;]
   Rust --&gt; Grep[&quot;prpl build --level 3 benchmarks/grep_rg/prpl_grep.prpl&quot;]
   Grep --&gt; Search[&quot;prpl-grep&quot;]
   Rust --&gt; Task[&quot;prpl build --level 3 examples/prpl_task/main.prpl&quot;]
-  Task --&gt; Runner[&quot;prpl-task&quot;]</div></div><details><summary>Check the source</summary>
-      <ul><li><code>scripts/package_release.sh</code></li><li><code>scripts/pack_cli_archive.sh</code></li><li><code>examples/prpl_jq/main.prpl</code></li><li><code>examples/prpl_task/main.prpl</code></li><li><code>benchmarks/grep_rg/prpl_grep.prpl</code></li></ul><p>Input revision SHA-256 <code>cf3ffee640fd197a3b268bbc08d826826b81db4370624dd6bf4f47fa657d4339</code></p></details></figure>
+  Task --&gt; Runner[&quot;prpl-task&quot;]</div></div>
 <h2 id="which-tools-do-i-need">Which tools do I need?</h2>
 <p>PRPL separates the compiler host toolchain from compiled user programs.</p>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Artifact</th><th>Linking Model</th><th>Runtime Dependencies</th></tr></thead><tbody><tr><td><code>prpl</code> compiler CLI</td><td>Dynamic ELF on Linux</td><td><code>libc</code>, <code>libm</code>, <code>libgcc_s</code>, <code>libstdc++</code> (for vendored Z3)</td></tr><tr><td><code>prpl build</code> AOT step</td><td>Shells out to C compiler</td><td><code>zig cc</code> (preferred static musl) or <code>gcc</code> / <code>clang</code></td></tr><tr><td>Compiled Linux programs</td><td>Static musl with Zig</td><td>Host GCC or Clang can produce binaries that need shared libraries.</td></tr><tr><td><code>prpl-jq</code>, <code>prpl-grep</code> and <code>prpl-task</code></td><td><strong>100% static musl ELF</strong></td><td><strong>Zero shared libraries</strong></td></tr><tr><td>Browser WASM IDE</td><td>Static <code>site/</code> files</td><td>Any modern browser with WebAssembly</td></tr></tbody></table></div>

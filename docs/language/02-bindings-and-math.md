@@ -2,6 +2,7 @@
 Use `let` for immutable bindings.
 Add `mut` (`let mut port = 443`) only when a value must change.
 End each statement with a newline.
+> **Why PRPL does this:** Immutable defaults and checked integer math stop silent overflow and accidental state mutation.
 ## Operators and Numeric Rules
 1. PRPL never coerces `int` and `float` silently. Convert explicitly when mixing them.
 2. Use `div(a, b)` for integer division because `/` returns a `float` or `decimal`.
@@ -14,10 +15,10 @@ Mixing incompatible types fails with `E005`.
 1. Bind a ranged `TcpPort` and increment it safely within `1..65535`.
 2. Compute channel capacity using binary literals, power, and `div`.
 3. Check every boundary with `assert(...)`.
-
-See the [Language Reference](../PRPL-Syntax.html) for the full precedence table.
+See the [Language Reference](../PRPL-Syntax.html) or [Open in Browser IDE](https://prpl.sndv.xyz/ide/#code=Zm4gYmFuZHdpZHRoKGNoOiBpbnQsIGticHM6IGludCk6IGludCB7IHJldHVybiBjaCAqIGticHMgfQpsZXQgdG90YWwgPSBiYW5kd2lkdGgoOCwgMTI4KQphc3NlcnQodG90YWwgPT0gMTAyNCkKcHJpbnQoYHRvdGFsPXt0b3RhbH1gKQo&level=1).
 ## Exercise
 Compute total bandwidth for 8 channels at 128 kbps and assert `1024`.
+<details><summary>Show solution</summary> `let total = bandwidth_kbps(8, 128); assert(total == 1024)`</details>
 
 ```prpl
 type Port = int(1, 65535, `choose a port`)

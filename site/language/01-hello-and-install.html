@@ -72,6 +72,7 @@
 <li><a href="../dev/EMBEDDED_ECOSYSTEM_VISION.html">PRPL Production Embedded Ecosystem and Chip-Assurance Vision</a></li>
 <li><a href="../dev/LOCAL_SETUP.html">Local Development Setup</a></li>
 <li><a href="../dev/REGEX_ENGINE_RESEARCH.html">Regular expressions in PRPL</a></li>
+<li><a href="../dev/VISIBILITY_AND_ECOSYSTEM_TRACKER.html">PRPL Visibility and Ecosystem Tracker</a></li>
 <li><a href="../dev/WORKFLOW.html">Local Development Workflow</a></li>
 <li><a href="../dev/feature-tests.html">Language feature tests</a></li>
 <li><a href="../dev/formal-checks.html">What the formal checks cover</a></li>
@@ -156,9 +157,9 @@
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="../guides/design-system-and-tui.html">TUI and Unified Design System Guide</a></li>
+<li><a href="../guides/design-system-and-tui.html">Design System and TUI Guide</a></li>
 <li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
-<li><a href="../guides/editor-and-ide-setup.html">Installation, Editor, Browser IDE, and AI Agent Setup</a></li>
+<li><a href="../guides/editor-and-ide-setup.html">Editor, IDE, Browser IDE, and AI Agent Setup</a></li>
 <li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
 <li><a href="../guides/embedded-and-boards.html">Embedded Microcontrollers and Board Definitions Guide</a></li>
 <li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
@@ -182,8 +183,10 @@
 <li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
 <li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
 <li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/pqc-and-cnsa2.html">Post-Quantum Cryptography and CNSA 2.0 Guide</a></li>
 <li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
 <li><a href="../guides/release-pipeline.html">How the Hypergraph Release Pipeline Works</a></li>
+<li><a href="../guides/safety-manual.html">PRPL Tool Safety Manual</a></li>
 <li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
 <li><a href="../guides/stdlib-cookbook.html">Standard Library Cookbook</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
@@ -221,11 +224,15 @@
 <p>Install PRPL with one command, scaffold a project, and run verified tests.</p>
 <div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">bash install.sh &amp;&amp; export PATH=&quot;$HOME/.local/bin:$PATH&quot; &amp;&amp; prpl <span class="tok-op">--version</span>
 <span class="tok-kw">prpl</span> init hello &amp;&amp; prpl run <span class="tok-op">--vm</span> hello/main.prpl &amp;&amp; prpl test <span class="tok-op">--vm</span> hello/main_test.prpl</code></pre></div>
-<p>Double or single quotes fail with <code>E001</code>; use backticks (<code> `Ada` </code>). Start an interactive session with <code>prpl repl</code>.</p>
-<p>See the <a href="../std/index.html">Standard Library Index</a> and <a href="../guides/design-system-and-tui.html">Design System &amp; TUI Guide</a>.</p>
+<blockquote><strong>Why PRPL does this:</strong> One string form and built-in tests remove syntax ambiguity for humans and AI agents.</blockquote>
+<h2 id="common-errors">Common Errors</h2>
+<p>Double or single quotes fail with <code>E001</code>. Use backticks (<code> `Ada` </code>) for all text literals.</p>
+<p>Start an interactive session with <code>prpl repl</code>.</p>
+<p>See the <a href="../std/index.html">Standard Library Index</a>, <a href="../guides/design-system-and-tui.html">Design System and TUI Guide</a>, or <a href="https://prpl.sndv.xyz/ide/#code=Zm4gY3ViZShuOiBpbnQpOiBpbnQgeyByZXR1cm4gbiAqIG4gKiBuIH0KbGV0IG11dCBzdW0gPSAwCmZvciBpIGluIDEuLj00IHsgc3VtICs9IGN1YmUoaSkgfQphc3NlcnQoc3VtID09IDEwMCkKcHJpbnQoYHN1bT17c3VtfWApCg&amp;level=1">Open in Browser IDE</a>.</p>
 <h2 id="exercise">Exercise</h2>
 <p>Write <code>fn cube(n: int): int</code> and assert that cubes of <code>1..=4</code> sum to <code>100</code>.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvdGV4dGAKCmZuIHNxdWFyZShuOiBpbnQpOiBpbnQgeyByZXR1cm4gbiAqIG4gfQoKZm4gZ3JlZXRfYmFubmVyKG5hbWU6IHRleHQsIGNvdW50OiBpbnQpOiB0ZXh0IHsgcmV0dXJuIGBIZWxsbywge25hbWV9ISBQcm9jZXNzZWQge2NvdW50fSBpdGVtcy5gIH0KCnRlc3QgYEhlbGxvIFdvcmxkIGFuZCBGaXJzdCBGdW5jdGlvbmAgewogICAgbGV0IHVzZXJzID0gW2BBZGFgLCBgTGludXNgLCBgR3JhY2VgXQogICAgbGV0IG11dCB0b3RhbF9zcXVhcmVzID0gMAogICAgZm9yIGkgaW4gMS4uNiB7IHRvdGFsX3NxdWFyZXMgKz0gc3F1YXJlKGkpIH0KICAgIGxldCBiYW5uZXIgPSBncmVldF9iYW5uZXIodXNlcnNbMF0sIHVzZXJzLmxlbikKICAgIGFzc2VydCh0b3RhbF9zcXVhcmVzID09IDU1ICYmIGJhbm5lciA9PSBgSGVsbG8sIEFkYSEgUHJvY2Vzc2VkIDMgaXRlbXMuYCwgYHN1bSBvZiBzcXVhcmVzIGFuZCBncmVldGluZ2ApCiAgICBwcmludChge2Jhbm5lcn0gc3VtX29mX3NxdWFyZXM9e3RvdGFsX3NxdWFyZXN9YCkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/text`</span>
+<p>&lt;details&gt;&lt;summary&gt;Show solution&lt;/summary&gt; <code>fn cube(n: int): int { return n * n * n }</code>&lt;/details&gt;</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvdGV4dGAKCmZuIHNxdWFyZShuOiBpbnQpOiBpbnQgeyByZXR1cm4gbiAqIG4gfQoKZm4gZ3JlZXRfYmFubmVyKG5hbWU6IHRleHQsIGNvdW50OiBpbnQpOiB0ZXh0IHsgcmV0dXJuIGBIZWxsbywge25hbWV9ISBQcm9jZXNzZWQge2NvdW50fSBpdGVtcy5gIH0KCnRlc3QgYEhlbGxvIFdvcmxkIGFuZCBGaXJzdCBGdW5jdGlvbmAgewogICAgbGV0IHVzZXJzID0gW2BBZGFgLCBgTGludXNgLCBgR3JhY2VgXQogICAgbGV0IG11dCB0b3RhbF9zcXVhcmVzID0gMAogICAgZm9yIGkgaW4gMS4uNiB7CiAgICAgICAgdG90YWxfc3F1YXJlcyArPSBzcXVhcmUoaSkKICAgIH0KICAgIGxldCBmaXJzdF91c2VyID0gdXNlcnNbMF0KICAgIGxldCBiYW5uZXIgPSBncmVldF9iYW5uZXIoZmlyc3RfdXNlciwgdXNlcnMubGVuKQogICAgbGV0IGdyZWV0aW5nID0gYFdlbGNvbWUsIHtmaXJzdF91c2VyfSFgCiAgICBhc3NlcnQodXNlcnMubGVuID09IDMsIGB0aHJlZSB1c2VycyBpbiBiYXRjaGApCiAgICBhc3NlcnQodG90YWxfc3F1YXJlcyA9PSA1NSwgYHN1bSBvZiBzcXVhcmVzIDEuLj01IGVxdWFscyA1NWApCiAgICBhc3NlcnQoYmFubmVyID09IGBIZWxsbywgQWRhISBQcm9jZXNzZWQgMyBpdGVtcy5gLCBgYmFubmVyIGZvcm1hdHMgbmFtZSBhbmQgY291bnRgKQogICAgYXNzZXJ0KGdyZWV0aW5nID09IGBXZWxjb21lLCBBZGEhYCwgYGJhY2t0aWNrIHN0cmluZyBpbnRlcnBvbGF0ZXMgYmluZGluZ2ApCiAgICBwcmludChge2Jhbm5lcn0gc3VtX29mX3NxdWFyZXM9e3RvdGFsX3NxdWFyZXN9YCkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/text`</span>
 
 <span class="tok-kw">fn</span> square(n: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> { <span class="tok-kw">return</span> n <span class="tok-op">*</span> n }
 
@@ -234,21 +241,28 @@
 <span class="tok-kw">test</span> <span class="tok-str">`Hello World and First Function`</span> {
     <span class="tok-kw">let</span> users <span class="tok-op">=</span> [<span class="tok-str">`Ada`</span>, <span class="tok-str">`Linus`</span>, <span class="tok-str">`Grace`</span>]
     <span class="tok-kw">let</span> <span class="tok-kw">mut</span> total_squares <span class="tok-op">=</span> <span class="tok-num">0</span>
-    <span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-num">1</span><span class="tok-op">..</span><span class="tok-num">6</span> { total_squares <span class="tok-op">+</span><span class="tok-op">=</span> square(i) }
-    <span class="tok-kw">let</span> banner <span class="tok-op">=</span> greet_banner(users[<span class="tok-num">0</span>], users.len)
-    <span class="tok-bi">assert</span>(total_squares <span class="tok-op">==</span> <span class="tok-num">55</span> <span class="tok-op">&amp;&amp;</span> banner <span class="tok-op">==</span> <span class="tok-str">`Hello, Ada! Processed 3 items.`</span>, <span class="tok-str">`sum of squares and greeting`</span>)
+    <span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-num">1</span><span class="tok-op">..</span><span class="tok-num">6</span> {
+        total_squares <span class="tok-op">+</span><span class="tok-op">=</span> square(i)
+    }
+    <span class="tok-kw">let</span> first_user <span class="tok-op">=</span> users[<span class="tok-num">0</span>]
+    <span class="tok-kw">let</span> banner <span class="tok-op">=</span> greet_banner(first_user, users.len)
+    <span class="tok-kw">let</span> greeting <span class="tok-op">=</span> <span class="tok-str">`Welcome, <span class="tok-interp">{first_user}</span>!`</span>
+    <span class="tok-bi">assert</span>(users.len <span class="tok-op">==</span> <span class="tok-num">3</span>, <span class="tok-str">`three users in batch`</span>)
+    <span class="tok-bi">assert</span>(total_squares <span class="tok-op">==</span> <span class="tok-num">55</span>, <span class="tok-str">`sum of squares 1..=5 equals 55`</span>)
+    <span class="tok-bi">assert</span>(banner <span class="tok-op">==</span> <span class="tok-str">`Hello, Ada! Processed 3 items.`</span>, <span class="tok-str">`banner formats name and count`</span>)
+    <span class="tok-bi">assert</span>(greeting <span class="tok-op">==</span> <span class="tok-str">`Welcome, Ada!`</span>, <span class="tok-str">`backtick string interpolates binding`</span>)
     <span class="tok-bi">print</span>(<span class="tok-str">`<span class="tok-interp">{banner}</span> sum_of_squares=<span class="tok-interp">{total_squares}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">Hello, Ada! Processed 3 items. sum_of_squares=55</code></pre></div>
-<p>Verified test: <code>Hello World and First Function</code> (<code>ef15f78df9d7</code>).</p>
+<p>Verified test: <code>Hello World and First Function</code> (<code>96456bb0dae8</code>).</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/00-levels-and-grammar.html"><span class="dir">← Previous</span><span class="title">Language Levels (--level 0/1/2/3) and Core Grammar</span></a><a class="next" href="../language/02-bindings-and-math.html"><span class="dir">Next →</span><span class="title">Chapter 2: Variables, Functions, Operators, and Checked Math</span></a></nav>
       <footer class="site-footer">
         <div>PRPL v1.0.0-alpha.8.8 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.8" target="_blank" rel="noopener">Releases</a> · MIT License</div>
         <p class="site-disclaimer"><strong>Alpha Software Notice:</strong> PRPL is active alpha software under development; syntax, APIs, and binary formats may evolve before v1.0.0. Provided &ldquo;as is&rdquo; under the MIT License without warranty. <strong>Independent Project &amp; Trademark Disclaimer:</strong> PRPL is an independent open-source programming language by Radoslav Sandov and is not affiliated with, endorsed by, or sponsored by the prpl Foundation, Purple Innovation, or any other third-party organization, product, or brand using &ldquo;PRPL&rdquo; or &ldquo;prpl&rdquo;. All third-party trademarks belong to their respective owners.</p>
       </footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#exercise">Exercise</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#common-errors">Common Errors</a></li><li class="lvl2"><a href="#exercise">Exercise</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
   <script src="../assets/explore.js" defer></script>

@@ -2,6 +2,7 @@
 External data from files, JSON, or HTTP arrives as untrusted `Data`.
 Compose schemas by spreading reusable types (`...Identity`, `...Contact`).
 Attach custom messages to bounds like `int(1, 9999, \`id must be between 1 and 9999\`)`.
+> **Why PRPL does this:** Treating external payloads as untrusted `Data` forces validation at every system boundary.
 ## Common Errors
 Using raw `Data` before validating with `as Schema` fails type checking (`E005`).
 Always inspect `ValidationError` or supply a safe `or` fallback.
@@ -9,8 +10,10 @@ Always inspect `ValidationError` or supply a safe `or` fallback.
 1. Load `data/people.csv` and validate rows into `Person[]`.
 2. Parse a JSON signup payload via `std/data` and validate into `Account`.
 3. Catch invalid bounds with `if bad is ValidationError` and recover cleanly with `or`.
+Try it live: [Open in Browser IDE](https://prpl.sndv.xyz/ide/#code=dHlwZSBBY2MgPSB7IGlkOiBpbnQoMSwgOTk5OSksIGVtYWlsOiB0ZXh0KDMsIDEyMCksIGFjdGl2ZTogYm9vbCA9IHRydWUgfQpsZXQgYSA9IHsgaWQ6IDcsIGVtYWlsOiBgYm9iQHBycGwuZGV2YCB9IGFzIEFjYyBvciBleGl0IGBiYWRgCmFzc2VydChhLmFjdGl2ZSkKcHJpbnQoYS5lbWFpbCkK&level=1).
 ## Exercise
 Validate `{ id: 7, email: \`bob@prpl.dev\` }` as `Account` and assert `active == true`.
+<details><summary>Show solution</summary> `let acc = { id: 7, email: `bob@prpl.dev` } as Account or exit `invalid``</details>
 
 ```prpl
 use `std/json`
