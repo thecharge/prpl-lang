@@ -258,7 +258,7 @@ fn matches_mode(c: &str, optimize: bool) -> bool {
     let unfolded = c
         .lines()
         .any(|line| line.contains("4117") && line.contains("2603"));
-    let folded = c.contains("6720");
+    let folded = c.contains("INT64_C(6720)") || c.contains("pv_int(6720)");
     (unfolded, folded) == (!optimize, optimize)
 }
 
