@@ -229,3 +229,34 @@ pub const TABLE_NODE_VECTORS_V2: &str = "node_vectors_v2";
 pub const COL_QVEC: &str = "qvec";
 /// Fixed byte length of a 16-byte binary `UUIDv7` BLOB in Schema v2 (`Task 4.2`).
 pub const UUIDV7_BLOB_LEN: usize = 16;
+
+/// Default deterministic shard count for 100M `LoC` hypergraph federation (`Task 4.11`).
+pub const DEFAULT_SHARD_COUNT: usize = 64;
+/// Maximum simultaneously attached shard databases per federated query (`K <= 4`, `Task 4.11`).
+pub const MAX_ATTACHED_SHARDS: usize = 4;
+/// Maximum simultaneously resident lazy shard CSR caches (`W <= 2`, `Task 4.11`).
+pub const MAX_RESIDENT_SHARD_CSRS: usize = 2;
+/// Relative filename for the federation catalog `SQLite` database (`Task 4.11`).
+pub const SHARD_CATALOG_FILE: &str = "catalog.sqlite";
+/// Relative directory name for shard `SQLite` databases (`Task 4.11`).
+pub const SHARD_DIR_NAME: &str = "shards";
+/// Federation catalog table storing shard metadata (`Task 4.11`).
+pub const TABLE_SHARD_CATALOG: &str = "shard_catalog";
+/// Federation catalog table storing cross-shard summary edges (`Task 4.11`).
+pub const TABLE_CROSS_SHARD_EDGES: &str = "cross_shard_edges";
+
+/// Fixed-point fractional bit shift for Q16.16 GBDT inference (`Task 4.8`).
+pub const GBDT_Q16_SHIFT: u32 = 16;
+/// Fixed-point Q16.16 representation of `1.0` (`65536`, Proof 03 lower clamp, `Task 4.8`).
+pub const GBDT_Q16_ONE: i32 = 1 << 16;
+/// Fixed-point Q16.16 representation of `2.0` (`131072`, Proof 03 upper clamp, `Task 4.8`).
+pub const GBDT_Q16_TWO: i32 = 2 << 16;
+
+/// LSP advisory diagnostic code for module/function split candidates (`Task 4.10`).
+pub const ADV_CODE_SPLIT_CANDIDATE: &str = "ADV001";
+/// LSP advisory diagnostic code for over-fragmented join candidates (`Task 4.10`).
+pub const ADV_CODE_JOIN_CANDIDATE: &str = "ADV002";
+/// LSP advisory diagnostic code for dead or unused public exports (`Task 4.10`).
+pub const ADV_CODE_DEAD_EXPORT: &str = "ADV003";
+/// LSP advisory diagnostic code for complexity/parameter budget hints (`Task 4.10`).
+pub const ADV_CODE_COMPLEXITY_BUDGET: &str = "ADV004";

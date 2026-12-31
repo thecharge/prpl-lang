@@ -1,5 +1,6 @@
 //! JSON-RPC 2.0 `LspServer` state machine and stdio transport (`Task 9.1`).
 
+use crate::advisory::AdvisoryEngine;
 use crate::complete::build_in_package;
 use crate::features::{
     KbHoverDoc, actions_with_spelling, analyze_with_spelling, build_document_symbols,
@@ -20,6 +21,7 @@ pub struct LspServer {
     spell_issues: BTreeMap<String, Vec<prpl_spell::SpellIssue>>,
     kb: Vec<KbHoverDoc>,
     query_db: prpl_query::QueryDb,
+    advisories: AdvisoryEngine,
     level: u8,
     initialized: bool,
     shutdown_requested: bool,
@@ -43,6 +45,7 @@ impl Default for LspServer {
             spell_issues: BTreeMap::new(),
             kb: parse_kb_json(EMBEDDED_KB_JSON),
             query_db: prpl_query::QueryDb::new(compiler),
+            advisories: AdvisoryEngine::default(),
             level: 2,
             initialized: false,
             shutdown_requested: false,
@@ -55,6 +58,17 @@ impl LspServer {
     #[must_use]
     pub fn hypergraph(&self) -> &prpl_query::HyperGraph {
         self.query_db.graph()
+    }
+
+    /// Inspect or configure the incremental LSP advisory engine (`Task 4.10`).
+    #[must_use]
+    pub const fn advisory_engine(&self) -> &AdvisoryEngine {
+        &self.advisories
+    }
+
+    /// Mutably configure the incremental LSP advisory engine (`Task 4.10`).
+    pub fn advisory_engine_mut(&mut self) -> &mut AdvisoryEngine {
+        &mut self.advisories
     }
     /// Create a fresh LSP server optionally preloaded with a custom `docs/kb.json`
     /// (defaults to the compile-time embedded `docs/kb.json`).
@@ -213,7 +227,7 @@ impl LspServer {
             "textDocument/codeAction" => {
                 let uri = doc_uri(params);
                 let src = self.docs.get(&uri).map(String::as_str);
-                let acts = self.diags.get(&uri).map_or_else(Vec::new, |ds| {
+                let mut acts = self.diags.get(&uri).map_or_else(Vec::new, |ds| {
                     actions_with_spelling(
                         &uri,
                         ds,
@@ -222,6 +236,11 @@ impl LspServer {
                         &params["range"],
                     )
                 });
+                acts.extend(crate::advisory::build_advisory_code_actions(
+                    &uri,
+                    self.advisories.cached_items(&uri),
+                    &params["range"],
+                ));
                 vec![ok_response(id, Value::Array(acts))]
             }
             "textDocument/rename" => vec![ok_response(id, self.on_rename(params))],
@@ -294,6 +313,7 @@ impl LspServer {
         self.versions.remove(&uri);
         self.diags.remove(&uri);
         self.spell_issues.remove(&uri);
+        self.advisories.remove(&uri);
         let mut replies = self.refresh_dependents(&uri);
         replies.push(json!({
             "jsonrpc": "2.0",
@@ -371,7 +391,14 @@ impl LspServer {
     fn analyze_buffer(&mut self, uri: &str, text: &str) -> Vec<Value> {
         let issues = self.spelling.issues(uri, text);
         let setting = std::env::var(prpl_constants::env::NO_CACHE).ok();
-        let (diags, lsp_diags) = self.check_buffer(uri, text, &issues, setting.as_deref());
+        let (diags, mut lsp_diags) = self.check_buffer(uri, text, &issues, setting.as_deref());
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
+        let adv = self.advisories.evaluate(uri, text, now_ms);
+        for item in &adv.items {
+            lsp_diags.push(item.to_lsp_diagnostic());
+        }
         self.diags.insert(uri.to_owned(), diags);
         self.spell_issues.insert(uri.to_owned(), issues);
         let mut params = json!({ "uri": uri, "diagnostics": lsp_diags });

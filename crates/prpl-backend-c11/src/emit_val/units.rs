@@ -139,7 +139,7 @@ fn dependencies(emitter: &ValEmitter<'_>) -> BTreeMap<String, BTreeSet<String>> 
     }
 }
 
-const MIN_SHARD_FUNCTIONS: usize = 64;
+const MIN_SHARD_FUNCTIONS: usize = 4;
 
 pub(super) fn finalize_boxed_shards(
     emitter: &mut ValEmitter<'_>,
@@ -476,24 +476,24 @@ fn weight(x: int): int { return adjust(x) }
     }
 
     #[test]
-    fn typical_medium_programs_stay_single_tu_without_sharding() {
+    fn small_programs_below_shard_threshold_stay_single_tu() {
         let mut src = String::from("let shared = 7\n");
-        for i in 0..24 {
+        for i in 0..3 {
             let _ = writeln!(
                 src,
                 "fn helper_{i}(x: text): text {{ return x + `:{i}` + text(shared) }}"
             );
         }
-        src.push_str("print(helper_0(`ok`) + helper_23(`done`))\n");
-        let parsed = prpl_syntax::parse(&src, "medium.prpl");
+        src.push_str("print(helper_0(`ok`) + helper_2(`done`))\n");
+        let parsed = prpl_syntax::parse(&src, "small.prpl");
         assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
-        let checked = prpl_check::check_program(&parsed.program, "medium.prpl");
+        let checked = prpl_check::check_program(&parsed.program, "small.prpl");
         assert!(checked.diags.is_empty(), "{:?}", checked.diags);
         let pir = prpl_pir::lower_program(&parsed.program, &checked);
         let units = emit_units(&pir).unwrap();
         assert!(
             !units.functions.iter().any(|(n, _)| n.starts_with("shard_")),
-            "24-fn program must not split into boxed shards"
+            "3-fn program below MIN_SHARD_FUNCTIONS must not split into boxed shards"
         );
         assert!(units.entry.contains("static prpl_val_t prpl_v_shared;"));
     }

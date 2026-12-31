@@ -375,4 +375,10 @@ define_templates! {
     invalid_sandbox_root => "sandbox root invalid",
     wasm_section_too_large => "WebAssembly section exceeds 4 GiB limit",
     lsp_exit_without_shutdown => "LSP exit notification received before shutdown",
+
+    // prpl-query (Tasks 4.6-4.11)
+    shard_attach_limit => "federated query requested {} shards, exceeding K <= {} limit",
+    shard_invalid_id => "invalid shard identifier {} (expected 0..{})",
+    debt_config_parse => "invalid [graph.debt] configuration: {}",
+    gbdt_empty_ensemble => "GBDT ensemble must contain at least one tree",
 }

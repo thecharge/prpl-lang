@@ -10,6 +10,18 @@ rust-version.workspace = true
 name = "prpl"
 path = "src/main.rs"
 
+[features]
+default = ["full"]
+full = ["c11", "cranelift", "llvm", "gpu", "smt", "wasm-lite", "lsp"]
+fast-dev = ["c11", "cranelift"]
+c11 = []
+cranelift = []
+llvm = []
+gpu = []
+smt = []
+wasm-lite = []
+lsp = []
+
 [dependencies]
 object = { version = "0.36.7", default-features = false, features = ["elf", "read_core"] }
 prpl-backend.workspace = true

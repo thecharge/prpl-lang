@@ -8,6 +8,7 @@
 //! Every optimized [`PirModule`] is validated by [`pir_verify`] before return.
 
 pub mod cost_model;
+pub mod cross_module;
 pub mod egraph;
 pub mod facts;
 pub mod passes;
@@ -24,6 +25,10 @@ pub use cost_model::{
     BudgetDiagnostic, DictColumnPlan, RestartableBlockPlan, SpecializationPlan, TargetCostModel,
     TargetKind, WorkloadShape, analyze_restartable_block, check_static_budget,
     plan_dictionary_column, select_specialization,
+};
+pub use cross_module::{
+    CrossModuleCatalog, CrossModuleFnFact, CrossModuleOptReport, optimize_pir_with_cross_module,
+    run_cross_module_pass,
 };
 pub use egraph::{EClassId, EGraph, ENode, saturate_int_expr, saturate_int_expr_with_ranges};
 #[cfg(not(target_arch = "wasm32"))]

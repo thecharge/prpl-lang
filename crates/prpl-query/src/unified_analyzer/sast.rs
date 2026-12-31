@@ -4,9 +4,12 @@ use super::{
     AnalysisConfig, AnalysisContext, AnalysisDomain, AnalysisFinding, AnalysisStrategy, Severity,
     edge_key_at,
 };
+use crate::bidir_search::{BidirSearchIndex, DirectedCsr};
 use crate::packed_csr::{PackedCsrGraph, edge_kind};
 use prpl_constants::graph::{EDGE_IDX_ENV_READ, EDGE_IDX_STRIDE};
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+#[cfg(test)]
+use std::collections::VecDeque;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::Path;
 
@@ -83,17 +86,27 @@ fn collect_source_to_sink_reachability(
 ) {
     let env_sources = collect_unreviewed_env_sources(ctx, cfg);
     let sink_units = collect_sink_units(ctx);
+    let (dep_csr, _dep_keys, dep_ord) = DirectedCsr::from_string_adj(&ctx.dep_adjacency);
+    let bidir_idx = BidirSearchIndex::new(dep_csr);
 
     let mut emitted = 0usize;
     for (src_unit, src_files) in &env_sources {
         if emitted >= cfg.max_findings_per_detector {
             break;
         }
-        let reachable = bfs_reachable_units(src_unit, &ctx.dep_adjacency);
-        for dst_unit in reachable {
-            let Some(sinks) = sink_units.get(&dst_unit) else {
-                continue;
+        for (dst_unit, sinks) in &sink_units {
+            let reached = if src_unit == dst_unit {
+                true
+            } else if let (Some(&s_ord), Some(&d_ord)) =
+                (dep_ord.get(src_unit), dep_ord.get(dst_unit))
+            {
+                bidir_idx.shortest_path_bidir(s_ord, d_ord).reachable
+            } else {
+                false
             };
+            if !reached {
+                continue;
+            }
             let has_critical = sinks
                 .iter()
                 .any(|s| cfg.critical_c11_sinks.iter().any(|c| c == s));
@@ -180,6 +193,7 @@ fn collect_sink_units(ctx: &AnalysisContext) -> BTreeMap<String, BTreeSet<String
     sinks
 }
 
+#[cfg(test)]
 fn bfs_reachable_units(start: &str, adj: &BTreeMap<String, BTreeSet<String>>) -> BTreeSet<String> {
     let mut visited = BTreeSet::new();
     let mut queue = VecDeque::new();

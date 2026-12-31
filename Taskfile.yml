@@ -60,6 +60,15 @@ tasks:
       - target/debug/prpl graph gates
       - target/debug/prpl spell --check docs examples lang-bench-360/
 
+  post-package-preflight:
+    desc: Post-package preflight using target/release/prpl (merges discarded debug preflight without weakening checks)
+    method: none
+    cmds:
+      - target/release/prpl test --level 3 examples/prpl_task/main.prpl
+      - target/release/prpl graph index
+      - target/release/prpl graph gates
+      - target/release/prpl spell --check docs examples lang-bench-360/
+
   package:
     desc: Unified reproducible dual /dev/shm build installing BIN1 to target/release/prpl + target/bin/prpl-task and writing dist/vTAG
     sources:
@@ -206,12 +215,17 @@ tasks:
       - web
       - scripts/verify_container_oci.sh
     cmds:
-      - PRPL_BIN="${PRPL_BIN:-$PWD/target/release/prpl}" python3 -B tests/security/run_stride_suite.py
-      - PRPL_BIN="${PRPL_BIN:-$PWD/target/release/prpl}" python3 -B tests/security/test_controls.py
-      - PRPL_BIN="${PRPL_BIN:-$PWD/target/release/prpl}" python3 -B tests/security/test_ide_hardening.py
-      - PRPL_BIN="${PRPL_BIN:-$PWD/target/release/prpl}" python3 -B tests/security/test_publish.py
-      - PRPL_BIN="${PRPL_BIN:-$PWD/target/release/prpl}" python3 -B tests/security/test_site_inputs.py
-      - PRPL_BIN="${PRPL_BIN:-$PWD/target/release/prpl}" bash scripts/verify_container_oci.sh
+      - |
+        set -eu
+        candidate="${PRPL_BIN:-$PWD/target/release/prpl}"
+        printf '%s\n' \
+          "PRPL_BIN='$candidate' python3 -B tests/security/run_stride_suite.py" \
+          "PRPL_BIN='$candidate' python3 -B tests/security/test_controls.py" \
+          "PRPL_BIN='$candidate' python3 -B tests/security/test_ide_hardening.py" \
+          "PRPL_BIN='$candidate' python3 -B tests/security/test_publish.py" \
+          "PRPL_BIN='$candidate' python3 -B tests/security/test_site_inputs.py" \
+          "PRPL_BIN='$candidate' bash scripts/verify_container_oci.sh" \
+          | xargs -P 4 -I{} bash -ec 'eval "{}"'
 
   gate-mutations:
     desc: Zero-waiver hypergraph-tracked bundled Rust mutations (Mutastic) + Web StrykerJS (>= 80%)
@@ -303,16 +317,20 @@ tasks:
       - tests/hooks/test_published_prose.py
       - tests/hooks/test_operator_tables.py
     cmds:
-      - target/release/prpl doc --readme --check docs/readme_doc_test.prpl
-      - target/release/prpl doc --check docs/books_doc_test.prpl
-      - python3 -B scripts/verify_language_book.py target/release/prpl
-      - python3 -B scripts/verify_quickstart.py target/release/prpl
-      - python3 -B scripts/build_pages.py --check-drift
-      - python3 -B scripts/verify_guarantee_ledger.py
-      - python3 -B scripts/check_prose.py README.md AGENTS.md CONTRIBUTING.md SECURITY.md docs/guidelines/CODING_GUIDELINES.md docs/dev/WORKFLOW.md
-      - target/release/prpl spell --check README.md runtime/embedded
-      - python3 -B tests/hooks/test_published_prose.py
-      - python3 -B tests/hooks/test_operator_tables.py
+      - |
+        set -eu
+        printf '%s\n' \
+          "target/release/prpl doc --readme --check docs/readme_doc_test.prpl" \
+          "target/release/prpl doc --check docs/books_doc_test.prpl" \
+          "python3 -B scripts/verify_language_book.py target/release/prpl" \
+          "python3 -B scripts/verify_quickstart.py target/release/prpl" \
+          "python3 -B scripts/build_pages.py --check-drift" \
+          "python3 -B scripts/verify_guarantee_ledger.py" \
+          "python3 -B scripts/check_prose.py README.md AGENTS.md CONTRIBUTING.md SECURITY.md docs/guidelines/CODING_GUIDELINES.md docs/dev/WORKFLOW.md" \
+          "target/release/prpl spell --check README.md runtime/embedded" \
+          "python3 -B tests/hooks/test_published_prose.py" \
+          "python3 -B tests/hooks/test_operator_tables.py" \
+          | xargs -P 4 -I{} bash -ec 'eval "{}"'
 
   gate-wasm-browser:
     desc: LLVM WASM targets (Wasmtime + Chromium), all web/test_*.mjs suites, and Playwright Browser IDE E2E
@@ -540,7 +558,7 @@ tasks:
       - PRPL_BIN="$PWD/target/release/prpl" python3 -B scripts/verify_alpha87_perf.py
 
   verify-gates:
-    desc: Run ALL quality gates in CPU-balanced parallel waves plus exclusive benchmark window backed by the SQLite hypergraph (<= 20 min cold)
+    desc: Run ALL quality gates in CPU-balanced parallel waves plus exclusive benchmark window backed by the SQLite hypergraph (<= 10 min cold)
     method: none
     cmds:
       - task: verify-wave-1
@@ -555,11 +573,11 @@ tasks:
       - PRPL_BIN="$PWD/target/release/prpl" bash scripts/publish_pages.sh --dry-run
 
   verify-all:
-    desc: End-to-end release + site verification with ALL 11 parallel gates and hypergraph quality readout (<= 20 min)
+    desc: End-to-end release + site verification with ALL 11 parallel gates and hypergraph quality readout (<= 10 min)
     method: none
     cmds:
-      - task: preflight
       - task: package
+      - task: post-package-preflight
       - task: verify-gates
       - task: site-verify
       - task: graph-status

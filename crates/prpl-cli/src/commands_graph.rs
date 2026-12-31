@@ -3,6 +3,8 @@
 //! Replaces external Python hypergraph, stage-cache, standards, and mutation scripts
 //! with native Rust execution backed directly by `prpl_query::SqliteHyperGraph`.
 
+#[path = "commands_graph_analytics.rs"]
+mod commands_graph_analytics;
 #[path = "commands_graph_fix.rs"]
 mod commands_graph_fix;
 
@@ -68,6 +70,9 @@ pub fn cmd_graph(args: &[String]) -> u8 {
     }
     if sub == "fix" {
         return commands_graph_fix::cmd_graph_fix(&root, rest);
+    }
+    if matches!(sub.as_str(), "compact-check" | "export-gbdt-smt" | "debt") {
+        return commands_graph_analytics::cmd_graph_analytics(sub.as_str(), &root, rest);
     }
     if sub == "receipt" {
         return crate::commands_graph_migrate::cmd_graph_receipt(rest);

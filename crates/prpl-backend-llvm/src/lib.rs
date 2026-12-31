@@ -11,7 +11,7 @@ pub mod wasm_freestanding;
 
 pub use imports::parse_wasm_imports;
 pub use ir_emit::{
-    can_emit_llvm_fn, emit_typed_llvm_ir, emit_typed_llvm_ir_with_ledger,
+    can_emit_llvm_fn, emit_executable_llvm_ir, emit_typed_llvm_ir, emit_typed_llvm_ir_with_ledger,
     emit_typed_llvm_ir_with_pco,
 };
 
@@ -450,6 +450,68 @@ impl LlvmOptConfig {
         }
         flags
     }
+}
+
+/// Compile a verified [`PirModule`] directly via LLVM IR (`.ll`) linked against
+/// precompiled `rt_archive` (`libprpl_rt.a`), eliminating the C11 text round-trip (`Task 5.8`).
+pub fn compile_direct_ll_to_binary(
+    module: &PirModule,
+    rt_archive: &Path,
+    out_bin: &Path,
+    opts: &LlvmOptConfig,
+) -> Result<NativeOptReport, String> {
+    if !rt_archive.is_file() {
+        return Err(format!(
+            prpl_diag::error_text!(rt_linker_failed),
+            "llvm-direct-ll",
+            rt_archive.display()
+        ));
+    }
+    let (opt_pir, _) = prpl_opt::optimize_pir(module)?;
+    let ll_ir = ir_emit::emit_executable_llvm_ir(&opt_pir, None)?;
+    let parent = prpl_backend_c11::cas_cache::output_directory(out_bin);
+    fs::create_dir_all(parent)
+        .map_err(|e| format!(prpl_diag::error_text!(write_optimized_source), e))?;
+    let work = artifact::scratch(parent)?;
+    let ll_path = work.path().join("module.ll");
+    let obj_path = work.path().join("module.o");
+    fs::write(&ll_path, &ll_ir)
+        .map_err(|e| format!(prpl_diag::error_text!(write_optimized_source), e))?;
+
+    let opt_flag = if opts.opt_level_3 { "-O3" } else { "-O2" };
+    let mut compile_flags = vec![
+        "-c".to_owned(),
+        opt_flag.to_owned(),
+        "-Wno-override-module".to_owned(),
+        "-fPIC".to_owned(),
+    ];
+    if opts.simd_vectorize {
+        compile_flags.push("-fvectorize".to_owned());
+        compile_flags.push("-fslp-vectorize".to_owned());
+    }
+    let compile_out = toolchain::command("zig")
+        .map_err(|e| format!(prpl_diag::error_text!(invoke_optimizing_compiler), e))?
+        .arg("cc")
+        .args(&compile_flags)
+        .arg(&ll_path)
+        .arg("-o")
+        .arg(&obj_path)
+        .output()
+        .map_err(|e| format!(prpl_diag::error_text!(invoke_optimizing_compiler), e))?;
+    if !compile_out.status.success() {
+        return Err(format!(
+            prpl_diag::error_text!(llvm_compile),
+            String::from_utf8_lossy(&compile_out.stderr)
+        ));
+    }
+
+    let _ = prpl_backend_c11::rt_archive::link_cranelift_object(&obj_path, rt_archive, out_bin)?;
+    let bytes = fs::read(out_bin).map_err(|e| format!(prpl_diag::error_text!(read_binary), e))?;
+    Ok(NativeOptReport {
+        binary_bytes: bytes.len(),
+        sha256: hex_sha256(&bytes),
+        flags: compile_flags,
+    })
 }
 
 /// Compile a verified [`PirModule`] with PIR optimization + Tier-2 LLVM

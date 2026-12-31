@@ -9,6 +9,7 @@ pub mod board;
 pub mod cli;
 pub mod cluster;
 pub mod compliance;
+pub mod graph_advisory;
 pub mod lessons;
 pub mod manifest;
 pub mod ntp;

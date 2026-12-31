@@ -4,12 +4,16 @@ use super::{
     AnalysisConfig, AnalysisContext, AnalysisDomain, AnalysisFinding, AnalysisStrategy,
     FunctionVectorItem, Severity, edge_key_at, is_non_production_path,
 };
+use crate::bidir_search::{BidirSearchIndex, DirectedCsr};
 use crate::packed_csr::{PackedCsrGraph, edge_kind};
 use crate::vector_embed::cosine_sq8;
+use crate::vector_geometry::{
+    DEFAULT_CENTERED_EPS, DEFAULT_HUBER_DELTA, WelfordStats, centered_cosine_sq8,
+};
 use prpl_constants::graph::{
     EDGE_IDX_DECL_RAW, EDGE_IDX_FN_ALLOC, EDGE_IDX_LOOP_REWIND_STATUS, HYPERVEC_DIM,
 };
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 
 /// Stable strategy identifier for Memory & Loop-Leak analysis.
@@ -127,32 +131,36 @@ fn find_transitive_alloc(
     fn_calls: &BTreeMap<String, BTreeSet<String>>,
     alloc_owners: &BTreeMap<String, BTreeSet<String>>,
 ) -> Option<(String, String)> {
-    let mut visited = BTreeSet::new();
-    let mut queue = VecDeque::new();
-    visited.insert(loop_key.to_string());
-    queue.push_back(loop_key.to_string());
+    let mut adj: BTreeMap<String, BTreeSet<String>> = fn_calls.clone();
     if let Some(callees) = loop_calls.get(loop_key) {
-        for c in callees {
-            if visited.insert(c.clone()) {
-                queue.push_back(c.clone());
-            }
-        }
+        adj.entry(loop_key.to_string())
+            .or_default()
+            .extend(callees.iter().cloned());
     }
-    while let Some(cur) = queue.pop_front() {
-        if let Some(kinds) = alloc_owners.get(&cur)
-            && let Some(first_kind) = kinds.iter().next()
+    let (csr, _keys, key_to_ord) = DirectedCsr::from_string_adj(&adj);
+    let Some(&src_ord) = key_to_ord.get(loop_key) else {
+        return alloc_owners
+            .get(loop_key)
+            .and_then(|k| k.iter().next())
+            .map(|k| (loop_key.to_string(), k.clone()));
+    };
+    let index = BidirSearchIndex::new(csr);
+    let mut best: Option<(usize, String, String)> = None;
+    for (owner, kinds) in alloc_owners {
+        let Some(first_kind) = kinds.iter().next() else {
+            continue;
+        };
+        let Some(&dst_ord) = key_to_ord.get(owner) else {
+            continue;
+        };
+        let res = index.shortest_path_bidir(src_ord, dst_ord);
+        if let Some(dist) = res.distance
+            && best.as_ref().is_none_or(|(bd, _, _)| dist < *bd)
         {
-            return Some((cur, first_kind.clone()));
-        }
-        if let Some(callees) = fn_calls.get(&cur) {
-            for next in callees {
-                if visited.insert(next.clone()) {
-                    queue.push_back(next.clone());
-                }
-            }
+            best = Some((dist, owner.clone(), first_kind.clone()));
         }
     }
-    None
+    best.map(|(_, owner, kind)| (owner, kind))
 }
 
 fn detect_memory_alloc_hotspots(
@@ -411,6 +419,13 @@ fn emit_type3_semantic_clones(
         }
     }
 
+    let mut welford = WelfordStats::new(DEFAULT_HUBER_DELTA);
+    for it in items {
+        welford.update_sq8(&it.qvec);
+    }
+    let corpus_mean = welford.mean_array();
+    let use_centered = items.len() >= 8;
+
     let mut pairs: Vec<(i32, usize, usize)> = Vec::new();
     for bucket in buckets.values() {
         for (pos_a, &ia) in bucket.iter().enumerate() {
@@ -419,6 +434,18 @@ fn emit_type3_semantic_clones(
                     continue;
                 }
                 let sim = cosine_sq8(&items[ia].qvec, &items[ib].qvec);
+                if use_centered {
+                    let c_sim = centered_cosine_sq8(
+                        &items[ia].qvec,
+                        &items[ib].qvec,
+                        &corpus_mean,
+                        DEFAULT_CENTERED_EPS,
+                    );
+                    // Veto Proof 04 blind-spot false positives where centered vectors oppose.
+                    if c_sim < -0.5 {
+                        continue;
+                    }
+                }
                 if sim >= cfg.min_clone_similarity {
                     #[allow(clippy::cast_possible_truncation)]
                     let sim_q = (sim * 10_000.0).round() as i32;

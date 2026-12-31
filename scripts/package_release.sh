@@ -107,15 +107,27 @@ install_local_bin "$TOOLS_STAGE/prpl-task-v${VERSION}/prpl-task" "$ROOT/target/b
 GREP_HITS="$("$TOOLS_STAGE/prpl-grep-v${VERSION}/prpl-grep" -c -F "fn" "$ROOT/benchmarks/grep_rg/prpl_grep.prpl")"
 test "$GREP_HITS" -ge 10
 
+pack_tool_archives() {
+    tar --sort=name --mtime='UTC 2026-01-01' --owner=0 --group=0 --numeric-owner \
+        -C "$TOOLS_STAGE" -cf - "prpl-jq-v${VERSION}" | gzip -n > "$OUT_DIR/$JQ_ARCHIVE" &
+    local pid_jq=$!
+    tar --sort=name --mtime='UTC 2026-01-01' --owner=0 --group=0 --numeric-owner \
+        -C "$TOOLS_STAGE" -cf - "prpl-grep-v${VERSION}" | gzip -n > "$OUT_DIR/$GREP_ARCHIVE" &
+    local pid_grep=$!
+    tar --sort=name --mtime='UTC 2026-01-01' --owner=0 --group=0 --numeric-owner \
+        -C "$TOOLS_STAGE" -cf - "prpl-task-v${VERSION}" | gzip -n > "$OUT_DIR/$TASK_ARCHIVE" &
+    local pid_task=$!
+    local rc=0
+    wait "$pid_jq" || rc=$?
+    wait "$pid_grep" || rc=$?
+    wait "$pid_task" || rc=$?
+    return "$rc"
+}
+
 JQ_ARCHIVE="prpl-jq-v${VERSION}-linux-x86_64.tar.gz"
 GREP_ARCHIVE="prpl-grep-v${VERSION}-linux-x86_64.tar.gz"
 TASK_ARCHIVE="prpl-task-v${VERSION}-linux-x86_64.tar.gz"
-tar --sort=name --mtime='UTC 2026-01-01' --owner=0 --group=0 --numeric-owner \
-    -C "$TOOLS_STAGE" -cf - "prpl-jq-v${VERSION}" | gzip -n > "$OUT_DIR/$JQ_ARCHIVE"
-tar --sort=name --mtime='UTC 2026-01-01' --owner=0 --group=0 --numeric-owner \
-    -C "$TOOLS_STAGE" -cf - "prpl-grep-v${VERSION}" | gzip -n > "$OUT_DIR/$GREP_ARCHIVE"
-tar --sort=name --mtime='UTC 2026-01-01' --owner=0 --group=0 --numeric-owner \
-    -C "$TOOLS_STAGE" -cf - "prpl-task-v${VERSION}" | gzip -n > "$OUT_DIR/$TASK_ARCHIVE"
+pack_tool_archives
 rm -rf "$TOOLS_STAGE"
 
 # 3. Package Browser WASM-JIT IDE bundle

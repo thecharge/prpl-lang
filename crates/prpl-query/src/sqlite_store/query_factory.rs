@@ -621,6 +621,79 @@ impl QueryFactory {
         conn.prepare_cached(sql)
     }
 
+    /// Initialize `catalog.sqlite` tables for 64-shard federation (`Task 4.11`).
+    pub const SQL_SHARD_CATALOG_INIT: &str = "
+        PRAGMA journal_mode = WAL;
+        PRAGMA synchronous = NORMAL;
+        CREATE TABLE IF NOT EXISTS shard_catalog (
+            shard_id INTEGER PRIMARY KEY,
+            rel_path TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS cross_shard_edges (
+            src_shard INTEGER NOT NULL,
+            dst_shard INTEGER NOT NULL,
+            weight INTEGER NOT NULL DEFAULT 1,
+            PRIMARY KEY (src_shard, dst_shard)
+        ) WITHOUT ROWID;";
+
+    /// Upsert a shard registration row into `catalog.sqlite` (`Task 4.11`).
+    pub const SQL_SHARD_UPSERT_META: &str =
+        "INSERT OR REPLACE INTO shard_catalog(shard_id, rel_path) VALUES(?1, ?2)";
+
+    /// Upsert/increment a cross-shard summary edge weight in `catalog.sqlite` (`Task 4.11`).
+    pub const SQL_SHARD_UPSERT_CROSS_EDGE: &str = "
+        INSERT INTO cross_shard_edges(src_shard, dst_shard, weight) VALUES(?1, ?2, ?3)
+        ON CONFLICT(src_shard, dst_shard) DO UPDATE SET weight = weight + excluded.weight";
+
+    /// Load all cross-shard summary edges from `catalog.sqlite` (`Task 4.11`).
+    pub const SQL_SHARD_LOAD_CROSS_EDGES: &str =
+        "SELECT src_shard, dst_shard, weight FROM cross_shard_edges ORDER BY src_shard, dst_shard";
+
+    /// Non-blocking `WAL` passive checkpoint statement (`Task 4.11`).
+    pub const SQL_PRAGMA_WAL_CHECKPOINT_PASSIVE: &str = "PRAGMA wal_checkpoint(PASSIVE)";
+
+    /// Static `ATTACH DATABASE` templates for bounded `K <= 4` federation slots (`Task 4.11`).
+    pub const SQL_ATTACH_SHARD_SLOTS: [&str; 4] = [
+        "ATTACH DATABASE ?1 AS shard0",
+        "ATTACH DATABASE ?1 AS shard1",
+        "ATTACH DATABASE ?1 AS shard2",
+        "ATTACH DATABASE ?1 AS shard3",
+    ];
+
+    /// Static `DETACH DATABASE` templates for bounded `K <= 4` federation slots (`Task 4.11`).
+    pub const SQL_DETACH_SHARD_SLOTS: [&str; 4] = [
+        "DETACH DATABASE shard0",
+        "DETACH DATABASE shard1",
+        "DETACH DATABASE shard2",
+        "DETACH DATABASE shard3",
+    ];
+
+    /// Static keyset node queries for bounded `K <= 4` attached shards (`Task 4.11`).
+    pub const SQL_KEYSET_NODES_SHARD_SLOTS: [&str; 4] = [
+        "SELECT id, CAST(key AS TEXT) FROM shard0.nodes WHERE key > ?1 ORDER BY key ASC LIMIT ?2",
+        "SELECT id, CAST(key AS TEXT) FROM shard1.nodes WHERE key > ?1 ORDER BY key ASC LIMIT ?2",
+        "SELECT id, CAST(key AS TEXT) FROM shard2.nodes WHERE key > ?1 ORDER BY key ASC LIMIT ?2",
+        "SELECT id, CAST(key AS TEXT) FROM shard3.nodes WHERE key > ?1 ORDER BY key ASC LIMIT ?2",
+    ];
+
+    /// Select the static `ATTACH DATABASE` SQL template for slot `0..4`.
+    #[must_use]
+    pub const fn shard_attach_sql(slot: usize) -> &'static str {
+        Self::SQL_ATTACH_SHARD_SLOTS[slot & 3]
+    }
+
+    /// Select the static `DETACH DATABASE` SQL template for slot `0..4`.
+    #[must_use]
+    pub const fn shard_detach_sql(slot: usize) -> &'static str {
+        Self::SQL_DETACH_SHARD_SLOTS[slot & 3]
+    }
+
+    /// Select the static keyset node query SQL template for attached slot `0..4`.
+    #[must_use]
+    pub const fn shard_keyset_nodes_sql(slot: usize) -> &'static str {
+        Self::SQL_KEYSET_NODES_SHARD_SLOTS[slot & 3]
+    }
+
     /// Compute half-open `[lo, hi)` BLOB prefix range bounds for known ASCII prefixes.
     #[must_use]
     pub fn prefix_bounds(prefix: &[u8]) -> (Vec<u8>, Vec<u8>) {

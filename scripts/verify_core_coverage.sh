@@ -11,9 +11,30 @@ if [[ "${PRPL_NO_CACHE:-0}" != "1" && -s target/delivery/coverage-cache.json && 
     fi
 fi
 rm -f target/delivery/coverage-cache.json
+select_scratch_base() {
+    local base="${TMPDIR:-$ROOT/target/delivery}"
+    if [[ "$base" == "/dev/shm" ]]; then
+        local avail_kb
+        avail_kb="$(df -Pk /dev/shm 2>/dev/null | awk 'NR==2 {print $4}')"
+        if [[ -z "$avail_kb" || "$avail_kb" -lt 2097152 ]]; then
+            base="$ROOT/target/delivery"
+        fi
+    fi
+    printf '%s\n' "$base"
+}
+
+configure_sqlite3_env() {
+    if [[ -f "$1/libsqlite3.a" ]]; then
+        export LIBSQLITE3_SYS_USE_PKG_CONFIG=1
+        export SQLITE3_LIB_DIR="$1"
+        export SQLITE3_STATIC=1
+    fi
+}
+
 # Reclaim any orphaned coverage tmpfs dirs left behind by SIGKILLed prior runs.
-rm -rf "${TMPDIR:-$ROOT/target/delivery}"/coverage.* 2>/dev/null || true
-profiles="$(mktemp -d "${TMPDIR:-$ROOT/target/delivery}/coverage.XXXXXXXX")"
+scratch_base="$(select_scratch_base)"
+rm -rf "$scratch_base"/coverage.* 2>/dev/null || true
+profiles="$(mktemp -d "$scratch_base/coverage.XXXXXXXX")"
 cleanup() {
     local status=$?
     if [[ $status != 0 && -s "$profiles/files.json" ]]; then
@@ -25,10 +46,11 @@ cleanup() {
 trap cleanup EXIT INT TERM
 export INSTA_PENDING_DIR="$ROOT/target/insta-pending"
 unset PRPL_BIN PRPL_COMPILER_SHA256
-# Reuse only the verified native archive. Keep every instrumented object private.
+# Reuse only the verified native archives (libz3.a + libsqlite3.a). Keep instrumented objects private.
 native="$(python3 -B scripts/native_dependency.py verify)"
 host="$(rustc -vV | sed -n 's/^host: //p')"
 config="target.$host.z3"
+configure_sqlite3_env "$native"
 export CARGO_TARGET_DIR="$profiles/build" CARGO_BUILD_BUILD_DIR="$profiles/build"
 export LLVM_PROFILE_FILE="$profiles/%4m.profraw"
 PRPL_COVERAGE_CRATES="$(python3 -B scripts/check_core_coverage.py --rustc-crates)"

@@ -2,9 +2,15 @@
 //!
 //! Reuses `prpl_stdlib::iso::uuid_v7` and works identically on native targets and `wasm32-unknown-unknown`.
 
+#[cfg(not(target_arch = "wasm32"))]
+pub mod bidir_search;
 pub mod crate_test_cache;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod debt;
 pub mod evidence;
 pub mod fastrange;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod gbdt_eval;
 pub mod graph;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod hypervec_analysis;
@@ -23,10 +29,14 @@ pub mod release_plan;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod repo_index;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod shard_federation;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod sqlite_store;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod unified_analyzer;
 pub mod vector_embed;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod vector_geometry;
 
 pub use graph::{HyperEdge, HyperGraph, QueryStore};
 pub use pipeline::{PrplFileReport, index_prpl_source, strip_trivia};

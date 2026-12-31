@@ -309,22 +309,53 @@ def identity(
     return fingerprint(recipe_inputs(root=root, env=env, tree=tree))
 
 
+def _verifier_digest(z3_digest: str, sqlite3_digest: str | None) -> str:
+    if sqlite3_digest is None:
+        return z3_digest
+    return fingerprint({"z3": z3_digest, "sqlite3": sqlite3_digest})
+
+
+def _verify_readonly_archive(archive: Path, label: str) -> str:
+    if archive.is_symlink() or not archive.is_file() or (archive.stat().st_mode & 0o222):
+        raise ValueError(f"Expected read-only {label}")
+    return digest(archive)
+
+
+def _stage_readonly_archive(src: Path, dest_dir: Path, filename: str) -> str:
+    with tempfile.TemporaryDirectory(dir=dest_dir) as incoming:
+        staged = Path(incoming) / filename
+        shutil.copyfile(src, staged)
+        src_digest = digest(src)
+        if digest(staged) != src_digest:
+            raise ValueError(f"Native archive copy mismatch for {filename}")
+        staged.chmod(0o444)
+        staged.replace(dest_dir / filename)
+    return digest(dest_dir / filename)
+
+
 def verify(folder, expected_identity: str | None = None):
     receipt = load(folder / "result.json", PURPOSE)
-    archive = folder / "libz3.a"
-    if folder.is_symlink() or archive.stat().st_mode & 0o222:
+    if folder.is_symlink():
         raise ValueError("Expected read-only vendored Z3")
     expected = identity() if expected_identity is None else expected_identity
-    archive_digest = digest(archive)
+    archive_digest = _verify_readonly_archive(folder / "libz3.a", "vendored Z3")
+    allowed_keys = {"inputs", "archive", "sqlite3_archive", "receipt_digest"}
     if (
         not isinstance(receipt, dict)
         or receipt.get("inputs") != expected
         or receipt.get("archive") != archive_digest
-        or not set(receipt).issubset({"inputs", "archive", "receipt_digest"})
+        or not set(receipt).issubset(allowed_keys)
     ):
         raise ValueError("Changed vendored Z3 inputs or bytes")
+    sqlite3_path = folder / "libsqlite3.a"
+    sqlite3_digest = receipt.get("sqlite3_archive")
+    if sqlite3_digest is not None or sqlite3_path.exists():
+        actual_sqlite3 = _verify_readonly_archive(sqlite3_path, "vendored SQLite3")
+        if sqlite3_digest != actual_sqlite3:
+            raise ValueError("Changed vendored SQLite3 inputs or bytes")
     if "receipt_digest" in receipt:
-        ev = _evidence_receipt_payload(expected, archive_digest)
+        ver_digest = _verifier_digest(archive_digest, sqlite3_digest)
+        ev = _evidence_receipt_payload(expected, ver_digest)
         if not verify_canonical_receipt(ev, receipt["receipt_digest"]):
             raise ValueError("Invalid canonical EvidenceReceipt digest for vendored Z3")
     return folder
@@ -347,28 +378,30 @@ def prepare(folder):
             check=True,
         )
         (archive,) = (build / "release/build").glob("z3-sys-*/out/lib*/libz3.a")
+        sqlite3_matches = sorted((build / "release/build").glob("libsqlite3-sys-*/out/libsqlite3.a"))
         if folder.name != identity():
             raise ValueError("Native build inputs changed")
         folder.mkdir(exist_ok=True)
         if folder.is_symlink():
             raise ValueError("Unsafe dependency destination")
-        with tempfile.TemporaryDirectory(dir=folder) as incoming:
-            staged = Path(incoming) / "libz3.a"
-            shutil.copyfile(archive, staged)
-            if digest(staged) != digest(archive):
-                raise ValueError("Native archive copy mismatch")
-            staged.chmod(0o444)
-            staged.replace(folder / "libz3.a")
-        archive_digest = digest(folder / "libz3.a")
+        archive_digest = _stage_readonly_archive(archive, folder, "libz3.a")
+        sqlite3_digest = None
+        if sqlite3_matches:
+            sqlite3_digest = _stage_readonly_archive(sqlite3_matches[0], folder, "libsqlite3.a")
+        ver_digest = _verifier_digest(archive_digest, sqlite3_digest)
         receipt_digest = compute_canonical_receipt_key(
-            _evidence_receipt_payload(folder.name, archive_digest)
+            _evidence_receipt_payload(folder.name, ver_digest)
         )
-        seal(
-            folder / "result.json",
-            PURPOSE,
-            {"inputs": folder.name, "archive": archive_digest, "receipt_digest": receipt_digest},
-        )
-    print(f"Prepared vendored Z3 in {time.monotonic() - start:.2f}s", file=sys.stderr)
+        payload = {
+            "inputs": folder.name,
+            "archive": archive_digest,
+            "receipt_digest": receipt_digest,
+        }
+        if sqlite3_digest is not None:
+            payload["sqlite3_archive"] = sqlite3_digest
+        seal(folder / "result.json", PURPOSE, payload)
+    label = "vendored Z3 + SQLite3" if sqlite3_digest is not None else "vendored Z3"
+    print(f"Prepared {label} in {time.monotonic() - start:.2f}s", file=sys.stderr)
 
 
 def gc(cache_root: Path | None = None, keep: set[str] | None = None) -> list[Path]:

@@ -22,7 +22,10 @@ pub use clif_compiler::{
     is_cranelift_eligible,
 };
 pub use native_eligible::check_native_eligibility;
-pub use native_object::{NativeObjectArtifact, compile_native_object};
+pub use native_object::{
+    DirectLinkReport, NativeObjectArtifact, compile_and_link_native, compile_native_object,
+    link_object_bytes,
+};
 pub use repl::ReplSession;
 
 use prpl_backend::{BackendAdapter, TargetCap, TargetCapabilities};

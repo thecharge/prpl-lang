@@ -143,7 +143,7 @@ define_templates! {
     unsupported_wasm => "Unsupported --target `{}`. Use wasm32-wasip1, wasm32-wasip2, or wasm32-unknown-unknown.",
     wgsl_error => "GPU WGSL error: {}",
     write_path => "Failed to write {}: {}",
-    graph_usage => "Usage: prpl graph <index|gates|mutate|release-plan|clones|supply-chain|triage|propagate|fuzz-targets|fuzz-ingest|snapshot|drift|impact|affected|closure|cache-check|cache-record|gc|status|verify-csr|diff-facets>",
+    graph_usage => "Usage: prpl graph <index|gates|mutate|release-plan|clones|supply-chain|triage|propagate|fuzz-targets|fuzz-ingest|snapshot|drift|impact|affected|closure|cache-check|cache-record|gc|status|verify-csr|diff-facets|compact-check|export-gbdt-smt|debt>",
     graph_unknown => "Unknown graph subcommand: {}",
     graph_open => "Cannot open hypergraph database {}: {}",
     graph_failed => "Graph operation {} failed: {}",
@@ -185,4 +185,8 @@ define_templates! {
     quality_diag_error => "error[{}]: {}",
     quality_unknown_format => "error: unknown --format `{}` (expected text, json, sarif, or html)",
     quality_write_error => "error: cannot write {}: {}",
+    graph_compact_check_summary => "compact-check: nodes={} sccs={} reachable={} expanded={} witness_len={}",
+    graph_debt_summary => "hypergraph debt: mode={} recommendations={} split={} join={}",
+    graph_debt_row => "  [{}] {} dQ={:.4} phi={:.4} beta={:.4} delta={:.4} gamma={:.4} — {}",
+    graph_gbdt_smt_written => "exported Q16.16 GBDT QF_LIA SMT-LIB2 ({} trees, {} bytes) to {}",
 }

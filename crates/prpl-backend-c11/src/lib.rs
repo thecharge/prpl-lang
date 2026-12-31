@@ -16,6 +16,7 @@ pub mod emit_val;
 pub mod emit_val_ext;
 mod range;
 pub mod rt_archive;
+pub mod rt_precompile;
 pub mod shared_abi;
 pub mod statemachine;
 pub mod test_bundle;

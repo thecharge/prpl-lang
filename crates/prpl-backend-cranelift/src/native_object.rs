@@ -15,10 +15,33 @@ use cranelift_codegen::verify_function;
 use cranelift_frontend::FunctionBuilderContext;
 use cranelift_module::{FuncId, Linkage, Module};
 use cranelift_object::{ObjectBuilder, ObjectModule};
+use prpl_backend::toolchain;
 use prpl_check::Ty;
 use prpl_pir::{PirModule, pir_verify};
 use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+use std::process::Command;
 use std::time::Instant;
+
+/// Telemetry returned by [`compile_and_link_native`] for direct Cranelift `.o` linking.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DirectLinkReport {
+    /// Linker driver invoked (e.g. `"clang -fuse-ld=lld"`, `"cc -fuse-ld=lld"`, `"cc"`).
+    pub linker: String,
+    /// In-process Cranelift codegen time in microseconds.
+    pub compile_us: u64,
+    /// Direct object link time in microseconds (zero C compiler subprocess).
+    pub link_us: u64,
+    /// Total end-to-end compile + link time in microseconds.
+    pub total_us: u64,
+    /// Size of the intermediate relocatable `.o` bytes.
+    pub object_bytes: usize,
+    /// Size of the final native executable in bytes.
+    pub binary_bytes: u64,
+    /// PRPL functions lowered into the object file.
+    pub compiled_functions: Vec<String>,
+}
 
 /// Native relocatable object artifact emitted in-process by Cranelift.
 #[derive(Debug, Clone)]
@@ -217,4 +240,115 @@ fn verify_and_define(
         .map_err(|e| format!(prpl_diag::error_text!(define_function), name, e))?;
     obj_mod.clear_context(ctx);
     Ok(())
+}
+
+/// Link in-memory relocatable `.o` bytes directly against precompiled `rt_archive`
+/// (`libprpl_rt.a`) into `out_bin` using `ld.lld` / `mold` / system linker with
+/// zero C compiler subprocess on user code.
+pub fn link_object_bytes(
+    object_bytes: &[u8],
+    rt_archive: &Path,
+    out_bin: &Path,
+) -> Result<(String, u64, u64), String> {
+    if !rt_archive.is_file() {
+        return Err(format!(
+            prpl_diag::error_text!(rt_linker_failed),
+            "direct",
+            rt_archive.display()
+        ));
+    }
+    let start = Instant::now();
+    if let Some(parent) = out_bin.parent().filter(|p| !p.as_os_str().is_empty()) {
+        fs::create_dir_all(parent).map_err(|e| {
+            format!(
+                prpl_diag::error_text!(rt_link_output_dir),
+                parent.display(),
+                e
+            )
+        })?;
+    }
+    let obj_path = out_bin.with_extension(format!("clif.{}.o", std::process::id()));
+    fs::write(&obj_path, object_bytes)
+        .map_err(|e| format!(prpl_diag::error_text!(rt_write_source), e))?;
+
+    let link_res = invoke_direct_linker(&obj_path, rt_archive, out_bin);
+    let _ = fs::remove_file(&obj_path);
+    let linker = link_res?;
+
+    let link_us = u64::try_from(start.elapsed().as_micros()).unwrap_or(u64::MAX);
+    let binary_bytes = fs::metadata(out_bin).map_or(0, |m| m.len());
+    Ok((linker, link_us, binary_bytes))
+}
+
+/// Compile `module` in-process with Cranelift and link directly against `rt_archive`
+/// (`libprpl_rt.a`) into a native executable at `out_bin`.
+pub fn compile_and_link_native(
+    module: &PirModule,
+    rt_archive: &Path,
+    out_bin: &Path,
+) -> Result<DirectLinkReport, String> {
+    let total_start = Instant::now();
+    let artifact = compile_native_object(module)?;
+    let (linker, link_us, binary_bytes) =
+        link_object_bytes(&artifact.object_bytes, rt_archive, out_bin)?;
+    let total_us = u64::try_from(total_start.elapsed().as_micros()).unwrap_or(u64::MAX);
+    Ok(DirectLinkReport {
+        linker,
+        compile_us: artifact.compile_us,
+        link_us,
+        total_us,
+        object_bytes: artifact.object_bytes.len(),
+        binary_bytes,
+        compiled_functions: artifact.compiled_functions,
+    })
+}
+
+fn invoke_direct_linker(
+    obj_path: &Path,
+    rt_archive: &Path,
+    out_bin: &Path,
+) -> Result<String, String> {
+    let (label, mut cmd) = select_direct_linker()?;
+    cmd.arg(obj_path)
+        .arg(rt_archive)
+        .arg("-o")
+        .arg(out_bin)
+        .arg("-Wl,--gc-sections");
+    if cfg!(target_os = "linux") {
+        cmd.args(["-pie", "-Wl,-z,relro,-z,now", "-Wl,-z,noexecstack"]);
+    }
+    cmd.arg("-lm");
+    let output = cmd
+        .output()
+        .map_err(|e| format!(prpl_diag::error_text!(rt_invoke_linker), label, e))?;
+    if !output.status.success() {
+        return Err(format!(
+            prpl_diag::error_text!(rt_linker_failed),
+            label,
+            String::from_utf8_lossy(&output.stderr)
+        ));
+    }
+    Ok(label)
+}
+
+fn select_direct_linker() -> Result<(String, Command), String> {
+    let has_lld = toolchain::command("ld.lld").is_ok();
+    let has_mold = toolchain::command("mold").is_ok();
+    for driver in ["clang", "cc", "gcc"] {
+        if let Ok(mut cmd) = toolchain::command(driver) {
+            if has_lld {
+                cmd.arg("-fuse-ld=lld");
+                return Ok((format!("{driver} -fuse-ld=lld"), cmd));
+            }
+            if has_mold {
+                cmd.arg("-fuse-ld=mold");
+                return Ok((format!("{driver} -fuse-ld=mold"), cmd));
+            }
+            return Ok((driver.to_owned(), cmd));
+        }
+    }
+    let mut zig = toolchain::command("zig")
+        .map_err(|e| format!(prpl_diag::error_text!(rt_missing_linker), e))?;
+    zig.arg("cc");
+    Ok(("zig cc".to_owned(), zig))
 }

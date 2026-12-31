@@ -523,6 +523,16 @@ pub(crate) fn actions_with_spelling(
     actions
 }
 
+/// Build `CodeAction` quick-fixes for `ADV001-ADV004` LSP advisory items (`Task 4.10`).
+#[must_use]
+pub fn advisory_code_actions(
+    uri: &str,
+    items: &[crate::advisory::AdvisoryItem],
+    range: &Value,
+) -> Vec<Value> {
+    crate::advisory::build_advisory_code_actions(uri, items, range)
+}
+
 /// Build a rename for a unique package function, rejecting ambiguous references.
 pub fn build_cross_file_rename(
     old_name: &str,

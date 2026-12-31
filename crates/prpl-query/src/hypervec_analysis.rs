@@ -8,6 +8,10 @@ use crate::packed_csr::{PackedCsrGraph, edge_kind};
 pub use crate::red_green::{FacetDiffReport, diff_symbol_facets};
 use crate::sqlite_store::{GRAPH_SCHEMA_VERSION, SqliteHyperGraph};
 use crate::vector_embed::{bytes_to_sq8, cosine_sq8};
+use crate::vector_geometry::{
+    DEFAULT_CENTERED_EPS, DEFAULT_HUBER_DELTA, DEFAULT_VAR_FLOOR, WelfordStats,
+    centered_cosine_sq8, normalized_mahalanobis_anomaly,
+};
 use prpl_constants::graph::{
     EDGE_IDX_C11_SINK, EDGE_IDX_DEP, EDGE_IDX_FN, EDGE_IDX_SECURITY, EDGE_RUN_FUZZ_TRACE,
     HYPERVEC_DIM, VEC_KIND_FN_STRUCT,
@@ -254,13 +258,27 @@ pub fn rank_fuzz_targets(
     let max_deg = deg_map.values().copied().max().unwrap_or(1).max(1);
     let vecs = load_fn_vectors(store)?;
     let centroid = compute_centroid(&vecs);
+    let mut welford = WelfordStats::new(DEFAULT_HUBER_DELTA);
+    for (_, qvec) in &vecs {
+        welford.update_sq8(qvec);
+    }
+    let mean = welford.mean_array();
     let mut out = Vec::new();
     for (key, qvec) in &vecs {
         let (risk, obs) = risk_map.get(key).copied().unwrap_or((0.0, false));
         let deg = deg_map.get(key).copied().unwrap_or(1);
         #[allow(clippy::cast_precision_loss)]
         let centrality = ((deg as f32) / (max_deg as f32)).clamp(0.0, 1.0);
-        let anomaly = ((1.0 - cosine_sq8(qvec, &centroid)) * 0.5).clamp(0.0, 1.0);
+        let raw_anom = ((1.0 - cosine_sq8(qvec, &centroid)) * 0.5).clamp(0.0, 1.0);
+        let anomaly = if welford.count >= 8 {
+            let centered =
+                ((1.0 - centered_cosine_sq8(qvec, &centroid, &mean, DEFAULT_CENTERED_EPS)) * 0.5)
+                    .clamp(0.0, 1.0);
+            let mahal = normalized_mahalanobis_anomaly(qvec, &welford, DEFAULT_VAR_FLOOR);
+            (0.5 * mahal + 0.3 * centered + 0.2 * raw_anom).clamp(0.0, 1.0)
+        } else {
+            raw_anom
+        };
         let unobs_boost = if obs { 0.5 } else { 1.0 };
         let priority_val =
             (risk * (0.65 + 0.20 * centrality + 0.15 * anomaly) * unobs_boost).clamp(0.0, 1.0);

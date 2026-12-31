@@ -35,6 +35,12 @@ pub struct RuntimeSettings {
     /// Optional `[quality]` profile and architectural layer rules.
     #[serde(default)]
     pub quality: crate::quality::QualityConfig,
+    /// Optional `[graph]` hypergraph debt advisor thresholds.
+    #[serde(default)]
+    pub graph: crate::graph_advisory::GraphConfig,
+    /// Optional `[lsp]` incremental advisory configuration.
+    #[serde(default)]
+    pub lsp: crate::graph_advisory::LspConfig,
     /// Optional `[mutation]` configuration.
     #[serde(default)]
     pub mutation: Option<MutationConfig>,
@@ -98,6 +104,12 @@ pub struct Manifest {
     /// Optional `[quality]` profile thresholds and architectural layer rules.
     #[serde(default)]
     pub quality: crate::quality::QualityConfig,
+    /// Optional `[graph]` hypergraph debt advisor thresholds.
+    #[serde(default)]
+    pub graph: crate::graph_advisory::GraphConfig,
+    /// Optional `[lsp]` incremental advisory configuration.
+    #[serde(default)]
+    pub lsp: crate::graph_advisory::LspConfig,
     /// Direct dependencies declared under `[dependencies]`.
     #[serde(default)]
     pub dependencies: BTreeMap<String, DepSpec>,
