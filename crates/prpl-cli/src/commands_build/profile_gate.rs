@@ -8,7 +8,13 @@ use prpl_syntax::visitor::{self, AstVisitor};
 pub(crate) fn is_valid_cli_profile(profile: &str) -> bool {
     matches!(
         profile,
-        "standard" | "embedded" | "native" | "safety-c11" | "pqc-hybrid" | "pqc-cnsa2"
+        "standard"
+            | "generated"
+            | "embedded"
+            | "native"
+            | "safety-c11"
+            | "pqc-hybrid"
+            | "pqc-cnsa2"
     )
 }
 
