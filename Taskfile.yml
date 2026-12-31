@@ -548,14 +548,20 @@ tasks:
       - gate-embedded-gpu-cluster
 
   gate-perf:
-    desc: Exclusive benchmark window — candidate-bound perf regression gate (zero parallel CPU contention)
+    desc: Exclusive benchmark window — candidate-bound perf regression & monotonic policy gate (zero parallel CPU contention)
     sources:
       - crates/prpl-vm
       - crates/prpl-backend-c11
       - runtime/c11
+      - policies
+      - security/release_baseline.json
+      - benchmarks/gateway/gateway.json
+      - benchmarks/gateway/pressure/pressure.json
+      - benchmarks/lang_bench_360/perf_receipt.json
       - scripts/verify_alpha87_perf.py
     cmds:
       - PRPL_BIN="$PWD/target/release/prpl" python3 -B scripts/verify_alpha87_perf.py
+      - "$PWD/target/release/prpl" graph policy check
 
   verify-gates:
     desc: Run ALL quality gates in CPU-balanced parallel waves plus exclusive benchmark window backed by the SQLite hypergraph (<= 10 min cold)

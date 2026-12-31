@@ -223,6 +223,7 @@ class ReleasePipelineEvidenceTests(unittest.TestCase):
             patch.object(release_pipeline, "query_release_plan", return_value=plan),
             patch.object(release_pipeline, "prepare_artifacts", side_effect=fake_prepare),
             patch.object(release_pipeline, "_candidate_sha256", return_value=CANDIDATE_SHA),
+            patch.object(release_pipeline, "enforce_hypergraph_policies", return_value={"passed": True, "decision": "allow"}),
             patch.object(release_pipeline, "publish_artifacts", side_effect=fake_publish),
         ):
             rc = release_pipeline.main(["--cold", "--receipts", str(receipts_path)])
@@ -279,11 +280,32 @@ class ReleasePipelineEvidenceTests(unittest.TestCase):
             patch.object(release_pipeline, "query_release_plan", return_value=plan),
             patch.object(release_pipeline, "prepare_artifacts", side_effect=fake_prepare),
             patch.object(release_pipeline, "_candidate_sha256", return_value=CANDIDATE_SHA),
+            patch.object(release_pipeline, "enforce_hypergraph_policies", return_value={"passed": True, "decision": "allow"}),
             patch.object(release_pipeline, "publish_artifacts", side_effect=lambda *a: events.append("publish")),
         ):
             rc = release_pipeline.main(["--receipts", str(receipts_path)])
         self.assertEqual(rc, 0)
         self.assertEqual(events, ["prepare:cold=False", "publish"])
+
+    def test_enforce_hypergraph_policies_blocks_on_halt(self):
+        halt_json = json.dumps(
+            {
+                "decision": "halt",
+                "passed": False,
+                "rules": [{"id": "PERF-001", "decision": "halt", "summary": "gateway_8kib_rps regressed"}],
+            }
+        )
+        fake_halt = subprocess.CompletedProcess(args=["prpl"], returncode=1, stdout=halt_json, stderr="")
+        with patch.object(release_pipeline.subprocess, "run", return_value=fake_halt):
+            with self.assertRaises(SystemExit) as ctx:
+                release_pipeline.enforce_hypergraph_policies("/fake/prpl")
+        self.assertIn("PERF-001", str(ctx.exception))
+
+        pass_json = json.dumps({"decision": "allow", "passed": True, "rules": []})
+        fake_pass = subprocess.CompletedProcess(args=["prpl"], returncode=0, stdout=pass_json, stderr="")
+        with patch.object(release_pipeline.subprocess, "run", return_value=fake_pass):
+            report = release_pipeline.enforce_hypergraph_policies("/fake/prpl")
+        self.assertTrue(report["passed"])
 
 
 class ReleaseReceiptsSealBindingTests(unittest.TestCase):

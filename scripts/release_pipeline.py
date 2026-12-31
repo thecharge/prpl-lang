@@ -857,6 +857,31 @@ def publish_artifacts(args: argparse.Namespace, prpl_bin: str, plan: dict, tag: 
     verify_live_urls(tag)
 
 
+def enforce_hypergraph_policies(prpl_bin: str) -> dict:
+    """Fail-closed monotonic performance, memory, security, and mutation policy gate."""
+    proc = subprocess.run(
+        [prpl_bin, "graph", "policy", "check", "--json"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    if not proc.stdout.strip():
+        raise SystemExit(
+            f"Hypergraph policy gate failed ({proc.returncode}): {proc.stderr.strip() or 'empty output'}"
+        )
+    report = json.loads(proc.stdout)
+    decision = str(report.get("decision") or "").lower()
+    if proc.returncode != 0 or decision == "halt" or report.get("passed") is not True:
+        halted = [
+            f"{r.get('id', '?')}: {r.get('summary', 'halted')}"
+            for r in report.get("rules", [])
+            if str(r.get("decision") or "").lower() == "halt"
+        ]
+        detail = "\n  - ".join(halted) if halted else (proc.stderr.strip() or f"decision={decision}")
+        raise SystemExit(f"Release blocked by hypergraph policy gate:\n  - {detail}")
+    return report
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     cold = bool(args.cold or os.environ.get("PRPL_NO_CACHE") == "1")
@@ -877,10 +902,11 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if plan["gates_passed"] else 1
 
     # Build candidate and run dirty/cold gates FIRST, then verify evidence receipts
-    # against the produced candidate/store before publishing and sealing.
+    # and fail-closed monotonic hypergraph policies before publishing and sealing.
     prepare_artifacts(args, prpl_bin, plan, tag, cold=cold)
     candidate_sha = _candidate_sha256(ROOT / "target" / "release" / "prpl")
     enforce_release_receipts(args.receipts, cold=cold, candidate_sha256=candidate_sha)
+    enforce_hypergraph_policies(prpl_bin)
     publish_artifacts(args, prpl_bin, plan, tag)
     print(f"Release {tag} completed cleanly.")
     return 0
