@@ -1,0 +1,54 @@
+# PRPL Visibility and Ecosystem Tracker
+
+This tracker records external PRPL submissions, repository metadata, and gated ecosystem targets.
+Update this document on every minor release (`8.9`, `1.0.0`) and whenever an upstream PR merges or closes.
+
+## Repository Metadata Baseline
+
+- **GitHub description:** `PRPL — a typed systems language designed for human ↔ agent co-authorship.`
+- **GitHub topics:** `ai-agents`, `compiler`, `embedded`, `formal-verification`, `gbnf`, `programming-language`, `wasm`, `z3`
+- **Public docs verified (HTTP 200):** `https://prpl.sndv.xyz/prpl.gbnf`, `https://raw.githubusercontent.com/thecharge/prpl-lang/main/docs/DESIGN.md`
+
+## Table 1: Submitted / Active PRs
+
+| Repo | PR URL | Status | Version Submitted | Future Additions / Maintenance Needed (`8.9` / `1.0.0`) |
+|---|---|---|---|---|
+| `aallan/agentlanguages` | https://github.com/aallan/agentlanguages/pull/167 | Open (re-submission addressing #151) | `1.0.0-alpha.8.8` | Update `history`, `maturity` (`production_ready` at `1.0.0`), and constrained-decoding benchmark numbers. |
+| `breck7/pldb` | https://github.com/breck7/pldb/pull/740 | Open | `1.0.0-alpha.8.8` | Add `latestVersion`, `docs`, and `compilesTo` GPU/MCU notes after `1.0.0` release. |
+| `leachim6/hello-world` | https://github.com/leachim6/hello-world/pull/1876 | Open | `1.0.0-alpha.8.8` | If closed for COI/notability, re-submit via third-party citation after external coverage grows. |
+| `appcypher/awesome-wasm-langs` | https://github.com/appcypher/awesome-wasm-langs/pull/196 | Open | `1.0.0-alpha.8.8` | Move from `:hatching_chick:` (Unstable) to `:hatched_chick:` (Stable) at `1.0.0`. |
+| `mbasso/awesome-wasm` | https://github.com/mbasso/awesome-wasm/pull/485 | Open | `1.0.0-alpha.8.8` | Keep description and IDE link current at `1.0.0`. |
+| `nhivp/Awesome-Embedded` | https://github.com/nhivp/Awesome-Embedded/pull/168 | Open | `1.0.0-alpha.8.8` | Update supported MCU list as new targets ship in `8.9` and `1.0.0`. |
+
+## Table 2: Queued / Gated Ecosystem Targets
+
+| Category | Target | Prerequisite Gate | Next Action (`8.9` / `1.0.0`) |
+|---|---|---|---|
+| **IDEs & Grammars** | TextMate grammar (`editors/gen_grammars.py`) | Fix double-quote bug; support backtick strings with PCRE-safe regexes. | Fix in `8.9`; verify against `examples/*.prpl` before Marketplace/Linguist work. |
+| **IDEs & Grammars** | VS Code Marketplace & Open VSX (`prpl-lang`) | Backtick TextMate grammar fix, `128x128` icon, `CHANGELOG.md`, publisher namespace. | Publish via `vsce` and `ovsx` in `8.9`. |
+| **IDEs & Grammars** | Standalone `thecharge/tree-sitter-prpl` | Replace flat token stub with full AST grammar, `queries/*.scm`, corpus tests, CI. | Create MIT repo and tag semver release in `8.9`. |
+| **IDEs & Grammars** | Helix (`helix-editor/helix`) | Tagged `thecharge/tree-sitter-prpl` repo. | Submit `languages.toml` and queries after `cargo xtask query-check prpl` passes. |
+| **IDEs & Grammars** | Zed (`zed-industries/extensions`) | Tagged `thecharge/tree-sitter-prpl` repo. | Create `thecharge/zed-prpl` LSP adapter and submit submodule PR. |
+| **IDEs & Grammars** | Neovim (`neovim/neovim` + `nvim-treesitter`) | Register `.prpl` in `filetype.lua`; upstream CI + `ts_query_ls` on `tree-sitter-prpl`. | Open filetype PR first, then `nvim-treesitter` parser PR. |
+| **IDEs & Grammars** | GitHub Linguist (`github-linguist/linguist`) | `>= 2,000` non-fork `.prpl` files across unique repos (`-user:thecharge`), MIT PCRE grammar. | Track GitHub code search volume; submit once threshold is met. |
+| **IDEs & Grammars** | Shiki (`shikijs/textmate-grammars-themes`) | Merged GitHub Linguist entry. | Submit `sources-grammars.ts` and `samples/prpl.sample` immediately after Linguist merges. |
+| **Highlighters** | Pygments (`pygments/pygments`) | Write `PrplLexer` + tests; pass `tox -e mapfiles` and `tox -e firstchars`. | Open PR in `8.9` to enable Sphinx, MkDocs, and LaTeX `minted`. |
+| **Highlighters** | highlight.js (`highlightjs/highlight.js`) | Standalone `thecharge/highlightjs-prpl` npm package from grammar template. | Publish npm package, then PR `SUPPORTED_LANGUAGES.md`. |
+| **Highlighters** | Rouge (`rouge-ruby/rouge`) | Hand-authored Ruby lexer (no LLM-generated code per `LexerDevelopment.md`). | Author manually and submit `lib/rouge/lexers/prpl.rb` with visual sample. |
+| **Highlighters** | PrismJS (`PrismJS/prism`) | Repo frozen for Prism v2 (`discussions/3531`). | Monitor v2 reopen; submit `components/prism-prpl.js` once PRs resume. |
+| **Package Managers** | First-party Tap & Scoop (`Formula/prpl.rb`, `bucket/prpl.json`) | Real release SHA-256 checksums on release artifacts. | Populate real SHA-256s in `8.9` and test `brew`/`scoop` installs end-to-end. |
+| **Package Managers** | WinGet (`microsoft/winget-pkgs`) | Real Windows `.zip` SHA-256 and `winget validate` pass (no star threshold). | Submit manifest PR on `8.9` Windows release. |
+| **Package Managers** | Arch AUR (`prpl-bin`) | Published Linux x86_64 and aarch64 release tarballs. | Publish `PKGBUILD` and `.SRCINFO` passing `namcap` in `8.9`. |
+| **Package Managers** | Mise (`jdx/mise`) | Verify `mise use github:thecharge/prpl-lang` against release tarballs. | Submit `registry/prpl.toml` shorthand PR in `8.9`. |
+| **Package Managers** | Snapcraft (`snapcraft.io`) | Classic confinement approval on Snapcraft Forum + real SHA-256s. | Request classic confinement in `8.9`; set `grade: stable` at `1.0.0`. |
+| **Package Managers** | Nix (`NixOS/nixpkgs`) | Tagged source archive building cleanly with `rustPlatform.buildRustPackage`. | Submit `pkgs/by-name/pr/prpl/package.nix` verified with `nixpkgs-review` at `1.0.0`. |
+| **Package Managers** | Homebrew Core (`Homebrew/homebrew-core`) | Stable `1.0.0`, builds from source, `>= 75` stars (`>= 225` for self-submission). | Open PR only after `1.0.0` and star/fork notability thresholds are met. |
+| **Package Managers** | Scoop Extras / Main (`ScoopInstaller`) | Stable `1.0.0` + `>= 100` stars (Extras) or `>= 500` stars (Main). | Maintain first-party `bucket/prpl.json` until star thresholds are met. |
+| **Registries & Docs** | SchemaStore (`SchemaStore/schemastore`) | Unambiguous PRPL manifest filename and live schema URL on `prpl.sndv.xyz`. | Publish draft-2020-12 JSON Schema, then open SchemaStore PR. |
+| **Registries & Docs** | DevDocs (`freeCodeCamp/devdocs`) | Upstream issue approval + explicit permissive docs license on `prpl.sndv.xyz`. | Open request issue at `1.0.0`, then submit Ruby scraper PR. |
+| **Registries & Docs** | Compiler Explorer (`compiler-explorer`) | `--emit-asm` / LLVM IR support + `infra` install YAML + Monaco mode. | Submit `compiler-explorer` and `infra` PRs at `1.0.0`. |
+| **Benchmarks** | `zupat/related_post_gen` | Reproducible `prpl/` implementation matching reference output hash. | Open PR in `8.9` with Docker build snippet. |
+| **Benchmarks** | `kostya/benchmarks` | Verified PRPL implementations (`json`, `brainfuck`, `matmul`, `base64`, `havlak`). | Open PR in `8.9` with exact build flags. |
+| **Benchmarks** | Benchmarks Game (`salsa.debian.org`) | Stable `1.0.0` with Debian/Ubuntu-reproducible native build. | Submit after `1.0.0` release. |
+| **Community** | Rosetta Code (`Category:PRPL`) | 10+ `prpl test`-verified idiomatic solutions. | Create `Category:PRPL` page and publish 10+ tasks in `8.9`. |
+| **Community** | Constrained-decoding report | Single-command reproducible dataset comparing unconstrained vs. `prpl.gbnf`. | Publish report in `8.9` and cross-link from `aallan/agentlanguages`. |

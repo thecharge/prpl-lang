@@ -1,0 +1,408 @@
+[
+ {
+  "think": 900,
+  "say": "First I learn the language.",
+  "calls": [
+   {
+    "name": "read_page",
+    "args": {
+     "url": "https://prpl.sndv.xyz/"
+    }
+   },
+   {
+    "name": "read_page",
+    "args": {
+     "url": "https://prpl.sndv.xyz/language/16-native-algorithms.html"
+    }
+   },
+   {
+    "name": "read_page",
+    "args": {
+     "url": "https://prpl.sndv.xyz/std/sort.html"
+    }
+   }
+  ]
+ },
+ {
+  "think": 900,
+  "say": "Now X's code, from the request to the page.",
+  "calls": [
+   {
+    "name": "list_files",
+    "args": {
+     "path": "x-algorithm/home-mixer"
+    }
+   },
+   {
+    "name": "search",
+    "args": {
+     "word": "impl Filter",
+     "path": "x-algorithm/home-mixer/filters"
+    }
+   },
+   {
+    "name": "list_files",
+    "args": {
+     "path": "x-algorithm/visibility-filtering"
+    }
+   }
+  ]
+ },
+ {
+  "think": 900,
+  "say": "Every post becomes one row of numbers in a few columns. I start with the store.",
+  "calls": [
+   {
+    "name": "write_file",
+    "args": {
+     "path": "port/pkg.toml"
+    },
+    "from": "/home/claude/titan/first/pkg.toml"
+   },
+   {
+    "name": "write_file",
+    "args": {
+     "path": "port/store.prpl"
+    },
+    "from": "/home/claude/titan/first/store.prpl"
+   },
+   {
+    "name": "write_file",
+    "args": {
+     "path": "port/feed.prpl"
+    },
+    "from": "/home/claude/titan/first/feed.prpl"
+   },
+   {
+    "name": "write_file",
+    "args": {
+     "path": "port/filters.prpl"
+    },
+    "from": "/home/claude/titan/first/filters.prpl"
+   }
+  ]
+ },
+ {
+  "think": 700,
+  "say": "Next, the score and the choice of fifty.",
+  "calls": [
+   {
+    "name": "write_file",
+    "args": {
+     "path": "port/score.prpl"
+    },
+    "from": "/home/claude/titan/first/score.prpl"
+   },
+   {
+    "name": "write_file",
+    "args": {
+     "path": "port/newcomer.prpl"
+    },
+    "from": "/home/claude/titan/first/newcomer.prpl"
+   },
+   {
+    "name": "write_file",
+    "args": {
+     "path": "port/diverse.prpl"
+    },
+    "from": "/home/claude/titan/first/diverse.prpl"
+   }
+  ]
+ },
+ {
+  "think": 700,
+  "say": "Last, the rules, the ads and the request itself.",
+  "calls": [
+   {
+    "name": "write_file",
+    "args": {
+     "path": "port/rules.prpl"
+    },
+    "from": "/home/claude/titan/first/rules.prpl"
+   },
+   {
+    "name": "write_file",
+    "args": {
+     "path": "port/ads.prpl"
+    },
+    "from": "/home/claude/titan/first/ads.prpl"
+   },
+   {
+    "name": "write_file",
+    "args": {
+     "path": "port/world.prpl"
+    },
+    "from": "/home/claude/titan/first/world.prpl"
+   },
+   {
+    "name": "write_file",
+    "args": {
+     "path": "port/main.prpl"
+    },
+    "from": "/home/claude/titan/first/main.prpl"
+   },
+   {
+    "name": "write_file",
+    "args": {
+     "path": "port/feed_test.prpl"
+    },
+    "from": "/home/claude/titan/first/feed_test.prpl"
+   }
+  ]
+ },
+ {
+  "think": 600,
+  "say": "Build it, then test it.",
+  "calls": [
+   {
+    "name": "run",
+    "args": {
+     "command": "prpl build --backend llvm port/main.prpl -o feed"
+    }
+   },
+   {
+    "name": "run",
+    "args": {
+     "command": "prpl test port/feed_test.prpl"
+    }
+   }
+  ]
+ },
+ {
+  "think": 600,
+  "say": "The tests pass. But are the pages right? X's own code can tell.",
+  "calls": [
+   {
+    "name": "run",
+    "args": {
+     "command": "python3 check/compare.py 200"
+    }
+   }
+  ]
+ },
+ {
+  "think": 1500,
+  "say": "Not good enough. 73 pages differ, by up to three posts. I think it starts with the post from a small account.",
+  "calls": [
+   {
+    "name": "search",
+    "args": {
+     "word": "is_none_or",
+     "path": "x-algorithm/home-mixer/scorers"
+    }
+   }
+  ]
+ },
+ {
+  "think": 1100,
+  "say": "There it is. X lets everyone read a post that has no language. My version did not.",
+  "calls": [
+   {
+    "name": "change",
+    "args": {
+     "path": "port/newcomer.prpl",
+     "old": "return ((speaks >> tongue) & 1) == 1",
+     "new": "return tongue == 3 || ((speaks >> tongue) & 1) == 1"
+    }
+   },
+   {
+    "name": "run",
+    "args": {
+     "command": "prpl build --backend llvm port/main.prpl -o feed"
+    }
+   },
+   {
+    "name": "run",
+    "args": {
+     "command": "python3 check/compare.py 3000"
+    }
+   }
+  ]
+ },
+ {
+  "think": 700,
+  "say": "All 3,000 are the same now. How long does one feed take?",
+  "calls": [
+   {
+    "name": "run",
+    "args": {
+     "command": "./feed 1000000 1000 1798440416"
+    }
+   }
+  ]
+ },
+ {
+  "think": 1300,
+  "say": "11 ms. X needs 24. You asked for faster, and this is not all PRPL can do. Let me look up how it wants to be fast.",
+  "calls": [
+   {
+    "name": "read_page",
+    "args": {
+     "url": "https://prpl.sndv.xyz/guides/memory-and-cluster.html"
+    }
+   }
+  ]
+ },
+ {
+  "think": 1200,
+  "say": "New plan. One desk that every page reuses. One line of posts per person. All rules in one pass.",
+  "calls": [
+   {
+    "name": "write_file",
+    "args": {
+     "path": "fast/pkg.toml"
+    },
+    "from": "/home/claude/titan/second/pkg.toml"
+   },
+   {
+    "name": "write_file",
+    "args": {
+     "path": "fast/desk.prpl"
+    },
+    "from": "/home/claude/titan/second/desk.prpl"
+   },
+   {
+    "name": "write_file",
+    "args": {
+     "path": "fast/post.prpl"
+    },
+    "from": "/home/claude/titan/second/post.prpl"
+   },
+   {
+    "name": "write_file",
+    "args": {
+     "path": "fast/store.prpl"
+    },
+    "from": "/home/claude/titan/second/store.prpl"
+   },
+   {
+    "name": "write_file",
+    "args": {
+     "path": "fast/gather.prpl"
+    },
+    "from": "/home/claude/titan/second/gather.prpl"
+   }
+  ]
+ },
+ {
+  "think": 600,
+  "say": "Now the pass, the score and the choice.",
+  "calls": [
+   {
+    "name": "write_file",
+    "args": {
+     "path": "fast/sift.prpl"
+    },
+    "from": "/home/claude/titan/second/sift.prpl"
+   },
+   {
+    "name": "write_file",
+    "args": {
+     "path": "fast/score.prpl"
+    },
+    "from": "/home/claude/titan/second/score.prpl"
+   },
+   {
+    "name": "write_file",
+    "args": {
+     "path": "fast/choose.prpl"
+    },
+    "from": "/home/claude/titan/second/choose.prpl"
+   },
+   {
+    "name": "write_file",
+    "args": {
+     "path": "fast/rules.prpl"
+    },
+    "from": "/home/claude/titan/second/rules.prpl"
+   }
+  ]
+ },
+ {
+  "think": 600,
+  "say": "And the page.",
+  "calls": [
+   {
+    "name": "write_file",
+    "args": {
+     "path": "fast/page.prpl"
+    },
+    "from": "/home/claude/titan/second/page.prpl"
+   },
+   {
+    "name": "write_file",
+    "args": {
+     "path": "fast/feed.prpl"
+    },
+    "from": "/home/claude/titan/second/feed.prpl"
+   },
+   {
+    "name": "write_file",
+    "args": {
+     "path": "fast/world.prpl"
+    },
+    "from": "/home/claude/titan/second/world.prpl"
+   },
+   {
+    "name": "write_file",
+    "args": {
+     "path": "fast/main.prpl"
+    },
+    "from": "/home/claude/titan/second/main.prpl"
+   },
+   {
+    "name": "write_file",
+    "args": {
+     "path": "fast/feed_test.prpl"
+    },
+    "from": "/home/claude/titan/second/feed_test.prpl"
+   }
+  ]
+ },
+ {
+  "think": 600,
+  "say": "Build it for speed, then test it.",
+  "calls": [
+   {
+    "name": "run",
+    "args": {
+     "command": "prpl build --backend llvm --release fast/main.prpl -o feed"
+    }
+   },
+   {
+    "name": "run",
+    "args": {
+     "command": "prpl test fast/feed_test.prpl"
+    }
+   }
+  ]
+ },
+ {
+  "think": 600,
+  "say": "The same question as before: are the pages right?",
+  "calls": [
+   {
+    "name": "run",
+    "args": {
+     "command": "python3 check/compare.py 3000"
+    }
+   }
+  ]
+ },
+ {
+  "think": 700,
+  "say": "All 3,000 again. And the time?",
+  "calls": [
+   {
+    "name": "run",
+    "args": {
+     "command": "./feed 1000000 1000 1798440416"
+    }
+   }
+  ]
+ },
+ {
+  "think": 900,
+  "say": "Done. The new port is in `fast`. 2 ms a page instead of 11, and every page is still the same as X's. Mistakes made: 1. Mistakes left: none that 3,000 pages can show."
+ }
+]

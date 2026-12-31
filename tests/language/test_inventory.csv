@@ -218,6 +218,18 @@ examples/x_algorithm/feed_test.prpl,"your own post, reposted, is not news to you
 examples/x_algorithm/feed_test.prpl,hidden and too old posts stay out,hidden and too old posts stay out,Unit,1,pass
 examples/x_algorithm/feed_test.prpl,the same author counts less each time,the same author counts less each time,Unit,1,pass
 examples/x_algorithm/feed_test.prpl,a post is found by its id,a post is found by its id,Unit,1,pass
+examples/x_feed_prpl/feed_test.prpl,"everyone followed: newest first, the deleted post stays out","everyone followed: newest first, the deleted post stays out",Unit,1,pass
+examples/x_feed_prpl/feed_test.prpl,a reply to a reply needs its author followed,a reply to a reply needs its author followed,Unit,1,pass
+examples/x_feed_prpl/feed_test.prpl,"your own post, reposted, is not news to you","your own post, reposted, is not news to you",Unit,1,pass
+examples/x_feed_prpl/feed_test.prpl,seen and too old posts stay out,seen and too old posts stay out,Unit,1,pass
+examples/x_feed_prpl/feed_test.prpl,each source keeps its share,each source keeps its share,Unit,1,pass
+examples/x_feed_prpl/feed_test.prpl,"the same author counts less each time, strangers keep three quarters","the same author counts less each time, strangers keep three quarters",Unit,1,pass
+examples/x_feed_prpl/feed_test.prpl,"suspended authors are dropped, for followers too","suspended authors are dropped, for followers too",Unit,1,pass
+examples/x_feed_prpl/feed_test.prpl,"adult pictures: hidden from minors, shown to followers, dropped for strangers","adult pictures: hidden from minors, shown to followers, dropped for strangers",Unit,1,pass
+examples/x_feed_prpl/feed_test.prpl,nobody sees a subscriber-only post while logged out,nobody sees a subscriber-only post while logged out,Unit,1,pass
+examples/x_feed_prpl/feed_test.prpl,muted words are found anywhere in a post,muted words are found anywhere in a post,Unit,1,pass
+examples/x_feed_prpl/feed_test.prpl,different subjects win over a repeat,different subjects win over a repeat,Unit,1,pass
+examples/x_feed_prpl/feed_test.prpl,ads sit evenly and leave the end free,ads sit evenly and leave the end free,Unit,1,pass
 examples/yesterday/main.prpl,"dead edges, births, survival and overcrowding","dead edges, births, survival and overcrowding",Unit,1,pass
 examples/yesterday/main.prpl,reject malformed images and recover without losing a column bit,reject malformed images and recover without losing a column bit,Unit,1,pass
 examples/yesterday/main.prpl,all 4096 packed neighborhoods match direct simulation,all 4096 packed neighborhoods match direct simulation,Integration,1,pass

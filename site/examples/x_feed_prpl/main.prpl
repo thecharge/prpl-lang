@@ -1,0 +1,26 @@
+// Builds pages for many viewers, one after the other. feed POSTS VIEWERS NOW [show]
+use `std/bits`
+use `std/mem`
+use `std/time`
+
+fn main(args: text[]) {
+    let n = int(args.get(0) or `1000000`)
+    let viewers = int(args.get(1) or `100`)
+    let now = int(args.get(2) or `1798440416`)
+    let show = args.get(3) or ``
+    let s = mem.limit(1024<MB>) { return arrived(n, now) } or exit `loading used more than 1 GB`
+    let w = mem.limit(1024<MB>) { return world(s, n, now) } or exit `the made-up world used more than 1 GB`
+    // All the room the pages need, made once.
+    let mut desk = wide(DESK())
+    let mut f = fill(FRACTIONS(), 0.0)
+    let mut sheet = wide(SHEET())
+    let start = time.monotonic_ns()
+    let mut sum = 0
+    for v in 0..viewers {
+        let len = feed(s, w, desk, f, sheet, v)
+        if show == `show` { print(`{v}: {for i in 0..len { yield sheet[PAGE() + i] }}`) }
+        sum = mix(bits.xor(sum, fold(sheet, len)))
+    }
+    print(`checksum {sum}`)
+    print(`{div(time.monotonic_ns() - start, viewers * 1000)} microseconds a feed, now {div(mem.rss_bytes(), 1048576)} MB`)
+}

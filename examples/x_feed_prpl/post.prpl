@@ -1,0 +1,133 @@
+// A post is four numbers next to each other, half a cache line: one trip to memory brings everything the feed asks about it.
+//   0  id
+//   1  author (high half), the row of the post it answers or repeats, and in the lowest four bits what it is
+//   2  the row of the post it quotes (high half), labels and flags
+//   3  its words
+// Row 0 is no post. An author is four numbers too: account id, labels, where the ring starts (high half) and how many are in it, size of the ring.
+use `std/bits`
+
+/// What a post is, and later, that it is gone.
+export fn REPLY(): int { return 1 }
+
+export fn REPOST(): int { return 2 }
+
+export fn VIDEO(): int { return 4 }
+
+export fn GONE_POST(): int { return 8 }
+
+export fn id_of(post: int[], row: int): int { return post[row << 2] }
+
+/// Author, target and kind in one number.
+export fn self_of(post: int[], row: int): int { return post[(row << 2) + 1] }
+
+export fn author_in(self: int): int { return self >> 32 }
+
+export fn target_in(self: int): int { return (self & 0xFFFFFFFF) >> 4 }
+
+export fn author_of(post: int[], row: int): int { return post[(row << 2) + 1] >> 32 }
+
+export fn facts_of(post: int[], row: int): int { return post[(row << 2) + 2] & 0xFFFFFFFF }
+
+export fn quote_in(post: int[], row: int): int { return post[(row << 2) + 2] >> 32 }
+
+export fn words_of(post: int[], row: int): int { return post[(row << 2) + 3] }
+
+export fn account_of(people: int[], a: int): int { return people[a << 2] }
+
+export fn labels_of(people: int[], a: int): int { return people[(a << 2) + 1] }
+
+/// Where a reply's conversation began: up from answer to answer.
+export fn root_of(post: int[], row: int): int {
+    let mut at = row
+    for (self_of(post, at) & REPLY()) != 0 && target_in(self_of(post, at)) != 0 { at = target_in(self_of(post, at)) }
+    return at
+}
+
+/// Ids grow with time, so a post is found by halving. The first row below `to` with this id or a later one.
+export fn row_from(post: int[], to: int, wanted: int): int {
+    let mut low = 1
+    let mut high = to
+    for low < high {
+        let mid = (low + high) >> 1
+        if post[mid << 2] < wanted { low = mid + 1 } else { high = mid }
+    }
+    return low
+}
+
+fn home(key: int, slots: int): int { return (bits.wrap_mul(key, 0x1E3779B97F4A7C15) >>> 20) & (slots - 1) }
+
+/// The slot of this account in the table, taken or free.
+export fn slot_of(table: int[], people: int[], account: int): int {
+    let mask = len(table) - 1
+    let mut at = home(account, len(table))
+    for table[at] != 0 && people[table[at] << 2] != account { at = (at + 1) & mask }
+    return at
+}
+
+/// How a post looks to a follower of its author, worked out once when it arrives:
+/// 0 always fine, 1 a repost, 2 an answer to an original, 3 an answer to an answer, 4 never.
+fn look(post: int[], self: int): int {
+    if (self & REPOST()) != 0 { return 1 }
+    if (self & REPLY()) == 0 { return 0 }
+    let to = target_in(self)
+    let parent = self_of(post, to)
+    if to == 0 || (parent & REPOST()) != 0 { return 4 }
+    if (parent & REPLY()) == 0 { return 2 }
+    return (self_of(post, target_in(parent)) & REPLY()) == 0? 3: 4
+}
+
+/// Put one more post into its author's ring. A full ring moves to a new place twice the size. `ring[0]` is the first free place.
+fn push_ring(mut people: int[], mut ring: int[], a: int, entry: int) {
+    let at = (a << 2) + 2
+    let count = people[at] & 0xFFFFFFFF
+    if count == people[at + 1] {
+        let from = people[at] >> 32
+        let to = ring[0]
+        for i in 0..count { ring[to + i] = ring[from + i] }
+        people[at + 1] = count == 0? 4: count * 2
+        ring[0] = to + people[at + 1]
+        people[at] = (to << 32) | count
+    }
+    ring[(people[at] >> 32) + count] = entry
+    people[at] = people[at] + 1
+}
+
+/// A post arrives in the next free row. The caller has put its id, account, quote with labels, and words there.
+/// `link` is the id of the post it answers or repeats.
+export fn arrive(mut post: int[], mut people: int[], mut table: int[], mut ring: int[], row: int, kind: int, link: int) {
+    let account = post[(row << 2) + 1]
+    let slot = slot_of(table, people, account)
+    if table[slot] == 0 {
+        table[slot] = people[0] + 1
+        people[0] = people[0] + 1
+        people[table[slot] << 2] = account
+    }
+    let a = table[slot]
+    let found = (kind & 3) == 0? 0: row_from(post, row, link)
+    let to = found != 0 && found < row && post[found << 2] == link? found: 0
+    let self = (a << 32) | (to << 4) | kind
+    post[(row << 2) + 1] = self
+    push_ring(people, ring, a, (row << 3) | look(post, self))
+}
+
+/// The author took these back. The rows stay, marked as gone.
+export fn take_back(mut post: int[], ids: int[]) {
+    for id in ids {
+        let row = row_from(post, len(post) >> 2, id)
+        if row < len(post) >> 2 && post[row << 2] == id { post[(row << 2) + 1] = post[(row << 2) + 1] | GONE_POST() }
+    }
+}
+
+/// All rings side by side, without the gaps that growing left.
+export fn tidy(mut people: int[], ring: int[], mut out: int[]): int {
+    let mut to = 0
+    let last = people[0] + 1
+    for a in 1..last {
+        let own = people[(a << 2) + 2]
+        let count = own & 0xFFFFFFFF
+        for i in 0..count { out[to + i] = ring[(own >> 32) + i] }
+        people[(a << 2) + 2] = (to << 32) | count
+        to += count
+    }
+    return to
+}

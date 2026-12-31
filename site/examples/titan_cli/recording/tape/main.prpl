@@ -1,0 +1,87 @@
+// Plays a recorded conversation back in the OpenAI chat format, piece by piece, like a model that is typing.
+// tape <recording.json> <port>. In a recording, `from` names a file whose text becomes the tool's `content`.
+use `std/fs`
+use `std/json`
+use `std/map`
+use `std/net`
+
+fn send(c: int, words: text): bool { return !is_err(net.tcp_write(c, words)) }
+
+fn piece(c: int, delta: any): bool {
+    return send(c, `data: {json.format({ choices: [{ index: 0, delta: delta }] })}\n\n`)
+}
+
+/// The words in small pieces, with a short wait after each.
+fn slowly(c: int, words: text, size: int, wait: int, index: int): bool {
+    let ch = words.chars()
+    for i in 0..div(len(ch) + size - 1, size) {
+        let part = ch[i * size..min([len(ch), (i + 1) * size])].join(``)
+        let delta = index < 0? { content: part }: { tool_calls: [{ index: index, function: { arguments: part } }] }
+        if !piece(c, delta) { return false }
+        sleep(wait)
+    }
+    return true
+}
+
+fn play(c: int, turn: any) {
+    let _ = send(c, `HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n`)
+    sleep(int(`{map.get(turn, `think`) or 500}`) or 500)
+    let words = map.get(turn, `say`)
+    if words != null { let _ = slowly(c, `{words}`, 2, 16, -1) }
+    let calls = map.get(turn, `calls`) or []
+    for i in 0..len(calls) {
+        let call = calls[i]
+        let mut args = map.get(call, `args`)
+        let from = map.get(call, `from`)
+        if from != null { args = { ...args, content: text(fs.read(`{from}`) or ``) } }
+        let _ = piece(c, { tool_calls: [{ index: i, id: `call_{i}`, function: { name: `{map.get(call, `name`)}`, arguments: `` } }] })
+        let _ = slowly(c, json.format(args), from == null? 400: 90, from == null? 1: 14, i)
+    }
+    let _ = send(c, `data: [DONE]\n\n`)
+}
+
+/// Read one request to its end. The body length is in the header.
+fn request(c: int): text {
+    let mut got = ``
+    for i in 0..4000 {
+        let more = net.tcp_read(c, 1 << 20)
+        if is_err(more) {
+            sleep(2)
+            skip
+        }
+        got = got + `{more}`
+        let parts = got.split(`\r\n\r\n`)
+        let size = got.split(`Content-Length: `)
+        if len(parts) > 1 && len(size) > 1 {
+            let need = int(size[1].split(`\r\n`)[0]) or 0
+            let body = parts[1..len(parts)].join(`\r\n\r\n`)
+            if byte_len(body) >= need { return body }
+        }
+    }
+    return ``
+}
+
+/// Which turn comes next: one for every answer already given.
+fn turns_so_far(body: text): int {
+    let doc = json.decode(body) or return 0
+    let mut n = 0
+    for m in map.get(doc, `messages`) or [] { if `{map.get(m, `role`)}` == `assistant` { n += 1 } }
+    return n
+}
+
+fn main(args: text[]) {
+    let tape = json.decode(text(fs.read(args[0]) or exit `no recording`)) or exit `the recording is not JSON`
+    let door = net.tcp_listen(`127.0.0.1:{args[1]}`) or exit `port is taken`
+    for true {
+        let c = net.tcp_accept(door)
+        if is_err(c) {
+            sleep(5)
+            skip
+        }
+        let caller = int(`{c}`) or skip
+        let at = turns_so_far(request(caller))
+        if at < len(tape) { play(caller, tape[at]) }
+        sleep(20)
+        net.tcp_close(caller)
+    }
+}

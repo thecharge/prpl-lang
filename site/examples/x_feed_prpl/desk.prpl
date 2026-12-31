@@ -1,0 +1,115 @@
+// The desk: one list of numbers on which every page is worked out, one after the other. It is made once.
+// Nothing is allocated for a page that was not there for the page before.
+use `std/bits`
+
+/// Facts about who is asking.
+export fn ME(): int { return 0 }
+
+export fn OLDEST(): int { return 1 }
+
+export fn VIEWER(): int { return 2 }
+
+export fn COUNTRY(): int { return 3 }
+
+export fn FLAGS(): int { return 4 }
+
+export fn FRESH(): int { return 5 }
+
+export fn FOLLOWS(): int { return 7 }
+
+export fn MUTED_WORDS(): int { return 8 }
+
+export fn DICE(): int { return 11 }
+
+/// The first half of "is this true between the viewer and that account?", one per question.
+export fn ASK(): int { return 16 }
+
+/// The authors the viewer follows, and two small tables: accounts the viewer has something to do with, and posts already seen.
+export fn NEAR(): int { return 32 }
+
+export fn WHOM(): int { return 512 }
+
+export fn WHOM_MASK(): int { return 2047 }
+
+export fn ROWS(): int { return 2560 }
+
+export fn ROWS_MASK(): int { return 1023 }
+
+/// The best 150, then the best 50, then what may be shown.
+export fn POOL(): int { return 3584 }
+
+export fn TOP(): int { return 3840 }
+
+export fn OUT(): int { return 3904 }
+
+/// From here on one column for each thing we know about the candidates.
+export fn CAND(): int { return 4096 }
+
+export fn ROW(): int { return 8192 }
+
+export fn KIND(): int { return 12288 }
+
+export fn SELF(): int { return 16384 }
+
+export fn FACTS(): int { return 20480 }
+
+export fn WORDS(): int { return 24576 }
+
+export fn ACCOUNT(): int { return 28672 }
+
+export fn LABELS(): int { return 32768 }
+
+/// For the last choice: products, how far each post is compared, the picks, and the pile.
+export fn DOTS(): int { return 36864 }
+
+export fn DESK(): int { return 45120 }
+
+export fn FOLLOWED(): int { return 1 }
+
+export fn BLOCKED(): int { return 2 }
+
+export fn MUTED(): int { return 4 }
+
+export fn SEEN(): int { return 1 }
+
+export fn SERVED(): int { return 2 }
+
+/// A list of `n` full-width numbers. Zeros alone would be kept as single bytes.
+export fn wide(n: int): int[] { return fill(n, 1 << 40) }
+
+export fn clear(mut xs: int[], to: int) { for i in 0..to { xs[i] = 0 } }
+
+/// What the table at `base` says about this key, or 0.
+export fn told(desk: int[], base: int, mask: int, key: int): int {
+    let mut at = key & mask
+    for desk[base + at] != 0 {
+        if desk[base + at] >> 3 == key { return desk[base + at] & 7 }
+        at = (at + 1) & mask
+    }
+    return 0
+}
+
+/// Add a flag to a key. True when the flag is new.
+export fn tell(mut desk: int[], base: int, mask: int, key: int, flag: int): bool {
+    let mut at = key & mask
+    for desk[base + at] != 0 && desk[base + at] >> 3 != key { at = (at + 1) & mask }
+    let had = desk[base + at] & 7
+    desk[base + at] = (key << 3) | had | flag
+    return (had & flag) == 0
+}
+
+/// Is this new? A set with room for 8,192 keys, none of them 0.
+export fn once(mut set: int[], key: int): bool {
+    let mut at = key & 8191
+    for set[at] != 0 {
+        if set[at] == key { return false }
+        at = (at + 1) & 8191
+    }
+    set[at] = key
+    return true
+}
+
+/// Is this true between the viewer and an account? `chance` is out of 1,000.
+export fn tie(desk: int[], question: int, account: int, chance: int): bool {
+    return (mix(bits.xor(desk[ASK() + question], account)) >>> 1) % 1000 < chance
+}

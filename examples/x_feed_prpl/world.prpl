@@ -1,0 +1,75 @@
+// Made-up posts, people and predictions, in place of X's private services. The Rust side draws exactly the same ones.
+use `std/bits`
+
+export fn mix(seed: int): int {
+    let a = bits.wrap_add(seed, -7046029254386353131)
+    let b = bits.wrap_mul(bits.xor(a, a >>> 30), -4658895280553007687)
+    let c = bits.wrap_mul(bits.xor(b, b >>> 27), -7723592293110705685)
+    return bits.xor(c, c >>> 31)
+}
+
+export fn draw(i: int, k: int, n: int): int { return (mix(i * 16 + k) >>> 1) % n }
+
+/// The same, from streams of their own.
+export fn pick(stream: int, i: int, n: int): int { return (mix((stream << 48) + i) >>> 1) % n }
+
+/// A 64-bit account id, as X hands them out today.
+export fn account(k: int): int { return 1500000000000000001 + k * 1000003 }
+
+export fn author_id(i: int, authors: int): int {
+    let a = draw(i, 1, authors)
+    let b = draw(i, 2, authors)
+    return account(a < b? a: b)
+}
+
+/// Fifty hours of posts, so the oldest two hours are past what X keeps.
+export fn post_id(i: int, n: int, now: int): int {
+    let ms = now * 1000 - div((n - 1 - i) * 180000000, n)
+    return ((ms - 1288834974657) << 22) | (mix(i * 16 + 9) & 0x3FFFFF)
+}
+
+/// 0 original, 1 reply, 2 repost, plus 4 for a video.
+export fn kind_of(i: int): int {
+    let d = i == 0? 0: draw(i, 3, 100)
+    let kind = d < 55? 0: d < 85? 1: 2
+    return kind != 2 && draw(i, 5, 10) == 0? kind + 4: kind
+}
+
+/// The earlier post that this one answers or repeats.
+export fn link_of(i: int): int { return i == 0? 0: i - 1 - draw(i, 4, i < 50000? i: 50000) }
+
+/// The row of the post that this original quotes, or 0. One original in ten quotes.
+export fn quote_of(i: int): int { return i == 0 || (kind_of(i) & 3) != 0 || draw(i, 10, 10) != 0? 0: i - draw(i, 11, i < 50000? i: 50000) }
+
+/// One bit per safety label or flag, each with its own chance out of 1,000.
+fn some_bits(stream: int, i: int, chances: int[]): int {
+    let mut out = 0
+    for b in 0..len(chances) { if pick(stream, i * 32 + b, 1000) < chances[b] { out = out | (1 << b) } }
+    return out
+}
+
+/// Labels and flags of a post. rules.prpl names the bits.
+export fn post_facts(i: int): int {
+    return some_bits(2, i, [1, 1, 4, 1, 2, 2, 3, 1, 5, 3, 15, 20, 6, 6, 3, 10, 3, 12, 5, 12, 2, 4, 6, 3, 4, 5, 10, 4, 2, 8, 400, 8])
+}
+
+/// State and labels of an account.
+export fn author_facts(k: int): int { return some_bits(3, k, [5, 8, 2, 1, 20, 10, 2, 5, 4, 3, 3, 1, 6, 3, 4, 2, 6, 8]) }
+
+/// Six words of 512, nine bits each: the text of a post.
+export fn words(i: int): int {
+    let mut out = 0
+    for j in 0..6 { out = (out << 9) | pick(5, i * 8 + j, 512) }
+    return out
+}
+
+/// The model's answers as one flat matrix: 65,536 made-up rows of 27 numbers, rare actions small.
+export fn answers(): float[] {
+    let scale = [0.3, 0.05, 0.08, 0.2, 0.4, 0.05, 0.03, 0.01, 0.005, 0.8, 0.02, 0.1, 20.0, 4.0, 0.01, 0.004, 0.001, 0.001, 0.0002, 0.6, 0.5, 0.002, 0.15, 30.0, 0.05, 20.0, 120.0]
+    return for j in 0..65536 * 27 { yield float(mix(j) >>> 40) / 16777216.0 * scale[j % 27] }
+}
+
+/// 4,096 made-up embeddings of 1,024 small numbers. Posts on one of 64 subjects lean the same way.
+export fn embeddings(): int[] {
+    return for j in 0..4096 * 1024 { yield (pick(6, ((j >> 10) & 63) * 1024 + (j & 1023), 101) - 50) + (pick(7, j, 61) - 30) }
+}

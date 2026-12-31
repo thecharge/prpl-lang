@@ -1,0 +1,213 @@
+// Who may see what. X's visibility rules for the two Home levels, written as facts about a post, its author and the viewer.
+
+/// Labels on a post, one bit each.
+fn PDNA(): int { return 1 << 0 }
+
+fn BOUNCE(): int { return 1 << 1 }
+
+fn SPAM(): int { return 1 << 2 }
+
+fn EMERGENCY(): int { return 1 << 3 }
+
+fn HATEFUL(): int { return 1 << 4 }
+
+fn VIOLENT(): int { return 1 << 5 }
+
+fn ABUSE(): int { return 1 << 6 }
+
+fn CIVIC(): int { return 1 << 7 }
+
+fn INSULTS(): int { return 1 << 8 }
+
+fn NSFW_SURE(): int { return 1 << 10 }
+
+fn NSFW_LIKELY(): int { return 1 << 11 }
+
+fn GORE(): int { return 1 << 12 }
+
+fn NSFW_TEXT(): int { return 1 << 13 }
+
+fn NSFW_CARD(): int { return 1 << 14 }
+
+fn DO_NOT_AMPLIFY(): int { return 1 << 15 }
+
+fn BAD_LINK(): int { return 1 << 16 }
+
+fn SPAM_LIKELY(): int { return 1 << 17 }
+
+fn BRAZIL_ELECTION(): int { return 1 << 18 }
+
+/// Flags on a post.
+fn NSFW_BY_USER(): int { return 1 << 19 }
+
+fn NSFW_BY_ADMIN(): int { return 1 << 20 }
+
+fn ADS_ONLY(): int { return 1 << 21 }
+
+fn OLD_EDIT(): int { return 1 << 22 }
+
+fn TAKEN_DOWN_DE(): int { return 1 << 23 }
+
+fn LOCAL_LAW_IN(): int { return 1 << 24 }
+
+fn MEDIA_BLOCKED_GB(): int { return 1 << 25 }
+
+export fn EXCLUSIVE(): int { return 1 << 26 }
+
+fn CLOSE_FRIENDS(): int { return 1 << 27 }
+
+fn COPYRIGHT(): int { return 1 << 28 }
+
+fn COMMUNITY(): int { return 1 << 29 }
+
+export fn MEDIA(): int { return 1 << 30 }
+
+/// State of an account. Bits 7 to 15 are labels that hide it from strangers' feeds.
+fn GONE(): int { return 15 }
+
+fn PROTECTED(): int { return 1 << 4 }
+
+fn NSFW_USER(): int { return 1 << 5 }
+
+fn NSFW_ADMIN(): int { return 1 << 6 }
+
+fn BAD_LABELS(): int { return 511 << 7 }
+
+fn ABUSIVE(): int { return 1 << 16 }
+
+fn QUIET(): int { return 1 << 17 }
+
+export fn NSFW_AUTHOR(): int { return NSFW_USER() | NSFW_ADMIN() }
+
+/// Flags on a viewer.
+export fn LOGGED_OUT(): int { return 1 }
+
+fn UNDERAGE(): int { return 2 }
+
+fn NO_AGE(): int { return 4 }
+
+fn SEES_SENSITIVE(): int { return 8 }
+
+fn AGE_COUNTRY(): int { return 16 }
+
+/// Countries, in the order the made-up viewers use them.
+fn GERMANY(): int { return 1 }
+
+fn INDIA(): int { return 2 }
+
+fn BRITAIN(): int { return 3 }
+
+fn BRAZIL(): int { return 4 }
+
+/// A viewer from another viewer's point of view: flags drawn once.
+export fn viewer_flags(v: int, country: int): int {
+    let age = pick(9, v, 100)
+    let gated = country == GERMANY() || country == BRITAIN() || country == BRAZIL() || country == 5 || country == 7
+    let mut out = pick(8, v, 100) == 0? LOGGED_OUT(): 0
+    out = out | (age < 8? UNDERAGE(): age < 20? NO_AGE(): 0)
+    out = out | (pick(10, v, 100) < 30? SEES_SENSITIVE(): 0)
+    return out | (gated? AGE_COUNTRY(): 0)
+}
+
+/// Adult or violent material that this viewer may not see at all, because of age or being logged out.
+fn age_gated(post: int, author: int, repost: bool, flags: int): bool {
+    let gate = (flags & (LOGGED_OUT() | UNDERAGE())) != 0 || (flags & (NO_AGE() | AGE_COUNTRY())) == (NO_AGE() | AGE_COUNTRY())
+    if !gate { return false }
+    if (post & (NSFW_TEXT() | NSFW_CARD())) != 0 { return true }
+    if (post & MEDIA()) == 0 { return false }
+    return (post & (NSFW_SURE() | NSFW_LIKELY() | GORE())) != 0 || (!repost && ((author & NSFW_AUTHOR()) != 0 || (post & (NSFW_BY_USER() | NSFW_BY_ADMIN())) != 0))
+}
+
+/// Withheld by law in the viewer's country.
+fn withheld(post: int, country: int): bool {
+    return ((post & TAKEN_DOWN_DE()) != 0 && country == GERMANY()) || ((post & LOCAL_LAW_IN()) != 0 && country == INDIA()) || ((post & MEDIA_BLOCKED_GB()) != 0 && country == BRITAIN())
+}
+
+/// Rules that hold even for the author's own posts.
+fn dropped_for_all(post: int, repost: bool): bool {
+    if (post & EMERGENCY()) != 0 { return true }
+    if repost { return false }
+    return (post & OLD_EDIT()) != 0 || (post & (ADS_ONLY() | COMMUNITY())) == ADS_ONLY()
+}
+
+/// Relations between viewer and author: blocks, mutes, muted reposts, posts for subscribers or close friends.
+fn dropped_by_ties(desk: int[], facts: int, whom: int, account: int, repost: bool): bool {
+    let out = (desk[FLAGS()] & LOGGED_OUT()) != 0
+    if !out && ((whom & (BLOCKED() | MUTED())) != 0 || (repost && tie(desk, 3, account, 15))) { return true }
+    if (facts & EXCLUSIVE()) != 0 && (out || !tie(desk, 4, account, 200)) { return true }
+    return (facts & CLOSE_FRIENDS()) != 0 && !tie(desk, 5, account, 300)
+}
+
+/// The extra rules for posts from accounts the viewer does not follow.
+fn dropped_for_strangers(post: int, author: int, country: int, followed: bool): bool {
+    if (author & (NSFW_AUTHOR() | BAD_LABELS())) != 0 { return true }
+    if (post & (NSFW_SURE() | NSFW_LIKELY() | GORE() | NSFW_CARD() | SPAM_LIKELY() | INSULTS())) != 0 { return true }
+    if (post & BRAZIL_ELECTION()) != 0 && country == BRAZIL() { return true }
+    return !followed && ((author & (ABUSIVE() | QUIET())) != 0 || (post & (DO_NOT_AMPLIFY() | BAD_LINK())) != 0)
+}
+
+/// Rules about someone else's post that hold at both levels.
+fn dropped(desk: int[], facts: int, labels: int, whom: int, account: int, repost: bool): bool {
+    if (labels & GONE()) != 0 || ((labels & PROTECTED()) != 0 && (whom & FOLLOWED()) == 0) { return true }
+    if (facts & (PDNA() | BOUNCE() | SPAM() | HATEFUL() | VIOLENT() | ABUSE() | CIVIC())) != 0 { return true }
+    return withheld(facts, desk[COUNTRY()]) || age_gated(facts, labels, repost, desk[FLAGS()]) || dropped_by_ties(desk, facts, whom, account, repost)
+}
+
+/// May this post be shown? `home` is true at the level for followed accounts.
+export fn shown(post: int[], people: int[], desk: int[], row: int, home: bool): bool {
+    let self = self_of(post, row)
+    let facts = facts_of(post, row)
+    let repost = (self & REPOST()) != 0
+    if dropped_for_all(facts, repost) { return false }
+    if !home && (facts & (COPYRIGHT() | NSFW_BY_USER() | NSFW_BY_ADMIN())) != 0 { return false }
+    let a = author_in(self)
+    if a == desk[ME()] && (desk[FLAGS()] & LOGGED_OUT()) == 0 { return true }
+    let labels = labels_of(people, a)
+    let whom = told(desk, WHOM(), WHOM_MASK(), a)
+    if dropped(desk, facts, labels, whom, account_of(people, a), repost) { return false }
+    return home || !dropped_for_strangers(facts, labels, desk[COUNTRY()], (whom & FOLLOWED()) != 0)
+}
+
+/// The same for a post that comes along with another one. What is gone does not count.
+fn fine(post: int[], people: int[], desk: int[], friends: int[], row: int): bool {
+    if (self_of(post, row) & GONE_POST()) != 0 { return true }
+    return shown(post, people, desk, row, told(friends, 0, 255, row) != 0)
+}
+
+/// Is everything fine that comes with this post: the one it repeats, or answers, where that talk began, or the one it quotes?
+fn company(post: int[], people: int[], desk: int[], friends: int[], row: int): bool {
+    let self = self_of(post, row)
+    let to = target_in(self)
+    if (self & REPOST()) != 0 { return fine(post, people, desk, friends, to) }
+    if (self & REPLY()) != 0 {
+        let began = root_of(post, to)
+        return fine(post, people, desk, friends, to) && (began == to || fine(post, people, desk, friends, began))
+    }
+    let quote = quote_in(post, row)
+    return quote == 0 || fine(post, people, desk, friends, quote)
+}
+
+/// After the order is fixed: drop what may not be shown, or comes with something that may not,
+/// then keep the best post of each conversation. 35 at most.
+export fn visible(post: int[], people: int[], mut desk: int[], ranked: int): int {
+    let mut friends = fill(256, 0)
+    let mut talks = fill(256, 0)
+    for k in 0..ranked {
+        let self = self_of(post, desk[TOP() + k])
+        if (told(desk, WHOM(), WHOM_MASK(), author_in(self)) & FOLLOWED()) != 0 { let _ = tell(friends, 0, 255, desk[TOP() + k], 1) }
+        if (self & REPOST()) != 0 { let _ = tell(friends, 0, 255, target_in(self), 1) }
+    }
+    let mut c = 0
+    for k in 0..ranked {
+        let r = desk[TOP() + k]
+        let self = self_of(post, r)
+        if c < 35 && shown(post, people, desk, r, told(friends, 0, 255, r) != 0) && company(post, people, desk, friends, r) {
+            let talk = (self & REPLY()) != 0? root_of(post, r): (self & REPOST()) != 0? target_in(self): r
+            if tell(talks, 0, 255, talk, 1) {
+                desk[OUT() + c] = r
+                c += 1
+            }
+        }
+    }
+    return c
+}

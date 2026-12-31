@@ -1,0 +1,135 @@
+// Every rule X applies before ranking, in one pass. A post that fails one is never looked at again.
+use `std/bits`
+
+/// Do these six words hold a muted one? All six are compared at once: a word that matches leaves nine zero bits.
+export fn mutes(words: int, muted: int): bool {
+    let x = bits.xor(words, muted)
+    return ((x - 0x201008040201) & ~x & 0x20100804020100) != 0
+}
+
+/// Gone, too old, the viewer's own, or a stranger's repost or reply. Replies need the post they answer, and only two sources bring it.
+fn sound(desk: int[], self: int, labels: int, from: int, row: int, follows: bool): bool {
+    if (self & GONE_POST()) != 0 || row < desk[OLDEST()] || author_in(self) == desk[ME()] { return false }
+    if !follows && ((self & (REPLY() | REPOST())) != 0 || (from == SIMCLUSTERS() && (labels & NSFW_AUTHOR()) != 0)) { return false }
+    return (self & REPLY()) == 0 || (from != POPULAR() && from != SIMCLUSTERS())
+}
+
+/// Rules about people: muted, blocked, blocking the viewer, a repost or a quote of someone blocked.
+fn welcome(post: int[], people: int[], desk: int[], i: int, whom: int): bool {
+    let self = desk[SELF() + i]
+    let quote = desk[FACTS() + i] >> 32
+    if (whom & (BLOCKED() | MUTED())) != 0 || tie(desk, 2, desk[ACCOUNT() + i], 4) { return false }
+    if (self & REPOST()) != 0 && (told(desk, WHOM(), WHOM_MASK(), author_of(post, target_in(self))) & BLOCKED()) != 0 { return false }
+    if quote == 0 { return true }
+    let a = author_of(post, quote)
+    return (told(desk, WHOM(), WHOM_MASK(), a) & BLOCKED()) == 0 && !tie(desk, 2, account_of(people, a), 4)
+}
+
+/// Seen or served before: the post itself, or the one it repeats or answers.
+fn known(desk: int[], self: int, row: int): bool {
+    if told(desk, ROWS(), ROWS_MASK(), row) != 0 { return true }
+    return (self & (REPLY() | REPOST())) != 0 && told(desk, ROWS(), ROWS_MASK(), target_in(self)) != 0
+}
+
+fn quiet(desk: int[], words: int): bool {
+    return !mutes(words, desk[MUTED_WORDS()]) && !mutes(words, desk[MUTED_WORDS() + 1]) && !mutes(words, desk[MUTED_WORDS() + 2])
+}
+
+/// The rest of the rules, for a candidate that is no repeat.
+fn passes(post: int[], people: int[], desk: int[], i: int, row: int, whom: int): bool {
+    if (desk[FACTS() + i] & EXCLUSIVE()) != 0 && !tie(desk, 4, desk[ACCOUNT() + i], 200) { return false }
+    return !known(desk, desk[SELF() + i], row) && quiet(desk, desk[WORDS() + i]) && welcome(post, people, desk, i, whom)
+}
+
+/// Bring what we need to know about every candidate to the desk. The first loop only touches each post,
+/// so the processor waits for many of them at once.
+fn bring(post: int[], people: int[], mut desk: int[], count: int) {
+    for i in 0..count { desk[SELF() + i] = post[((desk[CAND() + i] & 0xFFFFFFFF) << 2) + 1] }
+    for i in 0..count { desk[ACCOUNT() + i] = people[(desk[SELF() + i] >> 32) << 2] }
+    for i in 0..count {
+        let at = (desk[CAND() + i] & 0xFFFFFFFF) << 2
+        desk[FACTS() + i] = post[at + 2]
+        desk[WORDS() + i] = post[at + 3]
+        desk[LABELS() + i] = people[((desk[SELF() + i] >> 32) << 2) + 1]
+    }
+}
+
+/// One pass over all candidates. What stays is written to the desk: where from and row, what it is to the viewer, and the post itself.
+/// No more than 2,800 stay. Returns how many there are.
+export fn sift(post: int[], people: int[], mut desk: int[], count: int): int {
+    bring(post, people, desk, count)
+    let mut rows = fill(8192, 0)
+    let mut sources = fill(8192, 0)
+    let mut kept = 0
+    for i in 0..count {
+        let cand = desk[CAND() + i]
+        let row = cand & 0xFFFFFFFF
+        if once(rows, row) {
+            let self = desk[SELF() + i]
+            let whom = told(desk, WHOM(), WHOM_MASK(), author_in(self))
+            if sound(desk, self, desk[LABELS() + i], cand >> 32, row, (whom & FOLLOWED()) != 0) {
+                if once(sources, (self & REPOST()) != 0? target_in(self): row) && passes(post, people, desk, i, row, whom) {
+                    desk[ROW() + kept] = cand
+                    desk[SELF() + kept] = self
+                    desk[ACCOUNT() + kept] = desk[ACCOUNT() + i]
+                    desk[KIND() + kept] = (whom & FOLLOWED()) != 0? 0: NO_UNEXPLORED()
+                    kept += 1
+                }
+            }
+        }
+    }
+    return kept > 2800? cut(desk, kept, 2800): kept
+}
+
+/// How many each source keeps when there is only room for `room`: its share, rounded down, then one more each for the
+/// largest remainders. `order` names the sources in the order they first appeared.
+export fn shares(mut counts: int[], order: int[], total: int, room: int) {
+    let mut rest = fill(len(counts), 0)
+    for i in 0..len(rest) { rest[i] = -1 }
+    let mut left = room
+    for from in order {
+        if from >= 0 {
+            rest[from] = (counts[from] * room) % total
+            counts[from] = div(counts[from] * room, total)
+            left -= counts[from]
+        }
+    }
+    for left > 0 {
+        let mut best = order[0]
+        for from in order { if from >= 0 && rest[from] > rest[best] { best = from } }
+        if rest[best] < 0 { stop }
+        counts[best] += 1
+        left -= 1
+        rest[best] = -1
+    }
+}
+
+/// Keep the first ones of each source, as many as its share.
+fn cut(mut desk: int[], kept: int, room: int): int {
+    let mut left = fill(5, 0)
+    let mut order = fill(5, 0)
+    for i in 0..5 { order[i] = -1 }
+    let mut c = 0
+    for i in 0..kept {
+        let from = desk[ROW() + i] >> 32
+        if left[from] == 0 {
+            order[c] = from
+            c += 1
+        }
+        left[from] += 1
+    }
+    shares(left, order, kept, room)
+    let mut to = 0
+    for i in 0..kept {
+        let from = desk[ROW() + i] >> 32
+        if left[from] > 0 {
+            left[from] -= 1
+            desk[ROW() + to] = desk[ROW() + i]
+            desk[SELF() + to] = desk[SELF() + i]
+            desk[KIND() + to] = desk[KIND() + i]
+            desk[ACCOUNT() + to] = desk[ACCOUNT() + i]
+            to += 1
+        }
+    }
+    return to
+}

@@ -1,0 +1,116 @@
+// What the model may do. Every path stays inside the open folder.
+use `std/fs`
+use `std/http`
+use `std/json`
+use `std/map`
+use `std/os`
+use `std/text`
+
+export type Done = { ok: bool, note: text, words: text }
+
+fn spec(name: text, about: text, fields: text[]): record {
+    let mut props = {}
+    for f in fields { props = map.set(props, f, { type: `string` }) }
+    return { type: `function`, function: { name: name, description: about, parameters: { type: `object`, properties: props, required: fields } } }
+}
+
+export fn specs(): record[] {
+    return [
+        spec(`read_page`, `Read a web page as text`, [`url`]),
+        spec(`read_file`, `Read a file in the open folder`, [`path`]),
+        spec(`list_files`, `List files under a folder`, [`path`]),
+        spec(`search`, `Find lines that contain a word`, [`word`, `path`]),
+        spec(`write_file`, `Create or replace a file`, [`path`, `content`]),
+        spec(`change`, `Replace one piece of text in a file`, [`path`, `old`, `new`]),
+        spec(`run`, `Run a program, without a shell`, [`command`]),
+    ]
+}
+
+fn bad(why: text): Done { return { ok: false, note: why, words: why } }
+
+fn strip_tags(page: text): text {
+    let mut out: text[] = []
+    for part in page.split(`<`) {
+        let cut = part.split(`>`)
+        if len(cut) > 1 { out = out.push(cut[1]) }
+    }
+    return out.join(` `)
+}
+
+/// Pages kept in `.titan/pages/<host>/` are used before the network.
+fn read_page(url: text): Done {
+    let parts = http.url_parse(url) or return bad(`not an address`)
+    let path = parts.path == `/` || parts.path == ``? `/index.html`: parts.path
+    let kept = `.titan/pages/{parts.host}{path}`
+    if fs.is_file(kept) {
+        let words = strip_tags(text(fs.read(kept) or ``))
+        return { ok: true, note: `{div(len(words), 1024)} KB, saved copy`, words: words }
+    }
+    let page = http.get(url) or return bad(`could not reach {parts.host}`)
+    let words = strip_tags(page.body)
+    return { ok: page.status == 200, note: `{div(len(words), 1024)} KB`, words: words }
+}
+
+fn read_file(path: text): Done {
+    let whole = fs.safe_path(`.`, path) or return bad(`outside the open folder`)
+    let words = text(fs.read(whole) or return bad(`no such file`))
+    return { ok: true, note: `{len(words.split(`\n`))} lines`, words: words }
+}
+
+fn list_files(path: text): Done {
+    let whole = fs.safe_path(`.`, path) or return bad(`outside the open folder`)
+    let names = fs.walk(whole)
+    return { ok: fs.is_dir(whole), note: `{len(names)} files`, words: names.join(`\n`) }
+}
+
+fn search(word: text, path: text): Done {
+    let whole = fs.safe_path(`.`, path) or return bad(`outside the open folder`)
+    let mut hits: text[] = []
+    let mut files = 0
+    for name in fs.walk(whole) {
+        let words = text(fs.read(name) or skip)
+        if !words.contains(word) { skip }
+        files += 1
+        let lines = words.split(`\n`)
+        for i in 0..len(lines) { if lines[i].contains(word) && len(hits) < 400 { hits = hits.push(`{name}:{i + 1}: {lines[i].trim()}`) } }
+    }
+    return { ok: true, note: `{len(hits)} lines in {files} files`, words: hits.join(`\n`) }
+}
+
+fn write_file(path: text, content: text): Done {
+    let whole = fs.safe_path(`.`, path) or return bad(`outside the open folder`)
+    let parts = path.split(`/`)
+    if len(parts) > 1 { fs.mkdir_all(parts[0..len(parts) - 1].join(`/`)) or return bad(`could not make the folder`) }
+    write(whole, content) or return bad(`could not write`)
+    return { ok: true, note: `{len(content.trim().split(`\n`))} lines`, words: `written` }
+}
+
+/// The old text must be there exactly once, so a change never lands in the wrong place.
+fn change(path: text, old: text, new: text): Done {
+    let whole = fs.safe_path(`.`, path) or return bad(`outside the open folder`)
+    let words = text(fs.read(whole) or return bad(`no such file`))
+    let parts = words.split(old)
+    if old == `` || len(parts) != 2 { return bad(`found {len(parts) - 1} times, not once`) }
+    write(whole, `{parts[0]}{new}{parts[1]}`) or return bad(`could not write`)
+    return { ok: true, note: `line {len(parts[0].split(`\n`))}`, words: `changed` }
+}
+
+fn run(command: text): Done {
+    let words = command.trim().split(` `)
+    let got = os.run_opts(words[0], words[1..len(words)], { timeout_ms: 600000 })
+    let out = (got.stdout + got.stderr).trim()
+    return { ok: got.exit == 0, note: got.exit == 0? ``: `exit {got.exit}`, words: out }
+}
+
+fn given(args: any, key: text): text { return `{map.get(args, key) or ``}` }
+
+export fn use_tool(name: text, args: any): Done {
+    if name == `read_page` { return read_page(given(args, `url`)) }
+    if name == `read_file` { return read_file(given(args, `path`)) }
+    if name == `list_files` { return list_files(given(args, `path`)) }
+    if name == `search` { return search(given(args, `word`), given(args, `path`)) }
+    if name == `write_file` { return write_file(given(args, `path`), given(args, `content`)) }
+    if name == `change` { return change(given(args, `path`), given(args, `old`), given(args, `new`)) }
+    if name == `run` { return run(given(args, `command`)) }
+    return bad(`there is no tool called {name}`)
+}

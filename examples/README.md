@@ -66,6 +66,7 @@ Run `python3 watch.py` to start both upstream services and the proxy.
 | `etl_1brc/` | Aggregate ten million temperature rows inside a 16 MiB budget. | `prpl test examples/etl_1brc/main.prpl` | [Open in IDE](../site/ide/index.html#project=etl_1brc) |
 | `vector_db/` | Index 100K embeddings with SQ8 HNSW and Qdrant REST parity. | `prpl test examples/vector_db/kernel/lib_test.prpl` | [Open in IDE](../site/ide/index.html#project=vector_db) |
 | `x_algorithm/` | Rank one million posts across 22 scoring heads with `cap 8`. | `prpl test examples/x_algorithm/feed_test.prpl` | [Open in IDE](../site/ide/index.html#project=x_algorithm) |
+| `x_feed_prpl/` | Stream X's Home feed over 1M posts in 2.1 ms/page and 60 MB RAM. | `prpl test examples/x_feed_prpl/feed_test.prpl` | [Open in IDE](../site/ide/index.html#project=x_algorithm) |
 | `finance_ledger/` | Reconcile exact 12-decimal invoices with zero rounding drift. | `prpl test examples/finance_ledger/finance_test.prpl` | [Open in IDE](../site/ide/index.html#project=shop) |
 | `taxi_demand/` | Forecast hourly zone pickups from binary time-series data. | `prpl test examples/taxi_demand/main.prpl` | [Open in IDE](../site/ide/index.html#project=station_analysis) |
 | `20_python_arrow_interop/` | Validate Arrow and Parquet schemas across Python interop. | `prpl run examples/20_python_arrow_interop/main.prpl` | [Open in IDE](../site/ide/index.html#project=csv_rows) |
@@ -115,6 +116,7 @@ Replay a sensor disconnect and verify repaired frames without hardware.
 | `opentui_rune_adapter/` | Lay out virtual rows with dirty-cell diffing at 57K FPS. | `prpl test examples/opentui_rune_adapter/main.prpl` | [Open in IDE](../site/ide/index.html#project=design_tokens_tui) |
 | `event_horizon/` | Render live ANSI light curves using shared design tokens. | `prpl run examples/event_horizon/main.prpl` | [Open in IDE](../site/ide/index.html#project=design_tokens_tui) |
 | `agent_workspace/` | Connect an interactive terminal client to scripted protocol peers. | `bash examples/agent_workspace/build.sh "$(command -v prpl)"` | [Open in IDE](../site/ide/index.html#project=design_tokens_tui) |
+| `titan_cli/` | Run a terminal coding assistant with live SSE streaming and tool calls. | `prpl check examples/titan_cli/` | [Open in IDE](../site/ide/index.html#project=design_tokens_tui) |
 | `echo_vault/` | Cast rays through a 3D maze with tick-by-tick rewind. | `prpl test examples/echo_vault/main.prpl` | [Open in IDE](../site/ide/index.html#project=missing_link_studio) |
 | `hopf_loom/` | Rotate 1,128 linked geometry pairs and export an STL mesh. | `prpl run examples/hopf_loom/main.prpl` | [Open in IDE](../site/ide/index.html#project=missing_link_studio) |
 | `yesterday/` | Search 60-bit Conway Life boards to match the PRPL logo. | `prpl run examples/yesterday/main.prpl` | [Open in IDE](../site/ide/index.html#project=heartbeat_wave) |

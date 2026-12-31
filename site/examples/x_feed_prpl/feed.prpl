@@ -1,0 +1,54 @@
+// X's Home feed as one stream: gather, sift, weigh, choose, check, and put the page together.
+
+/// What the services around the feed would answer.
+export type World = { answers: float[], weights: float[], embeds: int[][], norms: float[], popular: int[], posts: int, oldest: int, fresh: int }
+
+/// Round to the 24 bits that X's 32-bit numbers have.
+fn half(x: float): float {
+    let c = x * 536870913.0
+    return c - (c - x)
+}
+
+/// The smallest id a post from this second can have.
+fn first_id(at: int): int { return (at * 1000 - 1288834974657) << 22 }
+
+/// X keeps two days, and a newcomer may be two hours old.
+export fn world(s: Store, n: int, now: int): World {
+    let flat = embeddings()
+    let embeds: int[][] = for i in 0..4096 { yield flat[i * 1024..(i + 1) * 1024] }
+    return {
+        answers: answers(),
+        weights: weight_lists(),
+        embeds: embeds,
+        norms: for e in embeds { yield half(sqrt(float(dot_i8(e, e)) / 1048576.0)) },
+        popular: for k in 0..500 { yield draw(k + 123000000, 8, n) + 1 },
+        posts: n,
+        oldest: row_from(s.post, n + 1, first_id(now - 172800)),
+        fresh: row_from(s.post, n + 1, first_id(now - 7200))
+    }
+}
+
+/// Which posts could be on the page, and which of them survive the rules.
+fn gathered(s: Store, w: World, mut desk: int[], v: int): int {
+    sit_down(s.people, s.table, desk, v, w.posts)
+    desk[OLDEST()] = w.oldest
+    desk[FRESH()] = w.fresh
+    let near = in_network(s.post, s.people, s.ring, desk)
+    return sift(s.post, s.people, desk, suggested(w.popular, desk, near, w.posts))
+}
+
+/// Score everything once, the best ones twice, lift one newcomer, and keep fifty that are good and different.
+fn ranked(s: Store, w: World, mut desk: int[], mut f: float[], n: int): int {
+    weigh(s.post, w.answers, w.weights, desk, f, n)
+    lift_newcomer(desk, f, n)
+    let c = pooled(s.post, desk, f, n, w.posts)
+    varied(s.post, w.embeds, w.norms, desk, f, c)
+    return seat_picks(desk, n)
+}
+
+/// One page for one viewer, written to the sheet: post ids, and minus numbers for ads and cards. Returns how long it is.
+export fn feed(s: Store, w: World, mut desk: int[], mut f: float[], mut sheet: int[], v: int): int {
+    let n = gathered(s, w, desk, v)
+    let top = n == 0? 0: ranked(s, w, desk, f, n)
+    return blended(s.post, s.people, desk, sheet, visible(s.post, s.people, desk, top), w.posts)
+}

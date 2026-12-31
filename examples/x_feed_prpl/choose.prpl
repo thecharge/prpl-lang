@@ -1,0 +1,259 @@
+// The last word on the order: nothing twice, and fifty posts that are good and different.
+use `std/math`
+use `std/sort`
+
+fn ROOM(): int { return 150 }
+
+fn PICKS(): int { return 50 }
+
+/// Add a key to a set with room for 4,096. Key 0 stands for nothing.
+fn put(mut set: int[], key: int) {
+    let mut at = key & 4095
+    for set[at] != 0 && set[at] != key { at = (at + 1) & 4095 }
+    if key != 0 { set[at] = key }
+}
+
+fn there(set: int[], key: int): bool {
+    let mut at = key & 4095
+    for set[at] != 0 && set[at] != key { at = (at + 1) & 4095 }
+    return key != 0 && set[at] == key
+}
+
+/// The older post whose text was pasted into this one, or 0.
+fn pasted_in(row: int): int { return pick(19, row, 20) != 0 || row == 1? 0: row - 1 - pick(20, row, row - 1 < 50000? row - 1: 50000) }
+
+/// The number of the picture in this post, or 0.
+fn picture_in(post: int[], row: int, posts: int): int { return (facts_of(post, row) & MEDIA()) == 0? 0: pick(18, row, div(posts, 4)) + 1 }
+
+/// Add the five things a post brings along, unless one of them is on the page already. Pictures and hashes get a high bit, so all fit in one set.
+fn brings_nothing_twice(mut set: int[], source: int, quote: int, pasted: int, shown: int, posts: int): bool {
+    if there(set, source) || there(set, quote) || there(set, pasted) { return false }
+    let picture = shown == 0? 0: shown + (1 << 33)
+    let hash = shown == 0? 0: shown % div(posts, 5) + 1 + (1 << 34)
+    if there(set, picture) || there(set, hash) { return false }
+    put(set, source)
+    put(set, quote)
+    put(set, pasted)
+    put(set, picture)
+    put(set, hash)
+    return true
+}
+
+/// The best 150 that repeat nothing above them. The post itself, a quoted post, pasted text, a picture and its hash
+/// may each appear once. `order` holds the places after the authors were spread out, `top` says which candidate each one is.
+/// The pool holds the candidate, and in the high half its place in `top`.
+fn distinct(post: int[], mut desk: int[], order: int[], top: int[], posts: int): int {
+    let mut set = fill(4096, 0)
+    let mut c = 0
+    for key in order {
+        if c == ROOM() { stop }
+        let n = whose(key)
+        let i = whose(top[n])
+        let row = desk[ROW() + i] & 0xFFFFFFFF
+        let self = desk[SELF() + i]
+        if brings_nothing_twice(set, (self & REPOST()) != 0? target_in(self): row, quote_in(post, row), pasted_in(row), picture_in(post, row, posts), posts) {
+            desk[POOL() + c] = (n << 32) | i
+            c += 1
+        }
+    }
+    return c
+}
+
+/// The scores of the pool move together, in the pool's order.
+fn line_up(desk: int[], mut f: float[], c: int) {
+    for i in 0..c { f[FIRST() + i] = f[AFTER() + (desk[POOL() + i] >> 32)] }
+    for i in 0..c { f[AFTER() + i] = f[FIRST() + i] }
+}
+
+/// The best 150 without repeats, after repeat authors and strangers lost points. Points only go down, so posts far down
+/// the list cannot come back: look at the best few hundred first, and at more only when that was not enough.
+export fn pooled(post: int[], mut desk: int[], mut f: float[], n: int, posts: int): int {
+    let mut key = fill(n, 0)
+    keys(f, LAST(), key)
+    let mut most = 384
+    for true {
+        let top = sort.topk(key, most < n? most: n)
+        spread(top, desk, f)
+        let mut again = fill(len(top), 0)
+        keys(f, AFTER(), again)
+        let c = distinct(post, desk, sort.topk(again, len(top) < 320? len(top): 320), top, posts)
+        let last = f[LAST() + whose(top[len(top) - 1])]
+        if len(top) == n || (c == ROOM() && f[AFTER() + (desk[POOL() + ROOM() - 1] >> 32)] > last) {
+            line_up(desk, f, c)
+            return c
+        }
+        most = most * 2
+    }
+    return 0
+}
+
+/// Which embedding each post of the pool has. A repost has the one of the post it repeats.
+fn subjects(post: int[], mut desk: int[], n: int) {
+    for k in 0..n {
+        let i = desk[POOL() + k] & 0xFFFFFFFF
+        let self = desk[SELF() + i]
+        desk[SUBJECT() + k] = mix(id_of(post, (self & REPOST()) != 0? target_in(self): desk[ROW() + i] & 0xFFFFFFFF)) & 4095
+    }
+}
+
+/// Write the rows of the picks to the desk, in the pool's order, and fill up to fifty with the rest. Returns how many there are.
+export fn seat_picks(mut desk: int[], n: int): int {
+    let mut chosen = fill(ROOM(), 0)
+    for t in 0..desk[TAKEN()] { chosen[desk[PICKED() + t]] = 1 }
+    let mut c = 0
+    for k in 0..ROOM() {
+        if chosen[k] == 1 {
+            desk[TOP() + c] = desk[ROW() + (desk[POOL() + k] & 0xFFFFFFFF)] & 0xFFFFFFFF
+            c += 1
+        }
+    }
+    for i in 0..n {
+        let row = desk[ROW() + i] & 0xFFFFFFFF
+        let mut free = c < PICKS()
+        for k in 0..c { if desk[TOP() + k] == row { free = false } }
+        if free {
+            desk[TOP() + c] = row
+            c += 1
+        }
+        if c == PICKS() { stop }
+    }
+    return c
+}
+
+/// On the desk, after the products: how far each post is compared, how many products are known, its embedding, the picks, and the pile.
+fn DONE(): int { return DOTS() + 7500 }
+
+fn KNOWN(): int { return DOTS() + 7650 }
+
+fn SUBJECT(): int { return DOTS() + 7800 }
+
+fn PICKED(): int { return DOTS() + 7950 }
+
+fn PILE(): int { return DOTS() + 8000 }
+
+fn LEFT(): int { return DOTS() + 8150 }
+
+fn TAKEN(): int { return DOTS() + 8151 }
+
+fn FACES(): int { return DOTS() + 8160 }
+
+/// What post `i` still adds after pick number `t`, which is post `j`: less, the more the two are alike.
+/// Four sums side by side, so no step waits for the one before it.
+fn shrink(mut f: float[], i: int, j: int, t: int, dot: int) {
+    let mine = PARTS() + i * PICKS()
+    let other = PARTS() + j * PICKS()
+    let whole = t >> 2
+    let mut a = 0.0
+    let mut b = 0.0
+    let mut c = 0.0
+    let mut d = 0.0
+    for q in 0..whole {
+        let k = q << 2
+        a += f[other + k] * f[mine + k]
+        b += f[other + k + 1] * f[mine + k + 1]
+        c += f[other + k + 2] * f[mine + k + 2]
+        d += f[other + k + 3] * f[mine + k + 3]
+    }
+    for k in whole << 2..t { a += f[other + k] * f[mine + k] }
+    let part = (f[LEAN() + i] * f[LEAN() + j] * float(dot) - (a + b + (c + d))) / f[other + t]
+    f[mine + t] = part
+    f[GAIN() + i] = f[GAIN() + i] - part * part
+}
+
+/// Does `a` come before `b`? More to add first, then the better post.
+fn before(f: float[], a: int, b: int): bool { return f[GAIN() + a] > f[GAIN() + b] || (f[GAIN() + a] == f[GAIN() + b] && a < b) }
+
+/// Put post `i` into the pile from the top down. The best post is always on top, and the next best right below.
+fn sink(f: float[], mut desk: int[], i: int) {
+    let n = desk[LEFT()]
+    let mut at = 0
+    for 2 * at + 1 < n {
+        let left = 2 * at + 1
+        let child = left + 1 < n && before(f, desk[PILE() + left + 1], desk[PILE() + left])? left + 1: left
+        if before(f, i, desk[PILE() + child]) { stop }
+        desk[PILE() + at] = desk[PILE() + child]
+        at = child
+    }
+    desk[PILE() + at] = i
+}
+
+/// The post on top becomes the next pick.
+fn take_top(mut f: float[], mut desk: int[], i: int) {
+    let count = desk[TAKEN()]
+    f[PARTS() + i * PICKS() + count] = sqrt(f[GAIN() + i])
+    desk[PICKED() + count] = i
+    desk[FACES() + count] = desk[SUBJECT() + i]
+    desk[TAKEN()] = count + 1
+    desk[LEFT()] = desk[LEFT()] - 1
+    if desk[LEFT()] > 0 { sink(f, desk, desk[PILE() + desk[LEFT()]]) }
+}
+
+/// Compare post `i` with the picks it has not met yet.
+fn catch_up(mut f: float[], mut desk: int[], i: int) {
+    let taken = desk[TAKEN()]
+    for t in desk[DONE() + i]..taken { shrink(f, i, desk[PICKED() + t], t, desk[DOTS() + i * PICKS() + t]) }
+    desk[DONE() + i] = taken
+}
+
+/// Go on picking until there are fifty, or until products are missing. Returns the post that needs them, or -1 at the end.
+fn go_on(mut f: float[], mut desk: int[]): int {
+    for desk[TAKEN()] < PICKS() && desk[LEFT()] > 0 {
+        let i = desk[PILE()]
+        if desk[DONE() + i] == desk[TAKEN()] {
+            if f[GAIN() + i] <= 0.000001 { return -1 }
+            take_top(f, desk, i)
+            skip
+        }
+        if desk[KNOWN() + i] < desk[TAKEN()] { return i }
+        catch_up(f, desk, i)
+        sink(f, desk, i)
+    }
+    return -1
+}
+
+/// What every post adds before the first pick, and the pile, which starts out in order.
+fn set_out(post: int[], norms: float[], mut desk: int[], mut f: float[], n: int) {
+    subjects(post, desk, n)
+    for i in 0..n {
+        f[LEAN() + i] = f[GOOD() + i] / (norms[desk[SUBJECT() + i]] * 1024.0)
+        f[GAIN() + i] = f[GOOD() + i] * f[GOOD() + i]
+        desk[DONE() + i] = 0
+        desk[KNOWN() + i] = 0
+        desk[PILE() + i] = i
+    }
+    desk[LEFT()] = n
+    desk[TAKEN()] = 0
+}
+
+/// Products of post `i` with the picks from number `from` on, two at a time.
+fn multiply(embeds: int[][], mut desk: int[], i: int, from: int, to: int) {
+    let mine = embeds[desk[SUBJECT() + i]]
+    let picked = FACES()
+    let mut at = DOTS() + i * PICKS() + from
+    for h in 0..(to - from) >> 1 {
+        let t = from + h + h
+        let x = embeds[desk[picked + t]]
+        let y = embeds[desk[picked + t + 1]]
+        let a = dot_i8(mine, x)
+        let b = dot_i8(mine, y)
+        desk[at] = a
+        desk[at + 1] = b
+        at += 2
+    }
+    if ((to - from) & 1) == 1 { desk[at] = dot_i8(mine, embeds[desk[picked + to - 1]]) }
+    desk[KNOWN() + i] = to
+}
+
+/// Pick up to fifty of `n`, greedy, from a determinantal point process. What a post adds can only shrink. So an old number
+/// is still an upper bound: only the post on top is compared with the picks, and only for as long as it stays on top.
+export fn varied(post: int[], embeds: int[][], norms: float[], mut desk: int[], mut f: float[], n: int) {
+    let alpha = 0.65 / (2.0 * (1.0 - 0.65))
+    let top = f[AFTER()]
+    for i in 0..n { f[GOOD() + i] = math.exp(alpha * (f[AFTER() + i] / top)) }
+    set_out(post, norms, desk, f, n)
+    for true {
+        let i = go_on(f, desk)
+        if i < 0 { stop }
+        multiply(embeds, desk, i, desk[KNOWN() + i], desk[TAKEN()])
+    }
+}

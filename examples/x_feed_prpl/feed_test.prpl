@@ -1,0 +1,122 @@
+// A tiny world, checked by hand. Rows: 1 A posts, 2 B replies to A, 3 C reposts A, 4 A replies to B, 5 B is deleted.
+// Authors get their numbers in the order they arrive: A 1, B 2, C 3.
+fn tiny(facts: int, labels: int): Store {
+    let mut post = blank(24)
+    let mut people = blank(16)
+    let mut table = blank(16)
+    let mut ring = blank(48)
+    ring[0] = 1
+    let who = [0, 101, 102, 103, 101, 102]
+    for row in 1..6 {
+        post[row * 4] = (row * 10) << 40
+        post[row * 4 + 1] = who[row]
+        post[row * 4 + 2] = facts
+    }
+    arrive(post, people, table, ring, 1, 0, 0)
+    arrive(post, people, table, ring, 2, REPLY(), 10 << 40)
+    arrive(post, people, table, ring, 3, REPOST(), 10 << 40)
+    arrive(post, people, table, ring, 4, REPLY(), 20 << 40)
+    arrive(post, people, table, ring, 5, 0, 0)
+    take_back(post, [50 << 40])
+    for a in 1..4 { people[a * 4 + 1] = labels }
+    return { post: post, people: people, table: table, ring: ring }
+}
+
+/// A desk for a viewer who follows these authors, reads back to row `oldest`, and has seen these posts.
+fn seated(follows: int[], me: int, oldest: int, seen: int[]): int[] {
+    let mut desk = wide(DESK())
+    clear(desk, CAND())
+    for i in 0..len(follows) {
+        desk[NEAR() + i] = follows[i]
+        let _ = tell(desk, WHOM(), WHOM_MASK(), follows[i], FOLLOWED())
+    }
+    for row in seen { let _ = tell(desk, ROWS(), ROWS_MASK(), row, SEEN()) }
+    desk[FOLLOWS()] = len(follows)
+    desk[ME()] = me
+    desk[OLDEST()] = oldest
+    return desk
+}
+
+fn from_friends(follows: int[], me: int, oldest: int, seen: int[]): int[] {
+    let s = tiny(0, 0)
+    let mut desk = seated(follows, me, oldest, seen)
+    let c = in_network(s.post, s.people, s.ring, desk)
+    return for i in 0..c { yield desk[CAND() + i] }
+}
+
+fn sees(facts: int, labels: int, flags: int, follows: int[]): bool {
+    let s = tiny(facts, labels)
+    let mut desk = seated(follows, 9, 1, [])
+    desk[FLAGS()] = flags
+    return shown(s.post, s.people, desk, 1, len(follows) > 0)
+}
+
+test `everyone followed: newest first, the deleted post stays out` { assert(from_friends([1, 2, 3], 9, 1, []) == [4, 3, 2, 1]) }
+
+test `a reply to a reply needs its author followed` { assert(from_friends([1, 3], 9, 1, []) == [3, 1]) }
+
+test `your own post, reposted, is not news to you` { assert(from_friends([2, 3], 1, 1, []) == [2]) }
+
+test `seen and too old posts stay out` { assert(from_friends([1, 2, 3], 9, 2, [3]) == [4]) }
+
+test `each source keeps its share` {
+    let mut counts = [6, 3, 1]
+    shares(counts, [0, 1, 2], 10, 5)
+    assert(counts == [3, 2, 0])
+}
+
+test `the same author counts less each time, strangers keep three quarters` {
+    let mut desk = wide(DESK())
+    let mut f = fill(FRACTIONS(), 0.0)
+    for i in 0..4 {
+        desk[SELF() + i] = (i < 3? 7: 8) << 32
+        desk[KIND() + i] = i < 3? 0: NO_UNEXPLORED()
+        f[LAST() + i] = 1.0
+    }
+    spread([4095, 4094, 4093, 4092], desk, f)
+    assert((for i in 0..4 { yield f[AFTER() + i] }) == [1.0, 0.625, 0.4375, 0.75])
+}
+
+test `suspended authors are dropped, for followers too` { assert(!sees(0, 1, 0, [1]) && sees(0, 0, 0, [1])) }
+
+test `adult pictures: hidden from minors, shown to followers, dropped for strangers` {
+    let picture = 1 << 10 | MEDIA()
+    assert(!sees(picture, 0, 2, [1]) && sees(picture, 0, 0, [1]) && !sees(picture, 0, 8, []))
+}
+
+test `nobody sees a subscriber-only post while logged out` { assert(!sees(EXCLUSIVE(), 0, LOGGED_OUT(), [1])) }
+
+test `muted words are found anywhere in a post` {
+    let mute = 0x201008040201
+    assert(mutes(5 << 18 | 9, 9 * mute) && mutes(5 << 18 | 9, 5 * mute) && !mutes(5 << 18 | 9, 7 * mute))
+}
+
+test `different subjects win over a repeat` {
+    let mut desk = wide(DESK())
+    let mut f = fill(FRACTIONS(), 0.0)
+    let mut post = blank(16)
+    let far = for i in 1..100 { if (mix(i) & 4095) != (mix(1) & 4095) { yield i } }
+    let mut embeds = for _ in 0..4096 { yield [100, 0] }
+    embeds[mix(far[0]) & 4095] = [0, 100]
+    for i in 0..3 {
+        desk[POOL() + i] = i
+        desk[SELF() + i] = 0
+        desk[ROW() + i] = i + 1
+        post[(i + 1) * 4] = i < 2? 1: far[0]
+        f[AFTER() + i] = [1.0, 0.9, 0.1][i]
+    }
+    varied(post, embeds, for _ in 0..4096 { yield 100.0 / 1024.0 }, desk, f, 3)
+    let rows = seat_picks(desk, 0)
+    assert((for i in 0..rows { yield desk[TOP() + i] }) == [1, 3])
+}
+
+test `ads sit evenly and leave the end free` {
+    let mut s = wide(SHEET())
+    clear(s, SHEET())
+    s[KEEP()] = 100
+    spread_out(s, 3, 3, 12)
+    assert(s[SEATS()] == 3 && s[PLACE()] == 0 && s[PLACE() + 1] == 4 && s[PLACE() + 2] == 8)
+    s[START()] = 4
+    spread_out(s, 3, 3, 3)
+    assert(s[SEATS()] == 0)
+}

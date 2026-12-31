@@ -1,0 +1,98 @@
+// What the window knows, and how each message from the worker changes it.
+use `std/json`
+use `std/time`
+
+/// One entry in the conversation. `side` is a small note, such as "31 lines".
+export type Block = { kind: text, words: text, name: text, side: text, mark: text, from: int, took: int }
+
+export type Note = { path: text, lines: int }
+
+export type State = {
+    talk: Block[], typed: text[], cursor: int, past: text[], at: int, scroll: int,
+    busy: bool, since: int, took: int, waits: text, always: bool,
+    tab: int, open: bool, slide: float, path: text, code: text, raw: text, tool: text, begun: bool, above: int, output: text, files: Note[],
+    model: text, folder: text, steps: int, beat: int,
+}
+
+export type Said = { kind: text, name: text, words: text }
+
+export fn start(model: text, folder: text): State {
+    return {
+        talk: [], typed: [], cursor: 0, past: [], at: 0, scroll: 0,
+        busy: false, since: 0, took: 0, waits: ``, always: false,
+        tab: 0, open: false, slide: 0.0, path: ``, code: ``, raw: ``, tool: ``, begun: false, above: 0, output: ``, files: [],
+        model: model, folder: folder, steps: 0, beat: 0,
+    }
+}
+
+export fn block(kind: text, words: text): Block { return { kind: kind, words: words, name: ``, side: ``, mark: ``, from: time.utc_now_ms(), took: 0 } }
+
+fn title(name: text): text {
+    if name == `read_page` { return `Read page` }
+    if name == `read_file` { return `Read` }
+    if name == `list_files` { return `Look in` }
+    if name == `search` { return `Search` }
+    if name == `write_file` { return `Write` }
+    if name == `change` { return `Change` }
+    return `Run`
+}
+
+/// The words of a JSON string that may still be arriving.
+fn unquote(raw: text): text {
+    let safe = raw.replace(`\\\\`, `\u0001`)
+    let end = safe.replace(`\\"`, `\u0002`).split(`"`)[0]
+    return end.replace(`\\n`, `\n`).replace(`\\t`, `    `).replace(`\\u001b`, ``).replace(`\u0002`, `"`).replace(`\u0001`, `\\`)
+}
+
+fn after(raw: text, key: text): text {
+    let parts = raw.split(`"{key}":"`)
+    if len(parts) < 2 {
+        let spaced = raw.split(`"{key}": "`)
+        return len(spaced) < 2? ``: spaced[1..len(spaced)].join(`"{key}": "`)
+    }
+    return parts[1..len(parts)].join(`"{key}":"`)
+}
+
+/// More of a file that is being written. Only the last lines stay in memory, `above` counts the rest.
+fn writing(s: State, more: text): State {
+    if s.tool != `write_file` { return s }
+    let raw = s.raw + more
+    if !s.begun {
+        let path = after(raw, `path`).split(`"`)[0]
+        let start = after(raw, `content`)
+        if start == `` { return { ...s, raw: raw } }
+        return writing({ ...s, begun: true, raw: ``, path: path, code: ``, above: 0, open: true, tab: 1 }, start)
+    }
+    if raw.ends_with(`\\`) { return { ...s, raw: raw } }
+    let lines = (s.code + unquote(raw)).split(`\n`)
+    let drop = max([0, len(lines) - 60])
+    return { ...s, raw: ``, code: lines[drop..len(lines)].join(`\n`), above: s.above + drop }
+}
+
+fn finish(s: State, m: Said): State {
+    let n = len(s.talk) - 1
+    if n < 0 { return s }
+    let last = s.talk[n]
+    let done = { ...last, mark: m.kind, side: m.words, took: int(m.name) or 0 }
+    let files = last.name == `write_file` && m.kind == `done`? s.files.push({ path: last.words, lines: int(m.words.split(` `)[0]) or 0 }): s.files
+    return { ...s, talk: [...s.talk[0..n], done], files: files, waits: ``, steps: s.steps + 1 }
+}
+
+fn say(s: State, words: text): State {
+    let n = len(s.talk) - 1
+    if n >= 0 && s.talk[n].kind == `say` { return { ...s, talk: [...s.talk[0..n], { ...s.talk[n], words: s.talk[n].words + words }] } }
+    return { ...s, talk: s.talk.push(block(`say`, words)) }
+}
+
+export fn hear_worker(s: State, m: Said): State {
+    if m.kind == `say` { return say(s, m.words) }
+    if m.kind == `call` { return { ...s, tool: m.name, raw: ``, begun: false } }
+    if m.kind == `args` { return writing(s, m.words) }
+    if m.kind == `tool` { return { ...s, talk: s.talk.push({ ...block(title(m.name), m.words), name: m.name }) } }
+    if m.kind == `ask` { return { ...s, waits: m.words } }
+    if m.kind == `output` { return { ...s, output: `$ {m.name}\n{m.words}`, open: true, tab: 2 } }
+    if m.kind == `done` || m.kind == `failed` { return finish(s, m) }
+    if m.kind == `fault` { return { ...s, talk: s.talk.push(block(`fault`, m.words)) } }
+    if m.kind == `end` { return { ...s, busy: false, took: time.utc_now_ms() - s.since } }
+    return s
+}

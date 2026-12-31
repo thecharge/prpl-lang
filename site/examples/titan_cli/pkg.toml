@@ -1,0 +1,11 @@
+[package]
+name = "titan"
+version = "0.1.0"
+level = 2
+description = "A coding assistant for the terminal"
+
+[capabilities]
+fs = "write"
+exec = true
+env = true
+net = true

@@ -1,0 +1,55 @@
+// Filling the store: a million made-up posts arrive one by one.
+use `std/bits`
+
+/// The posts and people of the last fifty hours. Posts and people are flat lists, `ring` holds each author's posts, oldest first.
+export type Store = { post: int[], people: int[], table: int[], ring: int[] }
+
+/// Let `n` made-up posts arrive one by one.
+fn fill_store(mut post: int[], mut people: int[], mut table: int[], mut ring: int[], n: int, now: int) {
+    ring[0] = 1
+    for i in 0..n {
+        let at = (i + 1) << 2
+        post[at] = post_id(i, n, now)
+        post[at + 1] = author_id(i, div(n, 10))
+        post[at + 2] = (quote_of(i) << 32) | post_facts(i)
+        post[at + 3] = words(i)
+        arrive(post, people, table, ring, i + 1, kind_of(i), post_id(link_of(i), n, now))
+    }
+    for a in 1..people[0] + 1 { people[(a << 2) + 1] = author_facts(div(people[a << 2] - 1500000000000000001, 1000003)) }
+}
+
+/// Zeros at full width.
+export fn blank(n: int): int[] {
+    let mut out = wide(n)
+    clear(out, n)
+    return out
+}
+
+/// The same numbers in the tightest form that holds them.
+fn tight(xs: int[], n: int): int[] {
+    let mut out: int[] = []
+    for i in 0..n { out = out.push(xs[i]) }
+    return out
+}
+
+/// All rings side by side, in the tightest form that holds them.
+fn rings(mut people: int[], ring: int[], n: int): int[] {
+    let mut even = fill(n, 1 << 40)
+    let used = tidy(people, ring, even)
+    return tight(even, used)
+}
+
+/// Fill the store, then take one post in a hundred back.
+export fn arrived(n: int, now: int): Store {
+    let mut post = fill(4 * n + 4, 1 << 40)
+    clear(post, len(post))
+    let mut people = blank(div(n, 10) * 4 + 4)
+    let mut table = blank(1 << (64 - bits.clz(div(n, 10) * 3 >> 1)))
+    let mut ring = fill(3 * n, 1 << 40)
+    clear(ring, len(ring))
+    fill_store(post, people, table, ring, n, now)
+    let gone = for k in 0..div(n, 100) { yield post_id(draw(k, 6, n), n, now) }
+    take_back(post, gone)
+    let tidied = rings(people, ring, n)
+    return { post: post, people: people, table: tight(table, len(table)), ring: tidied }
+}

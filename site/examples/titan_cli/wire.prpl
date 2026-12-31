@@ -1,0 +1,101 @@
+// Talks to a model that speaks the OpenAI chat format. Plain http is read live, https arrives in one go.
+use `std/fs`
+use `std/http`
+use `std/json`
+use `std/map`
+use `std/net`
+use `std/os`
+
+/// One tool the model wants to use. `args` is JSON text and grows while the answer arrives.
+export type Call = { id: text, name: text, args: text }
+
+export type Answer = { words: text, calls: Call[], fault: text }
+
+/// Tell the window something. Both processes share a file in `.titan`, one line of JSON per message.
+export fn send(kind: text, name: text, words: text): bool {
+    return !is_err(fs.append(`.titan/events.ndjson`, json.format({ kind: kind, name: name, words: words }) + `\n`))
+}
+
+/// True once the person pressed stop, or the window is gone.
+export fn stopped(window: text): bool { return fs.exists(`.titan/stop`) || !fs.is_dir(`/proc/{window}`) }
+
+/// A field of a JSON object as text, or nothing.
+export fn field(x: any, key: text): text {
+    let v = map.get(x, key)
+    return v == null? ``: `{v}`
+}
+
+fn first(x: any, key: text): any {
+    let items = map.get(x, key)
+    if items == null || len(items) == 0 { return null }
+    return items[0]
+}
+
+fn hear(calls: Call[], x: any): Call[] {
+    let at = int(field(x, `index`) or `0`) or 0
+    let f = map.get(x, `function`)
+    let name = f == null? ``: field(f, `name`)
+    let args = f == null? ``: field(f, `arguments`)
+    if at >= len(calls) { return calls.push({ id: field(x, `id`), name: name, args: args }) }
+    return for i in 0..len(calls) { yield i == at? { ...calls[i], args: calls[i].args + args }: calls[i] }
+}
+
+/// One `data:` line of the stream. The window hears each new piece at once.
+fn line(raw: text, so_far: Answer): Answer {
+    if !raw.starts_with(`data: \{`) { return so_far }
+    let doc = json.decode(raw.slice(6, len(raw))) or return so_far
+    let choice = first(doc, `choices`)
+    if choice == null { return so_far }
+    let delta = map.get(choice, `delta`)
+    if delta == null { return so_far }
+    let words = field(delta, `content`)
+    if words != `` { let _ = send(`say`, ``, words) }
+    let mut calls = so_far.calls
+    for c in map.get(delta, `tool_calls`) or [] {
+        calls = hear(calls, c)
+        let f = map.get(c, `function`)
+        if f != null && field(f, `name`) != `` { let _ = send(`call`, field(f, `name`), ``) }
+        if f != null && field(f, `arguments`) != `` { let _ = send(`args`, ``, field(f, `arguments`)) }
+    }
+    return { ...so_far, words: so_far.words + words, calls: calls }
+}
+
+fn ask_live(host: text, path: text, body: text, window: text): Answer {
+    let mut out: Answer = { words: ``, calls: [], fault: `` }
+    let c = net.tcp_connect(host, 4000) or return { ...out, fault: `Nothing answers at {host}.` }
+    let _ = net.tcp_write(c, `POST {path} HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nAccept: text/event-stream\r\nConnection: close\r\nContent-Length: {byte_len(body)}\r\n\r\n{body}`)
+    let mut rest = ``
+    let mut quiet = 0
+    for quiet < 30000 {
+        if stopped(window) { stop }
+        let got = net.tcp_read(c, 65536)
+        if is_err(got) {
+            sleep(4)
+            quiet += 1
+            skip
+        }
+        let more = `{got}`
+        if more == `` { stop }
+        quiet = 0
+        let parts = (rest + more).split(`\n`)
+        for i in 0..len(parts) - 1 { out = line(parts[i].trim(), out) }
+        rest = parts[len(parts) - 1]
+    }
+    net.tcp_close(c)
+    return out
+}
+
+fn ask_whole(url: text, body: text): Answer {
+    let mut out: Answer = { words: ``, calls: [], fault: `` }
+    let key = os.env(`TITAN_KEY`) or ``
+    let lines = http.fetch_stream(url, { method: `POST`, headers: { `content-type`: `application/json`, `authorization`: `Bearer {key}` }, body: body }) or return { ...out, fault: `The model at {url} did not answer.` }
+    for l in lines { out = line(l.trim(), out) }
+    return out
+}
+
+/// Send the conversation. The window hears the answer while it arrives.
+export fn ask(url: text, body: text, window: text): Answer {
+    let parts = http.url_parse(url) or return { words: ``, calls: [], fault: `That is not an address: {url}` }
+    if parts.scheme == `http` { return ask_live(`{parts.host}:{parts.port}`, parts.path, body, window) }
+    return ask_whole(url, body)
+}
