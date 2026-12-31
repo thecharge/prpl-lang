@@ -47,6 +47,47 @@ function buildBarRow(bar, maxVal, count, instant) {
   return { row, bar, fill, num, pct: maxVal ? (100 * bar.value) / maxVal : 0 };
 }
 
+const HASH_TO_SUITE = {
+  "vector-search": "vector_db",
+  "vector-comparison": "vector_db",
+  "alpha8-comparison": "vector_db",
+  "dossier-vector": "vector_db",
+  "gateway-api": "gateway",
+  "prpl-lsd-benchmarks": "prpl_lsd",
+  "dossier-prpl-lsd": "prpl_lsd",
+  "suite-ledger": "finance_ledger",
+  "ledger-scale": "finance_ledger",
+  "suite-math": "classical_mechanics",
+  "scalar-math": "classical_mechanics",
+  "suite-terminal": "design_tokens_tui",
+  "agent-terminal": "design_tokens_tui",
+};
+
+function suiteIdFromHash(hash, suites) {
+  if (!hash || hash.length < 2) return null;
+  let raw = "";
+  try {
+    raw = decodeURIComponent(hash.slice(1)).trim();
+  } catch {
+    raw = hash.slice(1).trim();
+  }
+  if (!raw) return null;
+  if (HASH_TO_SUITE[raw]) return HASH_TO_SUITE[raw];
+  const stripped = raw.replace(/^(?:story-tab-|suite-)/, "");
+  const normalized = stripped.replace(/-/g, "_");
+  const match = suites.find(
+    (s) => s.id === raw || s.id === stripped || s.id === normalized
+  );
+  return match ? match.id : null;
+}
+
+function revealBarsIn(root) {
+  if (!root) return;
+  for (const bar of root.querySelectorAll(".perf-bar-row")) {
+    bar.classList.add("is-visible");
+  }
+}
+
 function wireStoryStage() {
   const dataEl = document.getElementById("gauntlet-story-data");
   const stage = document.getElementById("gauntlet-stage");
@@ -76,12 +117,33 @@ function wireStoryStage() {
 
   const durationMs = parseSlowDurationMs();
   const activeFrames = new Set();
-  let stageVisible = true;
-  let activeId = new URL(location.href).searchParams.get("suite") || suites[0].id;
+  let currentBarNodes = [];
+  let animationDone = false;
+
+  function isStageInViewport() {
+    const r = stage.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight;
+  }
+
+  let stageVisible = isStageInViewport();
+  let activeId =
+    new URL(location.href).searchParams.get("suite") ||
+    suiteIdFromHash(location.hash, suites) ||
+    suites[0].id;
 
   function cancelPendingFrames() {
     for (const id of activeFrames) cancelAnimationFrame(id);
     activeFrames.clear();
+  }
+
+  function applyFinalBars() {
+    cancelPendingFrames();
+    for (const n of currentBarNodes) {
+      n.fill.style.width = `${n.pct.toFixed(1)}%`;
+      n.num.textContent = formatVal(n.bar.value, n.bar.decimals || 0, n.bar.unit || "");
+    }
+    stage.classList.add("is-animated");
+    animationDone = true;
   }
 
   function animateBarNumber(el, from, to, decimals, unit) {
@@ -150,6 +212,7 @@ function wireStoryStage() {
     describeSuite(suite, units);
     stage.classList.remove("is-animated");
 
+    stageVisible = isStageInViewport();
     const instant = REDUCED || !stageVisible || document.hidden;
     const frag = document.createDocumentFragment();
     const barNodes = units.flatMap(unit => {
@@ -169,10 +232,11 @@ function wireStoryStage() {
       });
     });
     barsEl.replaceChildren(frag);
+    currentBarNodes = barNodes;
+    animationDone = false;
 
     if (instant) {
-      for (const n of barNodes) n.fill.style.width = `${n.pct.toFixed(1)}%`;
-      stage.classList.add("is-animated");
+      applyFinalBars();
       return;
     }
 
@@ -185,6 +249,7 @@ function wireStoryStage() {
           animateBarNumber(n.num, 0, n.bar.value, n.bar.decimals || 0, n.bar.unit || "");
         }
         stage.classList.add("is-animated");
+        animationDone = true;
       });
       activeFrames.add(inner);
     });
@@ -199,7 +264,7 @@ function wireStoryStage() {
   }
 
   for (const [i, tab] of tabs.entries()) {
-    tab.id = "suite-" + tab.dataset.suite;
+    tab.id = "story-tab-" + tab.dataset.suite;
     tab.setAttribute("aria-controls", stage.id);
     tab.addEventListener("click", () => choose(tab.dataset.suite));
     tab.addEventListener("keydown", event => {
@@ -225,12 +290,22 @@ function wireStoryStage() {
     new IntersectionObserver((entries) => {
       for (const entry of entries) {
         stageVisible = entry.isIntersecting;
-        if (!stageVisible) cancelPendingFrames();
+        if (!stageVisible && !animationDone) applyFinalBars();
       }
     }, { threshold: 0.01 }).observe(stage);
   }
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) cancelPendingFrames();
+    if (document.hidden && !animationDone) applyFinalBars();
+  });
+  window.addEventListener("hashchange", () => {
+    const hashSuite = suiteIdFromHash(location.hash, suites);
+    if (hashSuite && hashSuite !== activeId) renderSuite(hashSuite);
+    else if (!animationDone) applyFinalBars();
+  });
+  window.addEventListener("pageshow", () => {
+    const hashSuite = suiteIdFromHash(location.hash, suites);
+    if (hashSuite && hashSuite !== activeId) renderSuite(hashSuite);
+    else if (!animationDone || currentBarNodes.some((n) => !n.fill.style.width)) applyFinalBars();
   });
 
   renderSuite(activeId);
@@ -239,6 +314,13 @@ function wireStoryStage() {
 function wireTableBars() {
   const bars = Array.from(document.querySelectorAll(".perf-bar-row"));
   if (!bars.length) return;
+  const disclosures = Array.from(document.querySelectorAll("details.bench-disclosure"));
+  for (const d of disclosures) {
+    if (d.open) revealBarsIn(d);
+    d.addEventListener("toggle", () => {
+      if (d.open) revealBarsIn(d);
+    });
+  }
   if (REDUCED || typeof IntersectionObserver === "undefined") {
     bars.forEach((b) => b.classList.add("is-visible"));
     return;
@@ -252,8 +334,15 @@ function wireTableBars() {
       delay = Math.min(delay + 40, 280);
       obs.unobserve(el);
     }
-  }, { threshold: 0.1 });
-  bars.forEach((b) => obs.observe(b));
+  }, { threshold: 0 });
+  for (const b of bars) {
+    const r = b.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight) {
+      b.classList.add("is-visible");
+    } else {
+      obs.observe(b);
+    }
+  }
 }
 
 function wireStickyNav() {
@@ -267,7 +356,11 @@ function wireStickyNav() {
     item.link.addEventListener("click", (ev) => {
       ev.preventDefault();
       const details = item.el.closest("details");
-      if (details) details.open = true;
+      if (details) {
+        details.hidden = false;
+        details.open = true;
+        revealBarsIn(details);
+      }
       item.el.scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "start" });
       history.replaceState(null, "", item.link.getAttribute("href"));
     });
@@ -311,6 +404,7 @@ function openHashDisclosure() {
     if (cur.tagName === "DETAILS") {
       cur.hidden = false;
       cur.open = true;
+      revealBarsIn(cur);
     }
     cur = cur.parentElement;
   }
@@ -320,6 +414,7 @@ function initLabMotion() {
   wireWorkbenchFilters();
   openHashDisclosure();
   window.addEventListener("hashchange", openHashDisclosure);
+  window.addEventListener("pageshow", openHashDisclosure);
   wireStickyNav();
   wireStoryStage();
   wireTableBars();
