@@ -17,7 +17,10 @@ REPOSITORY = "https://github.com/thecharge/prpl-lang"
 
 
 def source_tag(data):
-    match = re.fullmatch(r"prpl ([0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.-]+)?)", data["toolchains"]["prpl"]["compiler"])
+    match = re.fullmatch(
+        r"prpl ([0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.-]+)?)(?: \([0-9a-f]{7,40}\))?",
+        data["toolchains"]["prpl"]["compiler"],
+    )
     if not match:
         raise ValueError("Invalid benchmark compiler version")
     return "v" + match[1]

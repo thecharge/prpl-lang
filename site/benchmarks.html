@@ -230,20 +230,20 @@
       </div>
       <ul class="lab-kpi-grid" aria-label="PRPL live KPI highlights"><li><a class="lab-kpi-card" href="#language-comparison">
         <span class="lab-kpi-kicker">W1 · NDJSON ingest · Optimized median</span>
-        <strong class="lab-kpi-val">28.70 ms</strong>
-        <span class="lab-kpi-sub">21083.73 MiB/s · 1.01 MiB peak RSS</span>
+        <strong class="lab-kpi-val">39.58 ms</strong>
+        <span class="lab-kpi-sub">15291.93 MiB/s · 1.12 MiB peak RSS</span>
       </a></li><li><a class="lab-kpi-card" href="#language-comparison">
         <span class="lab-kpi-kicker">W2 · Signal pipeline · Optimized median</span>
-        <strong class="lab-kpi-val">12.33 ms</strong>
-        <span class="lab-kpi-sub">162.23 Mev/s · 0.26 MiB peak RSS</span>
+        <strong class="lab-kpi-val">13.20 ms</strong>
+        <span class="lab-kpi-sub">151.5 Mev/s · 0.18 MiB peak RSS</span>
       </a></li><li><a class="lab-kpi-card" href="#language-comparison">
         <span class="lab-kpi-kicker">W5 · CLI startup · Optimized median</span>
-        <strong class="lab-kpi-val">0.17 ms</strong>
-        <span class="lab-kpi-sub">5813.95 inv/s · 0.12 MiB peak RSS</span>
+        <strong class="lab-kpi-val">0.20 ms</strong>
+        <span class="lab-kpi-sub">5025.13 inv/s · 0.30 MiB peak RSS</span>
       </a></li><li><a class="lab-kpi-card" href="#language-comparison">
         <span class="lab-kpi-kicker">W6 · Image radix sort · Optimized median</span>
-        <strong class="lab-kpi-val">6.42 ms</strong>
-        <span class="lab-kpi-sub">155.71 Mpx/s · 15.17 MiB peak RSS</span>
+        <strong class="lab-kpi-val">6.22 ms</strong>
+        <span class="lab-kpi-sub">160.88 Mpx/s · 15.17 MiB peak RSS</span>
       </a></li><li><a class="lab-kpi-card" href="#dossier-hypergraph">
         <span class="lab-kpi-kicker">Hypergraph CSR · Warm 5-sweep</span>
         <strong class="lab-kpi-val">47.23 ms</strong>
@@ -375,7 +375,7 @@ bash benchmarks/prpl_lsd/run.sh</code></pre></details>
         <div>
           <span class="lab-hero-eyebrow">7 languages measured</span>
           <h2>7-Language 360° Systems Comparison</h2>
-          <p>Compare prpl 1.0.0-alpha.8.8 with C, Rust, Zig, C3, Odin, Blood. The host uses AMD Ryzen 7 PRO 8840HS w/ Radeon 780M Graphics.</p>
+          <p>Compare prpl 1.0.0-alpha.8.9 (0077f020) with C, Rust, Zig, C3, Odin, Blood. The host uses AMD Ryzen 7 PRO 8840HS w/ Radeon 780M Graphics.</p>
           <p>Each cell shows the faster of baseline and optimized median builds. Compare both builds, peak RSS, and binary sizes in the full report.</p>
           <p>W4 uses private shards in PRPL. Shared tables experience different contention, so W4 has no ranking.</p>
         </div>
@@ -384,14 +384,14 @@ bash benchmarks/prpl_lsd/run.sh</code></pre></details>
           <a class="ds-control" href="benchmarks/lang-bench-360/results.json">Raw JSON</a>
         </div>
       </div>
-      <p class="lb-token-note">Measured across all 6 shared workloads: PRPL uses <strong>5.9k LLM tokens</strong> (5,942 tokens — lowest of 7 languages) · Z3 W3 proof passed in <strong>143.8 ms</strong>.</p>
+      <p class="lb-token-note">Measured across all 6 shared workloads: PRPL uses <strong>5.9k LLM tokens</strong> (5,942 tokens — lowest of 7 languages) · Z3 W3 proof passed in <strong>164.1 ms</strong>.</p>
       <div class="table-scroll" tabindex="0">
         <table>
           <caption>7-Language Live Summary (Best baseline/optimized median per workload · Lower is better)</caption>
           <thead>
             <tr><th>Language</th><th>LLM Tokens</th><th>Code Tokens</th><th>W1 Ingest</th><th>W2 Signal</th><th>W5 Startup</th><th>W6 Radix</th></tr>
           </thead>
-          <tbody><tr><th scope='row'><strong>PRPL</strong></th><td><strong>5.9k</strong> (5,942)</td><td>7,759</td><td>28.70 ms</td><td>12.33 ms</td><td>0.17 ms</td><td>6.42 ms</td></tr><tr><th scope='row'>Blood</th><td>6.2k (6,243)</td><td>6,786</td><td>394.92 ms</td><td>18.81 ms</td><td>0.37 ms</td><td>15.94 ms</td></tr><tr><th scope='row'>Odin</th><td>6.8k (6,820)</td><td>7,453</td><td>356.31 ms</td><td>15.99 ms</td><td>0.43 ms</td><td>10.07 ms</td></tr><tr><th scope='row'>C3</th><td>7.3k (7,254)</td><td>8,292</td><td>326.85 ms</td><td>15.74 ms</td><td>0.32 ms</td><td>8.66 ms</td></tr><tr><th scope='row'>Rust</th><td>7.5k (7,537)</td><td>8,367</td><td>387.34 ms</td><td>17.54 ms</td><td>0.46 ms</td><td>9.44 ms</td></tr><tr><th scope='row'>Zig</th><td>8.4k (8,382)</td><td>9,880</td><td>321.09 ms</td><td>16.73 ms</td><td>0.43 ms</td><td>9.44 ms</td></tr><tr><th scope='row'>C</th><td>8.7k (8,743)</td><td>9,635</td><td>37.01 ms</td><td>17.32 ms</td><td>0.30 ms</td><td>9.34 ms</td></tr></tbody>
+          <tbody><tr><th scope='row'><strong>PRPL</strong></th><td><strong>5.9k</strong> (5,942)</td><td>7,759</td><td>39.58 ms</td><td>13.20 ms</td><td>0.20 ms</td><td>6.22 ms</td></tr><tr><th scope='row'>Blood</th><td>6.2k (6,243)</td><td>6,786</td><td>455.35 ms</td><td>20.09 ms</td><td>0.45 ms</td><td>18.82 ms</td></tr><tr><th scope='row'>Odin</th><td>6.8k (6,820)</td><td>7,453</td><td>397.01 ms</td><td>17.49 ms</td><td>0.50 ms</td><td>11.50 ms</td></tr><tr><th scope='row'>C3</th><td>7.3k (7,254)</td><td>8,292</td><td>356.92 ms</td><td>17.20 ms</td><td>0.38 ms</td><td>10.56 ms</td></tr><tr><th scope='row'>Rust</th><td>7.5k (7,537)</td><td>8,367</td><td>429.93 ms</td><td>19.14 ms</td><td>0.54 ms</td><td>10.29 ms</td></tr><tr><th scope='row'>Zig</th><td>8.4k (8,382)</td><td>9,880</td><td>354.39 ms</td><td>17.41 ms</td><td>0.56 ms</td><td>10.29 ms</td></tr><tr><th scope='row'>C</th><td>8.7k (8,743)</td><td>9,635</td><td>41.96 ms</td><td>18.03 ms</td><td>0.34 ms</td><td>10.87 ms</td></tr></tbody>
         </table>
       </div>
     </section>
@@ -428,7 +428,7 @@ bash benchmarks/prpl_lsd/run.sh</code></pre></details>
       <p><a class="btn-secondary" href="benchmarks/hypergraph_csr_receipt.json">Inspect raw JSON receipt</a> · <a href="guides/incremental-native-builds.html#hypergraph">Explore the interactive hypergraph</a>.</p>
     </section>
       </details>
-<details class="bench-disclosure" id="dossier-perf-receipts" data-cat="systems"><summary>19 · Alpha 8.9 Evidence Receipts (PERF-2 W1/W5 &amp; PERF-3 W4 Shared-Table)</summary><section class="bench-panel"><span class="lab-hero-eyebrow">prpl 1.0.0-alpha.8.8 (db748523) · 2026-12-31T17:33:54Z</span><h3>Tracked Compile, Footprint &amp; Shared-Table Concurrency Receipts</h3><ul><li><strong>W1 Cold Compile (PERF-2):</strong> 2266.24 ms (budget &lt; 3000 ms).</li><li><strong>W5 CLI Footprint (PERF-2):</strong> 80,048 bytes, 260 KiB peak RSS, 2.26 ms run.</li><li><strong>W4 Shared-Table 8T (PERF-3):</strong> 103.59 ms, 260 KiB peak RSS, verified=True.</li></ul><p><a href="benchmarks/lang_bench_360_perf_receipt.json">Raw PERF-2/PERF-3 JSON receipt</a> · <a href="benchmarks/gateway/comparison.json">Refreshed Gateway C11 HTTP receipt</a></p></section></details>
+<details class="bench-disclosure" id="dossier-perf-receipts" data-cat="systems"><summary>19 · Alpha 8.9 Evidence Receipts (PERF-2 W1/W5 &amp; PERF-3 W4 Shared-Table)</summary><section class="bench-panel"><span class="lab-hero-eyebrow">prpl 1.0.0-alpha.8.9 (0077f020) · 2026-12-31T18:50:34Z</span><h3>Tracked Compile, Footprint &amp; Shared-Table Concurrency Receipts</h3><ul><li><strong>W1 Cold Compile (PERF-2):</strong> 2241.05 ms (budget &lt; 3000 ms).</li><li><strong>W5 CLI Footprint (PERF-2):</strong> 80,048 bytes, 260 KiB peak RSS, 10.38 ms run.</li><li><strong>W4 Shared-Table 8T (PERF-3):</strong> 101.23 ms, 268 KiB peak RSS, verified=True.</li></ul><p><a href="benchmarks/lang_bench_360_perf_receipt.json">Raw PERF-2/PERF-3 JSON receipt</a> · <a href="benchmarks/gateway/comparison.json">Refreshed Gateway C11 HTTP receipt</a></p></section></details>
       <details class="bench-disclosure" id="dossier-prpl-lsd" data-cat="systems">
         <summary>17 · prpl-lsd 3-Way Benchmarks (PRPL vs Rust lsd 1.2.0 &amp; Blood blsd 0.1.0)</summary>
         

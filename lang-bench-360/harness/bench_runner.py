@@ -564,7 +564,11 @@ def main() -> None:
     tools = detect_toolchains()
     roster = Path("/languages.toml")
     verify_roster(tools, tomllib.loads(roster.read_text())["language"])
-    if tools["prpl"]["compiler"] != "prpl " + os.environ["PRPL_VERSION"]:
+    expected_prefix = "prpl " + os.environ["PRPL_VERSION"]
+    compiler_ver = tools["prpl"]["compiler"]
+    if compiler_ver != expected_prefix and not re.fullmatch(
+        re.escape(expected_prefix) + r" \([0-9a-f]{7,40}\)", compiler_ver
+    ):
         raise ValueError("compiler version differs from Cargo.toml")
     tools["prpl"]["sha256"] = sha
     proof = check_proof()
