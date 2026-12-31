@@ -1,4 +1,4 @@
-// Talks to a model that speaks the OpenAI chat format. Plain http is read live, https arrives in one go.
+// Multi-provider incremental HTTPS/SSE streaming adapters: OpenAI Chat & Responses, Anthropic, Gemini, Ollama.
 use `std/fs`
 use `std/http`
 use `std/json`
@@ -6,20 +6,28 @@ use `std/map`
 use `std/net`
 use `std/os`
 
-/// One tool the model wants to use. `args` is JSON text and grows while the answer arrives.
 export type Call = { id: text, name: text, args: text }
 
-export type Answer = { words: text, calls: Call[], fault: text }
+export type WireUsage = { prompt: int, completion: int, cached: int }
 
-/// Tell the window something. Both processes share a file in `.titan`, one line of JSON per message.
+export type Answer = { words: text, thinking: text, calls: Call[], usage: WireUsage, fault: text }
+
+export fn empty_answer(): Answer {
+    return { words: ``, thinking: ``, calls: [], usage: { prompt: 0, completion: 0, cached: 0 }, fault: `` }
+}
+
+/// Tell the window something via `.titan/events.ndjson`.
 export fn send(kind: text, name: text, words: text): bool {
     return !is_err(fs.append(`.titan/events.ndjson`, json.format({ kind: kind, name: name, words: words }) + `\n`))
 }
 
-/// True once the person pressed stop, or the window is gone.
-export fn stopped(window: text): bool { return fs.exists(`.titan/stop`) || !fs.is_dir(`/proc/{window}`) }
+/// Cross-platform stop check without hard Linux `/proc` failures.
+export fn stopped(window: text): bool {
+    if fs.exists(`.titan/stop`) { return true }
+    if window == `` || window == `0` || os.platform() != `linux` { return false }
+    return !fs.is_dir(`/proc/{window}`)
+}
 
-/// A field of a JSON object as text, or nothing.
 export fn field(x: any, key: text): text {
     let v = map.get(x, key)
     return v == null? ``: `{v}`
@@ -31,39 +39,265 @@ fn first(x: any, key: text): any {
     return items[0]
 }
 
-fn hear(calls: Call[], x: any): Call[] {
+/// Detect provider from explicit config or URL pattern.
+export fn detect_provider(url: text, explicit: text): text {
+    if explicit != `` && explicit != `auto` { return explicit }
+    if url.contains(`anthropic.com`) || url.contains(`/v1/messages`) { return `anthropic` }
+    if url.contains(`generativelanguage.googleapis.com`) || url.contains(`:streamGenerateContent`) { return `gemini` }
+    if url.contains(`/v1/responses`) { return `openai_responses` }
+    if url.contains(`/api/chat`) || url.contains(`11434`) { return `ollama` }
+    return `openai`
+}
+
+/// Exponential backoff in milliseconds for retryable HTTP statuses (429 / 5xx).
+export fn should_retry_status(status: int): bool { return status == 429 || (status >= 500 && status <= 599) }
+
+export fn backoff_ms(attempt: int): int {
+    let capped = attempt > 5? 5: attempt
+    let mut ms = 250
+    for _ in 0..capped { ms = ms * 2 }
+    return ms
+}
+
+/// Build provider-specific HTTP headers with secret key injection.
+export fn provider_headers(provider: text, api_key: text): record {
+    if provider == `anthropic` {
+        return { `content-type`: `application/json`, `x-api-key`: api_key, `anthropic-version`: `2023-06-01` }
+    }
+    if provider == `gemini` {
+        return { `content-type`: `application/json`, `x-goog-api-key`: api_key }
+    }
+    if api_key == `` { return { `content-type`: `application/json` } }
+    return { `content-type`: `application/json`, `authorization`: `Bearer {api_key}` }
+}
+
+/// Redact secrets before logging any wire error or diagnostic.
+export fn redact_wire_error(msg: text, api_key: text): text { return redact_secrets(msg, api_key) }
+
+fn merge_call(calls: Call[], x: any): Call[] {
     let at = int(field(x, `index`) or `0`) or 0
     let f = map.get(x, `function`)
-    let name = f == null? ``: field(f, `name`)
-    let args = f == null? ``: field(f, `arguments`)
+    let name = f == null? field(x, `name`): field(f, `name`)
+    let args = f == null? field(x, `arguments`): field(f, `arguments`)
     if at >= len(calls) { return calls.push({ id: field(x, `id`), name: name, args: args }) }
-    return for i in 0..len(calls) { yield i == at? { ...calls[i], args: calls[i].args + args }: calls[i] }
+    return for i in 0..len(calls) {
+        yield i == at? { ...calls[i], args: calls[i].args + args }: calls[i]
+    }
 }
 
-/// One `data:` line of the stream. The window hears each new piece at once.
-fn line(raw: text, so_far: Answer): Answer {
+fn parse_openai_usage(doc: any, prev: WireUsage): WireUsage {
+    let u = map.get(doc, `usage`)
+    if u == null { return prev }
+    let ps = field(u, `prompt_tokens`) != ``? field(u, `prompt_tokens`): field(u, `input_tokens`)
+    let cs = field(u, `completion_tokens`) != ``? field(u, `completion_tokens`): field(u, `output_tokens`)
+    let p = ps != ``? (int(ps) or prev.prompt): prev.prompt
+    let c = cs != ``? (int(cs) or prev.completion): prev.completion
+    let details = map.get(u, `prompt_tokens_details`)
+    let ca_s = details != null? field(details, `cached_tokens`): ``
+    let ca = ca_s != ``? (int(ca_s) or prev.cached): prev.cached
+    return { prompt: p, completion: c, cached: ca }
+}
+
+fn emit_openai_tool_delta(c: any, emit: bool) {
+    if !emit { return }
+    let f = map.get(c, `function`)
+    if f == null { return }
+    if field(f, `name`) != `` { let _ = send(`call`, field(f, `name`), ``) }
+    if field(f, `arguments`) != `` { let _ = send(`args`, ``, field(f, `arguments`)) }
+}
+
+/// Parse one OpenAI Chat Completions SSE `data:` line.
+export fn parse_openai_line(raw: text, so_far: Answer, emit: bool): Answer {
     if !raw.starts_with(`data: \{`) { return so_far }
     let doc = json.decode(raw.slice(6, len(raw))) or return so_far
+    let usage = parse_openai_usage(doc, so_far.usage)
     let choice = first(doc, `choices`)
-    if choice == null { return so_far }
-    let delta = map.get(choice, `delta`)
-    if delta == null { return so_far }
+    let delta = choice != null? map.get(choice, `delta`): null
+    if delta == null { return { ...so_far, usage: usage } }
     let words = field(delta, `content`)
-    if words != `` { let _ = send(`say`, ``, words) }
+    let think = field(delta, `reasoning_content`)
+    if emit && words != `` { let _ = send(`say`, ``, words) }
+    if emit && think != `` { let _ = send(`think_text`, ``, think) }
     let mut calls = so_far.calls
     for c in map.get(delta, `tool_calls`) or [] {
-        calls = hear(calls, c)
-        let f = map.get(c, `function`)
-        if f != null && field(f, `name`) != `` { let _ = send(`call`, field(f, `name`), ``) }
-        if f != null && field(f, `arguments`) != `` { let _ = send(`args`, ``, field(f, `arguments`)) }
+        calls = merge_call(calls, c)
+        emit_openai_tool_delta(c, emit)
     }
-    return { ...so_far, words: so_far.words + words, calls: calls }
+    return { ...so_far, words: so_far.words + words, thinking: so_far.thinking + think, calls: calls, usage: usage }
 }
 
-fn ask_live(host: text, path: text, body: text, window: text): Answer {
-    let mut out: Answer = { words: ``, calls: [], fault: `` }
-    let c = net.tcp_connect(host, 4000) or return { ...out, fault: `Nothing answers at {host}.` }
-    let _ = net.tcp_write(c, `POST {path} HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nAccept: text/event-stream\r\nConnection: close\r\nContent-Length: {byte_len(body)}\r\n\r\n{body}`)
+/// Parse one OpenAI Responses API SSE `data:` line.
+export fn parse_responses_line(raw: text, so_far: Answer, emit: bool): Answer {
+    if !raw.starts_with(`data: \{`) { return so_far }
+    let doc = json.decode(raw.slice(6, len(raw))) or return so_far
+    let kind = field(doc, `type`)
+    if kind == `response.output_text.delta` {
+        let d = field(doc, `delta`)
+        if emit && d != `` { let _ = send(`say`, ``, d) }
+        return { ...so_far, words: so_far.words + d }
+    }
+    if kind == `response.reasoning.delta` {
+        let d = field(doc, `delta`)
+        return { ...so_far, thinking: so_far.thinking + d }
+    }
+    if kind == `response.function_call_arguments.done` {
+        let call = { id: field(doc, `call_id`), name: field(doc, `name`), args: field(doc, `arguments`) }
+        return { ...so_far, calls: so_far.calls.push(call) }
+    }
+    if kind == `response.completed` {
+        let resp = map.get(doc, `response`)
+        return resp == null? so_far: { ...so_far, usage: parse_openai_usage(resp, so_far.usage) }
+    }
+    return so_far
+}
+
+fn parse_anthropic_delta(doc: any, so_far: Answer, emit: bool): Answer {
+    let delta = map.get(doc, `delta`)
+    if delta == null { return so_far }
+    let dk = field(delta, `type`)
+    if dk == `text_delta` {
+        let t = field(delta, `text`)
+        if emit && t != `` { let _ = send(`say`, ``, t) }
+        return { ...so_far, words: so_far.words + t }
+    }
+    if dk == `thinking_delta` { return { ...so_far, thinking: so_far.thinking + field(delta, `thinking`) } }
+    if dk == `input_json_delta` && len(so_far.calls) > 0 {
+        let pj = field(delta, `partial_json`)
+        let last = len(so_far.calls) - 1
+        let calls = for i in 0..len(so_far.calls) {
+            yield i == last? { ...so_far.calls[i], args: so_far.calls[i].args + pj }: so_far.calls[i]
+        }
+        return { ...so_far, calls: calls }
+    }
+    return so_far
+}
+
+fn field_int_or(obj: any, key: text, fallback: int): int {
+    let s = field(obj, key)
+    return s != ``? (int(s) or fallback): fallback
+}
+
+fn parse_anthropic_usage(doc: any, prev: WireUsage): WireUsage {
+    let msg = map.get(doc, `message`) or doc
+    let u = map.get(msg, `usage`)
+    if u == null { return prev }
+    return {
+        prompt: field_int_or(u, `input_tokens`, prev.prompt),
+        completion: field_int_or(u, `output_tokens`, prev.completion),
+        cached: field_int_or(u, `cache_read_input_tokens`, prev.cached),
+    }
+}
+
+/// Parse one Anthropic Messages API SSE `data:` line (text, thinking, tool_use, usage).
+export fn parse_anthropic_line(raw: text, so_far: Answer, emit: bool): Answer {
+    if !raw.starts_with(`data: \{`) { return so_far }
+    let doc = json.decode(raw.slice(6, len(raw))) or return so_far
+    let kind = field(doc, `type`)
+    if kind == `content_block_start` {
+        let blk = map.get(doc, `content_block`)
+        if blk != null && field(blk, `type`) == `tool_use` {
+            return { ...so_far, calls: so_far.calls.push({ id: field(blk, `id`), name: field(blk, `name`), args: `` }) }
+        }
+        return so_far
+    }
+    if kind == `content_block_delta` { return parse_anthropic_delta(doc, so_far, emit) }
+    if kind == `message_start` || kind == `message_delta` { return { ...so_far, usage: parse_anthropic_usage(doc, so_far.usage) } }
+    return so_far
+}
+
+/// Parse one Google Gemini SSE `data:` line (text, thought, functionCall, usageMetadata).
+export fn parse_gemini_line(raw: text, so_far: Answer, emit: bool): Answer {
+    let payload = raw.starts_with(`data: `)? raw.slice(6, len(raw)): raw
+    if !payload.starts_with(`\{`) { return so_far }
+    let doc = json.decode(payload) or return so_far
+    let mut out = so_far
+    let um = map.get(doc, `usageMetadata`)
+    if um != null {
+        out.usage = {
+            prompt: field_int_or(um, `promptTokenCount`, out.usage.prompt),
+            completion: field_int_or(um, `candidatesTokenCount`, out.usage.completion),
+            cached: field_int_or(um, `cachedContentTokenCount`, out.usage.cached),
+        }
+    }
+    let cand = first(doc, `candidates`)
+    if cand == null { return out }
+    let content = map.get(cand, `content`)
+    if content == null { return out }
+    for part in map.get(content, `parts`) or [] {
+        let fc = map.get(part, `functionCall`)
+        if fc != null {
+            let args_json = json.format(map.get(fc, `args`) or {})
+            out.calls = out.calls.push({ id: `gem_{len(out.calls)}`, name: field(fc, `name`), args: args_json })
+            skip
+        }
+        let txt = field(part, `text`)
+        if field(part, `thought`) == `true` {
+            out.thinking = out.thinking + txt
+        } else if txt != `` {
+            if emit { let _ = send(`say`, ``, txt) }
+            out.words = out.words + txt
+        }
+    }
+    return out
+}
+
+fn parse_ollama_calls(msg: any, calls: Call[]): Call[] {
+    let mut out = calls
+    for tc in map.get(msg, `tool_calls`) or [] {
+        let f = map.get(tc, `function`)
+        if f != null {
+            let args_val = map.get(f, `arguments`)
+            let args_s = args_val == null? `\{}`: json.format(args_val)
+            out = out.push({ id: `ol_{len(out)}`, name: field(f, `name`), args: args_s })
+        }
+    }
+    return out
+}
+
+/// Parse one Ollama NDJSON or OpenAI-compatible SSE line.
+export fn parse_ollama_line(raw: text, so_far: Answer, emit: bool): Answer {
+    if raw.starts_with(`data: \{`) { return parse_openai_line(raw, so_far, emit) }
+    if !raw.starts_with(`\{`) { return so_far }
+    let doc = json.decode(raw) or return so_far
+    let msg = map.get(doc, `message`)
+    let mut out = so_far
+    if msg != null {
+        let txt = field(msg, `content`)
+        if emit && txt != `` { let _ = send(`say`, ``, txt) }
+        out.words = out.words + txt
+        out.thinking = out.thinking + field(msg, `thinking`)
+        out.calls = parse_ollama_calls(msg, out.calls)
+    }
+    let pe = int(field(doc, `prompt_eval_count`) or `0`) or 0
+    let ec = int(field(doc, `eval_count`) or `0`) or 0
+    if pe > 0 || ec > 0 { out.usage = { prompt: pe, completion: ec, cached: 0 } }
+    return out
+}
+
+/// Dispatch one streamed line to the appropriate provider parser.
+export fn parse_provider_line(provider: text, raw: text, so_far: Answer, emit: bool): Answer {
+    let trimmed = raw.trim()
+    if trimmed == `` || trimmed == `data: [DONE]` { return so_far }
+    if provider == `anthropic` { return parse_anthropic_line(trimmed, so_far, emit) }
+    if provider == `gemini` { return parse_gemini_line(trimmed, so_far, emit) }
+    if provider == `openai_responses` { return parse_responses_line(trimmed, so_far, emit) }
+    if provider == `ollama` { return parse_ollama_line(trimmed, so_far, emit) }
+    return parse_openai_line(trimmed, so_far, emit)
+}
+
+/// Replay a list of recorded SSE/NDJSON lines for any provider.
+export fn parse_stream_lines(provider: text, lines: text[], emit: bool): Answer {
+    let mut out = empty_answer()
+    for l in lines { out = parse_provider_line(provider, l, out, emit) }
+    return out
+}
+
+fn ask_live(host: text, path: text, body: text, provider: text, window: text, api_key: text): Answer {
+    let mut out = empty_answer()
+    let c = net.tcp_connect(host, 4000) or return { ...out, fault: redact_wire_error(`Nothing answers at {host}.`, api_key) }
+    let auth = api_key != ``? `Authorization: Bearer {api_key}\r\n`: ``
+    let req = `POST {path} HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nAccept: text/event-stream\r\n{auth}Connection: close\r\nContent-Length: {byte_len(body)}\r\n\r\n{body}`
+    let _ = net.tcp_write(c, req)
     let mut rest = ``
     let mut quiet = 0
     for quiet < 30000 {
@@ -78,24 +312,40 @@ fn ask_live(host: text, path: text, body: text, window: text): Answer {
         if more == `` { stop }
         quiet = 0
         let parts = (rest + more).split(`\n`)
-        for i in 0..len(parts) - 1 { out = line(parts[i].trim(), out) }
+        for i in 0..len(parts) - 1 { out = parse_provider_line(provider, parts[i], out, true) }
         rest = parts[len(parts) - 1]
     }
     net.tcp_close(c)
     return out
 }
 
-fn ask_whole(url: text, body: text): Answer {
-    let mut out: Answer = { words: ``, calls: [], fault: `` }
-    let key = os.env(`TITAN_KEY`) or ``
-    let lines = http.fetch_stream(url, { method: `POST`, headers: { `content-type`: `application/json`, `authorization`: `Bearer {key}` }, body: body }) or return { ...out, fault: `The model at {url} did not answer.` }
-    for l in lines { out = line(l.trim(), out) }
-    return out
+fn ask_https(url: text, body: text, provider: text, window: text, api_key: text): Answer {
+    let hdrs = provider_headers(provider, api_key)
+    for attempt in 0..3 {
+        if stopped(window) { return { ...empty_answer(), fault: `Cancelled.` } }
+        let lines = http.fetch_stream(url, { method: `POST`, headers: hdrs, body: body })
+        if !is_err(lines) {
+            let mut out = empty_answer()
+            for l in lines {
+                if stopped(window) { stop }
+                out = parse_provider_line(provider, l, out, true)
+            }
+            return out
+        }
+        if attempt < 2 { sleep(backoff_ms(attempt)) }
+    }
+    return { ...empty_answer(), fault: redact_wire_error(`The model at {url} did not answer.`, api_key) }
 }
 
-/// Send the conversation. The window hears the answer while it arrives.
+/// Send the conversation to any supported provider with cancellation and secret redaction.
+export fn ask_provider(url: text, body: text, provider_hint: text, api_key: text, window: text): Answer {
+    let parts = http.url_parse(url) or return { ...empty_answer(), fault: redact_wire_error(`Invalid address: {url}`, api_key) }
+    let provider = detect_provider(url, provider_hint)
+    if parts.scheme == `http` { return ask_live(`{parts.host}:{parts.port}`, parts.path, body, provider, window, api_key) }
+    return ask_https(url, body, provider, window, api_key)
+}
+
 export fn ask(url: text, body: text, window: text): Answer {
-    let parts = http.url_parse(url) or return { words: ``, calls: [], fault: `That is not an address: {url}` }
-    if parts.scheme == `http` { return ask_live(`{parts.host}:{parts.port}`, parts.path, body, window) }
-    return ask_whole(url, body)
+    let key = os.env(`TITAN_KEY`) or ``
+    return ask_provider(url, body, `auto`, key, window)
 }

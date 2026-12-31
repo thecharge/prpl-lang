@@ -68,6 +68,8 @@ fn assert_hardening(
 #[test]
 fn hardening_flags_matrix_covers_sanitizers_compilers_and_targets() {
     let ssp = "-fstack-protector-strong";
+    let init_zero = "-ftrivial-auto-var-init=zero";
+    let clash = "-fstack-clash-protection";
     let fort = "-D_FORTIFY_SOURCE=2";
     let relro = "-Wl,-z,relro,-z,now";
     let nx = "-Wl,-z,noexecstack";
@@ -80,19 +82,34 @@ fn hardening_flags_matrix_covers_sanitizers_compilers_and_targets() {
         CrossTarget::LinuxX86_64,
         2,
         false,
-        &[ssp, relro, nx, fpie, pie],
+        &[ssp, init_zero, clash, relro, nx, fpie, pie],
     );
-    assert_hardening("zig", CrossTarget::LinuxArmv7, 2, false, &[ssp, relro, nx]);
+    assert_hardening(
+        "zig",
+        CrossTarget::LinuxArmv7,
+        2,
+        false,
+        &[ssp, init_zero, clash, relro, nx],
+    );
     assert_hardening(
         "zig",
         CrossTarget::FreebsdX86_64,
         2,
         false,
-        &[ssp, relro, nx],
+        &[ssp, init_zero, relro, nx],
     );
-    assert_hardening("zig", CrossTarget::WindowsX86_64, 2, false, &[ssp]);
+    assert_hardening(
+        "zig",
+        CrossTarget::WindowsX86_64,
+        2,
+        false,
+        &[ssp, init_zero],
+    );
 
     let mut cc_o1 = vec![ssp];
+    if cfg!(target_os = "linux") {
+        cc_o1.extend([init_zero, clash]);
+    }
     if cfg!(all(target_os = "linux", target_env = "gnu")) {
         cc_o1.push(fort);
     }
@@ -103,11 +120,14 @@ fn hardening_flags_matrix_covers_sanitizers_compilers_and_targets() {
 
     let mut cc_o0 = vec![ssp];
     if cfg!(target_os = "linux") {
-        cc_o0.extend([relro, nx, fpie, pie]);
+        cc_o0.extend([init_zero, clash, relro, nx, fpie, pie]);
     }
     assert_hardening("cc", CrossTarget::HostNative, 0, false, &cc_o0);
 
     let mut cc_win = vec![ssp];
+    if cfg!(target_os = "linux") {
+        cc_win.push(init_zero);
+    }
     if cfg!(all(target_os = "linux", target_env = "gnu")) {
         cc_win.push(fort);
     }

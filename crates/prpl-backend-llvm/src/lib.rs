@@ -395,6 +395,8 @@ impl LlvmOptConfig {
         }
         flags.extend([
             "-fstack-protector-strong".to_owned(),
+            "-ftrivial-auto-var-init=zero".to_owned(),
+            "-fstack-clash-protection".to_owned(),
             "-Wl,-z,relro,-z,now".to_owned(),
             "-Wl,-z,noexecstack".to_owned(),
             "-Wl,--build-id=none".to_owned(),

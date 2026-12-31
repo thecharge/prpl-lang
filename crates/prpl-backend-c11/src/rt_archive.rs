@@ -143,6 +143,9 @@ fn compile_rt_object(c_path: &Path, obj_path: &Path) -> Result<(), String> {
         "-Werror",
         "-c",
     ];
+    if cfg!(target_os = "linux") {
+        flags.extend(["-ftrivial-auto-var-init=zero", "-fstack-clash-protection"]);
+    }
     if cfg!(all(target_os = "linux", target_env = "gnu")) {
         flags.push("-D_FORTIFY_SOURCE=2");
     }
@@ -245,7 +248,12 @@ pub fn link_cranelift_object(
         .arg(out_bin)
         .arg("-Wl,--gc-sections");
     if cfg!(target_os = "linux") {
-        cmd.args(["-pie", "-Wl,-z,relro,-z,now", "-Wl,-z,noexecstack"]);
+        cmd.args([
+            "-pie",
+            "-Wl,-z,relro,-z,now",
+            "-Wl,-z,noexecstack",
+            "-Wl,--build-id=none",
+        ]);
     }
     cmd.arg("-lm");
     let output = cmd

@@ -4,7 +4,8 @@ use super::Settings;
 use object::elf::{SHF_ALLOC, SHF_WRITE};
 use object::read::elf::ElfFile32;
 use object::{Object, ObjectSection, ObjectSymbol, SectionFlags};
-use prpl_backend_c11::{EmbeddedBuildReport, compile_embedded_object};
+use prpl_backend_c11::EmbeddedBuildReport;
+use prpl_backend_c11::embedded::compile_embedded_object_with_extern_budgets;
 use prpl_config::board::BoardMeta;
 use prpl_diag::cli_message;
 use std::fs;
@@ -80,7 +81,14 @@ impl Settings {
         target: &Path,
     ) -> Result<EmbeddedBuildReport, String> {
         let Some(board) = self.board else {
-            return compile_embedded_object(pir, self.arch, self.slab, target);
+            return compile_embedded_object_with_extern_budgets(
+                pir,
+                self.arch,
+                self.slab,
+                self.arch.default_stack_bytes(),
+                &self.extern_stack_bytes,
+                target,
+            );
         };
         let header = target.with_extension("h");
         if header == target {
@@ -96,7 +104,14 @@ impl Settings {
         let write = |err| format!(cli_message!(write_path), target.display(), err);
         let stage = tempfile::tempdir_in(parent).map_err(write)?;
         let object = stage.path().join("input.o");
-        let report = compile_embedded_object(pir, self.arch, self.slab, &object)?;
+        let report = compile_embedded_object_with_extern_budgets(
+            pir,
+            self.arch,
+            self.slab,
+            self.arch.default_stack_bytes(),
+            &self.extern_stack_bytes,
+            &object,
+        )?;
         let bytes = fs::read(&object).map_err(write)?;
         let file = ElfFile32::parse(bytes.as_slice())
             .map_err(|e| format!(cli_message!(board_object), target.display(), e))?;

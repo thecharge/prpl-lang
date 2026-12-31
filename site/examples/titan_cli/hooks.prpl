@@ -1,0 +1,53 @@
+// Lifecycle hook runtime: PreToolUse, PostToolUse, OnDiagnostic, and Stop hooks with fail-closed caps.
+use `std/json`
+use `std/map`
+use `std/os`
+
+export type HookSpec = {
+    event: text, command: text, args: text[], timeout_ms: int, max_payload_bytes: int,
+}
+
+export type HookOutcome = { allow: bool, message: text, ran: int }
+
+let DEFAULT_TIMEOUT_MS: int = 5000
+let DEFAULT_MAX_BYTES: int = 65536
+
+/// Execute a single hook command with JSON stdin payload and timeout/payload caps.
+export fn run_one_hook(root: text, hook: HookSpec, payload: record): record {
+    let body = json.format(payload)
+    let limit = hook.max_payload_bytes > 0? hook.max_payload_bytes: DEFAULT_MAX_BYTES
+    if byte_len(body) > limit {
+        return { allow: false, message: `hook payload exceeded cap ({limit} bytes)` }
+    }
+    let to_ms = hook.timeout_ms > 0? hook.timeout_ms: DEFAULT_TIMEOUT_MS
+    let res = os.run_opts(hook.command, hook.args, { cwd: root, stdin: `{body}\n`, timeout_ms: to_ms })
+    if res.exit != 0 {
+        let msg = res.stderr.trim() != ``? res.stderr.trim(): `hook exit {res.exit}`
+        return { allow: false, message: msg }
+    }
+    let out = res.stdout.trim()
+    if out.starts_with(`\{`) {
+        let doc = json.decode(out) or return { allow: true, message: out }
+        let allow_v = map.get(doc, `allow`)
+        let msg_v = map.get(doc, `message`)
+        let allowed = allow_v == null? true: `{allow_v}` != `false`
+        return { allow: allowed, message: msg_v == null? ``: `{msg_v}` }
+    }
+    return { allow: true, message: out }
+}
+
+/// Dispatch all hooks matching `event` (`PreToolUse`, `PostToolUse`, `OnDiagnostic`, `Stop`).
+/// In `safe_mode`, external hooks are skipped safely. Any `PreToolUse` denial fails closed immediately.
+export fn dispatch_hooks(root: text, hooks: HookSpec[], event: text, payload: record, safe_mode: bool): HookOutcome {
+    if safe_mode { return { allow: true, message: `hooks skipped in safe mode`, ran: 0 } }
+    let mut ran = 0
+    let mut notes: text[] = []
+    for h in hooks {
+        if h.event != event { skip }
+        ran += 1
+        let r = run_one_hook(root, h, payload)
+        if !r.allow { return { allow: false, message: r.message, ran: ran } }
+        if r.message != `` { notes = notes.push(r.message) }
+    }
+    return { allow: true, message: notes.join(`\n`), ran: ran }
+}

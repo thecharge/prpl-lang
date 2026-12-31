@@ -7,19 +7,20 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $ArchiveName = "prpl-$Version-windows-x86_64.zip"
 $DownloadUrl = "https://github.com/thecharge/prpl-lang/releases/download/$Version/$ArchiveName"
 $TempDir = Join-Path $env:TEMP ("prpl-install-" + [Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $TempDir -Force | Out-Null
 
 try {
+    if ([string]::IsNullOrWhiteSpace($ExpectedSha256) -or $ExpectedSha256 -notmatch '^[0-9a-fA-F]{64}$' -or $ExpectedSha256 -match '^0{64}$') {
+        throw "SHA-256 verification required: invalid or placeholder ExpectedSha256 '$ExpectedSha256'. Supply a verified 64-character hex SHA-256 digest."
+    }
     $ZipPath = Join-Path $TempDir $ArchiveName
     Write-Host "Downloading PRPL 1.0.0-alpha.8.8 ($DownloadUrl)..."
     Invoke-WebRequest -Uri $DownloadUrl -OutFile $ZipPath -UseBasicParsing
 
-    if ([string]::IsNullOrWhiteSpace($ExpectedSha256) -or $ExpectedSha256 -notmatch '^[0-9a-fA-F]{64}$') {
-        throw "SHA-256 verification required: invalid or placeholder ExpectedSha256 '$ExpectedSha256'. Supply a verified 64-character hex SHA-256 digest."
-    }
     $ActualSha256 = (Get-FileHash -Path $ZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($ActualSha256 -ne $ExpectedSha256.ToLowerInvariant()) {
         throw "SHA-256 mismatch: expected $ExpectedSha256, got $ActualSha256"

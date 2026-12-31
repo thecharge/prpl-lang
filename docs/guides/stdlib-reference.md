@@ -1263,8 +1263,9 @@ This table lists registered members and backend target compatibility for every s
 | `std/quic` | None | Yes | Yes | Yes | Yes | - | Yes | `encode_varint`, `decode_varint`, `encode_initial_header`, `send_datagram`, `recv_datagram` |
 | `std/grpc` | None | Yes | Yes | Yes | Yes | - | Yes | `encode_frame`, `decode_frame`, `send_frame`, `recv_frame` |
 | `std/rpc` | None | Yes | Yes | Yes | Yes | - | Yes | `encode_frame`, `decode_frame`, `new_traceparent`, `validate_traceparent` |
-| `std/pqc` | None | Yes | Yes | Yes | Yes | - | Yes | `sha3_256`, `sha3_512`, `shake128`, `shake256`, `mlkem768_keygen`, `mlkem768_encaps`, `mlkem768_decaps`, `mldsa65_keygen`, `mldsa65_sign`, `mldsa65_verify`, `slh_dsa_keygen`, `slh_dsa_sign` |
-| `std/pqc` | | | | | | | | `slh_dsa_verify` |
+| `std/pqc` | None | Yes | Yes | Yes | Yes | - | Yes | `sha3_256`, `sha3_512`, `shake128`, `shake256`, `mlkem768_keygen`, `mlkem768_encaps`, `mlkem768_decaps`, `mlkem1024_keygen`, `mlkem1024_encaps`, `mlkem1024_decaps`, `mldsa65_keygen`, `mldsa65_sign` |
+| `std/pqc` | | | | | | | | `mldsa65_verify`, `mldsa87_keygen`, `mldsa87_sign`, `mldsa87_verify`, `slh_dsa_keygen`, `slh_dsa_sign`, `slh_dsa_verify`, `slh_dsa_256f_keygen`, `slh_dsa_256f_sign`, `slh_dsa_256f_verify`, `lms_sha256_192_verify`, `x25519_mlkem768_keygen` |
+| `std/pqc` | | | | | | | | `x25519_mlkem768_encaps`, `x25519_mlkem768_decaps`, `p384_mlkem1024_combine` |
 | `std/regex` | fs:read | Yes | Yes | Yes | Yes | - | - | `is_match`, `is_match_i`, `find_all`, `replace`, `split`, `search_file`, `search_files` |
 | `std/http` | net | Yes | Yes | Yes | Yes | - | - | `Router`, `route`, `app`, `openapi`, `json`, `text`, `file`, `parse_multipart`, `sse`, `stream`, `params`, `with_params` |
 | `std/http` | | | | | | | | `get`, `post`, `put`, `patch`, `head`, `options`, `delete`, `request`, `fetch`, `fetch_stream`, `serve`, `serve_tls` |

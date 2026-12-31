@@ -2,7 +2,11 @@
 //! (`Security A`, Task 15.1).
 
 use prpl_diag::Diagnostic;
+use prpl_stdlib::crypto::from_hex;
 use prpl_stdlib::pure_modules::crypto_ext::ed25519_verify;
+use prpl_stdlib::pure_modules::pqc_lattice::{
+    MLDSA87_PK_LEN, MLDSA87_SIG_LEN, lms_sha256_192_verify, mldsa87_verify_ctx,
+};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -33,6 +37,14 @@ struct ReleaseSignatureDoc {
     public_key: Option<String>,
     #[serde(default)]
     signed_by: Option<String>,
+    #[serde(default)]
+    format_version: Option<String>,
+    #[serde(default)]
+    pqc_algorithm: Option<String>,
+    #[serde(default)]
+    pqc_public_key: Option<String>,
+    #[serde(default)]
+    pqc_signature: Option<String>,
 }
 
 /// Read pinned Ed25519 trust-root public keys from `PRPL_TRUSTED_PUBKEYS` (comma-separated).
@@ -68,6 +80,24 @@ pub fn canonical_release_payload(
         "prpl-release-v2\narchive_sha256={archive_sha256}\nname={name}\nversion={version}\ntree_sha256={tree_sha256}\napi_sha256={api_sha256}\nsbom_sha256={sbom_sha256}\n"
     )
 }
+
+/// Build the canonical `prpl-release-v3` post-quantum dual-signing payload.
+#[must_use]
+pub fn canonical_release_payload_v3(
+    name: &str,
+    version: &str,
+    archive_sha256: &str,
+    tree_sha256: &str,
+    api_sha256: &str,
+    sbom_sha256: &str,
+) -> String {
+    format!(
+        "prpl-release-v3\narchive_sha256={archive_sha256}\nname={name}\nversion={version}\ntree_sha256={tree_sha256}\napi_sha256={api_sha256}\nsbom_sha256={sbom_sha256}\n"
+    )
+}
+
+/// FIPS 204 context domain separator for `prpl-release-v3` ML-DSA-87 signatures.
+pub const RELEASE_V3_PQC_CTX: &[u8] = b"prpl-release-v3";
 
 /// Verify `signature.json` and `artifact.tar.gz` bytes fail-closed (`E033`).
 ///
@@ -110,14 +140,30 @@ pub fn verify_release_signature(
             "The downloaded artifact.tar.gz differs from the signed archive digest.",
         ));
     }
-    let payload = canonical_release_payload(
-        &doc.name,
-        &doc.version,
-        &doc.archive_sha256,
-        &doc.tree_sha256,
-        &doc.api_sha256,
-        &doc.sbom_sha256,
-    );
+    let is_v3 = doc.format_version.as_deref() == Some("prpl-release-v3")
+        || matches!(
+            doc.algorithm.as_str(),
+            "ed25519+mldsa87" | "mldsa87" | "lms-sha256-192"
+        );
+    let payload = if is_v3 {
+        canonical_release_payload_v3(
+            &doc.name,
+            &doc.version,
+            &doc.archive_sha256,
+            &doc.tree_sha256,
+            &doc.api_sha256,
+            &doc.sbom_sha256,
+        )
+    } else {
+        canonical_release_payload(
+            &doc.name,
+            &doc.version,
+            &doc.archive_sha256,
+            &doc.tree_sha256,
+            &doc.api_sha256,
+            &doc.sbom_sha256,
+        )
+    };
     let expected_payload_sha = sha256_hex(payload.as_bytes());
     if expected_payload_sha != doc.payload_sha256.to_ascii_lowercase() {
         return Err(sig_error(
@@ -139,7 +185,12 @@ pub fn verify_release_signature(
     )?;
 
     let signer = doc.signed_by.as_deref().unwrap_or("registry-publisher");
-    let provenance = format!("prpl-release-v2:{}:{signer}", doc.algorithm);
+    let prefix = if is_v3 {
+        "prpl-release-v3"
+    } else {
+        "prpl-release-v2"
+    };
+    let provenance = format!("{prefix}:{}:{signer}", doc.algorithm);
     Ok(VerifiedRelease {
         archive_sha256: actual_archive_sha,
         tree_sha256: doc.tree_sha256.to_ascii_lowercase(),
@@ -159,6 +210,36 @@ fn verify_algorithm(
     let must_be_ed25519 = require_ed25519 || trusted_pubkeys.is_some();
     match doc.algorithm.as_str() {
         "ed25519" => verify_ed25519_doc(doc, name, ver, payload, trusted_pubkeys),
+        "ed25519+mldsa87" => {
+            if let Some(alg) = doc.pqc_algorithm.as_deref()
+                && !matches!(alg, "ml-dsa-87" | "mldsa87")
+            {
+                return Err(sig_error(
+                    name,
+                    ver,
+                    "unsupported PQC algorithm in dual signature",
+                    "Dual signatures require ml-dsa-87 as the post-quantum algorithm.",
+                ));
+            }
+            verify_ed25519_doc(doc, name, ver, payload, trusted_pubkeys)?;
+            verify_mldsa87_fields(
+                doc.pqc_public_key.as_deref(),
+                doc.pqc_signature.as_deref(),
+                name,
+                ver,
+                payload,
+            )
+        }
+        "mldsa87" => verify_mldsa87_fields(
+            doc.pqc_public_key.as_deref().or(doc.public_key.as_deref()),
+            doc.pqc_signature
+                .as_deref()
+                .or(Some(doc.signature.as_str())),
+            name,
+            ver,
+            payload,
+        ),
+        "lms-sha256-192" => verify_lms_doc(doc, name, ver, payload),
         "sha256-digest" => {
             if must_be_ed25519 {
                 return Err(sig_error(
@@ -258,6 +339,79 @@ fn verify_ed25519_doc(
             ver,
             "invalid Ed25519 release signature",
             "Cryptographic Ed25519 verification failed for artifact.tar.gz.",
+        ));
+    }
+    Ok(())
+}
+
+fn verify_mldsa87_fields(
+    pk_hex: Option<&str>,
+    sig_hex: Option<&str>,
+    name: &str,
+    ver: &str,
+    payload: &[u8],
+) -> crate::PkgResult<()> {
+    let (Some(pk_s), Some(sig_s)) = (pk_hex, sig_hex) else {
+        return Err(sig_error(
+            name,
+            ver,
+            "missing ML-DSA-87 public_key or signature",
+            "Post-quantum ML-DSA-87 signatures require both pqc_public_key and pqc_signature.",
+        ));
+    };
+    let Some(pk) = from_hex(pk_s.trim()).filter(|b| b.len() == MLDSA87_PK_LEN) else {
+        return Err(sig_error(
+            name,
+            ver,
+            "invalid ML-DSA-87 public_key hex",
+            "ML-DSA-87 public key must be 2,592 hex-encoded bytes.",
+        ));
+    };
+    let Some(sig) = from_hex(sig_s.trim()).filter(|b| b.len() == MLDSA87_SIG_LEN) else {
+        return Err(sig_error(
+            name,
+            ver,
+            "invalid ML-DSA-87 signature hex",
+            "ML-DSA-87 signature must be 4,627 hex-encoded bytes.",
+        ));
+    };
+    if !mldsa87_verify_ctx(&pk, payload, RELEASE_V3_PQC_CTX, &sig) {
+        return Err(sig_error(
+            name,
+            ver,
+            "invalid ML-DSA-87 release signature",
+            "Cryptographic ML-DSA-87 verification failed for artifact.tar.gz.",
+        ));
+    }
+    Ok(())
+}
+
+fn verify_lms_doc(
+    doc: &ReleaseSignatureDoc,
+    name: &str,
+    ver: &str,
+    payload: &[u8],
+) -> crate::PkgResult<()> {
+    let pk_s = doc
+        .pqc_public_key
+        .as_deref()
+        .or(doc.public_key.as_deref())
+        .unwrap_or("");
+    let sig_s = doc.pqc_signature.as_deref().unwrap_or(&doc.signature);
+    let (Some(pk), Some(sig)) = (from_hex(pk_s.trim()), from_hex(sig_s.trim())) else {
+        return Err(sig_error(
+            name,
+            ver,
+            "invalid LMS-SHA256/192 key or signature hex",
+            "LMS-SHA256/192 release verification requires valid hex key and signature.",
+        ));
+    };
+    if !lms_sha256_192_verify(&pk, payload, &sig) {
+        return Err(sig_error(
+            name,
+            ver,
+            "invalid LMS-SHA256/192 release signature",
+            "NIST SP 800-208 LMS-SHA256/192 verification failed for artifact.tar.gz.",
         ));
     }
     Ok(())

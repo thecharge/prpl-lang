@@ -333,85 +333,163 @@ fn eval_pqc_hash(func: &str, args: &[Value]) -> Option<Value> {
     }
 }
 
+fn pqc_pair_rec(k1: &str, v1: &[u8], k2: &str, v2: &[u8]) -> Value {
+    let mut rec = IndexMap::new();
+    rec.insert(k1.to_owned(), Value::Text(to_hex(v1)));
+    rec.insert(k2.to_owned(), Value::Text(to_hex(v2)));
+    Value::Record(rec)
+}
+
 fn eval_pqc_kem(func: &str, args: &[Value]) -> Option<Value> {
-    let a0 = s_arg(args, 0);
-    let a1 = s_arg(args, 1);
+    let (a0, a1) = (s_arg(args, 0), s_arg(args, 1));
     match func {
-        "mlkem768_keygen" => {
+        "mlkem768_keygen" | "mlkem1024_keygen" => {
             let (Some(d), Some(z)) = (pqc_hex_arr::<32>(&a0), pqc_hex_arr::<32>(&a1)) else {
                 return Some(validation_err("", prpl_diag::native::INVALID_CRYPTO_LEN));
             };
-            let (ek, dk) = pqc::mlkem768_keygen(&d, &z);
-            let mut rec = IndexMap::new();
-            rec.insert("ek".to_owned(), Value::Text(to_hex(&ek)));
-            rec.insert("dk".to_owned(), Value::Text(to_hex(&dk)));
-            Some(Value::Record(rec))
+            let (ek, dk) = if func == "mlkem768_keygen" {
+                pqc::mlkem768_keygen(&d, &z)
+            } else {
+                pqc::mlkem1024_keygen(&d, &z)
+            };
+            Some(pqc_pair_rec("ek", &ek, "dk", &dk))
         }
-        "mlkem768_encaps" => {
+        "mlkem768_encaps" | "mlkem1024_encaps" => {
             let (Some(ek), Some(m)) = (from_hex(&a0), pqc_hex_arr::<32>(&a1)) else {
                 return Some(validation_err("", prpl_diag::native::INVALID_CRYPTO_LEN));
             };
-            Some(match pqc::mlkem768_encaps(&ek, &m) {
-                Ok((ct, ss)) => {
-                    let mut rec = IndexMap::new();
-                    rec.insert("ct".to_owned(), Value::Text(to_hex(&ct)));
-                    rec.insert("ss".to_owned(), Value::Text(to_hex(&ss)));
-                    Value::Record(rec)
-                }
+            let res = if func == "mlkem768_encaps" {
+                pqc::mlkem768_encaps(&ek, &m)
+            } else {
+                pqc::mlkem1024_encaps(&ek, &m)
+            };
+            Some(match res {
+                Ok((ct, ss)) => pqc_pair_rec("ct", &ct, "ss", &ss),
                 Err(msg) => validation_err("", msg),
             })
         }
-        "mlkem768_decaps" => {
+        "mlkem768_decaps" | "mlkem1024_decaps" => {
             let (Some(dk), Some(ct)) = (from_hex(&a0), from_hex(&a1)) else {
                 return Some(validation_err("", prpl_diag::native::INVALID_CRYPTO_LEN));
             };
-            Some(match pqc::mlkem768_decaps(&dk, &ct) {
+            let res = if func == "mlkem768_decaps" {
+                pqc::mlkem768_decaps(&dk, &ct)
+            } else {
+                pqc::mlkem1024_decaps(&dk, &ct)
+            };
+            Some(match res {
                 Ok(ss) => Value::Text(to_hex(&ss)),
                 Err(msg) => validation_err("", msg),
             })
+        }
+        _ => eval_pqc_hybrid_kem(func, args),
+    }
+}
+
+fn eval_pqc_hybrid_kem(func: &str, args: &[Value]) -> Option<Value> {
+    let (a0, a1, a2) = (s_arg(args, 0), s_arg(args, 1), s_arg(args, 2));
+    match func {
+        "x25519_mlkem768_keygen" => {
+            let (Some(d), Some(z), Some(x)) = (
+                pqc_hex_arr::<32>(&a0),
+                pqc_hex_arr::<32>(&a1),
+                pqc_hex_arr::<32>(&a2),
+            ) else {
+                return Some(validation_err("", prpl_diag::native::INVALID_CRYPTO_LEN));
+            };
+            let (ek, dk) = pqc::x25519_mlkem768_keygen(&d, &z, &x);
+            Some(pqc_pair_rec("ek", &ek, "dk", &dk))
+        }
+        "x25519_mlkem768_encaps" => {
+            let (Some(ek), Some(m), Some(eph)) = (
+                from_hex(&a0),
+                pqc_hex_arr::<32>(&a1),
+                pqc_hex_arr::<32>(&a2),
+            ) else {
+                return Some(validation_err("", prpl_diag::native::INVALID_CRYPTO_LEN));
+            };
+            Some(match pqc::x25519_mlkem768_encaps(&ek, &m, &eph) {
+                Ok((ct, ss)) => pqc_pair_rec("ct", &ct, "ss", &ss),
+                Err(msg) => validation_err("", msg),
+            })
+        }
+        "x25519_mlkem768_decaps" => {
+            let (Some(dk), Some(ct)) = (from_hex(&a0), from_hex(&a1)) else {
+                return Some(validation_err("", prpl_diag::native::INVALID_CRYPTO_LEN));
+            };
+            Some(match pqc::x25519_mlkem768_decaps(&dk, &ct) {
+                Ok(ss) => Value::Text(to_hex(&ss)),
+                Err(msg) => validation_err("", msg),
+            })
+        }
+        "p384_mlkem1024_combine" => {
+            let (Some(spq), Some(sp384), Some(ctpq), Some(ctp384), Some(pkp384)) = (
+                pqc_hex_arr::<32>(&a0),
+                pqc_hex_arr::<48>(&a1),
+                from_hex(&a2),
+                from_hex(&s_arg(args, 3)),
+                from_hex(&s_arg(args, 4)),
+            ) else {
+                return Some(validation_err("", prpl_diag::native::INVALID_CRYPTO_LEN));
+            };
+            Some(
+                match pqc::p384_mlkem1024_combine(&spq, &sp384, &ctpq, &ctp384, &pkp384) {
+                    Ok(ss) => Value::Text(to_hex(&ss)),
+                    Err(msg) => validation_err("", msg),
+                },
+            )
         }
         _ => None,
     }
 }
 
 fn eval_pqc_dsa(func: &str, args: &[Value]) -> Option<Value> {
-    let a0 = s_arg(args, 0);
-    let a1 = s_arg(args, 1);
+    let (a0, a1) = (s_arg(args, 0), s_arg(args, 1));
     match func {
-        "mldsa65_keygen" => {
+        "mldsa65_keygen" | "mldsa87_keygen" => {
             let Some(seed) = pqc_hex_arr::<32>(&a0) else {
                 return Some(validation_err("", prpl_diag::native::INVALID_CRYPTO_LEN));
             };
-            let (pk, sk) = pqc::mldsa65_keygen(&seed);
-            let mut rec = IndexMap::new();
-            rec.insert("pk".to_owned(), Value::Text(to_hex(&pk)));
-            rec.insert("sk".to_owned(), Value::Text(to_hex(&sk)));
-            Some(Value::Record(rec))
+            let (pk, sk) = if func == "mldsa65_keygen" {
+                pqc::mldsa65_keygen(&seed)
+            } else {
+                pqc::mldsa87_keygen(&seed)
+            };
+            Some(pqc_pair_rec("pk", &pk, "sk", &sk))
         }
-        "mldsa65_sign" => {
+        "mldsa65_sign" | "mldsa87_sign" => {
             let Some(sk) = from_hex(&a0) else {
                 return Some(validation_err("", prpl_diag::native::INVALID_CRYPTO_LEN));
             };
-            Some(match pqc::mldsa65_sign(&sk, a1.as_bytes()) {
+            let ctx = s_arg(args, 2);
+            let res = if func == "mldsa65_sign" {
+                pqc::mldsa65_sign_ctx(&sk, a1.as_bytes(), ctx.as_bytes())
+            } else {
+                pqc::mldsa87_sign_ctx(&sk, a1.as_bytes(), ctx.as_bytes())
+            };
+            Some(match res {
                 Ok(sig) => Value::Text(to_hex(&sig)),
                 Err(msg) => validation_err("", msg),
             })
         }
-        "mldsa65_verify" => {
-            let a2 = s_arg(args, 2);
+        "mldsa65_verify" | "mldsa87_verify" => {
+            let (a2, ctx) = (s_arg(args, 2), s_arg(args, 3));
             let (Some(pk), Some(sig)) = (from_hex(&a0), from_hex(&a2)) else {
                 return Some(validation_err("", prpl_diag::native::INVALID_CRYPTO_LEN));
             };
-            Some(Value::Bool(pqc::mldsa65_verify(&pk, a1.as_bytes(), &sig)))
+            let ok = if func == "mldsa65_verify" {
+                pqc::mldsa65_verify_ctx(&pk, a1.as_bytes(), ctx.as_bytes(), &sig)
+            } else {
+                pqc::mldsa87_verify_ctx(&pk, a1.as_bytes(), ctx.as_bytes(), &sig)
+            };
+            Some(Value::Bool(ok))
         }
         _ => None,
     }
 }
 
 fn eval_pqc_slh(func: &str, args: &[Value]) -> Option<Value> {
-    let a0 = s_arg(args, 0);
-    let a1 = s_arg(args, 1);
-    let a2 = s_arg(args, 2);
+    let (a0, a1, a2) = (s_arg(args, 0), s_arg(args, 1), s_arg(args, 2));
     match func {
         "slh_dsa_keygen" => {
             let (Some(s1), Some(s2), Some(s3)) = (
@@ -422,10 +500,7 @@ fn eval_pqc_slh(func: &str, args: &[Value]) -> Option<Value> {
                 return Some(validation_err("", prpl_diag::native::INVALID_CRYPTO_LEN));
             };
             let (pk, sk) = pqc::slh_dsa_128f_keygen(&s1, &s2, &s3);
-            let mut rec = IndexMap::new();
-            rec.insert("pk".to_owned(), Value::Text(to_hex(&pk)));
-            rec.insert("sk".to_owned(), Value::Text(to_hex(&sk)));
-            Some(Value::Record(rec))
+            Some(pqc_pair_rec("pk", &pk, "sk", &sk))
         }
         "slh_dsa_sign" => {
             let Some(sk) = pqc_hex_arr::<64>(&a0) else {
@@ -441,6 +516,46 @@ fn eval_pqc_slh(func: &str, args: &[Value]) -> Option<Value> {
                 return Some(validation_err("", prpl_diag::native::INVALID_CRYPTO_LEN));
             };
             Some(Value::Bool(pqc::slh_dsa_128f_verify(
+                &pk,
+                a1.as_bytes(),
+                &sig,
+            )))
+        }
+        "slh_dsa_256f_keygen" => {
+            let (Some(s1), Some(s2), Some(s3)) = (
+                pqc_hex_arr::<32>(&a0),
+                pqc_hex_arr::<32>(&a1),
+                pqc_hex_arr::<32>(&a2),
+            ) else {
+                return Some(validation_err("", prpl_diag::native::INVALID_CRYPTO_LEN));
+            };
+            let (pk, sk) = pqc::slh_dsa_256f_keygen(&s1, &s2, &s3);
+            Some(pqc_pair_rec("pk", &pk, "sk", &sk))
+        }
+        "slh_dsa_256f_sign" => {
+            let Some(sk) = pqc_hex_arr::<128>(&a0) else {
+                return Some(validation_err("", prpl_diag::native::INVALID_CRYPTO_LEN));
+            };
+            Some(Value::Text(to_hex(&pqc::slh_dsa_256f_sign(
+                &sk,
+                a1.as_bytes(),
+            ))))
+        }
+        "slh_dsa_256f_verify" => {
+            let (Some(pk), Some(sig)) = (pqc_hex_arr::<64>(&a0), from_hex(&a2)) else {
+                return Some(validation_err("", prpl_diag::native::INVALID_CRYPTO_LEN));
+            };
+            Some(Value::Bool(pqc::slh_dsa_256f_verify(
+                &pk,
+                a1.as_bytes(),
+                &sig,
+            )))
+        }
+        "lms_sha256_192_verify" => {
+            let (Some(pk), Some(sig)) = (from_hex(&a0), from_hex(&a2)) else {
+                return Some(validation_err("", prpl_diag::native::INVALID_CRYPTO_LEN));
+            };
+            Some(Value::Bool(pqc::lms_sha256_192_verify(
                 &pk,
                 a1.as_bytes(),
                 &sig,

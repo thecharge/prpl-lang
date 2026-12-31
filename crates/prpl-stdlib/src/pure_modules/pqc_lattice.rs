@@ -5,15 +5,26 @@
     clippy::cast_possible_wrap,
     clippy::many_single_char_names
 )]
-//! Pure-Rust Post-Quantum Cryptography (Task 19.8):
-//! FIPS 202 (Keccak/SHA3/SHAKE), FIPS 203 (ML-KEM-768), FIPS 204 (ML-DSA-65), FIPS 205 (SLH-DSA-128f).
+//! Pure-Rust Post-Quantum Cryptography (CNSA 2.0 & NIST FIPS 203/204):
+//! - FIPS 203: ML-KEM-768 (`k=3`) and ML-KEM-1024 (`k=4`, CNSA 2.0 Cat-5)
+//! - FIPS 204: ML-DSA-65 (`k=6,l=5`) and ML-DSA-87 (`k=8,l=7`, CNSA 2.0 Cat-5) with `ctx`
+//! - Re-exports FIPS 202/205, SP 800-208, and SP 800-227 primitives.
 
-pub fn ct_eq(a: &[u8], b: &[u8]) -> bool {
-    if a.len() != b.len() {
-        return false;
-    }
-    a.iter().zip(b).fold(0u8, |acc, (&x, &y)| acc | (x ^ y)) == 0
-}
+pub use super::crypto_ext::{
+    X25519_MLKEM768_CT_LEN, X25519_MLKEM768_DK_LEN, X25519_MLKEM768_EK_LEN, p384_mlkem1024_combine,
+    p384_mlkem1024_decaps, p384_mlkem1024_encaps, x25519_mlkem768_decaps, x25519_mlkem768_encaps,
+    x25519_mlkem768_keygen,
+};
+pub use super::pqc_slhdsa::{
+    LMOTS_SHA256_N24_W4, LMOTS_SHA256_N24_W8, LMS_SHA256_M24_H5, SLH_PK_LEN, SLH_SIG_LEN,
+    SLH_SK_LEN, SLH256F_PK_LEN, SLH256F_SIG_LEN, SLH256F_SK_LEN, ct_eq, lms_sha256_192_keygen,
+    lms_sha256_192_sign, lms_sha256_192_verify, sha3_256, sha3_512, shake128, shake256,
+    slh_dsa_128f_keygen, slh_dsa_128f_sign, slh_dsa_128f_verify, slh_dsa_256f_keygen,
+    slh_dsa_256f_sign, slh_dsa_256f_verify, zeroize_bytes, zeroize_i32, zeroize_u16,
+};
+use super::pqc_slhdsa::{
+    bitrev, keccak_sponge, pack_bits, pow_mod, sha3_512_p, shake256_p, unpack_bits,
+};
 
 fn ct_select(cond: bool, a: &[u8], b: &[u8]) -> [u8; 32] {
     let m = if cond { 0xffu8 } else { 0 };
@@ -24,199 +35,48 @@ fn ct_select(cond: bool, a: &[u8], b: &[u8]) -> [u8; 32] {
     out
 }
 
-// ── FIPS 202: Keccak-f[1600], SHA3-256, SHA3-512, SHAKE128, SHAKE256 ───────
-
-const K_RC: [u64; 24] = [
-    1,
-    0x8082,
-    0x8000_0000_0000_808a,
-    0x8000_0000_8000_8000,
-    0x808b,
-    0x8000_0001,
-    0x8000_0000_8000_8081,
-    0x8000_0000_0000_8009,
-    0x8a,
-    0x88,
-    0x8000_8009,
-    0x8000_000a,
-    0x8000_808b,
-    0x8000_0000_0000_008b,
-    0x8000_0000_0000_8089,
-    0x8000_0000_0000_8003,
-    0x8000_0000_0000_8002,
-    0x8000_0000_0000_0080,
-    0x800a,
-    0x8000_0000_8000_000a,
-    0x8000_0000_8000_8081,
-    0x8000_0000_0000_8080,
-    0x8000_0001,
-    0x8000_0000_8000_8008,
-];
-const K_RHO: [u32; 24] = [
-    1, 3, 6, 10, 15, 21, 28, 36, 45, 55, 2, 14, 27, 41, 56, 8, 25, 43, 62, 18, 39, 61, 20, 44,
-];
-const K_PI: [usize; 24] = [
-    10, 7, 11, 17, 18, 3, 5, 16, 8, 21, 24, 4, 15, 23, 19, 13, 12, 2, 20, 14, 22, 9, 6, 1,
-];
-
-fn keccak_f1600(s: &mut [u64; 25]) {
-    for &rc in &K_RC {
-        let mut c = [0u64; 5];
-        for x in 0..5 {
-            c[x] = s[x] ^ s[x + 5] ^ s[x + 10] ^ s[x + 15] ^ s[x + 20];
-        }
-        for x in 0..5 {
-            let d = c[(x + 4) % 5] ^ c[(x + 1) % 5].rotate_left(1);
-            for y in 0..5 {
-                s[x + 5 * y] ^= d;
-            }
-        }
-        let mut cur = s[1];
-        for i in 0..24 {
-            let (j, tmp) = (K_PI[i], s[K_PI[i]]);
-            s[j] = cur.rotate_left(K_RHO[i]);
-            cur = tmp;
-        }
-        for y in 0..5 {
-            let b = [
-                s[5 * y],
-                s[5 * y + 1],
-                s[5 * y + 2],
-                s[5 * y + 3],
-                s[5 * y + 4],
-            ];
-            for x in 0..5 {
-                s[5 * y + x] = b[x] ^ ((!b[(x + 1) % 5]) & b[(x + 2) % 5]);
-            }
-        }
-        s[0] ^= rc;
-    }
-}
-
-fn xor_block(s: &mut [u64; 25], blk: &[u8]) {
-    for (i, ch) in blk.chunks(8).enumerate() {
-        let mut w = [0u8; 8];
-        w[..ch.len()].copy_from_slice(ch);
-        s[i] ^= u64::from_le_bytes(w);
-    }
-}
-
-fn keccak_sponge(rate: usize, ds: u8, parts: &[&[u8]], out: &mut [u8]) {
-    let (mut s, mut buf, mut pos) = ([0u64; 25], [0u8; 200], 0usize);
-    for &p in parts {
-        for &b in p {
-            buf[pos] = b;
-            pos += 1;
-            if pos == rate {
-                xor_block(&mut s, &buf[..rate]);
-                keccak_f1600(&mut s);
-                pos = 0;
-            }
-        }
-    }
-    buf[pos..rate].fill(0);
-    buf[pos] = ds;
-    buf[rate - 1] |= 0x80;
-    xor_block(&mut s, &buf[..rate]);
-    let mut off = 0usize;
-    while off < out.len() {
-        keccak_f1600(&mut s);
-        let take = (out.len() - off).min(rate);
-        for i in 0..take {
-            out[off + i] = ((s[i / 8] >> (8 * (i % 8))) & 0xff) as u8;
-        }
-        off += take;
-    }
-}
-
-pub fn sha3_256(data: &[u8]) -> [u8; 32] {
-    let mut o = [0u8; 32];
-    keccak_sponge(136, 0x06, &[data], &mut o);
-    o
-}
-pub fn sha3_512(data: &[u8]) -> [u8; 64] {
-    let mut o = [0u8; 64];
-    keccak_sponge(72, 0x06, &[data], &mut o);
-    o
-}
-pub fn shake128(data: &[u8], n: usize) -> Vec<u8> {
-    let mut o = vec![0u8; n];
-    keccak_sponge(168, 0x1f, &[data], &mut o);
-    o
-}
-pub fn shake256(data: &[u8], n: usize) -> Vec<u8> {
-    let mut o = vec![0u8; n];
-    keccak_sponge(136, 0x1f, &[data], &mut o);
-    o
-}
-pub(super) fn shake256_p(parts: &[&[u8]], out: &mut [u8]) {
-    keccak_sponge(136, 0x1f, parts, out);
-}
-fn sha3_512_p(parts: &[&[u8]]) -> [u8; 64] {
-    let mut o = [0u8; 64];
-    keccak_sponge(72, 0x06, parts, &mut o);
-    o
-}
-
-fn bitrev(mut x: usize, bits: usize) -> usize {
-    let mut r = 0usize;
-    for _ in 0..bits {
-        r = (r << 1) | (x & 1);
-        x >>= 1;
-    }
-    r
-}
-
-fn pow_mod(mut b: u64, mut e: usize, m: u64) -> u64 {
-    let mut a = 1u64;
-    while e > 0 {
-        if e & 1 == 1 {
-            a = (a * b) % m;
-        }
-        b = (b * b) % m;
-        e >>= 1;
-    }
-    a
-}
-
-fn pack_bits(vals: &[u32], bits: usize, out: &mut Vec<u8>) {
-    let (mut acc, mut nb) = (0u64, 0usize);
-    for &v in vals {
-        acc |= u64::from(v) << nb;
-        nb += bits;
-        while nb >= 8 {
-            out.push((acc & 0xff) as u8);
-            acc >>= 8;
-            nb -= 8;
-        }
-    }
-}
-
-fn unpack_bits(b: &[u8], count: usize, bits: usize) -> Vec<u32> {
-    let (mut out, mut acc, mut nb, mut pos) = (Vec::with_capacity(count), 0u64, 0usize, 0usize);
-    let mask = (1u64 << bits) - 1;
-    for _ in 0..count {
-        while nb < bits {
-            acc |= u64::from(b[pos]) << nb;
-            pos += 1;
-            nb += 8;
-        }
-        out.push((acc & mask) as u32);
-        acc >>= bits;
-        nb -= bits;
-    }
-    out
-}
-
-// ── FIPS 203: ML-KEM-768 ───────────────────────────────────────────────────
+// ── FIPS 203: ML-KEM-768 (k=3) & ML-KEM-1024 (k=4) ─────────────────────────
 
 pub const MLKEM768_EK_LEN: usize = 1184;
 pub const MLKEM768_DK_LEN: usize = 2400;
 pub const MLKEM768_CT_LEN: usize = 1088;
 pub const MLKEM768_SS_LEN: usize = 32;
+
+pub const MLKEM1024_EK_LEN: usize = 1568;
+pub const MLKEM1024_DK_LEN: usize = 3168;
+pub const MLKEM1024_CT_LEN: usize = 1568;
+pub const MLKEM1024_SS_LEN: usize = 32;
+
 const KEM_Q: u32 = 3329;
-const KEM_K: usize = 3;
 type KemPoly = [u16; 256];
+
+#[derive(Clone, Copy)]
+struct KemParams {
+    k: usize,
+    du: usize,
+    dv: usize,
+    ek_len: usize,
+    dk_len: usize,
+    ct_len: usize,
+}
+
+const KEM768: KemParams = KemParams {
+    k: 3,
+    du: 10,
+    dv: 4,
+    ek_len: MLKEM768_EK_LEN,
+    dk_len: MLKEM768_DK_LEN,
+    ct_len: MLKEM768_CT_LEN,
+};
+
+const KEM1024: KemParams = KemParams {
+    k: 4,
+    du: 11,
+    dv: 5,
+    ek_len: MLKEM1024_EK_LEN,
+    dk_len: MLKEM1024_DK_LEN,
+    ct_len: MLKEM1024_CT_LEN,
+};
 
 fn kem_ntt(f: &mut KemPoly) {
     let (mut i, mut len) = (1usize, 128usize);
@@ -314,6 +174,7 @@ fn kem_cbd2(seed: &[u8; 32], nonce: u8) -> KemPoly {
         p[2 * i] = ((a0 + KEM_Q - b0) % KEM_Q) as u16;
         p[2 * i + 1] = ((a1 + KEM_Q - b1) % KEM_Q) as u16;
     }
+    zeroize_bytes(&mut buf);
     p
 }
 
@@ -343,23 +204,21 @@ fn kem_dec(b: &[u8], d: usize) -> Result<KemPoly, &'static str> {
     Ok(p)
 }
 
-fn kpke_keygen(d: &[u8; 32]) -> (Vec<u8>, Vec<u8>) {
-    let g = sha3_512_p(&[d, &[KEM_K as u8]]);
+fn kpke_keygen_p(p: KemParams, d: &[u8; 32]) -> (Vec<u8>, Vec<u8>) {
+    let mut g = sha3_512_p(&[d, &[p.k as u8]]);
     let (mut rho, mut sigma) = ([0u8; 32], [0u8; 32]);
     rho.copy_from_slice(&g[..32]);
     sigma.copy_from_slice(&g[32..]);
-    let (mut s, mut e) = ([[0u16; 256]; KEM_K], [[0u16; 256]; KEM_K]);
-    for i in 0..KEM_K {
+    let mut s = vec![[0u16; 256]; p.k];
+    let mut e = vec![[0u16; 256]; p.k];
+    for i in 0..p.k {
         s[i] = kem_cbd2(&sigma, i as u8);
-        e[i] = kem_cbd2(&sigma, (KEM_K + i) as u8);
+        e[i] = kem_cbd2(&sigma, (p.k + i) as u8);
         kem_ntt(&mut s[i]);
         kem_ntt(&mut e[i]);
     }
-    let (mut ek, mut dk) = (
-        Vec::with_capacity(MLKEM768_EK_LEN),
-        Vec::with_capacity(384 * KEM_K),
-    );
-    for i in 0..KEM_K {
+    let (mut ek, mut dk) = (Vec::with_capacity(p.ek_len), Vec::with_capacity(384 * p.k));
+    for i in 0..p.k {
         let mut t = e[i];
         for (j, sj) in s.iter().enumerate() {
             t = kem_add(
@@ -371,26 +230,39 @@ fn kpke_keygen(d: &[u8; 32]) -> (Vec<u8>, Vec<u8>) {
         kem_enc(&s[i], 12, &mut dk);
     }
     ek.extend_from_slice(&rho);
+    zeroize_bytes(&mut g);
+    zeroize_bytes(&mut sigma);
+    for poly in &mut s {
+        zeroize_u16(poly);
+    }
+    for poly in &mut e {
+        zeroize_u16(poly);
+    }
     (ek, dk)
 }
 
-fn kpke_encrypt(ek: &[u8], m: &[u8; 32], r_seed: &[u8; 32]) -> Result<Vec<u8>, &'static str> {
-    if ek.len() != MLKEM768_EK_LEN {
+fn kpke_encrypt_p(
+    p: KemParams,
+    ek: &[u8],
+    m: &[u8; 32],
+    r_seed: &[u8; 32],
+) -> Result<Vec<u8>, &'static str> {
+    if ek.len() != p.ek_len {
         return Err(prpl_diag::stdlib::PQC_MLKEM_INVALID_EK_LEN);
     }
-    let mut t_hat = [[0u16; 256]; KEM_K];
-    for i in 0..KEM_K {
-        t_hat[i] = kem_dec(&ek[384 * i..384 * (i + 1)], 12)?;
+    let mut t_hat = vec![[0u16; 256]; p.k];
+    for (i, slot) in t_hat.iter_mut().enumerate() {
+        *slot = kem_dec(&ek[384 * i..384 * (i + 1)], 12)?;
     }
     let mut rho = [0u8; 32];
-    rho.copy_from_slice(&ek[384 * KEM_K..]);
-    let mut y = [[0u16; 256]; KEM_K];
+    rho.copy_from_slice(&ek[384 * p.k..]);
+    let mut y = vec![[0u16; 256]; p.k];
     for (i, yi) in y.iter_mut().enumerate() {
         *yi = kem_cbd2(r_seed, i as u8);
         kem_ntt(yi);
     }
-    let mut ct = Vec::with_capacity(MLKEM768_CT_LEN);
-    for i in 0..KEM_K {
+    let mut ct = Vec::with_capacity(p.ct_len);
+    for i in 0..p.k {
         let mut u = [0u16; 256];
         for (j, yj) in y.iter().enumerate() {
             u = kem_add(
@@ -399,46 +271,54 @@ fn kpke_encrypt(ek: &[u8], m: &[u8; 32], r_seed: &[u8; 32]) -> Result<Vec<u8>, &
             );
         }
         kem_inv_ntt(&mut u);
-        u = kem_add(&u, &kem_cbd2(r_seed, (KEM_K + i) as u8));
+        let mut e1 = kem_cbd2(r_seed, (p.k + i) as u8);
+        u = kem_add(&u, &e1);
+        zeroize_u16(&mut e1);
         for c in &mut u {
-            *c = kem_comp(*c, 10);
+            *c = kem_comp(*c, p.du as u32);
         }
-        kem_enc(&u, 10, &mut ct);
+        kem_enc(&u, p.du, &mut ct);
     }
     let mut v = [0u16; 256];
-    for i in 0..KEM_K {
+    for i in 0..p.k {
         v = kem_add(&v, &kem_mul_ntt(&t_hat[i], &y[i]));
     }
     kem_inv_ntt(&mut v);
-    let (mu, e2) = (kem_dec(m, 1)?, kem_cbd2(r_seed, (2 * KEM_K) as u8));
+    let mut mu = kem_dec(m, 1)?;
+    let mut e2 = kem_cbd2(r_seed, (2 * p.k) as u8);
     for i in 0..256 {
         v[i] = kem_comp(
             ((u32::from(v[i]) + u32::from(e2[i]) + u32::from(kem_decomp(mu[i], 1))) % KEM_Q) as u16,
-            4,
+            p.dv as u32,
         );
     }
-    kem_enc(&v, 4, &mut ct);
+    kem_enc(&v, p.dv, &mut ct);
+    for poly in &mut y {
+        zeroize_u16(poly);
+    }
+    zeroize_u16(&mut mu);
+    zeroize_u16(&mut e2);
     Ok(ct)
 }
 
-fn kpke_decrypt(dk_pke: &[u8], ct: &[u8]) -> Result<[u8; 32], &'static str> {
+fn kpke_decrypt_p(p: KemParams, dk_pke: &[u8], ct: &[u8]) -> Result<[u8; 32], &'static str> {
+    let stride = 32 * p.du;
     let mut acc = [0u16; 256];
-    for i in 0..KEM_K {
-        let mut u = kem_dec(&ct[320 * i..320 * (i + 1)], 10)?;
+    for i in 0..p.k {
+        let mut u = kem_dec(&ct[stride * i..stride * (i + 1)], p.du)?;
         for c in &mut u {
-            *c = kem_decomp(*c, 10);
+            *c = kem_decomp(*c, p.du as u32);
         }
         kem_ntt(&mut u);
-        acc = kem_add(
-            &acc,
-            &kem_mul_ntt(&kem_dec(&dk_pke[384 * i..384 * (i + 1)], 12)?, &u),
-        );
+        let mut s_i = kem_dec(&dk_pke[384 * i..384 * (i + 1)], 12)?;
+        acc = kem_add(&acc, &kem_mul_ntt(&s_i, &u));
+        zeroize_u16(&mut s_i);
     }
     kem_inv_ntt(&mut acc);
-    let mut v = kem_dec(&ct[320 * KEM_K..], 4)?;
+    let mut v = kem_dec(&ct[stride * p.k..], p.dv)?;
     for i in 0..256 {
         v[i] = kem_comp(
-            ((u32::from(kem_decomp(v[i], 4)) + KEM_Q - u32::from(acc[i])) % KEM_Q) as u16,
+            ((u32::from(kem_decomp(v[i], p.dv as u32)) + KEM_Q - u32::from(acc[i])) % KEM_Q) as u16,
             1,
         );
     }
@@ -446,57 +326,143 @@ fn kpke_decrypt(dk_pke: &[u8], ct: &[u8]) -> Result<[u8; 32], &'static str> {
     kem_enc(&v, 1, &mut out);
     let mut m = [0u8; 32];
     m.copy_from_slice(&out);
+    zeroize_bytes(&mut out);
+    zeroize_u16(&mut acc);
+    zeroize_u16(&mut v);
     Ok(m)
 }
 
-pub fn mlkem768_keygen(d: &[u8; 32], z: &[u8; 32]) -> (Vec<u8>, Vec<u8>) {
-    let (ek, dk_pke) = kpke_keygen(d);
-    let mut dk = Vec::with_capacity(MLKEM768_DK_LEN);
+fn mlkem_keygen_p(p: KemParams, d: &[u8; 32], z: &[u8; 32]) -> (Vec<u8>, Vec<u8>) {
+    let (ek, mut dk_pke) = kpke_keygen_p(p, d);
+    let mut dk = Vec::with_capacity(p.dk_len);
     dk.extend_from_slice(&dk_pke);
     dk.extend_from_slice(&ek);
     dk.extend_from_slice(&sha3_256(&ek));
     dk.extend_from_slice(z);
+    zeroize_bytes(&mut dk_pke);
     (ek, dk)
 }
 
-pub fn mlkem768_encaps(ek: &[u8], m: &[u8; 32]) -> Result<(Vec<u8>, [u8; 32]), &'static str> {
-    if ek.len() != MLKEM768_EK_LEN {
+fn mlkem_encaps_p(
+    p: KemParams,
+    ek: &[u8],
+    m: &[u8; 32],
+) -> Result<(Vec<u8>, [u8; 32]), &'static str> {
+    if ek.len() != p.ek_len {
         return Err(prpl_diag::stdlib::PQC_MLKEM_INVALID_EK_LEN);
     }
-    let kr = sha3_512_p(&[m, &sha3_256(ek)]);
+    let mut kr = sha3_512_p(&[m, &sha3_256(ek)]);
     let (mut ss, mut r) = ([0u8; 32], [0u8; 32]);
     ss.copy_from_slice(&kr[..32]);
     r.copy_from_slice(&kr[32..]);
-    Ok((kpke_encrypt(ek, m, &r)?, ss))
+    let ct = kpke_encrypt_p(p, ek, m, &r)?;
+    zeroize_bytes(&mut kr);
+    zeroize_bytes(&mut r);
+    Ok((ct, ss))
 }
 
-pub fn mlkem768_decaps(dk: &[u8], ct: &[u8]) -> Result<[u8; 32], &'static str> {
-    if dk.len() != MLKEM768_DK_LEN || ct.len() != MLKEM768_CT_LEN {
+fn mlkem_decaps_p(p: KemParams, dk: &[u8], ct: &[u8]) -> Result<[u8; 32], &'static str> {
+    if dk.len() != p.dk_len || ct.len() != p.ct_len {
         return Err(prpl_diag::stdlib::PQC_MLKEM_INVALID_DK_OR_CT_LEN);
     }
-    let m_p = kpke_decrypt(&dk[..1152], ct)?;
-    let kr = sha3_512_p(&[&m_p, &dk[2336..2368]]);
+    let dk_pke_end = 384 * p.k;
+    let ek_end = dk_pke_end + p.ek_len;
+    let h_end = ek_end + 32;
+    let mut m_p = kpke_decrypt_p(p, &dk[..dk_pke_end], ct)?;
+    let mut kr = sha3_512_p(&[&m_p, &dk[ek_end..h_end]]);
     let mut r_p = [0u8; 32];
     r_p.copy_from_slice(&kr[32..]);
     let mut k_bar = [0u8; 32];
-    shake256_p(&[&dk[2368..2400], ct], &mut k_bar);
-    let ct_p = kpke_encrypt(&dk[1152..2336], &m_p, &r_p)?;
-    Ok(ct_select(ct_eq(ct, &ct_p), &kr[..32], &k_bar))
+    shake256_p(&[&dk[h_end..p.dk_len], ct], &mut k_bar);
+    let ct_p = kpke_encrypt_p(p, &dk[dk_pke_end..ek_end], &m_p, &r_p)?;
+    let ss = ct_select(ct_eq(ct, &ct_p), &kr[..32], &k_bar);
+    zeroize_bytes(&mut m_p);
+    zeroize_bytes(&mut kr);
+    zeroize_bytes(&mut r_p);
+    zeroize_bytes(&mut k_bar);
+    Ok(ss)
 }
 
-// ── FIPS 204: ML-DSA-65 ────────────────────────────────────────────────────
+pub fn mlkem768_keygen(d: &[u8; 32], z: &[u8; 32]) -> (Vec<u8>, Vec<u8>) {
+    mlkem_keygen_p(KEM768, d, z)
+}
+pub fn mlkem768_encaps(ek: &[u8], m: &[u8; 32]) -> Result<(Vec<u8>, [u8; 32]), &'static str> {
+    mlkem_encaps_p(KEM768, ek, m)
+}
+pub fn mlkem768_decaps(dk: &[u8], ct: &[u8]) -> Result<[u8; 32], &'static str> {
+    mlkem_decaps_p(KEM768, dk, ct)
+}
+
+pub fn mlkem1024_keygen(d: &[u8; 32], z: &[u8; 32]) -> (Vec<u8>, Vec<u8>) {
+    mlkem_keygen_p(KEM1024, d, z)
+}
+pub fn mlkem1024_encaps(ek: &[u8], m: &[u8; 32]) -> Result<(Vec<u8>, [u8; 32]), &'static str> {
+    mlkem_encaps_p(KEM1024, ek, m)
+}
+pub fn mlkem1024_decaps(dk: &[u8], ct: &[u8]) -> Result<[u8; 32], &'static str> {
+    mlkem_decaps_p(KEM1024, dk, ct)
+}
+
+// ── FIPS 204: ML-DSA-65 (k=6,l=5) & ML-DSA-87 (k=8,l=7) + ctx ──────────────
 
 pub const MLDSA65_PK_LEN: usize = 1952;
 pub const MLDSA65_SK_LEN: usize = 4032;
 pub const MLDSA65_SIG_LEN: usize = 3309;
+
+pub const MLDSA87_PK_LEN: usize = 2592;
+pub const MLDSA87_SK_LEN: usize = 4896;
+pub const MLDSA87_SIG_LEN: usize = 4627;
+
 const DSA_Q: i64 = 8_380_417;
-const DSA_K: usize = 6;
-const DSA_L: usize = 5;
 const DSA_G1: i32 = 1 << 19;
 const DSA_G2: i32 = (8_380_417 - 1) / 32;
-const DSA_BETA: i32 = 196;
-const DSA_OMEGA: usize = 55;
 type DsaPoly = [i32; 256];
+
+#[derive(Clone, Copy)]
+struct DsaParams {
+    k: usize,
+    l: usize,
+    eta: i32,
+    s_bits: usize,
+    s_bytes: usize,
+    tau: usize,
+    beta: i32,
+    omega: usize,
+    c_len: usize,
+    pk_len: usize,
+    sk_len: usize,
+    sig_len: usize,
+}
+
+const DSA65: DsaParams = DsaParams {
+    k: 6,
+    l: 5,
+    eta: 4,
+    s_bits: 4,
+    s_bytes: 128,
+    tau: 49,
+    beta: 196,
+    omega: 55,
+    c_len: 48,
+    pk_len: MLDSA65_PK_LEN,
+    sk_len: MLDSA65_SK_LEN,
+    sig_len: MLDSA65_SIG_LEN,
+};
+
+const DSA87: DsaParams = DsaParams {
+    k: 8,
+    l: 7,
+    eta: 2,
+    s_bits: 3,
+    s_bytes: 96,
+    tau: 60,
+    beta: 120,
+    omega: 75,
+    c_len: 64,
+    pk_len: MLDSA87_PK_LEN,
+    sk_len: MLDSA87_SK_LEN,
+    sig_len: MLDSA87_SIG_LEN,
+};
 
 fn dsa_mod(x: i64) -> i32 {
     let r = x % DSA_Q;
@@ -556,7 +522,6 @@ fn dsa_mul(a: &DsaPoly, b: &DsaPoly) -> DsaPoly {
     }
     r
 }
-
 fn dsa_add(a: &DsaPoly, b: &DsaPoly) -> DsaPoly {
     let mut r = [0i32; 256];
     for i in 0..256 {
@@ -564,7 +529,6 @@ fn dsa_add(a: &DsaPoly, b: &DsaPoly) -> DsaPoly {
     }
     r
 }
-
 fn dsa_sub(a: &DsaPoly, b: &DsaPoly) -> DsaPoly {
     let mut r = [0i32; 256];
     for i in 0..256 {
@@ -590,20 +554,21 @@ fn dsa_expand_a(rho: &[u8; 32], row: u8, col: u8) -> DsaPoly {
     p
 }
 
-fn dsa_expand_s(rho_p: &[u8; 64], nonce: u16) -> DsaPoly {
+fn dsa_expand_s(rho_p: &[u8; 64], nonce: u16, eta: i32) -> DsaPoly {
     let mut buf = [0u8; 272];
     shake256_p(&[rho_p, &nonce.to_le_bytes()], &mut buf);
     let (mut p, mut k) = ([0i32; 256], 0usize);
+    let limit = if eta == 2 { 15u8 } else { 9u8 };
     for &b in &buf {
-        if (b & 0x0f) < 9 && k < 256 {
-            p[k] = dsa_mod(4 - i64::from(b & 0x0f));
-            k += 1;
-        }
-        if (b >> 4) < 9 && k < 256 {
-            p[k] = dsa_mod(4 - i64::from(b >> 4));
-            k += 1;
+        for nib in [b & 0x0f, b >> 4] {
+            if nib < limit && k < 256 {
+                let v = if eta == 2 { nib % 5 } else { nib };
+                p[k] = dsa_mod(i64::from(eta) - i64::from(v));
+                k += 1;
+            }
         }
     }
+    zeroize_bytes(&mut buf);
     p
 }
 
@@ -611,6 +576,7 @@ fn dsa_expand_mask(rho_pp: &[u8; 64], nonce: u16) -> DsaPoly {
     let mut buf = [0u8; 640];
     shake256_p(&[rho_pp, &nonce.to_le_bytes()], &mut buf);
     let vals = unpack_bits(&buf, 256, 20);
+    zeroize_bytes(&mut buf);
     let mut p = [0i32; 256];
     for i in 0..256 {
         p[i] = dsa_mod(i64::from(DSA_G1) - i64::from(vals[i]));
@@ -618,12 +584,12 @@ fn dsa_expand_mask(rho_pp: &[u8; 64], nonce: u16) -> DsaPoly {
     p
 }
 
-fn dsa_sample_ball(c_tilde: &[u8; 48]) -> DsaPoly {
+fn dsa_sample_ball(c_tilde: &[u8], tau: usize) -> DsaPoly {
     let mut buf = [0u8; 272];
     shake256_p(&[c_tilde], &mut buf);
     let mut signs = u64::from_le_bytes(buf[..8].try_into().unwrap_or([0; 8]));
     let (mut c, mut pos) = ([0i32; 256], 8usize);
-    for i in (256 - 49)..256 {
+    for i in (256 - tau)..256 {
         let mut j = buf[pos] as usize;
         pos += 1;
         while j > i && pos < buf.len() {
@@ -674,25 +640,24 @@ fn dsa_unpack_p(b: &[u8], bits: usize, off: i32) -> DsaPoly {
     p
 }
 
-pub fn mldsa65_keygen(seed: &[u8; 32]) -> (Vec<u8>, Vec<u8>) {
+fn mldsa_keygen_p(dp: DsaParams, seed: &[u8; 32]) -> (Vec<u8>, Vec<u8>) {
     let mut exp = [0u8; 128];
-    shake256_p(&[seed, &[DSA_K as u8, DSA_L as u8]], &mut exp);
+    shake256_p(&[seed, &[dp.k as u8, dp.l as u8]], &mut exp);
     let (mut rho, mut rho_p) = ([0u8; 32], [0u8; 64]);
     rho.copy_from_slice(&exp[..32]);
     rho_p.copy_from_slice(&exp[32..96]);
-    let (mut s1, mut s1h) = ([[0i32; 256]; DSA_L], [[0i32; 256]; DSA_L]);
-    for i in 0..DSA_L {
-        s1[i] = dsa_expand_s(&rho_p, i as u16);
+    let mut s1 = vec![[0i32; 256]; dp.l];
+    let mut s1h = vec![[0i32; 256]; dp.l];
+    for i in 0..dp.l {
+        s1[i] = dsa_expand_s(&rho_p, i as u16, dp.eta);
         s1h[i] = s1[i];
         dsa_ntt(&mut s1h[i]);
     }
-    let (mut s2, mut t1, mut t0) = (
-        [[0i32; 256]; DSA_K],
-        [[0u32; 256]; DSA_K],
-        [[0i32; 256]; DSA_K],
-    );
-    for i in 0..DSA_K {
-        s2[i] = dsa_expand_s(&rho_p, (DSA_L + i) as u16);
+    let mut s2 = vec![[0i32; 256]; dp.k];
+    let mut t1 = vec![[0u32; 256]; dp.k];
+    let mut t0 = vec![[0i32; 256]; dp.k];
+    for i in 0..dp.k {
+        s2[i] = dsa_expand_s(&rho_p, (dp.l + i) as u16, dp.eta);
         let mut t = [0i32; 256];
         for (j, s1hj) in s1h.iter().enumerate() {
             t = dsa_add(&t, &dsa_mul(&dsa_expand_a(&rho, i as u8, j as u8), s1hj));
@@ -705,54 +670,68 @@ pub fn mldsa65_keygen(seed: &[u8; 32]) -> (Vec<u8>, Vec<u8>) {
             t0[i][n] = dsa_mod(i64::from(lo));
         }
     }
-    let mut pk = Vec::with_capacity(MLDSA65_PK_LEN);
+    let mut pk = Vec::with_capacity(dp.pk_len);
     pk.extend_from_slice(&rho);
     for row in &t1 {
         pack_bits(row, 10, &mut pk);
     }
     let mut tr = [0u8; 64];
     shake256_p(&[&pk], &mut tr);
-    let mut sk = Vec::with_capacity(MLDSA65_SK_LEN);
+    let mut sk = Vec::with_capacity(dp.sk_len);
     sk.extend_from_slice(&rho);
     sk.extend_from_slice(&exp[96..128]);
     sk.extend_from_slice(&tr);
     for p in &s1 {
-        dsa_pack_p(p, 4, 4, &mut sk);
+        dsa_pack_p(p, dp.s_bits, dp.eta, &mut sk);
     }
     for p in &s2 {
-        dsa_pack_p(p, 4, 4, &mut sk);
+        dsa_pack_p(p, dp.s_bits, dp.eta, &mut sk);
     }
     for p in &t0 {
         dsa_pack_p(p, 13, 1 << 12, &mut sk);
     }
+    zeroize_bytes(&mut exp);
+    zeroize_bytes(&mut rho_p);
+    for poly in s1
+        .iter_mut()
+        .chain(s1h.iter_mut())
+        .chain(s2.iter_mut())
+        .chain(t0.iter_mut())
+    {
+        zeroize_i32(poly);
+    }
     (pk, sk)
 }
 
-fn dsa_enc_w1(w1: &[[u32; 256]; DSA_K]) -> Vec<u8> {
-    let mut o = Vec::with_capacity(DSA_K * 128);
+fn dsa_enc_w1(w1: &[[u32; 256]]) -> Vec<u8> {
+    let mut o = Vec::with_capacity(w1.len() * 128);
     for r in w1 {
         pack_bits(r, 4, &mut o);
     }
     o
 }
 
-fn dsa_try_sign(
+#[allow(clippy::too_many_arguments)]
+fn dsa_try_sign_p(
+    dp: DsaParams,
     rho: &[u8; 32],
     mu: &[u8; 64],
     rho_pp: &[u8; 64],
-    s1h: &[DsaPoly; DSA_L],
-    s2h: &[DsaPoly; DSA_K],
-    t0h: &[DsaPoly; DSA_K],
+    s1h: &[DsaPoly],
+    s2h: &[DsaPoly],
+    t0h: &[DsaPoly],
     kappa: u16,
 ) -> Option<Vec<u8>> {
-    let (mut y, mut yh) = ([[0i32; 256]; DSA_L], [[0i32; 256]; DSA_L]);
-    for i in 0..DSA_L {
+    let mut y = vec![[0i32; 256]; dp.l];
+    let mut yh = vec![[0i32; 256]; dp.l];
+    for i in 0..dp.l {
         y[i] = dsa_expand_mask(rho_pp, kappa + i as u16);
         yh[i] = y[i];
         dsa_ntt(&mut yh[i]);
     }
-    let (mut w, mut w1) = ([[0i32; 256]; DSA_K], [[0u32; 256]; DSA_K]);
-    for i in 0..DSA_K {
+    let mut w = vec![[0i32; 256]; dp.k];
+    let mut w1 = vec![[0u32; 256]; dp.k];
+    for i in 0..dp.k {
         for (j, yhj) in yh.iter().enumerate() {
             w[i] = dsa_add(&w[i], &dsa_mul(&dsa_expand_a(rho, i as u8, j as u8), yhj));
         }
@@ -761,44 +740,32 @@ fn dsa_try_sign(
             w1[i][n] = dsa_decomp(w[i][n]).0 as u32;
         }
     }
-    let mut c_tilde = [0u8; 48];
+    let mut c_tilde = vec![0u8; dp.c_len];
     shake256_p(&[mu, &dsa_enc_w1(&w1)], &mut c_tilde);
-    let mut ch = dsa_sample_ball(&c_tilde);
+    let mut ch = dsa_sample_ball(&c_tilde, dp.tau);
     dsa_ntt(&mut ch);
-    let mut z = [[0i32; 256]; DSA_L];
-    for i in 0..DSA_L {
+    let mut z = vec![[0i32; 256]; dp.l];
+    let mut ok = true;
+    for i in 0..dp.l {
         let mut cs1 = dsa_mul(&ch, &s1h[i]);
         dsa_inv_ntt(&mut cs1);
         z[i] = dsa_add(&y[i], &cs1);
-        if dsa_inf(&z[i]) >= DSA_G1 - DSA_BETA {
-            return None;
+        if dsa_inf(&z[i]) >= DSA_G1 - dp.beta {
+            ok = false;
+            break;
         }
     }
-    let (mut hints, mut hi) = ([0u8; DSA_OMEGA + DSA_K], 0usize);
-    for i in 0..DSA_K {
-        let (mut cs2, mut ct0) = (dsa_mul(&ch, &s2h[i]), dsa_mul(&ch, &t0h[i]));
-        dsa_inv_ntt(&mut cs2);
-        dsa_inv_ntt(&mut ct0);
-        if dsa_inf(&ct0) >= DSA_G2 {
-            return None;
-        }
-        let r = dsa_sub(&w[i], &cs2);
-        for n in 0..256 {
-            let (r1, r0) = dsa_decomp(r[n]);
-            if r0.abs() >= DSA_G2 - DSA_BETA {
-                return None;
-            }
-            if r1 != dsa_decomp(dsa_mod(i64::from(r[n]) + i64::from(ct0[n]))).0 {
-                if hi >= DSA_OMEGA {
-                    return None;
-                }
-                hints[hi] = n as u8;
-                hi += 1;
-            }
-        }
-        hints[DSA_OMEGA + i] = hi as u8;
+    let mut hints = vec![0u8; dp.omega + dp.k];
+    if ok {
+        ok = dsa_build_hints(dp, &ch, &w, s2h, t0h, &mut hints);
     }
-    let mut sig = Vec::with_capacity(MLDSA65_SIG_LEN);
+    for poly in y.iter_mut().chain(yh.iter_mut()) {
+        zeroize_i32(poly);
+    }
+    if !ok {
+        return None;
+    }
+    let mut sig = Vec::with_capacity(dp.sig_len);
     sig.extend_from_slice(&c_tilde);
     for p in &z {
         dsa_pack_p(p, 20, DSA_G1, &mut sig);
@@ -807,27 +774,60 @@ fn dsa_try_sign(
     Some(sig)
 }
 
-pub fn mldsa65_sign(sk: &[u8], msg: &[u8]) -> Result<Vec<u8>, &'static str> {
-    if sk.len() != MLDSA65_SK_LEN {
+fn dsa_build_hints(
+    dp: DsaParams,
+    ch: &DsaPoly,
+    w: &[DsaPoly],
+    s2h: &[DsaPoly],
+    t0h: &[DsaPoly],
+    hints: &mut [u8],
+) -> bool {
+    let mut hi = 0usize;
+    for i in 0..dp.k {
+        let (mut cs2, mut ct0) = (dsa_mul(ch, &s2h[i]), dsa_mul(ch, &t0h[i]));
+        dsa_inv_ntt(&mut cs2);
+        dsa_inv_ntt(&mut ct0);
+        if dsa_inf(&ct0) >= DSA_G2 {
+            return false;
+        }
+        let r = dsa_sub(&w[i], &cs2);
+        for n in 0..256 {
+            let (r1, r0) = dsa_decomp(r[n]);
+            if r0.abs() >= DSA_G2 - dp.beta {
+                return false;
+            }
+            if r1 != dsa_decomp(dsa_mod(i64::from(r[n]) + i64::from(ct0[n]))).0 {
+                if hi >= dp.omega {
+                    return false;
+                }
+                hints[hi] = n as u8;
+                hi += 1;
+            }
+        }
+        hints[dp.omega + i] = hi as u8;
+    }
+    true
+}
+
+fn mldsa_sign_p(dp: DsaParams, sk: &[u8], msg: &[u8], ctx: &[u8]) -> Result<Vec<u8>, &'static str> {
+    if sk.len() != dp.sk_len || ctx.len() > 255 {
         return Err(prpl_diag::stdlib::PQC_MLDSA_INVALID_SK_LEN);
     }
     let mut rho = [0u8; 32];
     rho.copy_from_slice(&sk[..32]);
-    let (mut s1h, mut s2h, mut t0h) = (
-        [[0i32; 256]; DSA_L],
-        [[0i32; 256]; DSA_K],
-        [[0i32; 256]; DSA_K],
-    );
+    let mut s1h = vec![[0i32; 256]; dp.l];
+    let mut s2h = vec![[0i32; 256]; dp.k];
+    let mut t0h = vec![[0i32; 256]; dp.k];
     let mut off = 128usize;
     for p in &mut s1h {
-        *p = dsa_unpack_p(&sk[off..off + 128], 4, 4);
+        *p = dsa_unpack_p(&sk[off..off + dp.s_bytes], dp.s_bits, dp.eta);
         dsa_ntt(p);
-        off += 128;
+        off += dp.s_bytes;
     }
     for p in &mut s2h {
-        *p = dsa_unpack_p(&sk[off..off + 128], 4, 4);
+        *p = dsa_unpack_p(&sk[off..off + dp.s_bytes], dp.s_bits, dp.eta);
         dsa_ntt(p);
-        off += 128;
+        off += dp.s_bytes;
     }
     for p in &mut t0h {
         *p = dsa_unpack_p(&sk[off..off + 416], 13, 1 << 12);
@@ -835,21 +835,31 @@ pub fn mldsa65_sign(sk: &[u8], msg: &[u8]) -> Result<Vec<u8>, &'static str> {
         off += 416;
     }
     let (mut mu, mut rho_pp) = ([0u8; 64], [0u8; 64]);
-    shake256_p(&[&sk[64..128], &[0u8, 0u8], msg], &mut mu);
+    let hdr = [0u8, ctx.len() as u8];
+    shake256_p(&[&sk[64..128], &hdr, ctx, msg], &mut mu);
     shake256_p(&[&sk[32..64], &[0u8; 32], &mu], &mut rho_pp);
+    let mut res = Err(prpl_diag::stdlib::PQC_MLDSA_REJECTION_EXHAUSTED);
     for att in 0u16..512 {
-        if let Some(sig) = dsa_try_sign(&rho, &mu, &rho_pp, &s1h, &s2h, &t0h, att * DSA_L as u16) {
-            return Ok(sig);
+        if let Some(sig) =
+            dsa_try_sign_p(dp, &rho, &mu, &rho_pp, &s1h, &s2h, &t0h, att * dp.l as u16)
+        {
+            res = Ok(sig);
+            break;
         }
     }
-    Err(prpl_diag::stdlib::PQC_MLDSA_REJECTION_EXHAUSTED)
+    zeroize_bytes(&mut rho_pp);
+    for poly in s1h.iter_mut().chain(s2h.iter_mut()).chain(t0h.iter_mut()) {
+        zeroize_i32(poly);
+    }
+    res
 }
 
-fn dsa_dec_hints(hb: &[u8]) -> Option<[[u8; 256]; DSA_K]> {
-    let (mut h, mut k) = ([[0u8; 256]; DSA_K], 0usize);
-    for i in 0..DSA_K {
-        let end = hb[DSA_OMEGA + i] as usize;
-        if end < k || end > DSA_OMEGA {
+fn dsa_dec_hints_p(dp: DsaParams, hb: &[u8]) -> Option<Vec<[u8; 256]>> {
+    let mut h = vec![[0u8; 256]; dp.k];
+    let mut k = 0usize;
+    for i in 0..dp.k {
+        let end = hb[dp.omega + i] as usize;
+        if end < k || end > dp.omega {
             return None;
         }
         let mut prev = -1i32;
@@ -862,37 +872,42 @@ fn dsa_dec_hints(hb: &[u8]) -> Option<[[u8; 256]; DSA_K]> {
         }
         k = end;
     }
-    if hb[k..DSA_OMEGA].iter().any(|&b| b != 0) {
+    if hb[k..dp.omega].iter().any(|&b| b != 0) {
         return None;
     }
     Some(h)
 }
 
-pub fn mldsa65_verify(pk: &[u8], msg: &[u8], sig: &[u8]) -> bool {
-    if pk.len() != MLDSA65_PK_LEN || sig.len() != MLDSA65_SIG_LEN {
+fn mldsa_verify_p(dp: DsaParams, pk: &[u8], msg: &[u8], ctx: &[u8], sig: &[u8]) -> bool {
+    if pk.len() != dp.pk_len || sig.len() != dp.sig_len || ctx.len() > 255 {
         return false;
     }
-    let (mut rho, mut c_tilde) = ([0u8; 32], [0u8; 48]);
+    let mut rho = [0u8; 32];
     rho.copy_from_slice(&pk[..32]);
-    c_tilde.copy_from_slice(&sig[..48]);
-    let Some(hints) = dsa_dec_hints(&sig[48 + DSA_L * 640..]) else {
+    let c_tilde = &sig[..dp.c_len];
+    let Some(hints) = dsa_dec_hints_p(dp, &sig[dp.c_len + dp.l * 640..]) else {
         return false;
     };
-    let mut zh = [[0i32; 256]; DSA_L];
-    for i in 0..DSA_L {
-        zh[i] = dsa_unpack_p(&sig[48 + i * 640..48 + (i + 1) * 640], 20, DSA_G1);
-        if dsa_inf(&zh[i]) >= DSA_G1 - DSA_BETA {
+    let mut zh = vec![[0i32; 256]; dp.l];
+    for i in 0..dp.l {
+        zh[i] = dsa_unpack_p(
+            &sig[dp.c_len + i * 640..dp.c_len + (i + 1) * 640],
+            20,
+            DSA_G1,
+        );
+        if dsa_inf(&zh[i]) >= DSA_G1 - dp.beta {
             return false;
         }
         dsa_ntt(&mut zh[i]);
     }
     let (mut tr, mut mu) = ([0u8; 64], [0u8; 64]);
+    let hdr = [0u8, ctx.len() as u8];
     shake256_p(&[pk], &mut tr);
-    shake256_p(&[&tr, &[0u8, 0u8], msg], &mut mu);
-    let mut ch = dsa_sample_ball(&c_tilde);
+    shake256_p(&[&tr, &hdr, ctx, msg], &mut mu);
+    let mut ch = dsa_sample_ball(c_tilde, dp.tau);
     dsa_ntt(&mut ch);
-    let mut w1 = [[0u32; 256]; DSA_K];
-    for i in 0..DSA_K {
+    let mut w1 = vec![[0u32; 256]; dp.k];
+    for i in 0..dp.k {
         let t1v = unpack_bits(&pk[32 + i * 320..32 + (i + 1) * 320], 256, 10);
         let mut t1h = [0i32; 256];
         for n in 0..256 {
@@ -916,12 +931,39 @@ pub fn mldsa65_verify(pk: &[u8], msg: &[u8], sig: &[u8]) -> bool {
             }) as u32;
         }
     }
-    let mut chk = [0u8; 48];
+    let mut chk = vec![0u8; dp.c_len];
     shake256_p(&[&mu, &dsa_enc_w1(&w1)], &mut chk);
-    ct_eq(&c_tilde, &chk)
+    ct_eq(c_tilde, &chk)
 }
 
-// ── FIPS 205: SLH-DSA-SHAKE-128f (re-exported from pqc_slhdsa) ──────────────
-pub use super::pqc_slhdsa::{
-    SLH_PK_LEN, SLH_SK_LEN, slh_dsa_128f_keygen, slh_dsa_128f_sign, slh_dsa_128f_verify,
-};
+pub fn mldsa65_keygen(seed: &[u8; 32]) -> (Vec<u8>, Vec<u8>) {
+    mldsa_keygen_p(DSA65, seed)
+}
+pub fn mldsa65_sign(sk: &[u8], msg: &[u8]) -> Result<Vec<u8>, &'static str> {
+    mldsa_sign_p(DSA65, sk, msg, b"")
+}
+pub fn mldsa65_sign_ctx(sk: &[u8], msg: &[u8], ctx: &[u8]) -> Result<Vec<u8>, &'static str> {
+    mldsa_sign_p(DSA65, sk, msg, ctx)
+}
+pub fn mldsa65_verify(pk: &[u8], msg: &[u8], sig: &[u8]) -> bool {
+    mldsa_verify_p(DSA65, pk, msg, b"", sig)
+}
+pub fn mldsa65_verify_ctx(pk: &[u8], msg: &[u8], ctx: &[u8], sig: &[u8]) -> bool {
+    mldsa_verify_p(DSA65, pk, msg, ctx, sig)
+}
+
+pub fn mldsa87_keygen(seed: &[u8; 32]) -> (Vec<u8>, Vec<u8>) {
+    mldsa_keygen_p(DSA87, seed)
+}
+pub fn mldsa87_sign(sk: &[u8], msg: &[u8]) -> Result<Vec<u8>, &'static str> {
+    mldsa_sign_p(DSA87, sk, msg, b"")
+}
+pub fn mldsa87_sign_ctx(sk: &[u8], msg: &[u8], ctx: &[u8]) -> Result<Vec<u8>, &'static str> {
+    mldsa_sign_p(DSA87, sk, msg, ctx)
+}
+pub fn mldsa87_verify(pk: &[u8], msg: &[u8], sig: &[u8]) -> bool {
+    mldsa_verify_p(DSA87, pk, msg, b"", sig)
+}
+pub fn mldsa87_verify_ctx(pk: &[u8], msg: &[u8], ctx: &[u8], sig: &[u8]) -> bool {
+    mldsa_verify_p(DSA87, pk, msg, ctx, sig)
+}

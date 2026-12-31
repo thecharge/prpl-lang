@@ -32,6 +32,9 @@ pub struct RuntimeSettings {
     /// Local compliance checks.
     #[serde(default)]
     pub compliance: ComplianceOverrides,
+    /// Optional `[security]` cryptographic profile (`"standard"`, `"pqc-hybrid"`, `"pqc-cnsa2"`).
+    #[serde(default)]
+    pub security: SecurityConfig,
     /// Optional `[quality]` profile and architectural layer rules.
     #[serde(default)]
     pub quality: crate::quality::QualityConfig,
@@ -101,6 +104,9 @@ pub struct Manifest {
     /// Optional `[compliance]` static gate configuration.
     #[serde(default)]
     pub compliance: ComplianceOverrides,
+    /// Optional `[security]` cryptographic profile (`"standard"`, `"pqc-hybrid"`, `"pqc-cnsa2"`).
+    #[serde(default)]
+    pub security: SecurityConfig,
     /// Optional `[quality]` profile thresholds and architectural layer rules.
     #[serde(default)]
     pub quality: crate::quality::QualityConfig,
@@ -140,6 +146,14 @@ pub struct Manifest {
     pub ui: Option<UiConfig>,
     /// Optional `[workspace]` monorepo configuration.
     pub workspace: Option<WorkspaceConfig>,
+}
+
+/// Optional `[security]` manifest section for CNSA 2.0 / post-quantum crypto-agility profiles.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SecurityConfig {
+    /// Cryptographic policy profile: `"standard"`, `"pqc-hybrid"`, or `"pqc-cnsa2"`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crypto_profile: Option<String>,
 }
 
 /// Optional `[ui]` manifest section for design tokens and UI template assets.

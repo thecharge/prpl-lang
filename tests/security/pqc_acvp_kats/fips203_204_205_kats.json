@@ -1,0 +1,93 @@
+{
+  "schema": "nist-acvp-pqc-kat-v1",
+  "standards": ["FIPS-202", "FIPS-203", "FIPS-204", "FIPS-205", "SP-800-208", "SP-800-227"],
+  "fips202": [
+    {
+      "alg": "SHA3-256",
+      "msg_hex": "",
+      "digest_hex": "a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a"
+    },
+    {
+      "alg": "SHA3-256",
+      "msg_hex": "616263",
+      "digest_hex": "3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532"
+    },
+    {
+      "alg": "SHA3-512",
+      "msg_hex": "616263",
+      "digest_hex": "b751850b1a57168a5693cd924b6b096e08f621827444f70d884f5d0240d2712e10e116e9192af3c91a7ec57647e3934057340b4cf408d5a56592f8274eec53f0"
+    },
+    {
+      "alg": "SHAKE128",
+      "msg_hex": "",
+      "out_len": 32,
+      "digest_hex": "7f9c2ba4e88f827d616045507605853ed73b8093f6efbc88eb1a6eacfa66ef26"
+    },
+    {
+      "alg": "SHAKE256",
+      "msg_hex": "",
+      "out_len": 32,
+      "digest_hex": "46b9dd2b0ba88d13233b3feb743eeb243fcd52ea62b81b82b50c27646ed5762f"
+    }
+  ],
+  "fips203": [
+    {
+      "parameterSet": "ML-KEM-768",
+      "d_hex": "1111111111111111111111111111111111111111111111111111111111111111",
+      "z_hex": "2222222222222222222222222222222222222222222222222222222222222222",
+      "m_hex": "3333333333333333333333333333333333333333333333333333333333333333",
+      "ek_len": 1184,
+      "dk_len": 2400,
+      "ct_len": 1088
+    },
+    {
+      "parameterSet": "ML-KEM-1024",
+      "d_hex": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+      "z_hex": "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+      "m_hex": "4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60",
+      "ek_len": 1568,
+      "dk_len": 3168,
+      "ct_len": 1568
+    }
+  ],
+  "fips204": [
+    {
+      "parameterSet": "ML-DSA-65",
+      "seed_hex": "4444444444444444444444444444444444444444444444444444444444444444",
+      "msg": "prpl-acvp-mldsa65",
+      "ctx": "prpl-fips204-ctx",
+      "pk_len": 1952,
+      "sk_len": 4032,
+      "sig_len": 3309
+    },
+    {
+      "parameterSet": "ML-DSA-87",
+      "seed_hex": "8888888888888888888888888888888888888888888888888888888888888888",
+      "msg": "prpl-acvp-mldsa87-cnsa2",
+      "ctx": "prpl-cnsa2-v1",
+      "pk_len": 2592,
+      "sk_len": 4896,
+      "sig_len": 4627
+    }
+  ],
+  "fips205": [
+    {
+      "parameterSet": "SLH-DSA-SHAKE-128f",
+      "sk_seed_hex": "000102030405060708090a0b0c0d0e0f",
+      "sk_prf_hex": "101112131415161718191a1b1c1d1e1f",
+      "pk_seed_hex": "202122232425262728292a2b2c2d2e2f",
+      "msg": "",
+      "expected_pk_hex": "202122232425262728292a2b2c2d2e2fa90e4715b9a925c332801767fd786371",
+      "expected_sig_sha3_256": "40e58c9d04dfa76f17feef7f7ec5ae68154b587ec890bf366ea424617af5993b",
+      "sig_len": 17088
+    },
+    {
+      "parameterSet": "SLH-DSA-SHAKE-256f",
+      "sk_seed_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "sk_prf_hex": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "pk_seed_hex": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+      "msg": "cnsa2-cat5",
+      "sig_len": 49856
+    }
+  ]
+}

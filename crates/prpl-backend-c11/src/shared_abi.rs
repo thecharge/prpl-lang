@@ -552,7 +552,13 @@ pub fn compile_c11_to_shared(c_source: &str, out_lib: &Path) -> Result<(), Share
         cmd.arg("-D_FORTIFY_SOURCE=2");
     }
     if cfg!(target_os = "linux") {
-        cmd.args(["-Wl,-z,relro,-z,now", "-Wl,-z,noexecstack"]);
+        cmd.args([
+            "-ftrivial-auto-var-init=zero",
+            "-fstack-clash-protection",
+            "-Wl,-z,relro,-z,now",
+            "-Wl,-z,noexecstack",
+            "-Wl,--build-id=none",
+        ]);
     }
     cmd.arg(&c_file)
         .arg("-o")

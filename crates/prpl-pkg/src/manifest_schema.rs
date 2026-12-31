@@ -20,6 +20,7 @@ const TOP_KEYS: &[&str] = &[
     "quality",
     "registries",
     "release",
+    "security",
     "spell",
     "ui",
     "workspace",
@@ -144,6 +145,7 @@ const QUALITY_KEYS: &[&str] = &[
 const ARCH_KEYS: &[&str] = &["deny_cycles", "layers", "rules"];
 const ARCH_RULE_KEYS: &[&str] = &["allow", "deny", "from", "reason"];
 const BUILD_KEYS: &[&str] = &["backend", "board", "drivers"];
+const SECURITY_KEYS: &[&str] = &["crypto_profile"];
 const SPELL_KEYS: &[&str] = &[
     "check_comments",
     "check_docs",
@@ -245,6 +247,7 @@ fn check_sections(
         ("ntp", NTP_KEYS),
         ("ui", UI_KEYS),
         ("compliance", COMPLIANCE_KEYS),
+        ("security", SECURITY_KEYS),
         ("build", BUILD_KEYS),
         ("spell", SPELL_KEYS),
         ("mutation", MUTATION_KEYS),
@@ -455,6 +458,14 @@ fn check_core_values(
     }
     if let Some(comp) = root.get("compliance").and_then(toml::Value::as_table) {
         check_security_gates(file, comp)?;
+    }
+    if let Some(sec) = root.get("security").and_then(toml::Value::as_table)
+        && let Some(prof) = sec.get("crypto_profile").and_then(toml::Value::as_str)
+        && !matches!(prof, "standard" | "pqc-hybrid" | "pqc-cnsa2")
+    {
+        return Err(Box::new(prpl_diag::manifest::weak_crypto_policy(
+            file, prof,
+        )));
     }
     if let Some(ws_comp) = root
         .get("workspace")

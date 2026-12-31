@@ -523,6 +523,375 @@ pub fn jwt_verify_hs256(
     Ok(payload)
 }
 
+// ── IETF/NIST X.509 Post-Quantum OID Parsing & Verification (RFC 9881) ──────
+
+/// Recognized NIST/IETF X.509 Post-Quantum signature algorithm OIDs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum X509PqcOid {
+    /// `id-ml-dsa-44` (`2.16.840.1.101.3.4.3.17`)
+    MlDsa44,
+    /// `id-ml-dsa-65` (`2.16.840.1.101.3.4.3.18`)
+    MlDsa65,
+    /// `id-ml-dsa-87` (`2.16.840.1.101.3.4.3.19`)
+    MlDsa87,
+    /// `id-slh-dsa-shake-128f` (`2.16.840.1.101.3.4.3.27`)
+    SlhDsaShake128f,
+    /// `id-slh-dsa-shake-256f` (`2.16.840.1.101.3.4.3.31`)
+    SlhDsaShake256f,
+}
+
+const OID_PREFIX_NIST_SIG: [u8; 8] = [0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03];
+
+/// Parse a DER-encoded OID value (excluding tag `0x06` and length) into `X509PqcOid`.
+#[must_use]
+pub fn parse_x509_pqc_oid(der_val: &[u8]) -> Option<X509PqcOid> {
+    if der_val.len() != 9 || der_val[..8] != OID_PREFIX_NIST_SIG {
+        return None;
+    }
+    match der_val[8] {
+        0x11 => Some(X509PqcOid::MlDsa44),
+        0x12 => Some(X509PqcOid::MlDsa65),
+        0x13 => Some(X509PqcOid::MlDsa87),
+        0x1b => Some(X509PqcOid::SlhDsaShake128f),
+        0x1f => Some(X509PqcOid::SlhDsaShake256f),
+        _ => None,
+    }
+}
+
+/// Return the canonical dotted-decimal OID string for an `X509PqcOid`.
+#[must_use]
+pub const fn x509_pqc_oid_str(oid: X509PqcOid) -> &'static str {
+    match oid {
+        X509PqcOid::MlDsa44 => "2.16.840.1.101.3.4.3.17",
+        X509PqcOid::MlDsa65 => "2.16.840.1.101.3.4.3.18",
+        X509PqcOid::MlDsa87 => "2.16.840.1.101.3.4.3.19",
+        X509PqcOid::SlhDsaShake128f => "2.16.840.1.101.3.4.3.27",
+        X509PqcOid::SlhDsaShake256f => "2.16.840.1.101.3.4.3.31",
+    }
+}
+
+/// Return the 9-byte DER OID value bytes (without tag/length) for `X509PqcOid`.
+#[must_use]
+pub const fn x509_pqc_oid_der(oid: X509PqcOid) -> [u8; 9] {
+    let last = match oid {
+        X509PqcOid::MlDsa44 => 0x11,
+        X509PqcOid::MlDsa65 => 0x12,
+        X509PqcOid::MlDsa87 => 0x13,
+        X509PqcOid::SlhDsaShake128f => 0x1b,
+        X509PqcOid::SlhDsaShake256f => 0x1f,
+    };
+    [0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, last]
+}
+
+type DerTlv<'a> = (u8, &'a [u8], &'a [u8], &'a [u8]);
+type DerParts<'a> = (&'a [u8], &'a [u8], &'a [u8]);
+
+fn der_read_tlv(data: &[u8]) -> Option<DerTlv<'_>> {
+    let &tag = data.first()?;
+    let &b1 = data.get(1)?;
+    let (len, hdr_len) = if b1 < 0x80 {
+        (usize::from(b1), 2usize)
+    } else {
+        let n = usize::from(b1 & 0x7f);
+        if n == 0 || n > 4 || data.len() < 2 + n {
+            return None;
+        }
+        let mut l = 0usize;
+        for &b in &data[2..2 + n] {
+            l = (l << 8) | usize::from(b);
+        }
+        (l, 2 + n)
+    };
+    let end = hdr_len.checked_add(len)?;
+    if end > data.len() {
+        return None;
+    }
+    Some((tag, &data[..end], &data[hdr_len..end], &data[end..]))
+}
+
+fn der_write_tlv(tag: u8, body: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(body.len() + 6);
+    out.push(tag);
+    let n = body.len();
+    if n < 0x80 {
+        #[allow(clippy::cast_possible_truncation)]
+        out.push(n as u8);
+    } else if n <= 0xff {
+        out.push(0x81);
+        #[allow(clippy::cast_possible_truncation)]
+        out.push(n as u8);
+    } else {
+        out.push(0x82);
+        #[allow(clippy::cast_possible_truncation)]
+        out.push((n >> 8) as u8);
+        #[allow(clippy::cast_possible_truncation)]
+        out.push((n & 0xff) as u8);
+    }
+    out.extend_from_slice(body);
+    out
+}
+
+fn extract_spki_pqc(tbs_body: &[u8]) -> Option<(X509PqcOid, &[u8])> {
+    // Walk top-level elements of TBSCertificate looking for SubjectPublicKeyInfo:
+    // SEQUENCE { AlgorithmIdentifier(SEQUENCE { OID }), BIT STRING(0x00 || pk) }
+    let mut cur = tbs_body;
+    while !cur.is_empty() {
+        let (tag, _, val, rest) = der_read_tlv(cur)?;
+        cur = rest;
+        if tag != 0x30 {
+            continue;
+        }
+        let Some((0x30, _, alg_val, spki_rest)) = der_read_tlv(val) else {
+            continue;
+        };
+        let Some((0x06, _, oid_val, _)) = der_read_tlv(alg_val) else {
+            continue;
+        };
+        if let Some(oid) = parse_x509_pqc_oid(oid_val)
+            && let Some((0x03, _, bs_val, _)) = der_read_tlv(spki_rest)
+            && bs_val.first() == Some(&0u8)
+        {
+            return Some((oid, &bs_val[1..]));
+        }
+    }
+    None
+}
+
+/// Build a minimal DER-encoded X.509 certificate carrying a PQC `ML-DSA-65`/`ML-DSA-87` SPKI
+/// and signature over `tbsCertificate`.
+pub fn build_x509_pqc_der(
+    oid: X509PqcOid,
+    subject_cn: &str,
+    subject_pk: &[u8],
+    sign_tbs: impl FnOnce(&[u8]) -> Result<Vec<u8>, &'static str>,
+) -> Result<Vec<u8>, &'static str> {
+    let oid_tlv = der_write_tlv(0x06, &x509_pqc_oid_der(oid));
+    let alg_id = der_write_tlv(0x30, &oid_tlv);
+    let mut pk_bs = Vec::with_capacity(1 + subject_pk.len());
+    pk_bs.push(0u8);
+    pk_bs.extend_from_slice(subject_pk);
+    let mut spki_body = alg_id.clone();
+    spki_body.extend_from_slice(&der_write_tlv(0x03, &pk_bs));
+    let spki = der_write_tlv(0x30, &spki_body);
+    let mut tbs_body = der_write_tlv(0x02, &[1u8]);
+    tbs_body.extend_from_slice(&alg_id);
+    tbs_body.extend_from_slice(&der_write_tlv(0x0c, subject_cn.as_bytes()));
+    tbs_body.extend_from_slice(&spki);
+    let tbs = der_write_tlv(0x30, &tbs_body);
+    let sig = sign_tbs(&tbs)?;
+    let mut sig_bs = Vec::with_capacity(1 + sig.len());
+    sig_bs.push(0u8);
+    sig_bs.extend_from_slice(&sig);
+    let mut cert_body = tbs;
+    cert_body.extend_from_slice(&alg_id);
+    cert_body.extend_from_slice(&der_write_tlv(0x03, &sig_bs));
+    Ok(der_write_tlv(0x30, &cert_body))
+}
+
+fn der_expect_tlv(data: &[u8], expected: u8) -> Result<DerParts<'_>, &'static str> {
+    let (tag, raw, val, rest) = der_read_tlv(data).ok_or(prpl_diag::native::CRYPTO_AUTH_FAILED)?;
+    if tag != expected {
+        return Err(prpl_diag::native::CRYPTO_AUTH_FAILED);
+    }
+    Ok((raw, val, rest))
+}
+
+fn parse_leaf_pqc_der(leaf_der: &[u8]) -> Result<(&[u8], X509PqcOid, &[u8]), &'static str> {
+    let (_, leaf_body, leaf_tail) = der_expect_tlv(leaf_der, 0x30)?;
+    if !leaf_tail.is_empty() {
+        return Err(prpl_diag::native::CRYPTO_AUTH_FAILED);
+    }
+    let (tbs_raw, _, r1) = der_expect_tlv(leaf_body, 0x30)?;
+    let (_, alg_body, r2) = der_expect_tlv(r1, 0x30)?;
+    let (_, sig_oid_val, _) = der_expect_tlv(alg_body, 0x06)?;
+    let sig_oid = parse_x509_pqc_oid(sig_oid_val).ok_or(prpl_diag::native::CRYPTO_AUTH_FAILED)?;
+    let (_, sig_bs, _) = der_expect_tlv(r2, 0x03)?;
+    let sig_bytes = sig_bs
+        .strip_prefix(&[0u8])
+        .ok_or(prpl_diag::native::CRYPTO_AUTH_FAILED)?;
+    Ok((tbs_raw, sig_oid, sig_bytes))
+}
+
+/// Verify a DER-encoded X.509 PQC certificate (`leaf_der`) signed by `ca_der` using
+/// `ML-DSA-65` (`2.16.840.1.101.3.4.3.18`) or `ML-DSA-87` (`2.16.840.1.101.3.4.3.19`).
+pub fn verify_x509_pqc_der(leaf_der: &[u8], ca_der: &[u8]) -> Result<X509PqcOid, &'static str> {
+    let (tbs_raw, sig_oid, sig_bytes) = parse_leaf_pqc_der(leaf_der)?;
+    let (_, ca_body, ca_tail) = der_expect_tlv(ca_der, 0x30)?;
+    if !ca_tail.is_empty() {
+        return Err(prpl_diag::native::CRYPTO_AUTH_FAILED);
+    }
+    let (_, ca_tbs_body, _) = der_expect_tlv(ca_body, 0x30)?;
+    let (ca_oid, ca_pk) =
+        extract_spki_pqc(ca_tbs_body).ok_or(prpl_diag::native::CRYPTO_AUTH_FAILED)?;
+    if ca_oid != sig_oid {
+        return Err(prpl_diag::native::CRYPTO_AUTH_FAILED);
+    }
+    let ok = match sig_oid {
+        X509PqcOid::MlDsa65 => super::pqc_lattice::mldsa65_verify(ca_pk, tbs_raw, sig_bytes),
+        X509PqcOid::MlDsa87 => super::pqc_lattice::mldsa87_verify(ca_pk, tbs_raw, sig_bytes),
+        _ => false,
+    };
+    if ok {
+        Ok(sig_oid)
+    } else {
+        Err(prpl_diag::native::CRYPTO_AUTH_FAILED)
+    }
+}
+
+// ── SP 800-227 Hybrid KEM Combiners (X25519MLKEM768, SecP384r1MLKEM1024) ───
+
+use super::curve25519::{x25519_public, x25519_scalarmult};
+use super::pqc_lattice::{
+    MLKEM768_CT_LEN, MLKEM768_DK_LEN, MLKEM768_EK_LEN, MLKEM1024_CT_LEN, ct_eq, mlkem768_decaps,
+    mlkem768_encaps, mlkem768_keygen, mlkem1024_decaps, mlkem1024_encaps, zeroize_bytes,
+};
+use super::pqc_slhdsa::sha3_256_p;
+
+/// Encapsulation key byte length for `X25519MLKEM768` (`1184 + 32`).
+pub const X25519_MLKEM768_EK_LEN: usize = MLKEM768_EK_LEN + 32;
+/// Decapsulation key byte length for `X25519MLKEM768` (`2400 + 64`).
+pub const X25519_MLKEM768_DK_LEN: usize = MLKEM768_DK_LEN + 64;
+/// Ciphertext byte length for `X25519MLKEM768` (`1088 + 32`).
+pub const X25519_MLKEM768_CT_LEN: usize = MLKEM768_CT_LEN + 32;
+const HYBRID_X25519_DOMAIN: &[u8] = b"PRPL-SP800-227-X25519MLKEM768";
+const HYBRID_P384_DOMAIN: &[u8] = b"PRPL-SP800-227-SecP384r1MLKEM1024";
+
+/// SP 800-227 `X25519MLKEM768` deterministic keypair generation.
+pub fn x25519_mlkem768_keygen(d: &[u8; 32], z: &[u8; 32], x_sk: &[u8; 32]) -> (Vec<u8>, Vec<u8>) {
+    let (ek_pq, dk_pq) = mlkem768_keygen(d, z);
+    let pk_t = x25519_public(x_sk);
+    let mut ek = Vec::with_capacity(X25519_MLKEM768_EK_LEN);
+    ek.extend_from_slice(&ek_pq);
+    ek.extend_from_slice(&pk_t);
+    let mut dk = Vec::with_capacity(X25519_MLKEM768_DK_LEN);
+    dk.extend_from_slice(&dk_pq);
+    dk.extend_from_slice(x_sk);
+    dk.extend_from_slice(&pk_t);
+    (ek, dk)
+}
+
+/// SP 800-227 `X25519MLKEM768` encapsulation with SHA3-256 domain-separated combiner.
+pub fn x25519_mlkem768_encaps(
+    ek: &[u8],
+    m: &[u8; 32],
+    eph_sk: &[u8; 32],
+) -> Result<(Vec<u8>, [u8; 32]), &'static str> {
+    if ek.len() != X25519_MLKEM768_EK_LEN {
+        return Err(prpl_diag::stdlib::PQC_MLKEM_INVALID_EK_LEN);
+    }
+    let ek_pq = &ek[..MLKEM768_EK_LEN];
+    let mut pk_t = [0u8; 32];
+    pk_t.copy_from_slice(&ek[MLKEM768_EK_LEN..]);
+    let (ct_pq, mut ss_pq) = mlkem768_encaps(ek_pq, m)?;
+    let ct_t = x25519_public(eph_sk);
+    let mut ss_t = x25519_scalarmult(eph_sk, &pk_t);
+    if ct_eq(&ss_t, &[0u8; 32]) {
+        zeroize_bytes(&mut ss_pq);
+        return Err(prpl_diag::native::CRYPTO_AUTH_FAILED);
+    }
+    let ss = sha3_256_p(&[
+        HYBRID_X25519_DOMAIN,
+        &ss_pq,
+        &ss_t,
+        &ct_pq,
+        &ct_t,
+        ek_pq,
+        &pk_t,
+    ]);
+    zeroize_bytes(&mut ss_pq);
+    zeroize_bytes(&mut ss_t);
+    let mut ct = Vec::with_capacity(X25519_MLKEM768_CT_LEN);
+    ct.extend_from_slice(&ct_pq);
+    ct.extend_from_slice(&ct_t);
+    Ok((ct, ss))
+}
+
+/// SP 800-227 `X25519MLKEM768` decapsulation with strict validation and implicit PQ rejection.
+pub fn x25519_mlkem768_decaps(dk: &[u8], ct: &[u8]) -> Result<[u8; 32], &'static str> {
+    if dk.len() != X25519_MLKEM768_DK_LEN || ct.len() != X25519_MLKEM768_CT_LEN {
+        return Err(prpl_diag::stdlib::PQC_MLKEM_INVALID_DK_OR_CT_LEN);
+    }
+    let dk_pq = &dk[..MLKEM768_DK_LEN];
+    let ek_pq = &dk_pq[1152..2336];
+    let (mut sk_t, mut pk_t, mut ct_t) = ([0u8; 32], [0u8; 32], [0u8; 32]);
+    sk_t.copy_from_slice(&dk[MLKEM768_DK_LEN..MLKEM768_DK_LEN + 32]);
+    pk_t.copy_from_slice(&dk[MLKEM768_DK_LEN + 32..]);
+    let ct_pq = &ct[..MLKEM768_CT_LEN];
+    ct_t.copy_from_slice(&ct[MLKEM768_CT_LEN..]);
+    let mut ss_pq = mlkem768_decaps(dk_pq, ct_pq)?;
+    let mut shared_t = x25519_scalarmult(&sk_t, &ct_t);
+    zeroize_bytes(&mut sk_t);
+    if ct_eq(&shared_t, &[0u8; 32]) {
+        zeroize_bytes(&mut ss_pq);
+        return Err(prpl_diag::native::CRYPTO_AUTH_FAILED);
+    }
+    let ss = sha3_256_p(&[
+        HYBRID_X25519_DOMAIN,
+        &ss_pq,
+        &shared_t,
+        ct_pq,
+        &ct_t,
+        ek_pq,
+        &pk_t,
+    ]);
+    zeroize_bytes(&mut ss_pq);
+    zeroize_bytes(&mut shared_t);
+    Ok(ss)
+}
+
+/// SP 800-227 `SecP384r1MLKEM1024` domain-separated SHA3-256 combiner.
+pub fn p384_mlkem1024_combine(
+    ss_pq: &[u8; 32],
+    ss_p384: &[u8; 48],
+    ct_pq: &[u8],
+    ct_p384: &[u8],
+    pk_p384: &[u8],
+) -> Result<[u8; 32], &'static str> {
+    if ct_pq.len() != MLKEM1024_CT_LEN
+        || !(ct_p384.len() == 49 || ct_p384.len() == 97)
+        || !(pk_p384.len() == 49 || pk_p384.len() == 97)
+        || ct_eq(ss_p384, &[0u8; 48])
+    {
+        return Err(prpl_diag::native::INVALID_CRYPTO_LEN);
+    }
+    Ok(sha3_256_p(&[
+        HYBRID_P384_DOMAIN,
+        ss_pq,
+        ss_p384,
+        ct_pq,
+        ct_p384,
+        pk_p384,
+    ]))
+}
+
+/// SP 800-227 `SecP384r1MLKEM1024` encapsulation + combiner.
+pub fn p384_mlkem1024_encaps(
+    ek_pq: &[u8],
+    m: &[u8; 32],
+    ss_p384: &[u8; 48],
+    ct_p384: &[u8],
+    pk_p384: &[u8],
+) -> Result<(Vec<u8>, [u8; 32]), &'static str> {
+    let (ct_pq, mut ss_pq) = mlkem1024_encaps(ek_pq, m)?;
+    let combined = p384_mlkem1024_combine(&ss_pq, ss_p384, &ct_pq, ct_p384, pk_p384);
+    zeroize_bytes(&mut ss_pq);
+    combined.map(|ss| (ct_pq, ss))
+}
+
+/// SP 800-227 `SecP384r1MLKEM1024` decapsulation + combiner.
+pub fn p384_mlkem1024_decaps(
+    dk_pq: &[u8],
+    ct_pq: &[u8],
+    ss_p384: &[u8; 48],
+    ct_p384: &[u8],
+    pk_p384: &[u8],
+) -> Result<[u8; 32], &'static str> {
+    let mut ss_pq = mlkem1024_decaps(dk_pq, ct_pq)?;
+    let combined = p384_mlkem1024_combine(&ss_pq, ss_p384, ct_pq, ct_p384, pk_p384);
+    zeroize_bytes(&mut ss_pq);
+    combined
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

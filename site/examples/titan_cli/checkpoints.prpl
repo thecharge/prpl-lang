@@ -1,0 +1,116 @@
+// Content-addressed pre-edit checkpoints (.titan/checkpoints/) and atomic /undo + /rewind rollback.
+use `std/crypto`
+use `std/fs`
+use `std/json`
+use `std/map`
+
+export type CheckpointEntry = { path: text, existed: bool, prev_sha256: text, turn: int }
+
+export type RewindResult = { ok: bool, restored: int, deleted: int, note: text }
+
+fn checkpoints_dir(root: text): text { return `{root}/.titan/checkpoints` }
+
+fn blobs_dir(root: text): text { return `{root}/.titan/checkpoints/blobs` }
+
+fn manifest_path(root: text): text { return `{root}/.titan/checkpoints/manifest.json` }
+
+fn atomic_write_in(dir: text, rel_name: text, content: text): bool {
+    let dest = fs.safe_path(dir, rel_name) or return false
+    let tmp = fs.safe_path(dir, `{rel_name}.tmp`) or return false
+    let w = write(tmp, content)
+    if is_err(w) { return false }
+    let mv = fs.rename(tmp, dest)
+    return !is_err(mv)
+}
+
+fn load_entries(root: text): CheckpointEntry[] {
+    let mp = manifest_path(root)
+    if !fs.is_file(mp) { return [] }
+    let raw = text(fs.read(mp) or `[]`)
+    let items = json.decode(raw) or []
+    return for it in items {
+        yield {
+            path: `{map.get(it, `path`) or ``}`,
+            existed: `{map.get(it, `existed`) or `false`}` == `true`,
+            prev_sha256: `{map.get(it, `prev_sha256`) or ``}`,
+            turn: int(`{map.get(it, `turn`) or 0}`) or 0,
+        }
+    }
+}
+
+fn save_entries(root: text, entries: CheckpointEntry[]): bool {
+    let _ = fs.mkdir_all(checkpoints_dir(root))
+    return atomic_write_in(checkpoints_dir(root), `manifest.json`, json.format(entries))
+}
+
+fn has_entry_for_turn_path(entries: CheckpointEntry[], turn: int, rel_path: text): bool {
+    for e in entries {
+        if e.turn == turn && e.path == rel_path { return true }
+    }
+    return false
+}
+
+/// Record a content-addressed pre-image snapshot before `write_file` or `change`.
+export fn checkpoint_before_write(root: text, turn: int, rel_path: text): bool {
+    let _ = fs.mkdir_all(blobs_dir(root))
+    let entries = load_entries(root)
+    if has_entry_for_turn_path(entries, turn, rel_path) { return true }
+    let target = fs.safe_path(root, rel_path) or return false
+    if fs.is_file(target) {
+        let content = text(fs.read(target) or return false)
+        let hash = crypto.sha256(content)
+        let blob = `{blobs_dir(root)}/{hash}`
+        if !fs.is_file(blob) {
+            if !atomic_write_in(blobs_dir(root), hash, content) { return false }
+        }
+        let next = entries.push({ path: rel_path, existed: true, prev_sha256: hash, turn: turn })
+        return save_entries(root, next)
+    }
+    let next = entries.push({ path: rel_path, existed: false, prev_sha256: ``, turn: turn })
+    return save_entries(root, next)
+}
+
+fn restore_one(root: text, e: CheckpointEntry): int {
+    let target = fs.safe_path(root, e.path) or return 0
+    if !e.existed {
+        if fs.exists(target) { let _ = fs.remove(target) }
+        return 2
+    }
+    let blob = `{blobs_dir(root)}/{e.prev_sha256}`
+    if !fs.is_file(blob) { return 0 }
+    let content = text(fs.read(blob) or return 0)
+    return atomic_write_in(root, e.path, content)? 1: 0
+}
+
+/// Rewind all edits at or after `target_turn`, restoring modified files bit-for-bit and deleting new files.
+export fn rewind_to_turn(root: text, target_turn: int): RewindResult {
+    let entries = load_entries(root)
+    let mut restored = 0
+    let mut deleted = 0
+    let mut kept: CheckpointEntry[] = []
+    let mut to_revert: CheckpointEntry[] = []
+    for e in entries {
+        if e.turn >= target_turn { to_revert = to_revert.push(e) } else { kept = kept.push(e) }
+    }
+    if len(to_revert) == 0 { return { ok: true, restored: 0, deleted: 0, note: `nothing to rewind` } }
+    let n = len(to_revert)
+    for i in 0..n {
+        let e = to_revert[n - 1 - i]
+        let code = restore_one(root, e)
+        if code == 1 { restored += 1 }
+        if code == 2 { deleted += 1 }
+    }
+    let _ = save_entries(root, kept)
+    return { ok: true, restored: restored, deleted: deleted, note: `restored {restored}, deleted {deleted}` }
+}
+
+/// Undo the most recent recorded turn.
+export fn undo_last_turn(root: text): RewindResult {
+    let entries = load_entries(root)
+    if len(entries) == 0 { return { ok: true, restored: 0, deleted: 0, note: `no checkpoints` } }
+    let mut latest = entries[0].turn
+    for e in entries {
+        if e.turn > latest { latest = e.turn }
+    }
+    return rewind_to_turn(root, latest)
+}

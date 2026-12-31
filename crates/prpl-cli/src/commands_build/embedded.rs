@@ -14,6 +14,7 @@ pub(super) struct Settings {
     pub(super) slab: usize,
     board: Option<BoardMeta>,
     usage: memory::Usage,
+    extern_stack_bytes: std::collections::BTreeMap<String, usize>,
 }
 
 fn architecture(name: &str) -> Result<EmbeddedArch, String> {
@@ -72,10 +73,14 @@ pub(super) fn settings(
     {
         return Err(format!(cli_message!(board_slab), slab, meta.ram_bytes));
     }
+    let extern_stack_bytes = std::fs::read_to_string(path)
+        .map(|src| prpl_backend_c11::embedded::parse_stack_bytes_annotations(&src))
+        .unwrap_or_default();
     Ok(Settings {
         arch,
         slab,
         board: board.cloned(),
         usage,
+        extern_stack_bytes,
     })
 }

@@ -738,6 +738,74 @@ class ReleaseControlPlaneAcceptanceTests(unittest.TestCase):
                 cand_sha, store_path, self._ok_target, cold=True, require_evidence=True
             )
 
+    def test_pqc_dual_signature_receipt_passes_and_tamper_fails_closed(self):
+        priv_path = self.work / "ed25519.key.pem"
+        pub_path = self.work / "ed25519.pub.pem"
+        subprocess.run(
+            ["openssl", "genpkey", "-algorithm", "ED25519", "-out", str(priv_path)],
+            check=True,
+            capture_output=True,
+        )
+        subprocess.run(
+            ["openssl", "pkey", "-in", str(priv_path), "-pubout", "-out", str(pub_path)],
+            check=True,
+            capture_output=True,
+        )
+        priv_pem = priv_path.read_bytes()
+        pub_pem = pub_path.read_bytes()
+        pqc_pk = "ab" * 2592
+
+        def fake_mldsa87_sign(payload: bytes) -> str:
+            return hashlib.sha256(b"mldsa87:" + payload).hexdigest() * 144 + "00" * 19
+
+        def fake_mldsa87_verify(payload: bytes, sig_hex: str, pk_hex: str) -> bool:
+            return pk_hex == pqc_pk and sig_hex == fake_mldsa87_sign(payload)
+
+        rec = make_valid_receipt("gate-security", signed=False)
+        dual = release_receipts.sign_gate_receipt(
+            rec,
+            auth_mode="portable-pqc",
+            private_key_pem=priv_pem,
+            pubkey_pem=pub_pem,
+            pqc_pk_hex=pqc_pk,
+            pqc_sign_fn=fake_mldsa87_sign,
+        )
+        self.assertEqual(dual["auth"]["algorithm"], "ed25519+mldsa87")
+        ok, reason = release_receipts.verify_gate_receipt_auth(
+            dual,
+            auth_mode="portable-pqc",
+            pinned_pubkey_pem=pub_pem,
+            pinned_pqc_pubkey_hex=pqc_pk,
+            pqc_verify_fn=fake_mldsa87_verify,
+        )
+        self.assertTrue(ok, reason)
+
+        # Tampering Ed25519 fails closed.
+        tampered_ed = json.loads(json.dumps(dual))
+        s = tampered_ed["auth"]["signature"]
+        tampered_ed["auth"]["signature"] = ("1" if s[0] == "0" else "0") + s[1:]
+        ok_ed, _ = release_receipts.verify_gate_receipt_auth(
+            tampered_ed,
+            auth_mode="portable-pqc",
+            pinned_pubkey_pem=pub_pem,
+            pinned_pqc_pubkey_hex=pqc_pk,
+            pqc_verify_fn=fake_mldsa87_verify,
+        )
+        self.assertFalse(ok_ed)
+
+        # Tampering ML-DSA-87 fails closed.
+        tampered_pq = json.loads(json.dumps(dual))
+        ps = tampered_pq["auth"]["pqc_signature"]
+        tampered_pq["auth"]["pqc_signature"] = ("1" if ps[0] == "0" else "0") + ps[1:]
+        ok_pq, _ = release_receipts.verify_gate_receipt_auth(
+            tampered_pq,
+            auth_mode="portable-pqc",
+            pinned_pubkey_pem=pub_pem,
+            pinned_pqc_pubkey_hex=pqc_pk,
+            pqc_verify_fn=fake_mldsa87_verify,
+        )
+        self.assertFalse(ok_pq)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -65,7 +65,13 @@ smt18_manifest() {
         "unsat 18_cert_chain_and_expiry_soundness" \
         "unsat 19_unified_multi_domain_analysis_soundness" \
         "unsat 20_sqlite_keyset_and_blob_range_soundness" \
-        "unsat 21_graph_migration_and_snapshot_soundness"
+        "unsat 21_graph_migration_and_snapshot_soundness" \
+        "unsat 22_bidir_search_and_tiered_o1" \
+        "unsat 23_centered_cosine_gbdt_relu_norm" \
+        "unsat 24_cluster_layout_and_debt_modularity" \
+        "unsat 25_fastrange_roaring_eisel_lemire_sq8" \
+        "unsat opt_hoist" \
+        "unsat http_ws_bounds"
 }
 
 run_stage_smt18() {
@@ -87,7 +93,7 @@ run_stage_smt18() {
                 test "$got" = "$want" || { echo "FAIL: ${name}.smt2 got \"$got\", want \"$want\"" >&2; exit 1; }
             ' _
     fi
-    echo "Z3 21/21 SMT-LIB2 proofs verified in parallel."
+    echo "Z3 27/27 SMT-LIB2 proofs verified in parallel."
 }
 
 run_smt_manifest() {
@@ -181,6 +187,20 @@ run_stage_sqlite_hypergraph_formal() {
     echo "SQLite hypergraph Z3 (5/5 UNSAT) & Quint WAL CSR sync verified."
 }
 
+run_stage_release_receipt_formal() {
+    if (( has_local_quint )); then
+        quint typecheck "$root/formal/quint/release_receipt_lifecycle.qnt"
+        quint test --main=release_receipt_lifecycle "$root/formal/quint/release_receipt_lifecycle.qnt"
+        quint verify --main=release_receipt_lifecycle --invariant=inv_all --max-steps=8 --verbosity=1 \
+            "$root/formal/quint/release_receipt_lifecycle.qnt" | grep -F '[ok] No violation found'
+    else
+        docker run --rm --network none --label "$release_label" \
+            -v "$root:/workspace:ro" "$toolchain_image" \
+            bash -c 'set -euo pipefail; cd /tmp; quint typecheck /workspace/formal/quint/release_receipt_lifecycle.qnt; quint test --main=release_receipt_lifecycle /workspace/formal/quint/release_receipt_lifecycle.qnt; quint verify --main=release_receipt_lifecycle --invariant=inv_all --max-steps=8 --verbosity=1 /workspace/formal/quint/release_receipt_lifecycle.qnt | grep -F "[ok] No violation found"'
+    fi
+    echo "Quint release_receipt_lifecycle verified."
+}
+
 run_stage_adapter >"$log_dir/adapter.log" 2>&1 & pid_adapter=$!
 run_stage_alethe >"$log_dir/alethe.log" 2>&1 & pid_alethe=$!
 run_stage_smt18 >"$log_dir/smt18.log" 2>&1 & pid_smt18=$!
@@ -190,9 +210,10 @@ python3 -B formal/ir-val/validate_refinement.py >"$log_dir/alive2.log" 2>&1 & pi
 python3 -B formal/quint/verify_quint.py >"$log_dir/quint.log" 2>&1 & pid_quint=$!
 run_stage_async_reactor >"$log_dir/async_reactor.log" 2>&1 & pid_async=$!
 run_stage_sqlite_hypergraph_formal >"$log_dir/sqlite_formal.log" 2>&1 & pid_sqlite_formal=$!
+run_stage_release_receipt_formal >"$log_dir/release_receipt.log" 2>&1 & pid_release_receipt=$!
 
-stages=(adapter alethe smt18 smt_sysprim smt_hypergraph alive2 quint async_reactor sqlite_formal)
-pids=("$pid_adapter" "$pid_alethe" "$pid_smt18" "$pid_smt_sysprim" "$pid_smt_hypergraph" "$pid_alive2" "$pid_quint" "$pid_async" "$pid_sqlite_formal")
+stages=(adapter alethe smt18 smt_sysprim smt_hypergraph alive2 quint async_reactor sqlite_formal release_receipt)
+pids=("$pid_adapter" "$pid_alethe" "$pid_smt18" "$pid_smt_sysprim" "$pid_smt_hypergraph" "$pid_alive2" "$pid_quint" "$pid_async" "$pid_sqlite_formal" "$pid_release_receipt")
 status=0
 for i in "${!stages[@]}"; do
     name="${stages[$i]}"

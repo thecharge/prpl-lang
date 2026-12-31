@@ -681,19 +681,33 @@ pool.capacity	true	true	true	false	pool.capacity(p: record): int
 pool.len	true	true	true	false	pool.len(p: record): int
 pool.new	true	true	true	false	pool.new(capacity: int): record
 pool.release	true	true	true	false	pool.release(p: record, item: any): record
+pqc.lms_sha256_192_verify	true	true	true	false	pqc.lms_sha256_192_verify(pk_hex: text, msg: text, sig_hex: text): bool or ValidationError
 pqc.mldsa65_keygen	true	true	true	false	pqc.mldsa65_keygen(seed_hex: text): record or ValidationError
-pqc.mldsa65_sign	true	true	true	false	pqc.mldsa65_sign(sk_hex: text, msg: text): text or ValidationError
-pqc.mldsa65_verify	true	true	true	false	pqc.mldsa65_verify(pk_hex: text, msg: text, sig_hex: text): bool or ValidationError
+pqc.mldsa65_sign	true	true	true	false	pqc.mldsa65_sign(sk_hex: text, msg: text, ctx?: text): text or ValidationError
+pqc.mldsa65_verify	true	true	true	false	pqc.mldsa65_verify(pk_hex: text, msg: text, sig_hex: text, ctx?: text): bool or ValidationError
+pqc.mldsa87_keygen	true	true	true	false	pqc.mldsa87_keygen(seed_hex: text): record or ValidationError
+pqc.mldsa87_sign	true	true	true	false	pqc.mldsa87_sign(sk_hex: text, msg: text, ctx?: text): text or ValidationError
+pqc.mldsa87_verify	true	true	true	false	pqc.mldsa87_verify(pk_hex: text, msg: text, sig_hex: text, ctx?: text): bool or ValidationError
+pqc.mlkem1024_decaps	true	true	true	false	pqc.mlkem1024_decaps(dk_hex: text, ct_hex: text): text or ValidationError
+pqc.mlkem1024_encaps	true	true	true	false	pqc.mlkem1024_encaps(ek_hex: text, m_hex: text): record or ValidationError
+pqc.mlkem1024_keygen	true	true	true	false	pqc.mlkem1024_keygen(d_hex: text, z_hex: text): record or ValidationError
 pqc.mlkem768_decaps	true	true	true	false	pqc.mlkem768_decaps(dk_hex: text, ct_hex: text): text or ValidationError
 pqc.mlkem768_encaps	true	true	true	false	pqc.mlkem768_encaps(ek_hex: text, m_hex: text): record or ValidationError
 pqc.mlkem768_keygen	true	true	true	false	pqc.mlkem768_keygen(d_hex: text, z_hex: text): record or ValidationError
+pqc.p384_mlkem1024_combine	true	true	true	false	pqc.p384_mlkem1024_combine(ss_pq_hex: text, ss_p384_hex: text, ct_pq_hex: text, ct_p384_hex: text, pk_p384_hex: text): text or ValidationError
 pqc.sha3_256	true	true	true	false	pqc.sha3_256(hex: text): text or ValidationError
 pqc.sha3_512	true	true	true	false	pqc.sha3_512(hex: text): text or ValidationError
 pqc.shake128	true	true	true	false	pqc.shake128(hex: text, out_len: int): text or ValidationError
 pqc.shake256	true	true	true	false	pqc.shake256(hex: text, out_len: int): text or ValidationError
+pqc.slh_dsa_256f_keygen	true	true	true	false	pqc.slh_dsa_256f_keygen(sk_seed_hex: text, sk_prf_hex: text, pk_seed_hex: text): record or ValidationError
+pqc.slh_dsa_256f_sign	true	true	true	false	pqc.slh_dsa_256f_sign(sk_hex: text, msg: text): text or ValidationError
+pqc.slh_dsa_256f_verify	true	true	true	false	pqc.slh_dsa_256f_verify(pk_hex: text, msg: text, sig_hex: text): bool or ValidationError
 pqc.slh_dsa_keygen	true	true	true	false	pqc.slh_dsa_keygen(sk_seed_hex: text, sk_prf_hex: text, pk_seed_hex: text): record or ValidationError
 pqc.slh_dsa_sign	true	true	true	false	pqc.slh_dsa_sign(sk_hex: text, msg: text): text or ValidationError
 pqc.slh_dsa_verify	true	true	true	false	pqc.slh_dsa_verify(pk_hex: text, msg: text, sig_hex: text): bool or ValidationError
+pqc.x25519_mlkem768_decaps	true	true	true	false	pqc.x25519_mlkem768_decaps(dk_hex: text, ct_hex: text): text or ValidationError
+pqc.x25519_mlkem768_encaps	true	true	true	false	pqc.x25519_mlkem768_encaps(ek_hex: text, m_hex: text, eph_sk_hex: text): record or ValidationError
+pqc.x25519_mlkem768_keygen	true	true	true	false	pqc.x25519_mlkem768_keygen(d_hex: text, z_hex: text, x_sk_hex: text): record or ValidationError
 print	true	true	true	false	fn(...args: any): void
 probe.bytes	true	true	true	false	probe.bytes(): int
 probe.steps	true	true	true	false	probe.steps(): int

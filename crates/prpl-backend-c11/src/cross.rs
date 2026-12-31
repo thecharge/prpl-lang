@@ -369,6 +369,12 @@ pub fn build_compiler_args(
     if opts.target.is_linux_musl() || opts.target.is_linux_gnu() {
         args.push("-ldl".into());
     }
+    if matches!(
+        opts.target,
+        CrossTarget::WindowsX86_64 | CrossTarget::WindowsAarch64
+    ) {
+        args.push("-lbcrypt".into());
+    }
     push_tls_link_flags(
         &mut args,
         opts.tls_provider,
@@ -427,6 +433,12 @@ fn push_hardening_flags(program: &str, args: &mut Vec<String>, opts: &BuildOptio
         return;
     }
     args.push("-fstack-protector-strong".into());
+    if program == "zig" || cfg!(target_os = "linux") {
+        args.push("-ftrivial-auto-var-init=zero".into());
+    }
+    if opts.target.is_linux_musl() || opts.target.is_linux_gnu() {
+        args.push("-fstack-clash-protection".into());
+    }
     if program != "zig" && cfg!(all(target_os = "linux", target_env = "gnu")) && opts.opt_level >= 1
     {
         args.push("-D_FORTIFY_SOURCE=2".into());
@@ -486,7 +498,7 @@ pub(crate) fn driver_flags(
             // Mach-O debug maps contain the Zig cache object name and modification time.
             args.push("-g0".into());
         }
-        if opts.target.is_linux_musl() && !any_san {
+        if opts.target.is_elf() && !any_san {
             args.push("-Wl,--build-id=none".into());
         }
     }

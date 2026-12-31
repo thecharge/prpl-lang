@@ -108,7 +108,7 @@ fn embedded_externs_reject_host_dependencies_and_accept_driver_hooks() {
     let declare = |name: &str| {
         fs::write(
             dir.join("main.prpl"),
-            format!("@allow_unsafe(`adapter`)\nextern fn {name}(n: int): int\nfn main(): int {{ return {name}(8) }}\n"),
+            format!("@allow_unsafe(`adapter`)\n// @stack_bytes(64)\nextern fn {name}(n: int): int\nfn main(): int {{ return {name}(8) }}\n"),
         )
         .unwrap();
     };
@@ -171,7 +171,7 @@ fn require_real_driver_functions_before_emitting_board_code() {
     let path = dir.join("device/board.toml");
     let preset = include_str!("../../../boards/rp2040_pico.toml");
     fs::write(&path, preset).unwrap();
-    fs::write(dir.join("main.prpl"), "@allow_unsafe(`adapter`)\nextern fn board_rx(): int\nfn main(): int { return board_rx() }\n").unwrap();
+    fs::write(dir.join("main.prpl"), "@allow_unsafe(`adapter`)\n// @stack_bytes(64)\nextern fn board_rx(): int\nfn main(): int { return board_rx() }\n").unwrap();
     let artifact = dir.join("board.o");
     fs::write(&artifact, b"prior").unwrap();
     driver_requirement(dir, "['board_rx']");

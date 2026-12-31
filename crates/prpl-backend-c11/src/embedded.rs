@@ -17,7 +17,7 @@ use prpl_backend::toolchain;
 use prpl_pir::visit::{self, Visitor};
 use prpl_pir::{PirExpr, PirModule, PirStmt, pir_verify};
 use sha2::{Digest, Sha256};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -206,41 +206,37 @@ impl Visitor for EmbeddedSubset {
     type Break = std::convert::Infallible;
 
     fn stmt(&mut self, stmt: &PirStmt) -> Result<(), Self::Break> {
-        match stmt {
-            PirStmt::CapFor { .. } | PirStmt::ForEach { cap: Some(_), .. } => {
-                self.errors
-                    .push(prpl_diag::native::EMBEDDED_PARALLEL_LOOP.to_owned());
-            }
-            PirStmt::LoadCsv { .. } => self
-                .errors
-                .push(prpl_diag::native::EMBEDDED_LOAD_CSV.to_owned()),
-            _ => {}
+        if matches!(
+            stmt,
+            PirStmt::CapFor { .. } | PirStmt::ForEach { cap: Some(_), .. }
+        ) {
+            self.errors
+                .push(prpl_diag::native::EMBEDDED_PARALLEL_LOOP.to_owned());
+        } else if matches!(stmt, PirStmt::LoadCsv { .. }) {
+            self.errors
+                .push(prpl_diag::native::EMBEDDED_LOAD_CSV.to_owned());
         }
         visit::walk_stmt(self, stmt)
     }
 
     fn expr(&mut self, expr: &PirExpr) -> Result<(), Self::Break> {
         use prpl_constants::embedded::HOSTED_MODULES;
-        match expr {
-            PirExpr::Call { callee, .. }
-                if prpl_stdlib::lookup_builtin(callee)
-                    .is_some_and(|spec| !spec.targets.embedded) =>
-            {
+        if let PirExpr::Call { callee, .. } = expr {
+            if prpl_stdlib::lookup_builtin(callee).is_some_and(|spec| !spec.targets.embedded) {
                 self.errors
                     .push(prpl_diag::native::embedded_os_builtin(callee));
             }
-            PirExpr::MethodCall {
-                receiver, method, ..
-            } if let PirExpr::Var(module, _) = receiver.as_ref()
-                && ((HOSTED_MODULES.contains(&module.as_str())
-                    && !(module == "math"
-                        && matches!(method.as_str(), "abs" | "round" | "sqrt" | "exp")))
-                    || (module == "stats" && prpl_stdlib::inference::arity(method).is_some())) =>
-            {
-                self.errors
-                    .push(prpl_diag::native::embedded_hosted_module(module, method));
-            }
-            _ => {}
+        } else if let PirExpr::MethodCall {
+            receiver, method, ..
+        } = expr
+            && let PirExpr::Var(module, _) = receiver.as_ref()
+            && ((HOSTED_MODULES.contains(&module.as_str())
+                && !(module == "math"
+                    && matches!(method.as_str(), "abs" | "round" | "sqrt" | "exp")))
+                || (module == "stats" && prpl_stdlib::inference::arity(method).is_some()))
+        {
+            self.errors
+                .push(prpl_diag::native::embedded_hosted_module(module, method));
         }
         visit::walk_expr(self, expr)
     }
@@ -392,8 +388,60 @@ fn invoke_zig_embedded_cc(
     Ok(su_text)
 }
 
+/// Parse `@stack_bytes(N)` annotations attached to `extern fn <name>` declarations in PRPL source.
+pub fn parse_stack_bytes_annotations(source: &str) -> BTreeMap<String, usize> {
+    let mut budgets = BTreeMap::new();
+    let mut pending: Option<usize> = None;
+    for raw in source.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let cleaned = line.strip_prefix("//").map_or(line, str::trim);
+        if let Some(rest) = cleaned.strip_prefix("@stack_bytes(")
+            && let Some(inner) = rest.strip_suffix(')')
+            && let Ok(bytes) = inner.trim().parse::<usize>()
+            && bytes > 0
+        {
+            pending = Some(bytes);
+            continue;
+        }
+        if line.starts_with("//") {
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("extern fn ") {
+            let name = rest.split('(').next().unwrap_or("").trim();
+            if let Some(bytes) = pending.take()
+                && !name.is_empty()
+            {
+                budgets.insert(name.to_owned(), bytes);
+            }
+            continue;
+        }
+        pending = None;
+    }
+    budgets
+}
+
+fn resolve_extern_stack_budget(
+    module: &PirModule,
+    extern_stack_bytes: &BTreeMap<String, usize>,
+) -> Result<Option<usize>, StackPlanError> {
+    if module.externs.is_empty() {
+        return Ok(None);
+    }
+    let mut max_budget = 0usize;
+    for ext in &module.externs {
+        let Some(&bytes) = extern_stack_bytes.get(&ext.name).filter(|&&b| b > 0) else {
+            return Err(StackPlanError::UnknownExternal(ext.name.clone()));
+        };
+        max_budget = max_budget.max(bytes);
+    }
+    Ok(Some(max_budget))
+}
+
 /// Compile freestanding `no_std` C11 with an explicit board stack reservation budget,
-/// failing closed if `worst_case_stack_bytes > stack_budget_bytes`.
+/// failing closed if `worst_case_stack_bytes > stack_budget_bytes` or any `extern fn` lacks `@stack_bytes(N)`.
 pub fn compile_embedded_object_with_stack_budget(
     module: &PirModule,
     arch: EmbeddedArch,
@@ -401,6 +449,27 @@ pub fn compile_embedded_object_with_stack_budget(
     stack_budget_bytes: usize,
     out_obj: &Path,
 ) -> Result<EmbeddedBuildReport, String> {
+    compile_embedded_object_with_extern_budgets(
+        module,
+        arch,
+        slab_bytes,
+        stack_budget_bytes,
+        &BTreeMap::new(),
+        out_obj,
+    )
+}
+
+/// Compile freestanding `no_std` C11 with explicit `@stack_bytes(N)` budgets for declared `extern fn` hooks.
+pub fn compile_embedded_object_with_extern_budgets(
+    module: &PirModule,
+    arch: EmbeddedArch,
+    slab_bytes: usize,
+    stack_budget_bytes: usize,
+    extern_stack_bytes: &BTreeMap<String, usize>,
+    out_obj: &Path,
+) -> Result<EmbeddedBuildReport, String> {
+    let extern_budget =
+        resolve_extern_stack_budget(module, extern_stack_bytes).map_err(format_stack_plan_error)?;
     let cap = slab_bytes.max(prpl_constants::embedded::MIN_SLAB_BYTES);
     let c_src = emit_embedded_for_arch(module, arch, cap)?;
     let header = out_obj.with_extension("h");
@@ -433,49 +502,27 @@ pub fn compile_embedded_object_with_stack_budget(
         preemption_levels: 1,
         reservation_bytes: stack_budget_bytes,
     };
-    // Declared `extern fn` hooks have already passed `audit_zero_syscalls` and hosted-symbol
-    // rejection; reserve a conservative 128-byte frame budget for each audited driver hook.
     let stack_report = plan_embedded_stack_with_su_and_extern_budget(
         module,
         stack_cfg,
         su_text.as_deref(),
-        Some(128),
+        extern_budget,
     )
     .map_err(format_stack_plan_error)?;
 
-    let mut header_text = String::with_capacity(EMBEDDED_C_HEADER.len() + 96);
-    header_text.push_str(EMBEDDED_C_HEADER);
-    let _ = writeln!(
-        header_text,
-        "\n#define PRPL_WORST_CASE_STACK_BYTES {}u",
-        stack_report.worst_case_bytes
-    );
-    fs::write(&header, header_text).map_err(|error| {
-        format!(
-            prpl_diag::error_text!(write_embedded_header),
-            header.display(),
-            error
-        )
-    })?;
-
-    let assurance_path = out_obj.with_file_name("chip-assurance.json");
-    let assurance_json = render_chip_assurance_json(&ChipAssuranceCert {
-        arch,
-        out_obj,
-        object_bytes: obj_bytes,
-        object_sha256: &object_sha256,
-        slab_bytes: cap,
-        worst_case_stack_bytes: stack_report.worst_case_bytes,
-        stack_source: stack_report.source,
-        stack_budget_bytes,
-    });
-    fs::write(&assurance_path, assurance_json).map_err(|error| {
-        format!(
-            prpl_diag::error_text!(write_embedded_header),
-            assurance_path.display(),
-            error
-        )
-    })?;
+    let assurance_path = write_embedded_outputs(
+        &header,
+        &ChipAssuranceCert {
+            arch,
+            out_obj,
+            object_bytes: obj_bytes,
+            object_sha256: &object_sha256,
+            slab_bytes: cap,
+            worst_case_stack_bytes: stack_report.worst_case_bytes,
+            stack_source: stack_report.source,
+            stack_budget_bytes,
+        },
+    )?;
 
     Ok(EmbeddedBuildReport {
         target: arch.zig_target(),
@@ -488,6 +535,33 @@ pub fn compile_embedded_object_with_stack_budget(
         forbidden_symbols,
         undefined_symbols,
     })
+}
+
+fn write_embedded_outputs(header: &Path, cert: &ChipAssuranceCert<'_>) -> Result<PathBuf, String> {
+    let mut header_text = String::with_capacity(EMBEDDED_C_HEADER.len() + 96);
+    header_text.push_str(EMBEDDED_C_HEADER);
+    let _ = writeln!(
+        header_text,
+        "\n#define PRPL_WORST_CASE_STACK_BYTES {}u",
+        cert.worst_case_stack_bytes
+    );
+    fs::write(header, header_text).map_err(|error| {
+        format!(
+            prpl_diag::error_text!(write_embedded_header),
+            header.display(),
+            error
+        )
+    })?;
+    let assurance_path = cert.out_obj.with_file_name("chip-assurance.json");
+    let assurance_json = render_chip_assurance_json(cert);
+    fs::write(&assurance_path, assurance_json).map_err(|error| {
+        format!(
+            prpl_diag::error_text!(write_embedded_header),
+            assurance_path.display(),
+            error
+        )
+    })?;
+    Ok(assurance_path)
 }
 
 fn read_and_cleanup_su(out_obj: &Path, c_path: &Path) -> Option<String> {
@@ -509,7 +583,7 @@ fn format_stack_plan_error(err: StackPlanError) -> String {
         }
         StackPlanError::UnknownExternal(sym) => {
             format!(
-                "embedded WCET stack proof failed: external call '{sym}' has unknown stack bound"
+                "embedded WCET stack proof failed: external call '{sym}' has unknown stack bound (add @stack_bytes(N))"
             )
         }
         StackPlanError::DynamicStack(sym) => {

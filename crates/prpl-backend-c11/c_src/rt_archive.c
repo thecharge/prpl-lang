@@ -22,13 +22,53 @@ typedef struct {
     int64_t count;
 } prpl_rt_rec_t;
 
+static size_t g_prpl_rt_live_bytes = 0;
+static size_t g_prpl_rt_limit_bytes = 0;
+
 static void prpl_rt_oom(void) {
     fputs("F007: out of memory\n", stderr);
     exit(1);
 }
 
+static void prpl_rt_limit_exceeded(void) {
+    fputs("F005: memory limit exceeded\n", stderr);
+    exit(1);
+}
+
+static void prpl_rt_charge_bytes(size_t bytes) {
+    size_t next = 0;
+#if defined(__GNUC__) || defined(__clang__)
+    if (__builtin_add_overflow(g_prpl_rt_live_bytes, bytes, &next)) {
+        prpl_rt_oom();
+    }
+#else
+    if (bytes > SIZE_MAX - g_prpl_rt_live_bytes) {
+        prpl_rt_oom();
+    }
+    next = g_prpl_rt_live_bytes + bytes;
+#endif
+    if (g_prpl_rt_limit_bytes > 0u && next > g_prpl_rt_limit_bytes) {
+        prpl_rt_limit_exceeded();
+    }
+    g_prpl_rt_live_bytes = next;
+}
+
+void prpl_rt_mem_limit_begin(int64_t max_bytes) {
+    g_prpl_rt_live_bytes = 0u;
+    g_prpl_rt_limit_bytes = max_bytes > 0 ? (size_t)max_bytes : 0u;
+}
+
+void prpl_rt_mem_limit_end(void) {
+    g_prpl_rt_limit_bytes = 0u;
+    g_prpl_rt_live_bytes = 0u;
+}
+
+int64_t prpl_rt_live_bytes(void) { return (int64_t)g_prpl_rt_live_bytes; }
+
 static void *prpl_rt_alloc(size_t size) {
-    void *ptr = malloc(size == 0 ? 1 : size);
+    size_t alloc_size = size == 0u ? 1u : size;
+    prpl_rt_charge_bytes(alloc_size);
+    void *ptr = malloc(alloc_size);
     if (!ptr) {
         prpl_rt_oom();
     }
@@ -67,10 +107,19 @@ void prpl_rt_print_newline(void) { (void)putchar('\n'); }
 enum { PRPL_RT_MIN_LIST_CAP = 4, PRPL_RT_GROWTH_FACTOR = 2 };
 
 static size_t prpl_rt_checked_mul_size(size_t count, size_t elem_size) {
+    size_t out = 0;
+#if defined(__GNUC__) || defined(__clang__)
+    if (__builtin_mul_overflow(count, elem_size, &out)) {
+        prpl_rt_oom();
+    }
+    return out;
+#else
     if (elem_size != 0u && count > SIZE_MAX / elem_size) {
         prpl_rt_oom();
     }
-    return count * elem_size;
+    out = count * elem_size;
+    return out;
+#endif
 }
 
 static int64_t prpl_rt_checked_add_len(int64_t a, int64_t b) {
@@ -80,10 +129,17 @@ static int64_t prpl_rt_checked_add_len(int64_t a, int64_t b) {
     if (b < 0) {
         b = 0;
     }
+    int64_t total = 0;
+#if defined(__GNUC__) || defined(__clang__)
+    if (__builtin_add_overflow(a, b, &total)) {
+        prpl_rt_oom();
+    }
+#else
     if (a > INT64_MAX - b) {
         prpl_rt_oom();
     }
-    int64_t total = a + b;
+    total = a + b;
+#endif
     if ((uint64_t)total >= SIZE_MAX) {
         prpl_rt_oom();
     }
@@ -255,7 +311,11 @@ void prpl_rt_list_push(void *raw, int64_t elem) {
         if ((uint64_t)next_cap > SIZE_MAX) {
             prpl_rt_oom();
         }
+        size_t old_bytes = prpl_rt_checked_mul_size((size_t)list->cap, sizeof(int64_t));
         size_t bytes = prpl_rt_checked_mul_size((size_t)next_cap, sizeof(int64_t));
+        if (bytes > old_bytes) {
+            prpl_rt_charge_bytes(bytes - old_bytes);
+        }
         int64_t *next = (int64_t *)realloc(list->items, bytes);
         if (!next) {
             prpl_rt_oom();
@@ -308,7 +368,8 @@ void *prpl_rt_rec_new(int64_t field_count) {
     if ((uint64_t)alloc_count > SIZE_MAX) {
         prpl_rt_oom();
     }
-    (void)prpl_rt_checked_mul_size((size_t)alloc_count, sizeof(int64_t));
+    size_t fields_bytes = prpl_rt_checked_mul_size((size_t)alloc_count, sizeof(int64_t));
+    prpl_rt_charge_bytes(fields_bytes);
     prpl_rt_rec_t *rec = (prpl_rt_rec_t *)prpl_rt_alloc(sizeof(prpl_rt_rec_t));
     rec->fields = (int64_t *)calloc((size_t)alloc_count, sizeof(int64_t));
     if (!rec->fields) {

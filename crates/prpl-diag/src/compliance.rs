@@ -303,3 +303,38 @@ pub fn canonical_format_warning(source: impl Into<String>, source_line: usize) -
         "Run `prpl fmt` to format this file.",
     )
 }
+
+/// Algorithm disallowed under `[security] crypto_profile = "pqc-cnsa2"` (or USG Dec 30, 2026).
+pub fn cnsa2_forbidden_algorithm(
+    source: impl Into<String>,
+    source_line: usize,
+    algorithm: &str,
+    replacement: &str,
+) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E036,
+        source,
+        source_line,
+        format!("algorithm '{algorithm}' is forbidden under crypto_profile = \"pqc-cnsa2\""),
+        "CNSA 2.0 and USG Dec 30, 2026 policy ban classical standalone or deprecated public-key algorithms.",
+        format!("Migrate to {replacement}."),
+    )
+}
+
+/// Deprecation warning emitted under `[security] crypto_profile = "pqc-hybrid"`.
+pub fn pqc_hybrid_deprecation(
+    source: impl Into<String>,
+    source_line: usize,
+    algorithm: &str,
+    deadline: &str,
+    replacement: &str,
+) -> Diagnostic {
+    Diagnostic::warning(
+        crate::code::W001,
+        source,
+        source_line,
+        format!("algorithm '{algorithm}' is deprecated under pqc-hybrid (deadline: {deadline})"),
+        "Standalone classical public-key algorithms are scheduled for NIST/USG disallowance.",
+        format!("Transition to {replacement}."),
+    )
+}

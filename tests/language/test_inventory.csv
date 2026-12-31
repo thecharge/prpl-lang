@@ -431,3 +431,17 @@ examples/prpl_design/design_test.prpl,contrast meets WCAG AA and AAA,contrast me
 examples/prpl_design/design_test.prpl,focus graph reaches all nodes and escapes to root,focus graph reaches all nodes and escapes to root,Unit,1,pass
 examples/prpl_design/design_test.prpl,safe area layout fits Mobile Desktop and TV,safe area layout fits Mobile Desktop and TV,Unit,1,pass
 examples/prpl_design/design_test.prpl,emits verified JSON tables,emits verified JSON tables,Unit,1,pass
+examples/titan_cli/titan_test.prpl,"12.1 multi-provider SSE tape parsing covers OpenAI, Responses, Anthropic, Gemini, and Ollama","12.1 multi-provider SSE tape parsing covers OpenAI, Responses, Anthropic, Gemini, and Ollama",Unit,1,pass
+examples/titan_cli/titan_test.prpl,"12.1 provider auto-detection, exponential backoff, and API key redaction","12.1 provider auto-detection, exponential backoff, and API key redaction",Unit,1,pass
+examples/titan_cli/titan_test.prpl,"12.2 token cost accounting, context fill, and compaction preserving tool-call pairing","12.2 token cost accounting, context fill, and compaction preserving tool-call pairing",Unit,1,pass
+examples/titan_cli/titan_test.prpl,"12.3 permission modes, argv tokenizer, symlink jail, binary guard, regex search, and SSRF","12.3 permission modes, argv tokenizer, symlink jail, binary guard, regex search, and SSRF",Unit,1,pass
+examples/titan_cli/titan_test.prpl,12.4 checkpoints restore modified files bit-for-bit and delete newly created files,12.4 checkpoints restore modified files bit-for-bit and delete newly created files,Unit,1,pass
+examples/titan_cli/titan_test.prpl,"12.5 DTCG tokens, unified diff, collapsible cards, bracketed paste, and @mention completion","12.5 DTCG tokens, unified diff, collapsible cards, bracketed paste, and @mention completion",Unit,1,pass
+examples/titan_cli/titan_test.prpl,"12.6 persistent sessions, fork/switch with worktree metadata, and cap-bounded fan-out","12.6 persistent sessions, fork/switch with worktree metadata, and cap-bounded fan-out",Unit,1,pass
+examples/titan_cli/titan_test.prpl,12.7 verifier detects failure for re-entry and emits SHA-256 verified receipts on pass,12.7 verifier detects failure for re-entry and emits SHA-256 verified receipts on pass,Unit,1,pass
+examples/titan_cli/titan_test.prpl,12.8 live prpl mcp stdio dispatches prpl_check and prpl_graph_triage,12.8 live prpl mcp stdio dispatches prpl_check and prpl_graph_triage,Unit,1,pass
+examples/titan_cli/titan_test.prpl,12.9 headless CLI flags and max-turns / max-budget-usd enforcement,12.9 headless CLI flags and max-turns / max-budget-usd enforcement,Unit,1,pass
+examples/titan_cli/titan_test.prpl,"12.10 hierarchical AGENTS.md loader, SKILL.md discovery, slash palette, and lifecycle hooks","12.10 hierarchical AGENTS.md loader, SKILL.md discovery, slash palette, and lifecycle hooks",Unit,1,pass
+examples/titan_cli/titan_test.prpl,"12.11 LSP registry auto-detection, stub stdio diagnostics feed, root jail, and crash backoff","12.11 LSP registry auto-detection, stub stdio diagnostics feed, root jail, and crash backoff",Unit,1,pass
+examples/titan_cli/titan_test.prpl,"12.12 plugin manifest parsing, trust gating, safe-mode block, and stdio JSON-RPC dispatch","12.12 plugin manifest parsing, trust gating, safe-mode block, and stdio JSON-RPC dispatch",Unit,1,pass
+examples/titan_cli/titan_test.prpl,"12.13 5-layer settings precedence, schema rejection, and /config provenance redaction","12.13 5-layer settings precedence, schema rejection, and /config provenance redaction",Unit,1,pass

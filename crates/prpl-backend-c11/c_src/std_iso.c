@@ -8,6 +8,13 @@
 #if defined(__linux__) && !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__)
 #include <sys/syscall.h>
 #endif
+#if defined(_WIN32) && !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__)
+#include <bcrypt.h>
+#include <windows.h>
+#ifdef _MSC_VER
+#pragma comment(lib, "bcrypt.lib")
+#endif
+#endif
 
 static void pv_iso_trim(const char *raw, const char **start, size_t *len) {
     const char *s = raw ? raw : "";
@@ -180,6 +187,17 @@ static bool pv_iso_fill_rand(uint8_t *buf, size_t n) {
         memcpy(buf + out_off, s_pool + s_pos, take);
         s_pos += take;
         out_off += take;
+    }
+    return true;
+#elif defined(_WIN32) && !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__)
+    size_t out_off = 0u;
+    while (out_off < n) {
+        size_t rem = n - out_off;
+        ULONG chunk = rem > 0x7fffffffu ? 0x7fffffffu : (ULONG)rem;
+        NTSTATUS st = BCryptGenRandom(NULL, buf + out_off, chunk, BCRYPT_USE_SYSTEM_PREFERRED_RNG);
+        if (st < 0)
+            return false;
+        out_off += (size_t)chunk;
     }
     return true;
 #else

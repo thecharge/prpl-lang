@@ -141,12 +141,8 @@ fn fill_random_bytes(out: &mut [u8]) {
     }
     #[cfg(not(unix))]
     {
-        let mut seed =
-            u64::try_from(crate::time::monotonic_ns().max(1)).unwrap_or(1) ^ 0x9E37_79B9_7F4A_7C15;
-        for byte in out.iter_mut() {
-            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
-            *byte = (seed >> 56) as u8;
-        }
+        let _ = out;
+        panic!("OS CSPRNG unavailable on this target; refusing predictable LCG fallback");
     }
 }
 

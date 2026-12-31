@@ -59,7 +59,168 @@ pub(super) fn run_security_and_taint_passes(
         }
     }
     static_rules::check(program, sources, &mut sec.diags);
+    if let Some(profile) = resolve_crypto_profile(sources.entry) {
+        check_crypto_profile_sources(program, sources, &profile, &mut sec.diags);
+    }
     sec.diags
+}
+
+fn resolve_crypto_profile(entry: &str) -> Option<String> {
+    let mut cur = std::path::Path::new(entry).parent()?;
+    for _ in 0..8 {
+        if cur.join("pkg.toml").is_file() {
+            if let Ok(manifest) = prpl_pkg::load_manifest(cur)
+                && let Some(prof) = manifest.security.crypto_profile
+            {
+                let norm = prof.trim().to_ascii_lowercase();
+                if matches!(norm.as_str(), "pqc-hybrid" | "pqc-cnsa2") {
+                    return Some(norm);
+                }
+            }
+            break;
+        }
+        cur = cur.parent()?;
+    }
+    None
+}
+
+fn check_crypto_profile_sources(
+    program: &Program,
+    sources: Sources<'_>,
+    profile: &str,
+    diags: &mut Vec<Diagnostic>,
+) {
+    use prpl_syntax::visitor::{self, AstVisitor};
+    struct CryptoProfileVisitor<'a> {
+        file: &'a str,
+        profile: &'a str,
+        diags: &'a mut Vec<Diagnostic>,
+    }
+    impl CryptoProfileVisitor<'_> {
+        fn check_call(&mut self, callee: &Expr, args: &[(bool, Expr)], line: usize) {
+            let Some(name) = callee_dotted_name(callee) else {
+                return;
+            };
+            let lower = name.to_ascii_lowercase();
+            // Always allow PQC hybrid and CNSA 2.0 primitives.
+            if lower.contains("mlkem1024")
+                || lower.contains("mldsa87")
+                || lower.contains("slh_dsa_256f")
+                || lower.contains("lms_sha256_192")
+                || lower.contains("x25519_mlkem768")
+                || lower.contains("p384_mlkem1024")
+            {
+                return;
+            }
+            if is_usg_2026_disallowed(&lower, args) {
+                self.diags
+                    .push(prpl_diag::compliance::cnsa2_forbidden_algorithm(
+                        self.file,
+                        line,
+                        &name,
+                        "std/pqc::mlkem1024_* or std/pqc::mldsa87_*",
+                    ));
+                return;
+            }
+            if let Some((alg, deadline, repl)) = classify_classical_pk(&lower, args) {
+                if self.profile == "pqc-cnsa2" {
+                    self.diags
+                        .push(prpl_diag::compliance::cnsa2_forbidden_algorithm(
+                            self.file, line, alg, repl,
+                        ));
+                } else if self.profile == "pqc-hybrid" {
+                    self.diags
+                        .push(prpl_diag::compliance::pqc_hybrid_deprecation(
+                            self.file, line, alg, deadline, repl,
+                        ));
+                }
+            }
+        }
+    }
+    impl AstVisitor for CryptoProfileVisitor<'_> {
+        fn visit_expr(&mut self, expr: &Expr) {
+            if let Expr::Call { callee, args, line } = expr {
+                self.check_call(callee, args, *line);
+            } else if let Expr::Pipe { right, line, .. } = expr
+                && !matches!(right.as_ref(), Expr::Call { .. })
+            {
+                self.check_call(right, &[], *line);
+            }
+            visitor::walk_expr(self, expr);
+        }
+    }
+    for (item, file) in sources.items(program) {
+        CryptoProfileVisitor {
+            file,
+            profile,
+            diags,
+        }
+        .visit_item(item);
+    }
+}
+
+fn is_usg_2026_disallowed(lower_name: &str, args: &[(bool, Expr)]) -> bool {
+    let banned_call = [
+        "dsa_sign",
+        "dsa_verify",
+        "dh1024",
+        "dh2048",
+        "ffdhe2048",
+        "bls12_381",
+        "bn254",
+    ]
+    .iter()
+    .any(|k| lower_name.contains(k));
+    if banned_call {
+        return true;
+    }
+    args.iter().any(|(_, a)| {
+        const_str_concat(a).is_some_and(|s| {
+            let sl = s.to_ascii_lowercase();
+            matches!(
+                sl.as_str(),
+                "dsa" | "dh1024" | "dh2048" | "ffdhe2048" | "modp2048" | "bls12-381" | "bn254"
+            )
+        })
+    })
+}
+
+fn classify_classical_pk(
+    lower_name: &str,
+    args: &[(bool, Expr)],
+) -> Option<(&'static str, &'static str, &'static str)> {
+    if lower_name.contains("ed25519") {
+        return Some((
+            "Ed25519",
+            "NIST/USG Dec 31, 2027",
+            "std/pqc::mldsa87_sign/verify or hybrid Ed25519+ML-DSA-87",
+        ));
+    }
+    if lower_name.contains("x25519") {
+        return Some((
+            "X25519",
+            "NIST/USG Dec 31, 2028",
+            "std/pqc::x25519_mlkem768_* or std/pqc::mlkem1024_*",
+        ));
+    }
+    if lower_name.contains("p256")
+        || lower_name.contains("secp256r1")
+        || args.iter().any(|(_, a)| {
+            const_str_concat(a).is_some_and(|s| {
+                matches!(
+                    s.to_ascii_lowercase().as_str(),
+                    "p-256" | "p256" | "secp256r1" | "ecdsa-p256"
+                )
+            })
+        })
+    {
+        return Some((
+            "P-256",
+            "NIST/USG Dec 31, 2028",
+            "std/pqc::mlkem1024_* or std/pqc::mldsa87_*",
+        ));
+    }
+    None
 }
 
 fn inputs(program: &Program) -> BTreeMap<String, Inputs> {

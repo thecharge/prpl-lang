@@ -1,4 +1,4 @@
-// Draws the whole window as rows of coloured text. Reads the state, never changes it.
+// T3-Code-inspired TUI on unified PRPL Design System DTCG tokens (zero W003 loop allocations).
 use `std/math`
 use `std/time`
 
@@ -13,9 +13,21 @@ export fn seconds(ms: int): text {
     return `{div(ms, 60000)} min {div(ms % 60000, 1000)} s`
 }
 
+/// Render a simple unified diff with hunk header (`@@ -1,a +1,b @@`) between old and new text.
+export fn unified_diff(path: text, before: text, after: text): text {
+    let a = before == ``?[]: before.split(`\n`)
+    let b = after == ``?[]: after.split(`\n`)
+    let head = `--- a/{path}\n+++ b/{path}\n@@ -1,{len(a)} +1,{len(b)} @@`
+    let del = for l in a { if !b.contains(l) { yield `-{l}` } }
+    let add = for l in b { if !a.contains(l) { yield `+{l}` } }
+    let ctx = for l in b { if a.contains(l) { yield ` {l}` } }
+    let parts = [head, ...del, ...add, ...ctx]
+    return parts.join(`\n`)
+}
+
 fn edge(left: text, right: text, wide: int, tint: int): Span[] { return [plain(` {left}{many(`─`, wide - 4)}{right} `, tint)] }
 
-fn box_row(s: State, line: text[], i: int, wide: int, tint: int, words: text): Span[] {
+fn box_row(s: State, line: text[], i: int, wide: int, tint: int, words: text, th: Theme): Span[] {
     let room = wide - 10
     let here = s.cursor - i * room
     let lit = here >= 0 && here < room && div(s.beat, 32) % 2 == 0
@@ -23,30 +35,27 @@ fn box_row(s: State, line: text[], i: int, wide: int, tint: int, words: text): S
     let before = lit && here <= len(line)? line[0..here].join(``): line.join(``)
     let rest = in_line? line[here + 1..len(line)].join(``): ``
     let lead = i == 0? strong(` › `, tint): plain(`   `, tint)
-    let hint = words == ``? plain(` Ask for something`, QUIET): plain(rest, INK)
-    let cursor = lit?[plain(`█`, AMBER)]: []
-    let under = in_line?[plain(line[here], INK)]: []
-    return [plain(` │`, tint), ...fit([lead, strong(before, INK), ...cursor, ...under, hint], wide - 4), plain(`│ `, tint)]
+    let hint = words == ``? plain(` Ask or type /help, @file`, th.quiet): plain(rest, th.ink)
+    let cursor = lit?[plain(`█`, th.amber)]: []
+    let under = in_line?[plain(line[here], th.ink)]: []
+    return [plain(` │`, tint), ...fit([lead, strong(before, th.ink), ...cursor, ...under, hint], wide - 4), plain(`│ `, tint)]
 }
 
-/// The chat box. It grows to three lines.
-fn box(s: State, wide: int): Span[][] {
+fn box(s: State, wide: int, th: Theme): Span[][] {
     let room = wide - 10
-    let tint = s.busy? LINE: VIOLET
+    let tint = s.busy? th.line: th.violet
     let words = s.typed.join(``)
     let chunks = for i in 0..div(len(s.typed), room) + 1 { yield s.typed[i * room..min([len(s.typed), (i + 1) * room])] }
     let from = max([0, len(chunks) - 3])
-    let rows = for i in from..len(chunks) { yield box_row(s, chunks[i], i, wide, tint, words) }
+    let rows = for i in from..len(chunks) { yield box_row(s, chunks[i], i, wide, tint, words, th) }
     return [edge(`╭`, `╮`, wide, tint), ...rows, edge(`╰`, `╯`, wide, tint)]
 }
 
-/// Words with `code` in another colour.
-fn inline(line: text): Span[] {
+fn inline(line: text, th: Theme): Span[] {
     let parts = line.split(`\``)
-    return for i in 0..len(parts) { if parts[i] != `` { yield i % 2 == 1? plain(parts[i], AMBER): plain(parts[i], INK) } }
+    return for i in 0..len(parts) { if parts[i] != `` { yield i % 2 == 1? plain(parts[i], th.amber): plain(parts[i], th.ink) } }
 }
 
-/// Long words lose their middle, so both ends stay readable.
 fn squeeze(words: text, n: int): text {
     let ch = words.chars()
     if len(ch) <= n || n < 8 { return words }
@@ -54,136 +63,185 @@ fn squeeze(words: text, n: int): text {
     return `{ch[0..n - tail - 1].join(``)}…{ch[len(ch) - tail..len(ch)].join(``)}`
 }
 
-fn tool_row(b: Block, s: State, wide: int): Span[] {
-    let live = b.mark == ``
-    let ask = live && s.waits != ``
-    let sign = ask? strong(`? `, AMBER): live? plain(`{spin(s.beat)} `, AMBER): b.mark == `done`? strong(`✓ `, GREEN): strong(`✗ `, RED)
-    let gone = live? time.utc_now_ms() - b.from: b.took
-    let clock = gone > 900 && !ask? seconds(gone): ``
-    let side = `{b.side}{b.side != `` && clock != ``? ` · `: ``}{clock}`
-    let room = wide - 10 - count(b.kind) - count(side)
-    return [plain(`   `, INK), sign, plain(`{b.kind} `, QUIET), plain(squeeze(b.words.replace(`https://`, ``), room), INK), plain(`  {side}`, QUIET)]
+fn part(word: text, th: Theme): Span {
+    if WORDS.contains(word) { return plain(word, th.violet) }
+    if len(word) > 0 && word >= `0` && word < `:` { return plain(word, th.amber) }
+    if len(word) > 0 && word >= `A` && word <= `Z~` { return plain(word, th.blue) }
+    return plain(word, th.ink)
 }
 
-fn rows_of(b: Block, s: State, wide: int): Span[][] {
-    if b.kind == `you` {
-        let lines = wrap(b.words, wide - 8)
-        return [...(for i in 0..len(lines) { yield [strong(i == 0? ` › `: `   `, VIOLET), plain(lines[i], VIOLET)] }), []]
-    }
-    if b.kind == `say` { return [[], ...(for l in wrap(b.words.trim(), wide - 8) { yield [plain(`   `, INK), ...inline(l)] }), []] }
-    if b.kind == `fault` { return [[], ...(for l in wrap(b.words, wide - 8) { yield [plain(`   {l}`, RED)] }), []] }
-    if s.waits != `` && b.mark == `` {
-        return [tool_row(b, s, wide), [], [plain(`     Run this?  `, AMBER), strong(` y `, GREEN), plain(`yes   `, INK), strong(` n `, RED), plain(`no   `, INK), strong(` a `, BLUE), plain(`always`, INK)]]
-    }
-    return [tool_row(b, s, wide)]
-}
-
-/// The conversation, newest part in view.
-fn talk(s: State, wide: int, tall: int): Span[][] {
-    let mut rows: Span[][] = []
-    for b in s.talk {
-        for r in rows_of(b, s, wide) { if len(rows) > 0 && width(r) == 0 && width(rows[len(rows) - 1]) == 0 { skip } else { rows = rows.push(r) } }
-    }
-    if s.busy && (len(s.talk) == 0 || s.talk[len(s.talk) - 1].mark != `` || s.talk[len(s.talk) - 1].kind == `you`) { rows = [...rows, [plain(`   {spin(s.beat)} thinking`, QUIET)]] }
-    let end = max([min([len(rows), tall]), len(rows) - s.scroll])
-    let from = max([0, end - tall])
-    return for i in 0..tall { yield from + i < end? rows[from + i]: [] }
-}
-
-fn part(word: text): Span {
-    if WORDS.contains(word) { return plain(word, VIOLET) }
-    if word.len > 0 && word >= `0` && word < `:` { return plain(word, AMBER) }
-    if word.len > 0 && word >= `A` && word <= `Z~` { return plain(word, BLUE) }
-    return plain(word, INK)
-}
-
-/// One line of code in colour: words, numbers, `text` and comments.
-fn shine(line: text): Span[] {
-    if line.trim().starts_with(`//`) { return [plain(line, QUIET)] }
+/// Syntax-highlighted code line.
+export fn shine(line: text, th: Theme): Span[] {
+    if line.trim().starts_with(`//`) { return [plain(line, th.quiet)] }
     let mut out: Span[] = []
     let mut word = ``
     let mut quoted = false
     for ch in line.chars() {
         if ch == `\`` {
-            out = out.push(quoted? plain(`{word}\``, GREEN): part(word))
+            out = out.push(quoted? plain(`{word}\``, th.green): part(word, th))
             word = quoted? ``: `\``
             quoted = !quoted
         } else if quoted || (ch >= `a` && ch <= `z`) || (ch >= `A` && ch <= `Z`) || (ch >= `0` && ch <= `9`) || ch == `_` {
             word = word + ch
         } else {
-            out = out.push(part(word)).push(plain(ch, QUIET))
+            out = out.push(part(word, th)).push(plain(ch, th.quiet))
             word = ``
         }
     }
-    return out.push(quoted? plain(word, GREEN): part(word))
+    return out.push(quoted? plain(word, th.green): part(word, th))
 }
 
-fn code_rows(s: State, tall: int): Span[][] {
+/// Render markdown text including fenced code blocks (` ``` `).
+fn markdown_rows(words: text, wide: int, th: Theme): Span[][] {
+    let raw_lines = words.trim().split(`\n`)
+    let mut in_code = false
+    let mut out: Span[][] = [[]]
+    for l in raw_lines {
+        if l.trim().starts_with(`\`\`\``) {
+            in_code = !in_code
+            out = out.push([plain(`   {l.trim()}`, th.line)])
+            skip
+        }
+        if in_code {
+            out = out.push([plain(`   │ `, th.line), ...shine(l, th)])
+            skip
+        }
+        for wl in wrap(l, wide - 8) { out = out.push([plain(`   `, th.ink), ...inline(wl, th)]) }
+    }
+    return out.push([])
+}
+
+fn tool_row(b: Block, s: State, wide: int, th: Theme): Span[] {
+    let live = b.mark == ``
+    let ask = live && s.waits != ``
+    let caret = b.collapsed? `▸ `: `▾ `
+    let sign = ask? strong(`? `, th.amber): live? plain(`{spin(s.beat)} `, th.amber): b.mark == `done`? strong(`✓ `, th.green): strong(`✗ `, th.red)
+    let gone = live? time.utc_now_ms() - b.from: b.took
+    let clock = gone > 900 && !ask? seconds(gone): ``
+    let side = `{b.side}{b.side != `` && clock != ``? ` · `: ``}{clock}`
+    let room = wide - 12 - count(b.kind) - count(side)
+    return [plain(`   {caret}`, th.quiet), sign, plain(`{b.kind} `, th.quiet), plain(squeeze(b.words.replace(`https://`, ``), room), th.ink), plain(`  {side}`, th.quiet)]
+}
+
+fn rows_of(b: Block, s: State, wide: int, th: Theme): Span[][] {
+    if b.kind == `you` {
+        let lines = wrap(b.words, wide - 8)
+        return [...(for i in 0..len(lines) { yield [strong(i == 0? ` › `: `   `, th.violet), plain(lines[i], th.violet)] }), []]
+    }
+    if b.kind == `say` { return markdown_rows(b.words, wide, th) }
+    if b.kind == `think` { return [[plain(`   ⋯ {squeeze(b.words, wide - 10)}`, th.quiet)]] }
+    if b.kind == `fault` { return [[], ...(for l in wrap(b.words, wide - 8) { yield [plain(`   {l}`, th.red)] }), []] }
+    if s.waits != `` && b.mark == `` {
+        return [tool_row(b, s, wide, th), [], [plain(`     Allow?  `, th.amber), strong(` y `, th.green), plain(`yes   `, th.ink), strong(` n `, th.red), plain(`no   `, th.ink), strong(` a `, th.blue), plain(`always`, th.ink)]]
+    }
+    if !b.collapsed && b.detail != `` {
+        let det = for dl in wrap(b.detail, wide - 10) { yield [plain(`     │ {dl}`, th.quiet)] }
+        return [tool_row(b, s, wide, th), ...det]
+    }
+    return [tool_row(b, s, wide, th)]
+}
+
+fn flatten_span_groups(groups: Span[][][]): Span[][] {
+    let mut rows: Span[][] = []
+    for g in groups {
+        for r in g {
+            if len(rows) > 0 && width(r) == 0 && width(rows[len(rows) - 1]) == 0 { skip }
+            rows = rows.push(r)
+        }
+    }
+    return rows
+}
+
+fn talk(s: State, wide: int, tall: int, th: Theme): Span[][] {
+    let groups = for b in s.talk { yield rows_of(b, s, wide, th) }
+    let base = flatten_span_groups(groups)
+    let thinking = s.busy && (len(s.talk) == 0 || s.talk[len(s.talk) - 1].mark != `` || s.talk[len(s.talk) - 1].kind == `you`)
+    let rows = thinking? base.push([plain(`   {spin(s.beat)} thinking`, th.quiet)]): base
+    let end = max([min([len(rows), tall]), len(rows) - s.scroll])
+    let from = max([0, end - tall])
+    return for i in 0..tall { yield from + i < end? rows[from + i]: [] }
+}
+
+fn code_rows(s: State, tall: int, th: Theme): Span[][] {
     let lines = s.code.split(`\n`)
     let from = max([0, len(lines) - tall])
     return for i in from..len(lines) {
         let n = `{s.above + i + 1}`
-        yield [plain(`{many(` `, 5 - len(n))}{n}  `, LINE), ...shine(lines[i])]
+        yield [plain(`{many(` `, 5 - len(n))}{n}  `, th.line), ...shine(lines[i], th)]
     }
 }
 
-fn file_rows(s: State): Span[][] {
-    if len(s.files) == 0 { return [[plain(`  Nothing changed yet`, QUIET)]] }
+fn file_rows(s: State, th: Theme): Span[][] {
+    if len(s.files) == 0 { return [[plain(`  Nothing changed yet`, th.quiet)]] }
     let mut sum = 0
     for f in s.files { sum += f.lines }
-    return [...(for f in s.files { yield [strong(`  + `, GREEN), plain(f.path, INK), plain(`  {f.lines}`, QUIET)] }), [], [plain(`  {len(s.files)} files, {sum} lines`, QUIET)]]
+    let list = for f in s.files { yield [strong(`  + `, th.green), plain(f.path, th.ink), plain(`  {f.lines}`, th.quiet)] }
+    return [...list, [], [plain(`  {len(s.files)} files, {sum} lines`, th.quiet)]]
 }
 
-fn output_rows(s: State, wide: int, tall: int): Span[][] {
-    if s.output == `` { return [[plain(`  Nothing ran yet`, QUIET)]] }
+fn output_rows(s: State, wide: int, tall: int, th: Theme): Span[][] {
+    if s.output == `` { return [[plain(`  Nothing ran yet`, th.quiet)]] }
+    let groups = for l in s.output.split(`\n`) { yield wrap(l, wide - 4) }
     let mut rows: text[] = []
-    for l in s.output.split(`\n`) { rows = [...rows, ...wrap(l, wide - 4)] }
+    for g in groups {
+        for item in g { rows = rows.push(item) }
+    }
     let from = max([1, len(rows) - tall + 1])
-    return [[strong(`  {rows[0]}`, AMBER)], ...(for i in from..len(rows) { yield [plain(`  {rows[i]}`, INK)] })]
+    return [[strong(`  {rows[0]}`, th.amber)], ...(for i in from..len(rows) { yield [plain(`  {rows[i]}`, th.ink)] })]
 }
 
-/// The slide-out on the right.
-fn panel(s: State, wide: int, tall: int): Span[][] {
-    let names = [`Files`, `Code`, `Output`]
-    let tabs = for i in 0..3 { yield i == s.tab? strong(` {names[i]} `, AMBER): plain(` {names[i]} `, QUIET) }
-    let head = [plain(` `, INK), ...tabs, plain(s.tab == 1? `  {s.path}`: ``, QUIET)]
-    let body = s.tab == 0? file_rows(s): s.tab == 1? code_rows(s, tall - 3): output_rows(s, wide, tall - 3)
+fn diff_rows(s: State, tall: int, th: Theme): Span[][] {
+    if s.diff == `` { return [[plain(`  No diff yet`, th.quiet)]] }
+    let lines = s.diff.split(`\n`)
+    let lim = min([len(lines), tall])
+    return for i in 0..lim {
+        let l = lines[i]
+        if l.starts_with(`@@`) { yield [strong(`  {l}`, th.violet)] } else if l.starts_with(`+`) { yield [plain(`  {l}`, th.green)] } else if l.starts_with(`-`) { yield [plain(`  {l}`, th.red)] } else { yield [plain(`  {l}`, th.quiet)] }
+    }
+}
+
+fn panel(s: State, wide: int, tall: int, th: Theme): Span[][] {
+    let names = [`Files`, `Code`, `Output`, `Diff`]
+    let tabs = for i in 0..4 { yield i == s.tab? strong(` {names[i]} `, th.amber): plain(` {names[i]} `, th.quiet) }
+    let head = [plain(` `, th.ink), ...tabs, plain(s.tab == 1? `  {s.path}`: ``, th.quiet)]
+    let body = s.tab == 0? file_rows(s, th): s.tab == 1? code_rows(s, tall - 3, th): s.tab == 2? output_rows(s, wide, tall - 3, th): diff_rows(s, tall - 3, th)
     return for i in 0..tall { yield i == 1? head: i > 2 && i - 3 < len(body)? body[i - 3]: [] }
 }
 
-fn status(s: State, wide: int): Span[] {
-    let state = s.waits != ``? strong(` ? waiting for you `, AMBER): s.busy? strong(` {spin(s.beat)} working {seconds(time.utc_now_ms() - s.since)} `, AMBER): strong(` ● ready `, GREEN)
-    let more = s.steps > 0? ` · {s.steps} steps`: ``
-    let last = !s.busy && s.took > 0? ` · {seconds(s.took)}`: ``
+fn status(s: State, wide: int, th: Theme): Span[] {
+    let state = s.waits != ``? strong(` ? waiting `, th.amber): s.busy? strong(` {spin(s.beat)} working {seconds(time.utc_now_ms() - s.since)} `, th.amber): strong(` ● ready `, th.green)
+    let pct = context_fill_pct(s.usage, s.context_window)
+    let cost = format_usd(s.usage.cost_usd)
+    let meter = ` · {s.mode} · ctx {pct}% · {cost}`
     let right = `{s.folder} · {s.model} `
-    let left = [state, plain(`{more}{last}`, QUIET)]
-    return [...fit(left, wide - count(right)), plain(right, QUIET)]
+    return [...fit([state, plain(meter, th.quiet)], wide - count(right)), plain(right, th.quiet)]
 }
 
-fn hints(s: State): Span[] {
-    let keys = s.busy?[[`esc`, `stop`], [`tab`, `panel`], [`pgup pgdn`, `scroll`], [`ctrl c`, `quit`]]: [[`enter`, `send`], [`tab`, `panel`], [`↑ ↓`, `earlier`], [`pgup pgdn`, `scroll`], [`ctrl c`, `quit`]]
-    let mut out: Span[] = [plain(` `, INK)]
-    for k in keys { out = out.push(strong(k[0], BLUE)).push(plain(` {k[1]}   `, QUIET)) }
+fn hints(s: State, th: Theme): Span[] {
+    let keys = s.busy?[[`esc`, `stop`], [`tab`, `panel`], [`pgup/dn`, `scroll`], [`^C`, `quit`]]: [[`enter`, `send`], [`tab`, `panel`], [`/help`, `cmds`], [`@file`, `mention`], [`^C`, `quit`]]
+    let mut out: Span[] = [plain(` `, th.ink)]
+    for k in keys { out = out.push(strong(k[0], th.blue)).push(plain(` {k[1]}   `, th.quiet)) }
     return out
 }
 
-/// The whole window. `glow` fades everything in from the dark.
+/// Render the full terminal window using DTCG theme tokens.
 export fn window(s: State, size: Size, glow: float): text[] {
+    let th = theme_by_name(s.theme)
     let wide = size.wide
-    let head = [strong(` TITAN`, VIOLET)]
-    let top = [head, ...box(s, wide)]
-    let tall = size.tall - len(top) - 2
+    let head = [strong(` TITAN`, th.violet), plain(`  [{s.session_id}]`, th.quiet)]
+    let top = [head, ...box(s, wide, th)]
+    let tall = max([4, size.tall - len(top) - 2])
     let side = div(wide * 9, 20)
     let shown = round(float(side) * s.slide)
-    let main = talk(s, s.open? wide - side: wide, tall)
-    let right = shown > 0? panel(s, side, tall): []
+    let main_col = talk(s, s.open? wide - side: wide, tall, th)
+    let right = shown > 0? panel(s, side, tall, th): []
     let body = for i in 0..tall {
-        if shown == 0 { yield paint(fit(main[i], wide), BACK, glow) } else {
-            yield paint(fit(main[i], wide - shown), BACK, glow) + paint([plain(`▏`, LINE), ...fit(right[i], shown - 1)], RAISED, glow)
+        if shown == 0 { yield paint(fit(main_col[i], wide), th.back, glow) } else {
+            yield paint(fit(main_col[i], wide - shown), th.back, glow) + paint([plain(`▏`, th.line), ...fit(right[i], shown - 1)], th.raised, glow)
         }
     }
-    let upper = for r in top { yield paint(fit(r, wide), BACK, glow) }
-    return [...upper, ...body, paint(fit(status(s, wide), wide), RAISED, glow), paint(fit(hints(s), wide), BACK, glow)]
+    let upper = for r in top { yield paint(fit(r, wide), th.back, glow) }
+    return [...upper, ...body, paint(fit(status(s, wide, th), wide), th.raised, glow), paint(fit(hints(s, th), wide), th.back, glow)]
 }
 
 let NAME: text[] = [
@@ -195,23 +253,22 @@ let NAME: text[] = [
     `   ╚═╝   ╚═╝   ╚═╝   ╚═╝  ╚═╝╚═╝  ╚═══╝    ╚═════╝╚══════╝╚═╝`,
 ]
 
-/// The name, row by row, each a little further from violet to amber.
-fn name_row(i: int, shown: int): Span[] {
+fn name_row(i: int, shown: int, th: Theme): Span[] {
     let ch = NAME[i].chars()
     return for c in 0..len(ch) {
         let u = float(c) / 61.0
-        yield plain(c < shown? ch[c]: ` `, toward(VIOLET, AMBER, u * 0.85 + float(i) * 0.03))
+        yield plain(c < shown? ch[c]: ` `, toward(th.violet, th.amber, u * 0.85 + float(i) * 0.03))
     }
 }
 
-fn centred(line: Span[], wide: int): Span[] { return fit([plain(many(` `, div(wide - width(line), 2)), INK), ...line], wide) }
+fn centred(line: Span[], wide: int, th: Theme): Span[] { return fit([plain(many(` `, div(wide - width(line), 2)), th.ink), ...line], wide) }
 
-/// Loading, then the name. `u` runs from 0 to 1 while loading, `v` from 0 to 1 while the name appears.
 export fn splash(size: Size, step: text, u: float, v: float, glow: float): text[] {
+    let th = dark_theme()
     let mid = div(size.tall, 2) - 5
     return for r in 0..size.tall {
         let i = r - mid
         let full = round(u * 24.0)
-        if v == 0.0 && i == 4 { yield paint(centred([plain(many(`━`, full), VIOLET), plain(many(`━`, 24 - full), LINE)], size.wide), BACK, glow) } else if v == 0.0 && i == 6 { yield paint(centred([plain(step, QUIET)], size.wide), BACK, glow) } else if v > 0.0 && i >= 0 && i < 6 { yield paint(centred(name_row(i, round(v * 61.0)), size.wide), BACK, glow) } else if v > 0.0 && i == 8 { yield paint(centred([plain(`made with PRPL`, toward(BACK, QUIET, max([0.0, min([1.0, v * 3.0 - 2.0])])))], size.wide), BACK, glow) } else { yield paint(fit([], size.wide), BACK, glow) }
+        if v == 0.0 && i == 4 { yield paint(centred([plain(many(`━`, full), th.violet), plain(many(`━`, 24 - full), th.line)], size.wide, th), th.back, glow) } else if v == 0.0 && i == 6 { yield paint(centred([plain(step, th.quiet)], size.wide, th), th.back, glow) } else if v > 0.0 && i >= 0 && i < 6 { yield paint(centred(name_row(i, round(v * 61.0), th), size.wide, th), th.back, glow) } else if v > 0.0 && i == 8 { yield paint(centred([plain(`made with PRPL`, toward(th.back, th.quiet, max([0.0, min([1.0, v * 3.0 - 2.0])])))], size.wide, th), th.back, glow) } else { yield paint(fit([], size.wide), th.back, glow) }
     }
 }

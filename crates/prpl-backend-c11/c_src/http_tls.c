@@ -16,8 +16,11 @@ enum {
     PRPL_SSL_VERIFY_PEER = 1,
     PRPL_SSL_FILETYPE_PEM = 1,
     PRPL_SSL_CTRL_SET_TLSEXT_HOSTNAME = 55,
+    PRPL_SSL_CTRL_SET_GROUPS_LIST = 92,
     PRPL_SSL_CTRL_SET_MIN_PROTO_VERSION = 123,
+    PRPL_SSL_CTRL_GET_NEGOTIATED_GROUP = 134,
     PRPL_TLS1_2_VERSION = 0x0303,
+    PRPL_TLS1_3_VERSION = 0x0304,
     PRPL_TLS_TMP_MODE = 0600,
     PRPL_TLS_SHRED_BUF = 4096,
     PRPL_TLS_EXEC_FAIL = 127
@@ -42,6 +45,7 @@ typedef int (*prpl_ssl_read_fn)(void *, void *, int);
 typedef int (*prpl_ssl_write_fn)(void *, const void *, int);
 typedef int (*prpl_ssl_err_fn)(const void *, int);
 typedef int (*prpl_ssl_get_fd_fn)(const void *);
+typedef const char *(*prpl_ssl_group_name_fn)(void *, int);
 
 typedef struct {
     bool tried;
@@ -71,10 +75,13 @@ typedef struct {
     prpl_ssl_write_fn ssl_write;
     prpl_ssl_err_fn ssl_get_error;
     prpl_ssl_get_fd_fn ssl_get_fd;
+    prpl_ssl_group_name_fn ssl_group_to_name;
 } prpl_tls_api;
 
 static prpl_tls_api g_prpl_tls = {0};
 static pthread_mutex_t g_prpl_tls_mu = PTHREAD_MUTEX_INITIALIZER;
+static bool g_prpl_tls_pqc_groups_active = false;
+static char g_prpl_tls_last_group[64] = {0};
 
 #if defined(PRPL_TLS_STATIC_OPENSSL)
 extern void *TLS_client_method(void);
@@ -161,6 +168,7 @@ static bool prpl_tls_load_syms(void *h) {
     *(void **)&g_prpl_tls.ssl_write = prpl_tls_sym(h, "SSL_write");
     *(void **)&g_prpl_tls.ssl_get_error = prpl_tls_sym(h, "SSL_get_error");
     *(void **)&g_prpl_tls.ssl_get_fd = prpl_tls_sym(h, "SSL_get_fd");
+    *(void **)&g_prpl_tls.ssl_group_to_name = prpl_tls_sym(h, "SSL_group_to_name");
     return g_prpl_tls.client_method && g_prpl_tls.server_method && g_prpl_tls.ctx_new &&
            g_prpl_tls.ctx_free && g_prpl_tls.ctx_default_paths && g_prpl_tls.ctx_set_verify &&
            g_prpl_tls.ssl_new && g_prpl_tls.ssl_free && g_prpl_tls.ssl_set_fd &&
@@ -210,11 +218,40 @@ static bool prpl_tls_peer(void *ssl, const char *host) {
            g_prpl_tls.ssl_set1_host(ssl, host) == 1;
 }
 
-static bool prpl_tls_enforce_min_proto(void *ctx) {
+static bool prpl_tls_configure_pqc_groups(void *ctx, bool cnsa2) {
     if (!g_prpl_tls.ctx_ctrl)
         return false;
-    return g_prpl_tls.ctx_ctrl(ctx, PRPL_SSL_CTRL_SET_MIN_PROTO_VERSION, PRPL_TLS1_2_VERSION,
-                               NULL) == 1;
+    long min_ver = cnsa2 ? PRPL_TLS1_3_VERSION : PRPL_TLS1_2_VERSION;
+    if (g_prpl_tls.ctx_ctrl(ctx, PRPL_SSL_CTRL_SET_MIN_PROTO_VERSION, min_ver, NULL) != 1)
+        return false;
+    const char *pqc_list =
+        cnsa2 ? "MLKEM1024:SecP384r1MLKEM1024"
+              : "X25519MLKEM768:SecP256r1MLKEM768:SecP384r1MLKEM1024:MLKEM1024:X25519:P-384:P-256";
+    if (g_prpl_tls.ctx_ctrl(ctx, PRPL_SSL_CTRL_SET_GROUPS_LIST, 0, (void *)pqc_list) == 1) {
+        g_prpl_tls_pqc_groups_active = true;
+        return true;
+    }
+    g_prpl_tls_pqc_groups_active = false;
+    const char *fallback = cnsa2 ? "P-384" : "X25519:P-384:P-256";
+    (void)g_prpl_tls.ctx_ctrl(ctx, PRPL_SSL_CTRL_SET_GROUPS_LIST, 0, (void *)fallback);
+    return true;
+}
+
+static void prpl_tls_record_negotiated_group(void *ssl) {
+    g_prpl_tls_last_group[0] = '\0';
+    if (!ssl || !g_prpl_tls.ssl_ctrl)
+        return;
+    long nid = g_prpl_tls.ssl_ctrl(ssl, PRPL_SSL_CTRL_GET_NEGOTIATED_GROUP, 0, NULL);
+    if (nid > 0 && g_prpl_tls.ssl_group_to_name) {
+        const char *name = g_prpl_tls.ssl_group_to_name(ssl, (int)nid);
+        if (name && name[0]) {
+            snprintf(g_prpl_tls_last_group, sizeof(g_prpl_tls_last_group), "%s", name);
+        }
+    }
+}
+
+static bool prpl_tls_enforce_min_proto(void *ctx) {
+    return prpl_tls_configure_pqc_groups(ctx, false);
 }
 
 static bool prpl_tls_client_open(int fd, const char *host, const char *bundle, void **ssl_out,
@@ -247,6 +284,7 @@ static bool prpl_tls_client_open(int fd, const char *host, const char *bundle, v
         g_prpl_tls.ctx_free(ctx);
         return false;
     }
+    prpl_tls_record_negotiated_group(ssl);
     *ssl_out = ssl;
     *ctx_out = ctx;
     return true;
@@ -348,8 +386,9 @@ static const char *prpl_tls_resolve_pem(prpl_val_t opts, const char *path_key, c
     return NULL;
 }
 
-static bool prpl_tls_load_ctx_files(void *ctx, const char *cert_file, const char *key_file) {
-    if (!ctx || !prpl_tls_enforce_min_proto(ctx) ||
+static bool prpl_tls_load_ctx_files(void *ctx, const char *cert_file, const char *key_file,
+                                    bool cnsa2) {
+    if (!ctx || !prpl_tls_configure_pqc_groups(ctx, cnsa2) ||
         g_prpl_tls.ctx_use_cert_chain(ctx, cert_file) != 1)
         return false;
     if (g_prpl_tls.ctx_use_privkey(ctx, key_file, PRPL_SSL_FILETYPE_PEM) != 1)
@@ -366,8 +405,10 @@ static void *prpl_tls_make_server_ctx(prpl_val_t opts) {
         prpl_tls_resolve_pem(opts, "cert_path", "cert_pem", tmp_cert, sizeof(tmp_cert));
     const char *key_file =
         prpl_tls_resolve_pem(opts, "key_path", "key_pem", tmp_key, sizeof(tmp_key));
+    prpl_val_t prof = pv_rec_get_field(opts, "crypto_profile");
+    bool cnsa2 = prof.tag == PV_TEXT && prof.as.s && strcmp(prof.as.s, "pqc-cnsa2") == 0;
     void *ctx = (cert_file && key_file) ? g_prpl_tls.ctx_new(g_prpl_tls.server_method()) : NULL;
-    bool ok = ctx && prpl_tls_load_ctx_files(ctx, cert_file, key_file);
+    bool ok = ctx && prpl_tls_load_ctx_files(ctx, cert_file, key_file, cnsa2);
     prpl_tls_shred_unlink(tmp_cert);
     prpl_tls_shred_unlink(tmp_key);
     if (!ok && ctx) {
@@ -464,6 +505,7 @@ static bool prpl_tls_handle_conn(void *ctx, int cfd, prpl_val_t handler) {
         close(cfd);
         return false;
     }
+    prpl_tls_record_negotiated_group(ssl);
     bool dispatched = false;
     char *buf = malloc(65536u);
     size_t len = 0;

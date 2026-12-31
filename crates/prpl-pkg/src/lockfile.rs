@@ -175,6 +175,16 @@ pub struct LockedPackage {
     pub deps: Vec<String>,
 }
 
+impl LockedPackage {
+    /// Return `true` when this locked package carries a `prpl-release-v3` post-quantum provenance.
+    #[must_use]
+    pub fn is_pqc_provenance(&self) -> bool {
+        self.provenance
+            .as_deref()
+            .is_some_and(|p| p.starts_with("prpl-release-v3:"))
+    }
+}
+
 /// Structured diff emitted by `prpl lock` and `prpl lock --upgrade`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LockDiff {

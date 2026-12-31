@@ -342,12 +342,26 @@ pub const PQC_NAMES: &[&str] = &[
     "mlkem768_keygen",
     "mlkem768_encaps",
     "mlkem768_decaps",
+    "mlkem1024_keygen",
+    "mlkem1024_encaps",
+    "mlkem1024_decaps",
     "mldsa65_keygen",
     "mldsa65_sign",
     "mldsa65_verify",
+    "mldsa87_keygen",
+    "mldsa87_sign",
+    "mldsa87_verify",
     "slh_dsa_keygen",
     "slh_dsa_sign",
     "slh_dsa_verify",
+    "slh_dsa_256f_keygen",
+    "slh_dsa_256f_sign",
+    "slh_dsa_256f_verify",
+    "lms_sha256_192_verify",
+    "x25519_mlkem768_keygen",
+    "x25519_mlkem768_encaps",
+    "x25519_mlkem768_decaps",
+    "p384_mlkem1024_combine",
 ];
 
 /// Canonical catalog entries for `std/pqc`.
@@ -388,19 +402,49 @@ pub const PQC_MEMBERS: &[StdMemberSpec] = &[
         "Decapsulate an ML-KEM-768 ciphertext with implicit rejection, returning the 32-byte shared secret hex.",
     ),
     std_m(
+        "mlkem1024_keygen",
+        "pqc.mlkem1024_keygen(d_hex: text, z_hex: text): record or ValidationError",
+        "Generate a deterministic FIPS 203 CNSA 2.0 ML-KEM-1024 keypair `{ ek, dk }` from two 32-byte hex seeds.",
+    ),
+    std_m(
+        "mlkem1024_encaps",
+        "pqc.mlkem1024_encaps(ek_hex: text, m_hex: text): record or ValidationError",
+        "Encapsulate a 32-byte seed `m_hex` under ML-KEM-1024 `ek_hex`, returning `{ ct, ss }`.",
+    ),
+    std_m(
+        "mlkem1024_decaps",
+        "pqc.mlkem1024_decaps(dk_hex: text, ct_hex: text): text or ValidationError",
+        "Decapsulate an ML-KEM-1024 ciphertext with implicit rejection, returning the 32-byte shared secret hex.",
+    ),
+    std_m(
         "mldsa65_keygen",
         "pqc.mldsa65_keygen(seed_hex: text): record or ValidationError",
         "Generate a deterministic FIPS 204 ML-DSA-65 keypair `{ pk, sk }` from a 32-byte hex seed.",
     ),
     std_m(
         "mldsa65_sign",
-        "pqc.mldsa65_sign(sk_hex: text, msg: text): text or ValidationError",
-        "Sign UTF-8 text with a FIPS 204 ML-DSA-65 secret key and return the lowercase hex signature.",
+        "pqc.mldsa65_sign(sk_hex: text, msg: text, ctx?: text): text or ValidationError",
+        "Sign UTF-8 text with a FIPS 204 ML-DSA-65 secret key and optional context string.",
     ),
     std_m(
         "mldsa65_verify",
-        "pqc.mldsa65_verify(pk_hex: text, msg: text, sig_hex: text): bool or ValidationError",
-        "Verify a FIPS 204 ML-DSA-65 signature over UTF-8 text.",
+        "pqc.mldsa65_verify(pk_hex: text, msg: text, sig_hex: text, ctx?: text): bool or ValidationError",
+        "Verify a FIPS 204 ML-DSA-65 signature over UTF-8 text with optional context string.",
+    ),
+    std_m(
+        "mldsa87_keygen",
+        "pqc.mldsa87_keygen(seed_hex: text): record or ValidationError",
+        "Generate a deterministic FIPS 204 CNSA 2.0 ML-DSA-87 keypair `{ pk, sk }` from a 32-byte hex seed.",
+    ),
+    std_m(
+        "mldsa87_sign",
+        "pqc.mldsa87_sign(sk_hex: text, msg: text, ctx?: text): text or ValidationError",
+        "Sign UTF-8 text with a FIPS 204 ML-DSA-87 secret key and optional context string.",
+    ),
+    std_m(
+        "mldsa87_verify",
+        "pqc.mldsa87_verify(pk_hex: text, msg: text, sig_hex: text, ctx?: text): bool or ValidationError",
+        "Verify a FIPS 204 ML-DSA-87 signature over UTF-8 text with optional context string.",
     ),
     std_m(
         "slh_dsa_keygen",
@@ -416,5 +460,45 @@ pub const PQC_MEMBERS: &[StdMemberSpec] = &[
         "slh_dsa_verify",
         "pqc.slh_dsa_verify(pk_hex: text, msg: text, sig_hex: text): bool or ValidationError",
         "Verify a FIPS 205 SLH-DSA-SHAKE-128f signature over UTF-8 text.",
+    ),
+    std_m(
+        "slh_dsa_256f_keygen",
+        "pqc.slh_dsa_256f_keygen(sk_seed_hex: text, sk_prf_hex: text, pk_seed_hex: text): record or ValidationError",
+        "Generate a deterministic FIPS 205 CNSA 2.0 SLH-DSA-SHAKE-256f keypair `{ pk, sk }` from three 32-byte hex seeds.",
+    ),
+    std_m(
+        "slh_dsa_256f_sign",
+        "pqc.slh_dsa_256f_sign(sk_hex: text, msg: text): text or ValidationError",
+        "Sign UTF-8 text with a FIPS 205 SLH-DSA-SHAKE-256f secret key and return the lowercase hex signature.",
+    ),
+    std_m(
+        "slh_dsa_256f_verify",
+        "pqc.slh_dsa_256f_verify(pk_hex: text, msg: text, sig_hex: text): bool or ValidationError",
+        "Verify a FIPS 205 SLH-DSA-SHAKE-256f signature over UTF-8 text.",
+    ),
+    std_m(
+        "lms_sha256_192_verify",
+        "pqc.lms_sha256_192_verify(pk_hex: text, msg: text, sig_hex: text): bool or ValidationError",
+        "Verify a NIST SP 800-208 single-tree LMS-SHA256/192 signature over UTF-8 text.",
+    ),
+    std_m(
+        "x25519_mlkem768_keygen",
+        "pqc.x25519_mlkem768_keygen(d_hex: text, z_hex: text, x_sk_hex: text): record or ValidationError",
+        "Generate a deterministic SP 800-227 X25519MLKEM768 hybrid KEM keypair `{ ek, dk }`.",
+    ),
+    std_m(
+        "x25519_mlkem768_encaps",
+        "pqc.x25519_mlkem768_encaps(ek_hex: text, m_hex: text, eph_sk_hex: text): record or ValidationError",
+        "Encapsulate under SP 800-227 X25519MLKEM768 with domain-separated SHA3-256 combiner.",
+    ),
+    std_m(
+        "x25519_mlkem768_decaps",
+        "pqc.x25519_mlkem768_decaps(dk_hex: text, ct_hex: text): text or ValidationError",
+        "Decapsulate an SP 800-227 X25519MLKEM768 hybrid ciphertext, returning the 32-byte shared secret hex.",
+    ),
+    std_m(
+        "p384_mlkem1024_combine",
+        "pqc.p384_mlkem1024_combine(ss_pq_hex: text, ss_p384_hex: text, ct_pq_hex: text, ct_p384_hex: text, pk_p384_hex: text): text or ValidationError",
+        "Combine ML-KEM-1024 and P-384 shared secrets using the SP 800-227 domain-separated SHA3-256 combiner.",
     ),
 ];

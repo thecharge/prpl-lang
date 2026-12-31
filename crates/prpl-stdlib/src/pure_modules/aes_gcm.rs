@@ -100,6 +100,7 @@ fn sub_shift(s: &mut [u8; 16]) {
         t[0], t[5], t[10], t[15], t[4], t[9], t[14], t[3], t[8], t[13], t[2], t[7], t[12], t[1],
         t[6], t[11],
     ];
+    zeroize_slice(&mut t);
 }
 
 fn mix_columns(s: &mut [u8; 16]) {
@@ -151,18 +152,22 @@ fn gctr(rk: &[[u8; 16]; 15], icb: &[u8; 16], input: &[u8]) -> Vec<u8> {
     let mut cb = *icb;
     let mut out = Vec::with_capacity(input.len());
     for chunk in input.chunks(16) {
-        let ks = aes256_encrypt_block(rk, &cb);
+        let mut ks = aes256_encrypt_block(rk, &cb);
         for (i, &b) in chunk.iter().enumerate() {
             out.push(b ^ ks[i]);
         }
+        zeroize_slice(&mut ks);
         let ctr = u32::from_be_bytes([cb[12], cb[13], cb[14], cb[15]]).wrapping_add(1);
         cb[12..16].copy_from_slice(&ctr.to_be_bytes());
     }
+    zeroize_slice(&mut cb);
     out
 }
 
 fn compute_tag(rk: &[[u8; 16]; 15], nonce: &[u8; 12], aad: &[u8], ct: &[u8]) -> [u8; 16] {
-    let h = u128::from_be_bytes(aes256_encrypt_block(rk, &[0u8; 16]));
+    let mut h_blk = aes256_encrypt_block(rk, &[0u8; 16]);
+    let h = u128::from_be_bytes(h_blk);
+    zeroize_slice(&mut h_blk);
     let mut y = 0u128;
     ghash_update(h, &mut y, aad);
     ghash_update(h, &mut y, ct);
@@ -170,10 +175,14 @@ fn compute_tag(rk: &[[u8; 16]; 15], nonce: &[u8; 12], aad: &[u8], ct: &[u8]) -> 
     lengths[0..8].copy_from_slice(&((aad.len() as u64) * 8).to_be_bytes());
     lengths[8..16].copy_from_slice(&((ct.len() as u64) * 8).to_be_bytes());
     y = gf128_mul(y ^ u128::from_be_bytes(lengths), h);
+    zeroize_slice(&mut lengths);
     let mut j0 = [0u8; 16];
     j0[..12].copy_from_slice(nonce);
     j0[15] = 1;
-    let s = u128::from_be_bytes(aes256_encrypt_block(rk, &j0));
+    let mut s_blk = aes256_encrypt_block(rk, &j0);
+    let s = u128::from_be_bytes(s_blk);
+    zeroize_slice(&mut j0);
+    zeroize_slice(&mut s_blk);
     (y ^ s).to_be_bytes()
 }
 
@@ -190,6 +199,7 @@ pub fn aes256_gcm_encrypt(
     icb[15] = 2;
     let mut ct = gctr(&rk, &icb, plaintext);
     let tag = compute_tag(&rk, nonce, aad, &ct);
+    zeroize_slice(&mut icb);
     zeroize_round_keys(&mut rk);
     ct.extend_from_slice(&tag);
     ct
@@ -207,8 +217,10 @@ pub fn aes256_gcm_decrypt(
     }
     let mut rk = expand_key_256(key);
     let (ct, tag) = sealed.split_at(sealed.len() - 16);
-    let expected = compute_tag(&rk, nonce, aad, ct);
-    if !constant_time_eq(tag, &expected) {
+    let mut expected = compute_tag(&rk, nonce, aad, ct);
+    let ok = constant_time_eq(tag, &expected);
+    zeroize_slice(&mut expected);
+    if !ok {
         zeroize_round_keys(&mut rk);
         return Err(prpl_diag::native::CRYPTO_AUTH_FAILED);
     }
@@ -216,6 +228,7 @@ pub fn aes256_gcm_decrypt(
     icb[..12].copy_from_slice(nonce);
     icb[15] = 2;
     let pt = gctr(&rk, &icb, ct);
+    zeroize_slice(&mut icb);
     zeroize_round_keys(&mut rk);
     Ok(pt)
 }

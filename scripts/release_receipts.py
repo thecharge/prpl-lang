@@ -18,6 +18,7 @@ CACHE = ROOT / "target" / "qualification"
 TRUST = Path.home() / ".local/state/prpl/qualification"
 PREPUSH_SEAL_PURPOSE = "local-qualification-seal"
 RECEIPT_AUTH_PURPOSE = "release-gate-receipt-v1"
+RECEIPT_AUTH_PURPOSE_V3 = "prpl-release-v3"
 PREPUSH_SEAL_NAME = "prepush-seal.json"
 DEFAULT_RECEIPTS_REL = Path("target") / "delivery" / "release-receipts.jsonl"
 EMPTY_EVIDENCE_ROOT = hashlib.sha256(b"").hexdigest()
@@ -113,6 +114,42 @@ def _resolve_pinned_pubkey(pinned_pubkey_pem: bytes | None) -> bytes | None:
     return None
 
 
+def _mldsa87_sign_with_prpl(message: bytes, sk_hex: str, prpl_bin: str | None = None) -> str:
+    bin_path = prpl_bin or str(ROOT / "target" / "debug" / "prpl")
+    if not Path(bin_path).is_file():
+        bin_path = str(ROOT / "target" / "release" / "prpl")
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "sign.prpl"
+        msg_hex = message.hex()
+        src.write_text(
+            f'use `std/pqc`\nlet s = pqc.mldsa87_sign(`{sk_hex}`, `{msg_hex}`, `prpl-release-v3`) or ``\nprint(s)\n',
+            encoding="utf-8",
+        )
+        proc = subprocess.run([bin_path, "run", "--vm", str(src)], check=True, capture_output=True, text=True)
+        return proc.stdout.strip().lower()
+
+
+def _mldsa87_verify_with_prpl(
+    message: bytes, signature_hex: str, pk_hex: str, prpl_bin: str | None = None
+) -> bool:
+    if len(signature_hex) != 4627 * 2 or len(pk_hex) != 2592 * 2:
+        return False
+    bin_path = prpl_bin or str(ROOT / "target" / "debug" / "prpl")
+    if not Path(bin_path).is_file():
+        bin_path = str(ROOT / "target" / "release" / "prpl")
+    if not Path(bin_path).is_file():
+        return False
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "verify.prpl"
+        msg_hex = message.hex()
+        src.write_text(
+            f'use `std/pqc`\nlet ok = pqc.mldsa87_verify(`{pk_hex}`, `{msg_hex}`, `{signature_hex}`, `prpl-release-v3`) or false\nprint(ok)\n',
+            encoding="utf-8",
+        )
+        proc = subprocess.run([bin_path, "run", "--vm", str(src)], capture_output=True, text=True)
+        return proc.returncode == 0 and proc.stdout.strip().lower() == "true"
+
+
 def sign_gate_receipt(
     receipt: dict,
     *,
@@ -120,6 +157,9 @@ def sign_gate_receipt(
     key: bytes | None = None,
     private_key_pem: bytes | None = None,
     pubkey_pem: bytes | None = None,
+    pqc_sk_hex: str | None = None,
+    pqc_pk_hex: str | None = None,
+    pqc_sign_fn=None,
 ) -> dict:
     body = _receipt_body_for_auth(receipt)
     signed = dict(body)
@@ -136,6 +176,29 @@ def sign_gate_receipt(
             "algorithm": "ed25519",
             "pubkey_sha256": hashlib.sha256(pubkey_pem).hexdigest(),
             "signature": sig,
+        }
+        return signed
+    if auth_mode == "portable-pqc":
+        if private_key_pem is None or pubkey_pem is None or not pqc_pk_hex:
+            raise ValueError("Portable PQC dual signing requires Ed25519 PEMs and pqc_pk_hex")
+        payload = encode([RECEIPT_AUTH_PURPOSE_V3, body])
+        ed_sig = _ed25519_sign(payload, private_key_pem)
+        if pqc_sign_fn is not None:
+            pq_sig = str(pqc_sign_fn(payload)).strip().lower()
+        elif pqc_sk_hex:
+            pq_sig = _mldsa87_sign_with_prpl(payload, pqc_sk_hex)
+        else:
+            raise ValueError("Portable PQC dual signing requires pqc_sk_hex or pqc_sign_fn")
+        signed["auth"] = {
+            "mode": "portable-pqc",
+            "format_version": RECEIPT_AUTH_PURPOSE_V3,
+            "algorithm": "ed25519+mldsa87",
+            "pubkey_sha256": hashlib.sha256(pubkey_pem).hexdigest(),
+            "signature": ed_sig,
+            "pqc_algorithm": "ml-dsa-87",
+            "pqc_pubkey_sha256": hashlib.sha256(pqc_pk_hex.strip().lower().encode("ascii")).hexdigest(),
+            "pqc_public_key": pqc_pk_hex.strip().lower(),
+            "pqc_signature": pq_sig,
         }
         return signed
     raise ValueError(f"Unsupported receipt auth_mode: {auth_mode}")
@@ -168,12 +231,50 @@ def _verify_portable_ed25519(auth: dict, body: dict, pinned_pubkey_pem: bytes | 
     return True, ""
 
 
+def _verify_pqc_half(
+    auth: dict, payload: bytes, pinned_pqc_pubkey_hex: str | None, pqc_verify_fn
+) -> tuple[bool, str]:
+    pq_pk = str(auth.get("pqc_public_key") or "").strip().lower()
+    pq_sig = str(auth.get("pqc_signature") or "").strip().lower()
+    if not pq_pk or not pq_sig:
+        return False, "missing ML-DSA-87 public key or signature in dual-sig"
+    if pinned_pqc_pubkey_hex is not None and pq_pk != pinned_pqc_pubkey_hex.strip().lower():
+        return False, "ML-DSA-87 public key does not match pinned PQC key"
+    if str(auth.get("pqc_pubkey_sha256") or "").strip().lower() != hashlib.sha256(pq_pk.encode("ascii")).hexdigest():
+        return False, "ML-DSA-87 pqc_pubkey_sha256 mismatch"
+    verifier = pqc_verify_fn or _mldsa87_verify_with_prpl
+    if not bool(verifier(payload, pq_sig, pq_pk)):
+        return False, "ML-DSA-87 signature verification failed in dual-sig"
+    return True, ""
+
+
+def _verify_portable_pqc(
+    auth: dict,
+    body: dict,
+    pinned_pubkey_pem: bytes | None,
+    pinned_pqc_pubkey_hex: str | None = None,
+    pqc_verify_fn=None,
+) -> tuple[bool, str]:
+    pub = _resolve_pinned_pubkey(pinned_pubkey_pem)
+    if pub is None:
+        return False, "missing pinned ed25519 public key"
+    if str(auth.get("pubkey_sha256") or "").strip().lower() != hashlib.sha256(pub).hexdigest():
+        return False, "ed25519 pubkey_sha256 does not match pinned key"
+    payload = encode([RECEIPT_AUTH_PURPOSE_V3, body])
+    ed_sig = str(auth.get("signature") or "").strip().lower()
+    if not _ed25519_verify(payload, ed_sig, pub):
+        return False, "ed25519 signature verification failed in dual-sig"
+    return _verify_pqc_half(auth, payload, pinned_pqc_pubkey_hex, pqc_verify_fn)
+
+
 def verify_gate_receipt_auth(
     receipt: dict,
     *,
     auth_mode: str | None = None,
     key: bytes | None = None,
     pinned_pubkey_pem: bytes | None = None,
+    pinned_pqc_pubkey_hex: str | None = None,
+    pqc_verify_fn=None,
 ) -> tuple[bool, str]:
     auth = receipt.get("auth")
     if not isinstance(auth, dict):
@@ -187,6 +288,8 @@ def verify_gate_receipt_auth(
         return _verify_local_hmac(auth, body, key)
     if mode == "portable" and alg == "ed25519":
         return _verify_portable_ed25519(auth, body, pinned_pubkey_pem)
+    if mode == "portable-pqc" and alg == "ed25519+mldsa87":
+        return _verify_portable_pqc(auth, body, pinned_pubkey_pem, pinned_pqc_pubkey_hex, pqc_verify_fn)
     return False, f"unsupported receipt auth mode/algorithm '{mode}/{alg}'"
 
 

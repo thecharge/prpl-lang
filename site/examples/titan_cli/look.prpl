@@ -1,16 +1,108 @@
-// Colours and pieces of text. Nothing else in the app writes a colour code.
+// PRPL Design System DTCG tokens and styled text primitives.
+use `std/json`
+use `std/map`
 use `std/text`
 
-export let BACK: int = 0x14121b
-export let RAISED: int = 0x1d1a27
-export let LINE: int = 0x3b3650
-export let INK: int = 0xf3f1f8
-export let QUIET: int = 0x918aa6
+/// Dark palette mapped directly from `assets/ui/tokens.json` (DTCG 2025.10).
+export let BACK: int = 0x242424
+export let RAISED: int = 0x2b2b2b
+export let PANEL: int = 0x333333
+export let LINE: int = 0x666666
+export let INK: int = 0xf3f5f6
+export let HIGHLIGHT: int = 0xffffff
+export let QUIET: int = 0xb9babb
 export let AMBER: int = 0xf8bb5c
 export let BLUE: int = 0x97c4cf
-export let GREEN: int = 0x8fd4a4
+export let GREEN: int = 0x8caeaf
 export let RED: int = 0xee8f7d
-export let VIOLET: int = 0xb7a3f0
+export let VIOLET: int = 0xa79bc8
+
+/// Resolved theme palette supporting dark, light, and custom DTCG overrides.
+export type Theme = {
+    name: text, back: int, raised: int, panel: int, line: int,
+    ink: int, highlight: int, quiet: int, amber: int, blue: int, green: int, red: int, violet: int,
+}
+
+export fn dark_theme(): Theme {
+    return {
+        name: `dark`, back: BACK, raised: RAISED, panel: PANEL, line: LINE,
+        ink: INK, highlight: HIGHLIGHT, quiet: QUIET, amber: AMBER, blue: BLUE, green: GREEN, red: RED, violet: VIOLET,
+    }
+}
+
+export fn light_theme(): Theme {
+    return {
+        name: `light`, back: 0xf6f5f3, raised: 0xfaf9f7, panel: 0xf6f5f3, line: 0xc7c5c1,
+        ink: 0x242424, highlight: 0x000000, quiet: 0x5e5e5e, amber: 0x8a5205, blue: 0x1e5a6b, green: 0x255d5f, red: 0xa42f20, violet: 0x52427c,
+    }
+}
+
+export fn theme_by_name(name: text): Theme {
+    return name == `light`? light_theme(): dark_theme()
+}
+
+fn hex_digit(ch: text): int {
+    if ch >= `0` && ch <= `9` { return int(ch) or 0 }
+    let low = text.lower(ch)
+    if low == `a` { return 10 }
+    if low == `b` { return 11 }
+    if low == `c` { return 12 }
+    if low == `d` { return 13 }
+    if low == `e` { return 14 }
+    if low == `f` { return 15 }
+    return -1
+}
+
+/// Parse a `#RRGGBB` hex color string into a 24-bit integer.
+export fn parse_hex_color(raw: text, fallback: int): int {
+    let clean = raw.trim().starts_with(`#`)? raw.trim().slice(1, len(raw.trim())): raw.trim()
+    let ch = clean.chars()
+    if len(ch) != 6 { return fallback }
+    let mut val = 0
+    for c in ch {
+        let d = hex_digit(c)
+        if d < 0 { return fallback }
+        val = (val << 4) | d
+    }
+    return val
+}
+
+fn token_hex(tokens: any, group: text, key: text, mode: text, fallback: int): int {
+    let grp = map.get(tokens, group)
+    if grp == null { return fallback }
+    let item = map.get(grp, key)
+    if item == null { return fallback }
+    let entry = map.get(item, mode)
+    if entry == null { return fallback }
+    let val = map.get(entry, `$value`)
+    if val == null { return fallback }
+    let hex = map.get(val, `hex`)
+    return hex == null? fallback: parse_hex_color(`{hex}`, fallback)
+}
+
+/// Load a DTCG `tokens.json` payload into a `Theme`.
+export fn theme_from_dtcg(raw_json: text, mode: text): Theme {
+    let base = theme_by_name(mode)
+    let doc = json.decode(raw_json) or return base
+    let colors = map.get(doc, `color`)
+    if colors == null { return base }
+    let m = mode == `light`? `light`: `dark`
+    return {
+        name: m,
+        back: token_hex(doc, `color`, `paper`, m, base.back),
+        raised: token_hex(doc, `color`, `surface`, m, base.raised),
+        panel: token_hex(doc, `color`, `surface`, m == `dark`? `panel`: `light`, base.panel),
+        line: token_hex(doc, `color`, `border`, m, base.line),
+        ink: token_hex(doc, `color`, `text`, m, base.ink),
+        highlight: token_hex(doc, `color`, `text`, m == `dark`? `dark_high`: `light_high`, base.highlight),
+        quiet: token_hex(doc, `color`, `text`, m == `dark`? `dark_muted`: `light_muted`, base.quiet),
+        amber: token_hex(doc, `color`, `accent`, m, base.amber),
+        blue: token_hex(doc, `color`, `blue`, m, base.blue),
+        green: token_hex(doc, `color`, `sage`, m, base.green),
+        red: token_hex(doc, `color`, `red`, m, base.red),
+        violet: token_hex(doc, `color`, `violet`, m, base.violet),
+    }
+}
 
 /// A piece of a line in one colour.
 export type Span = { words: text, tint: int, strong: bool }
@@ -41,41 +133,57 @@ export fn width(line: Span[]): int {
 /// Exactly `n` columns of this line: cut when it is longer, filled when it is shorter.
 export fn fit(line: Span[], n: int): Span[] {
     let mut left = n
-    let mut out: Span[] = []
-    for s in line {
-        if left <= 0 { stop }
+    let kept = for s in line {
+        if left <= 0 { skip }
         let size = count(s.words)
-        out = out.push(size <= left? s: { ...s, words: s.words.chars()[0..left].join(``) })
+        let piece = size <= left? s: { ...s, words: s.words.chars()[0..left].join(``) }
         left -= size
+        yield piece
     }
-    return left > 0? out.push(plain(many(` `, left), INK)): out
+    return left > 0? kept.push(plain(many(` `, left), INK)): kept
 }
 
 /// The line as the terminal wants it. `glow` below 1 fades it into the background.
 export fn paint(line: Span[], back: int, glow: float): text {
     let ground = toward(BACK, back, glow)
-    let parts = for s in line { yield `[{s.strong? 1: 22};38;2;{code(toward(BACK, s.tint, glow))};48;2;{code(ground)}m{s.words}` }
+    let parts = for s in line { yield `\u001b[{s.strong? 1: 22};38;2;{code(toward(BACK, s.tint, glow))};48;2;{code(ground)}m{s.words}` }
     return parts.join(``)
+}
+
+fn split_long_word(word: text, n: int): text[] {
+    let ch = word.chars()
+    if len(ch) <= n || n <= 0 { return [word] }
+    let chunks = div(len(ch) + n - 1, n)
+    return for i in 0..chunks { yield ch[i * n..min([len(ch), (i + 1) * n])].join(``) }
+}
+
+fn wrap_para(para: text, n: int): text[] {
+    let limit = n < 4? 4: n
+    let mut out: text[] = []
+    let mut line = ``
+    for word in para.split(` `) {
+        if line != `` && count(line) + 1 + count(word) > limit {
+            out = out.push(line)
+            line = ``
+        }
+        let next = line == ``? word: `{line} {word}`
+        if count(next) <= limit {
+            line = next
+        } else {
+            let pieces = split_long_word(next, limit)
+            for i in 0..len(pieces) - 1 { out = out.push(pieces[i]) }
+            line = pieces[len(pieces) - 1]
+        }
+    }
+    return out.push(line)
 }
 
 /// Break words into lines of at most `n` columns.
 export fn wrap(words: text, n: int): text[] {
-    let mut out: text[] = []
-    for para in words.split(`\n`) {
-        let mut line = ``
-        for word in para.split(` `) {
-            if line != `` && count(line) + 1 + count(word) > n {
-                out = out.push(line)
-                line = ``
-            }
-            line = line == ``? word: `{line} {word}`
-            for count(line) > n {
-                let ch = line.chars()
-                out = out.push(ch[0..n].join(``))
-                line = ch[n..len(ch)].join(``)
-            }
-        }
-        out = out.push(line)
+    let groups = for para in words.split(`\n`) { yield wrap_para(para, n) }
+    let mut flat: text[] = []
+    for g in groups {
+        for item in g { flat = flat.push(item) }
     }
-    return out
+    return flat
 }
