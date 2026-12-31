@@ -20,7 +20,7 @@ fn legacy_cache_accepts_plain_builds_and_excludes_each_sanitizer() {
         let options = BuildOptions {
             sanitize,
             tsan,
-            ..opts
+            ..opts.clone()
         };
         assert_ne!(content_hash(source, &options), plain);
     }

@@ -1,7 +1,9 @@
 //! End-to-end VM + native C11 parity tests for ergonomic HTTP decorators
 //! (`@get`, `@post`, `@sse`, `@stream`, `@middleware`) and `http.app()`.
 
-use prpl_backend_c11::{compile_c11_to_binary, emit_c11};
+use prpl_backend_c11::{
+    BuildOptions, CrossTarget, compile_c11_to_binary, compile_c11_with_options, emit_c11,
+};
 use prpl_check::check_program;
 use prpl_pir::lower_program;
 use prpl_syntax::parse;
@@ -233,9 +235,28 @@ fn generate_self_signed_cert(
     status.status.success().then_some((cert, key))
 }
 
+fn compile_tls_prpl_bin(source: &str, name: &str, dir: &std::path::Path) -> std::path::PathBuf {
+    let c_code = emit_prpl_source(source, name);
+    let bin = dir.join(name.trim_end_matches(".prpl"));
+    let target = if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        CrossTarget::LinuxGnuX86_64
+    } else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
+        CrossTarget::LinuxGnuAarch64
+    } else {
+        CrossTarget::HostNative
+    };
+    let opts = BuildOptions {
+        target,
+        requires_tls: true,
+        ..BuildOptions::default()
+    };
+    compile_c11_with_options(&c_code, &bin, &opts).expect("compile tls binary");
+    bin
+}
+
 #[test]
 fn live_tls_serve_and_untrusted_cert_rejection() {
-    check_tls_server(compile_prpl_bin);
+    check_tls_server(compile_tls_prpl_bin);
 }
 
 // Zig's static Linux binary uses the openssl process. Also exercise the libssl loop.

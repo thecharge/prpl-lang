@@ -156,6 +156,8 @@ impl PackageIndex {
 pub struct ActiveFreeze {
     /// Target major identity (`name@major`).
     pub identity: String,
+    /// Bare package name when the rule omitted `@major` (applies across all majors of this package).
+    pub bare_package: Option<String>,
     /// Exact frozen version.
     pub version: Version,
     /// Plain-English audit reason (<= 20 words).
@@ -235,15 +237,147 @@ fn insert_freeze_rule(
         ));
         return;
     }
+    let bare_package = (!rule.package.contains('@')).then(|| rule.package.clone());
     map.insert(
         identity.clone(),
         ActiveFreeze {
             identity,
+            bare_package,
             version,
             reason: rule.reason.clone(),
             issue: rule.issue.clone(),
         },
     );
+}
+
+/// Find an active freeze rule matching `(dep_name, ver)` in either `name@major` or bare `name` form.
+pub fn find_matching_freeze<'a>(
+    freezes: &'a BTreeMap<String, ActiveFreeze>,
+    dep_name: &str,
+    ver: &Version,
+) -> Option<&'a ActiveFreeze> {
+    let id = package_identity(dep_name, ver);
+    freezes.get(&id).or_else(|| {
+        freezes
+            .values()
+            .find(|f| f.bare_package.as_deref() == Some(dep_name))
+    })
+}
+
+/// Enforce `[[freeze]]`, `[workspace.freeze]`, and inline `freeze = true` pins across both
+/// registry (`version`) and local `path` dependencies (`E053`).
+pub fn enforce_manifest_freezes(
+    base_dir: &Path,
+    manifest: &Manifest,
+    workspace_freezes: &[FreezeRule],
+    file: &str,
+) -> Vec<Diagnostic> {
+    let mut diags = Vec::new();
+    let freezes = collect_freezes(manifest, workspace_freezes, file, &mut diags);
+    if freezes.is_empty() {
+        return diags;
+    }
+    let root_name = manifest
+        .package
+        .as_ref()
+        .map_or("root", |p| p.name.as_str());
+    let mut seen = BTreeSet::new();
+    check_deps_against_freezes(
+        base_dir,
+        root_name,
+        &manifest.dependencies,
+        &freezes,
+        file,
+        &mut seen,
+        &mut diags,
+    );
+    diags
+}
+
+fn parse_dep_req_version(raw: &str) -> Option<Version> {
+    let clean = raw
+        .trim()
+        .trim_start_matches('^')
+        .trim_start_matches(">=")
+        .trim_start_matches('=');
+    if let Ok(v) = Version::parse(clean) {
+        return Some(v);
+    }
+    let parts: Vec<&str> = clean.split('.').collect();
+    match parts.len() {
+        1 => Version::parse(&format!("{clean}.0.0")).ok(),
+        2 => Version::parse(&format!("{clean}.0")).ok(),
+        _ => None,
+    }
+}
+
+fn check_deps_against_freezes(
+    base_dir: &Path,
+    requester: &str,
+    deps: &BTreeMap<String, crate::manifest::DepSpec>,
+    freezes: &BTreeMap<String, ActiveFreeze>,
+    file: &str,
+    seen: &mut BTreeSet<PathBuf>,
+    diags: &mut Vec<Diagnostic>,
+) {
+    for (alias, spec) in deps {
+        let detailed = spec.detailed();
+        let dep_name = detailed.package.as_deref().unwrap_or(alias.as_str());
+        if let Some(ver_str) = &detailed.version
+            && let Some(req_ver) = parse_dep_req_version(ver_str)
+            && let Some(frz) = find_matching_freeze(freezes, dep_name, &req_ver)
+            && req_ver != frz.version
+        {
+            diags.push(prpl_diag::resolution::incompatible_requirement(
+                file,
+                requester,
+                dep_name,
+                &req_ver,
+                &frz.identity,
+                &frz.version,
+                &frz.reason,
+            ));
+        }
+        let Some(rel_path) = &detailed.path else {
+            continue;
+        };
+        let dep_dir = base_dir.join(rel_path);
+        let canon = std::fs::canonicalize(&dep_dir).unwrap_or_else(|_| dep_dir.clone());
+        if !seen.insert(canon) {
+            continue;
+        }
+        let Ok(dep_manifest) = load_manifest(&dep_dir) else {
+            continue;
+        };
+        let (pkg_name, pkg_ver_str) = match &dep_manifest.package {
+            Some(pkg) => (pkg.name.as_str(), Some(pkg.version.as_str())),
+            None => (dep_name, None),
+        };
+        if let Some(ver_str) = pkg_ver_str
+            && let Ok(actual_ver) = Version::parse(ver_str)
+            && let Some(frz) = find_matching_freeze(freezes, pkg_name, &actual_ver)
+            && actual_ver != frz.version
+        {
+            diags.push(prpl_diag::resolution::incompatible_requirement(
+                file,
+                requester,
+                pkg_name,
+                &actual_ver,
+                &frz.identity,
+                &frz.version,
+                &frz.reason,
+            ));
+        }
+        check_deps_against_freezes(
+            &dep_dir,
+            pkg_name,
+            &dep_manifest.dependencies,
+            freezes,
+            file,
+            seen,
+            diags,
+        );
+    }
 }
 
 type SelectedMap = BTreeMap<String, (String, Version)>;
@@ -267,7 +401,7 @@ pub fn resolve_mvs(
 
     while let Some((requester, dep_name, req_ver)) = queue.pop_front() {
         let id = package_identity(&dep_name, &req_ver);
-        if let Some(frz) = freezes.get(&id)
+        if let Some(frz) = find_matching_freeze(freezes, &dep_name, &req_ver)
             && req_ver > frz.version
         {
             diags.push(prpl_diag::resolution::incompatible_requirement(
@@ -275,7 +409,7 @@ pub fn resolve_mvs(
                 &requester,
                 &dep_name,
                 &req_ver,
-                &id,
+                &frz.identity,
                 &frz.version,
                 &frz.reason,
             ));

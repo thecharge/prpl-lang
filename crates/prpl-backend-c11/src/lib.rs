@@ -19,6 +19,7 @@ pub mod rt_archive;
 pub mod shared_abi;
 pub mod statemachine;
 pub mod test_bundle;
+pub mod tls_target;
 
 pub use container::{
     ContainerBundleReport, build_rootless_container_bundle,
@@ -29,7 +30,12 @@ pub use embedded::{
     EMBEDDED_C_HEADER, EmbeddedArch, EmbeddedBuildReport, check_embedded_subset,
     compile_embedded_object, emit_embedded_c11, emit_embedded_for_arch,
 };
+pub use emit_val::module_uses_tls;
 pub use statemachine::{STATE_MACHINE_RUNTIME, emit_may_wait_fn};
+pub use tls_target::{
+    TargetCapabilitiesReceipt, TlsProvider, TlsTargetError, build_capabilities_receipt,
+    capabilities_receipt_path, validate_tls_target, write_capabilities_receipt,
+};
 
 pub(crate) use emit_sync::emit_expr_with_prefix;
 use emit_sync::{

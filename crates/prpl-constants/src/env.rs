@@ -48,6 +48,14 @@ environment! {
     REGISTRY;
     /// Supply the release signing key.
     SIGNING_KEY;
+    /// Comma-separated pinned Ed25519 public keys trusted for package signature verification.
+    TRUSTED_PUBKEYS;
+    /// Require valid Ed25519 `signature.json` verification on package lock/fetch.
+    REQUIRE_SIGNATURE;
+    /// Directory containing static OpenSSL 3 libraries for static-musl TLS linking.
+    STATIC_OPENSSL_DIR;
+    /// Directory containing static mbedTLS libraries for static-musl TLS linking.
+    STATIC_MBEDTLS_DIR;
     /// Run VM workloads inside the configured sandbox.
     VM_SANDBOX;
     /// Regenerate documentation from verified test outputs.

@@ -3,7 +3,7 @@
 use crate::c_runtime_std::StdRuntimeFeatures;
 use prpl_check::Ty;
 use prpl_pir::visit::{Visitor, walk_expr, walk_stmt};
-use prpl_pir::{PirExpr, PirModule, PirStmt};
+use prpl_pir::{PirExpr, PirModule, PirPrintPart, PirStmt};
 
 pub(super) fn module_uses_unicode_case(module: &PirModule) -> bool {
     module.imports.iter().any(|(p, _)| {
@@ -129,37 +129,76 @@ pub(super) fn module_needs_data_runtime(module: &PirModule) -> bool {
             .any(|f| f.is_generator || finder.block(&f.body).is_err())
 }
 
-pub(super) fn module_has_suspending_io(module: &PirModule) -> bool {
-    struct AsyncIoFinder(bool);
-    impl Visitor for AsyncIoFinder {
-        type Break = ();
-        fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
-            match expr {
-                PirExpr::Call { callee, .. } if callee == "sleep" => {
+fn is_suspending_method(receiver: &PirExpr, method: &str) -> bool {
+    let PirExpr::Var(name, _) = receiver else {
+        return false;
+    };
+    name == "db"
+        || (name == "http"
+            && matches!(
+                method,
+                "get" | "post" | "put" | "delete" | "patch" | "head" | "request"
+            ))
+}
+
+struct AsyncIoFinder(bool);
+
+impl Visitor for AsyncIoFinder {
+    type Break = ();
+    fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
+        match expr {
+            PirExpr::Call { callee, .. } => {
+                if callee == "sleep" {
                     self.0 = true;
                     return Err(());
                 }
-                PirExpr::MethodCall {
-                    receiver, method, ..
-                } if matches!(receiver.as_ref(), PirExpr::Var(n, _) if n == "http")
-                    && matches!(
-                        method.as_str(),
-                        "get" | "post" | "put" | "delete" | "patch" | "head" | "request"
-                    ) =>
-                {
-                    self.0 = true;
-                    return Err(());
-                }
-                PirExpr::MethodCall { receiver, .. } if matches!(receiver.as_ref(), PirExpr::Var(n, _) if n == "db") =>
-                {
-                    self.0 = true;
-                    return Err(());
-                }
-                _ => {}
+                walk_expr(self, expr)
             }
-            walk_expr(self, expr)
+            PirExpr::MethodCall {
+                receiver, method, ..
+            } => {
+                if is_suspending_method(receiver, method) {
+                    self.0 = true;
+                    return Err(());
+                }
+                walk_expr(self, expr)
+            }
+            PirExpr::Word { .. }
+            | PirExpr::Format(_)
+            | PirExpr::List { .. }
+            | PirExpr::RecordLit { .. }
+            | PirExpr::CheckContract { .. }
+            | PirExpr::CheckRecord { .. }
+            | PirExpr::Ternary { .. }
+            | PirExpr::Range { .. }
+            | PirExpr::FieldExpr { .. }
+            | PirExpr::Unary { .. }
+            | PirExpr::Binary { .. }
+            | PirExpr::IndirectCall { .. }
+            | PirExpr::Index { .. }
+            | PirExpr::Slice { .. }
+            | PirExpr::As { .. }
+            | PirExpr::CheckRange { .. }
+            | PirExpr::Is { .. }
+            | PirExpr::OrElse { .. }
+            | PirExpr::Lambda { .. }
+            | PirExpr::Spread(_)
+            | PirExpr::ForExpr(..) => walk_expr(self, expr),
+            PirExpr::Int(_)
+            | PirExpr::Float(_)
+            | PirExpr::Decimal(_)
+            | PirExpr::Quantity { .. }
+            | PirExpr::Bool(_)
+            | PirExpr::Null
+            | PirExpr::Text(_)
+            | PirExpr::Var(..)
+            | PirExpr::Field { .. }
+            | PirExpr::ListLen(_) => Ok(()),
         }
     }
+}
+
+pub(super) fn module_has_suspending_io(module: &PirModule) -> bool {
     let mut finder = AsyncIoFinder(false);
     let _ = finder.block(&module.main_stmts);
     for f in &module.functions {
@@ -263,6 +302,118 @@ pub(super) fn std_runtime_features(module: &PirModule) -> StdRuntimeFeatures {
         .filter_map(|(enabled, flag)| enabled.then_some(flag))
         .fold(0, std::ops::BitOr::bitor);
     StdRuntimeFeatures::from_bits(bits)
+}
+
+fn str_requires_tls(s: &str, has_db: bool) -> bool {
+    let lower = s.to_ascii_lowercase();
+    if lower.contains("https://") {
+        return true;
+    }
+    has_db
+        && (lower.contains("sslmode=require")
+            || lower.contains("sslmode=verify-ca")
+            || lower.contains("sslmode=verify-full"))
+}
+
+struct TlsFinder<'a> {
+    http_bindings: Vec<&'a str>,
+    net_bindings: Vec<&'a str>,
+    has_db: bool,
+}
+
+impl TlsFinder<'_> {
+    fn is_tls_method(&self, receiver: &PirExpr, method: &str) -> bool {
+        let PirExpr::Var(name, _) = receiver else {
+            return false;
+        };
+        (self.http_bindings.contains(&name.as_str()) && method == "serve_tls")
+            || (self.net_bindings.contains(&name.as_str()) && method.starts_with("tls_"))
+    }
+}
+
+impl Visitor for TlsFinder<'_> {
+    type Break = ();
+    fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
+        match expr {
+            PirExpr::MethodCall {
+                receiver, method, ..
+            } => {
+                if self.is_tls_method(receiver, method) {
+                    return Err(());
+                }
+                walk_expr(self, expr)
+            }
+            PirExpr::Text(s) => {
+                if str_requires_tls(s, self.has_db) {
+                    return Err(());
+                }
+                Ok(())
+            }
+            PirExpr::Format(parts) => {
+                if parts
+                    .iter()
+                    .any(|p| matches!(p, PirPrintPart::Lit(s) if str_requires_tls(s, self.has_db)))
+                {
+                    return Err(());
+                }
+                walk_expr(self, expr)
+            }
+            PirExpr::Word { .. }
+            | PirExpr::List { .. }
+            | PirExpr::RecordLit { .. }
+            | PirExpr::CheckContract { .. }
+            | PirExpr::CheckRecord { .. }
+            | PirExpr::Ternary { .. }
+            | PirExpr::Range { .. }
+            | PirExpr::FieldExpr { .. }
+            | PirExpr::Unary { .. }
+            | PirExpr::Binary { .. }
+            | PirExpr::Call { .. }
+            | PirExpr::IndirectCall { .. }
+            | PirExpr::Index { .. }
+            | PirExpr::Slice { .. }
+            | PirExpr::As { .. }
+            | PirExpr::CheckRange { .. }
+            | PirExpr::Is { .. }
+            | PirExpr::OrElse { .. }
+            | PirExpr::Lambda { .. }
+            | PirExpr::Spread(_)
+            | PirExpr::ForExpr(..) => walk_expr(self, expr),
+            PirExpr::Int(_)
+            | PirExpr::Float(_)
+            | PirExpr::Decimal(_)
+            | PirExpr::Quantity { .. }
+            | PirExpr::Bool(_)
+            | PirExpr::Null
+            | PirExpr::Var(..)
+            | PirExpr::Field { .. }
+            | PirExpr::ListLen(_) => Ok(()),
+        }
+    }
+}
+
+/// Return `true` when `module` uses TLS (`http.serve_tls`, `net.tls_*`, `https://` URLs,
+/// or `std/db` connections with `sslmode=require|verify-ca|verify-full`).
+pub fn module_uses_tls(module: &PirModule) -> bool {
+    let bindings = |path: &str| -> Vec<&str> {
+        module
+            .imports
+            .iter()
+            .filter(|(p, _)| p == path)
+            .map(|(_, alias)| alias.as_str())
+            .collect()
+    };
+    let mut finder = TlsFinder {
+        http_bindings: bindings("std/http"),
+        net_bindings: bindings("std/net"),
+        has_db: module.imports.iter().any(|(p, _)| p == "std/db"),
+    };
+    finder.block(&module.main_stmts).is_err()
+        || module
+            .functions
+            .iter()
+            .any(|f| finder.block(&f.body).is_err())
+        || module.tests.iter().any(|t| finder.block(&t.body).is_err())
 }
 
 #[cfg(test)]

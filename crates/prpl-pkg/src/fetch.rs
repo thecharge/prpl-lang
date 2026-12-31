@@ -3,6 +3,9 @@
 //! pinned to exact commit SHA, `tree_sha256`, and `artifact_sha256`.
 
 mod registry;
+mod signature;
+
+pub use signature::{VerifiedRelease, canonical_release_payload, verify_release_signature};
 
 use crate::manifest::{AuthEnvConfig, DetailedDep};
 use semver::Version;
@@ -239,30 +242,28 @@ pub fn fetch_dependency_with_options(
     cache_dir: &Path,
     opts: &FetchOptions,
 ) -> crate::PkgResult<FetchedDep> {
-    if let Some(rel_path) = &spec.path {
+    let fetched = if let Some(rel_path) = &spec.path {
         let resolved = base_dir.join(rel_path);
         let tree_sha256 = hash_tree_sha256(&resolved)?;
-        return Ok(FetchedDep {
+        FetchedDep {
             root_dir: resolved,
             source: FetchedSource::Path {
                 path: rel_path.clone(),
             },
             artifact_sha256: tree_sha256.clone(),
             tree_sha256,
-        });
-    }
-
-    if let Some(git_url) = &spec.git {
-        return fetch_git_dep(name, git_url, spec, cache_dir, opts);
-    }
-
-    if let Some(ver) = &spec.version {
-        return fetch_registry_dep(name, ver, spec, registries, cache_dir, opts);
-    }
-
-    Err(Box::new(prpl_diag::dependencies::missing_source(
-        "pkg.toml", 1, name,
-    )))
+        }
+    } else if let Some(git_url) = &spec.git {
+        fetch_git_dep(name, git_url, spec, cache_dir, opts)?
+    } else if let Some(ver) = &spec.version {
+        fetch_registry_dep(name, ver, spec, registries, cache_dir, opts)?
+    } else {
+        return Err(Box::new(prpl_diag::dependencies::missing_source(
+            "pkg.toml", 1, name,
+        )));
+    };
+    signature::enforce_fetched_freeze(name, spec, base_dir, &fetched)?;
+    Ok(fetched)
 }
 
 fn fetch_registry_dep(
@@ -291,10 +292,34 @@ fn fetch_registry_dep(
         return fetch_https_registry_dep(name, ver, reg_name, &reg_root, cache_dir, opts);
     }
     let pkg_dir = Path::new(&reg_root).join(name).join(ver);
-    let tree_sha256 = hash_tree_sha256(&pkg_dir)?;
-    let artifact_sha256 = compute_registry_artifact_hash(&pkg_dir, &tree_sha256);
+    let verified = signature::verify_local_registry_release(name, ver, &pkg_dir)?;
+    let (root_dir, tree_sha256, artifact_sha256) = if signature::is_packed_local_release(&pkg_dir) {
+        let archive_path = pkg_dir.join("artifact.tar.gz");
+        let key = short_hash(&format!("{reg_root}:{name}:{ver}"));
+        let staged_dir = cache_dir.join(format!("reg_{name}_{ver}_{key}"));
+        registry::stage(&staged_dir, |dir| {
+            extract_registry_tarball(name, ver, &archive_path, dir)
+        })?;
+        let tree = if let Some(v) = &verified {
+            signature::verify_extracted_tree(name, ver, &staged_dir, &v.tree_sha256)?
+        } else {
+            hash_tree_sha256(&staged_dir)?
+        };
+        let art = verified.as_ref().map_or_else(
+            || compute_registry_artifact_hash(&pkg_dir, &tree),
+            |v| v.archive_sha256.clone(),
+        );
+        (staged_dir, tree, art)
+    } else {
+        let tree = hash_tree_sha256(&pkg_dir)?;
+        let art = verified.as_ref().map_or_else(
+            || compute_registry_artifact_hash(&pkg_dir, &tree),
+            |v| v.archive_sha256.clone(),
+        );
+        (pkg_dir, tree, art)
+    };
     Ok(FetchedDep {
-        root_dir: pkg_dir,
+        root_dir,
         source: FetchedSource::Registry {
             registry: sanitize_url_for_storage(raw_reg),
             version: ver.to_owned(),
@@ -466,7 +491,25 @@ fn download_https_registry_tarball(
             stderr.trim(),
         )));
     }
-    extract_registry_tarball(name, ver, &archive_path, pkg_dir)
+    let sig_url = format!(
+        "{}/{name}/{ver}/signature.json",
+        reg_url.trim_end_matches('/')
+    );
+    let sig_path = pkg_dir.join("signature.json");
+    let sig_ok = registry::fetch_optional_https_file(&sig_url, reg_name, &sig_path, opts)?;
+    let verified = signature::verify_downloaded_https_release(
+        name,
+        ver,
+        &archive_path,
+        sig_ok.then_some(sig_path.as_path()),
+    )?;
+    extract_registry_tarball(name, ver, &archive_path, pkg_dir)?;
+    if let Some(v) = verified {
+        let _ = fs::remove_file(&archive_path);
+        let _ = fs::remove_file(&sig_path);
+        signature::verify_extracted_tree(name, ver, pkg_dir, &v.tree_sha256)?;
+    }
+    Ok(())
 }
 
 fn validate_tar_entry_path(name: &str, ver: &str, entry_path: &str) -> crate::PkgResult<()> {

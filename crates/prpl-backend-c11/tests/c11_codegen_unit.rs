@@ -112,10 +112,7 @@ fn compile_and_run_fast(c_src: &str, cwd: Option<&Path>, env: &[(&str, &str)]) -
     let opts = BuildOptions {
         opt_level: 0,
         deterministic: false,
-        sanitize: false,
-        tsan: false,
-        small: false,
-        target: CrossTarget::HostNative,
+        ..BuildOptions::default()
     };
     compile_c11_with_options(c_src, &bin, &opts).expect("fast C11 compile");
     let mut cmd = Command::new(&bin);

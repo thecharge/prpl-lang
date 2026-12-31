@@ -1,4 +1,6 @@
 //! Registry credential boundaries and private download staging.
+use std::io::Write as _;
+use std::process::{Command, Stdio};
 use std::{fs, path::Path};
 
 pub(super) fn loopback_http(url: &str) -> bool {
@@ -37,6 +39,50 @@ pub(super) fn stage(
         return Err(failure(error));
     }
     Ok(())
+}
+
+pub(super) fn fetch_optional_https_file(
+    url: &str,
+    reg_name: &str,
+    dest: &Path,
+    opts: &super::FetchOptions,
+) -> crate::PkgResult<bool> {
+    let cfg_stdin = super::build_curl_config(url, reg_name, opts)?;
+    let proto_arg = if url.starts_with("https://") {
+        "=https"
+    } else {
+        "=https,http"
+    };
+    let mut curl = Command::new("curl");
+    curl.args(["--disable", "--globoff"]);
+    if loopback_http(url) {
+        curl.args(["--noproxy", "*"]);
+    }
+    let mut child = curl
+        .args([
+            "--silent",
+            "--fail",
+            "--location",
+            "--proto",
+            proto_arg,
+            "--output",
+            dest.to_str().unwrap_or(""),
+            "--config",
+            "-",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|_| {
+            Box::new(prpl_diag::dependencies::curl_invocation(
+                "pkg.toml", 1, reg_name,
+            ))
+        })?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(cfg_stdin.as_bytes());
+    }
+    Ok(child.wait_with_output().is_ok_and(|o| o.status.success()) && dest.is_file())
 }
 
 #[cfg(test)]

@@ -8,8 +8,8 @@
 mod common;
 use common::run_cmd_retry;
 use prpl_backend_c11::{
-    BuildOptions, CrossTarget, build_rootless_container_bundle_with_caps, compile_c11_with_options,
-    emit_c11, emit_c11_with_schemata, linux_sandbox_constructor_c,
+    BuildOptions, build_rootless_container_bundle_with_caps, compile_c11_with_options, emit_c11,
+    emit_c11_with_schemata, linux_sandbox_constructor_c,
 };
 use prpl_check::check_program;
 use prpl_pir::{PirModule, lower_program};
@@ -104,12 +104,10 @@ fn task_14_1_scoped_arena_flat_rss_over_200k_iterations_asan_clean() {
     // 1. ASan + UBSan + LSan clean run (proves zero UAF and zero leaks)
     let asan_bin = dir.path().join("arena_asan");
     let asan_opts = BuildOptions {
-        target: CrossTarget::HostNative,
         sanitize: true,
-        tsan: false,
         deterministic: false,
         opt_level: 1,
-        small: false,
+        ..BuildOptions::default()
     };
     compile_c11_with_options(&c, &asan_bin, &asan_opts).expect("compile ASan binary");
     let out = run_cmd_retry(Command::new(&asan_bin).env("PRPL_SPILL_POLICY", "forbid"));
@@ -123,14 +121,7 @@ fn task_14_1_scoped_arena_flat_rss_over_200k_iterations_asan_clean() {
 
     // 2. Native static binary peak RSS check (200k allocs would leak >100 MB without arena rewind)
     let rel_bin = dir.path().join("arena_rel");
-    let rel_opts = BuildOptions {
-        target: CrossTarget::HostNative,
-        sanitize: false,
-        tsan: false,
-        deterministic: true,
-        opt_level: 2,
-        small: false,
-    };
+    let rel_opts = BuildOptions::default();
     compile_c11_with_options(&c, &rel_bin, &rel_opts).expect("compile native binary");
     let out = run_cmd_retry(&mut Command::new(&rel_bin));
     assert!(out.status.success());

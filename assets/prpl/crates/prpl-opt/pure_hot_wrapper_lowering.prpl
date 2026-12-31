@@ -1,0 +1,41 @@
+@pure
+@hot
+fn score_wrapped(a: i8[], b: i8[]): int {
+  return dot_i8(a, b)
+}
+
+@pure
+@hot
+fn score_checked(a: i8[], b: i8[]): int {
+  assert(len(a) > 0, `empty query`)
+  return dot_i8(a, b)
+}
+
+fn run_wrapped(query: i8[], rows: i8[][]): int[] {
+  return for i in 0..len(rows) { yield score_wrapped(query, rows[i]) }
+}
+
+fn run_direct(query: i8[], rows: i8[][]): int[] {
+  return for i in 0..len(rows) { yield dot_i8(query, rows[i]) }
+}
+
+fn run_checked(query: i8[], rows: i8[][]): int[] {
+  return for i in 0..len(rows) { yield score_checked(query, rows[i]) }
+}
+
+fn run_empty_checked(query: i8[], rows: i8[][]): int[] {
+  return for i in 0..0 { yield score_checked(query, rows[i]) }
+}
+
+fn main() {
+  let q: i8[] = fill(64, 2)
+  let r0: i8[] = fill(64, 3)
+  let r1: i8[] = fill(64, 4)
+  let r2: i8[] = fill(64, 5)
+  let rows: i8[][] = [r0, r1, r2]
+  let empty: i8[] = []
+  print(run_wrapped(q, rows))
+  print(run_direct(q, rows))
+  print(run_checked(q, rows))
+  print(run_empty_checked(empty, rows))
+}

@@ -10,9 +10,13 @@
 use crate::OptReport;
 use crate::facts::ModuleFacts;
 use crate::pco::{OptEvidence, OptKind, PcoLedger, expr_is_pure};
+use crate::stream_hygiene::{collect_used_names, hygienic_rename_expr};
 use prpl_check::Ty;
-use prpl_pir::{PirExpr, PirModule, PirStmt};
+use prpl_pir::{
+    PirExpr, PirIndexItem, PirModule, PirOrAction, PirPrintPart, PirRecordField, PirStmt, PirWord,
+};
 use prpl_syntax::ast::BinOp;
+use std::collections::BTreeSet;
 
 /// Run PCO-gated pure stream fusion over `module`, recording every decision in `ledger`.
 pub fn lower_pure_stream_fusion(
@@ -21,15 +25,27 @@ pub fn lower_pure_stream_fusion(
     report: &mut OptReport,
 ) {
     let facts = ModuleFacts::analyze(module);
+    lower_pure_stream_fusion_with_facts(module, &facts, ledger, report);
+}
+
+/// Run PCO-gated pure stream fusion using precomputed (including cross-package) [`ModuleFacts`].
+pub fn lower_pure_stream_fusion_with_facts(
+    module: &mut PirModule,
+    facts: &ModuleFacts,
+    ledger: &mut PcoLedger,
+    report: &mut OptReport,
+) {
     let has_user_take = module.functions.iter().any(|f| f.name == "take");
     let mut counter = 0usize;
 
     for func in &mut module.functions {
+        let mut used_names = collect_used_names(&func.params, &func.body);
         let mut ctx = FusionCtx {
-            facts: &facts,
+            facts,
             function: &func.name,
             has_user_take,
             counter: &mut counter,
+            used_names: &mut used_names,
             ledger,
             report,
         };
@@ -37,11 +53,13 @@ pub fn lower_pure_stream_fusion(
     }
 
     if !module.main_stmts.is_empty() {
+        let mut used_names = collect_used_names(&[], &module.main_stmts);
         let mut ctx = FusionCtx {
-            facts: &facts,
+            facts,
             function: "<main>",
             has_user_take,
             counter: &mut counter,
+            used_names: &mut used_names,
             ledger,
             report,
         };
@@ -54,6 +72,7 @@ struct FusionCtx<'a> {
     function: &'a str,
     has_user_take: bool,
     counter: &'a mut usize,
+    used_names: &'a mut BTreeSet<String>,
     ledger: &'a mut PcoLedger,
     report: &'a mut OptReport,
 }
@@ -66,19 +85,56 @@ impl FusionCtx<'_> {
     }
 
     fn next_tmp(&mut self, prefix: &str) -> String {
-        let id = *self.counter;
-        *self.counter += 1;
-        format!("_pco_{prefix}_{id}")
+        loop {
+            let id = *self.counter;
+            *self.counter += 1;
+            let candidate = format!("_pco_{prefix}_{id}");
+            if self.used_names.insert(candidate.clone()) {
+                return candidate;
+            }
+        }
+    }
+
+    fn record_hygiene_failure(&mut self, label: &str, err: crate::stream_hygiene::HygieneError) {
+        let site = self.next_site(label);
+        let _ = self.ledger.select_if_proved(
+            OptKind::PureStreamFusion,
+            self.function,
+            site,
+            OptEvidence::Failed,
+            format!(
+                "hygienic stream fusion `{label}` failed closed: {}",
+                err.reason()
+            ),
+        );
     }
 
     fn fuse_stmts(&mut self, stmts: &mut [PirStmt]) {
         for stmt in stmts {
             match stmt {
                 PirStmt::Let { value, .. }
+                | PirStmt::LetPattern { value, .. }
                 | PirStmt::Assign { value, .. }
                 | PirStmt::Expr(value)
+                | PirStmt::Defer(value)
                 | PirStmt::Return(Some(value))
+                | PirStmt::Exit(Some(value))
                 | PirStmt::Yield(value) => self.fuse_expr(value),
+                PirStmt::AssignTarget { target, value, .. } => {
+                    self.fuse_expr(target);
+                    self.fuse_expr(value);
+                }
+                PirStmt::Assert { cond, message, .. } => {
+                    self.fuse_expr(cond);
+                    self.fuse_expr(message);
+                }
+                PirStmt::Print(parts) => {
+                    for part in parts {
+                        if let PirPrintPart::Expr(expr, _) = part {
+                            self.fuse_expr(expr);
+                        }
+                    }
+                }
                 PirStmt::If {
                     cond,
                     then_body,
@@ -88,39 +144,34 @@ impl FusionCtx<'_> {
                     self.fuse_stmts(then_body);
                     self.fuse_stmts(else_body);
                 }
-                PirStmt::ForRange { body, .. }
-                | PirStmt::ForEach { body, .. }
-                | PirStmt::While { body, .. }
-                | PirStmt::Forever { body }
-                | PirStmt::CapFor { body, .. }
+                PirStmt::ForEach { iter, body, .. } | PirStmt::While { cond: iter, body } => {
+                    self.fuse_expr(iter);
+                    self.fuse_stmts(body);
+                }
+                PirStmt::ForRange {
+                    start, end, body, ..
+                }
+                | PirStmt::CapFor {
+                    start, end, body, ..
+                } => {
+                    self.fuse_expr(start);
+                    self.fuse_expr(end);
+                    self.fuse_stmts(body);
+                }
+                PirStmt::Forever { body }
                 | PirStmt::ForRecordList { body, .. }
                 | PirStmt::MemLimit { body, .. } => self.fuse_stmts(body),
-                _ => {}
+                PirStmt::LoadCsv { .. }
+                | PirStmt::Skip
+                | PirStmt::Stop
+                | PirStmt::Return(None)
+                | PirStmt::Exit(None) => {}
             }
         }
     }
 
     fn fuse_expr(&mut self, expr: &mut PirExpr) {
-        match expr {
-            PirExpr::Call { args, .. } => {
-                for a in args.iter_mut() {
-                    self.fuse_expr(a);
-                }
-            }
-            PirExpr::MethodCall { receiver, args, .. } => {
-                self.fuse_expr(receiver);
-                for a in args.iter_mut() {
-                    self.fuse_expr(a);
-                }
-            }
-            PirExpr::Binary { left, right, .. } => {
-                self.fuse_expr(left);
-                self.fuse_expr(right);
-            }
-            PirExpr::Unary { expr: inner, .. } => self.fuse_expr(inner),
-            PirExpr::ForExpr(stmt, _) => self.fuse_stmts(std::slice::from_mut(stmt.as_mut())),
-            _ => {}
-        }
+        self.fuse_expr_children(expr);
 
         if self.try_fuse_take_take(expr) {
             return;
@@ -129,6 +180,153 @@ impl FusionCtx<'_> {
             return;
         }
         let _ = self.try_fuse_call_chain(expr);
+    }
+
+    fn fuse_expr_children(&mut self, expr: &mut PirExpr) {
+        match expr {
+            PirExpr::Call { args, .. } => {
+                for a in args.iter_mut() {
+                    self.fuse_expr(a);
+                }
+            }
+            PirExpr::MethodCall { receiver, args, .. }
+            | PirExpr::IndirectCall {
+                callee: receiver,
+                args,
+                ..
+            } => {
+                self.fuse_expr(receiver);
+                for a in args.iter_mut() {
+                    self.fuse_expr(a);
+                }
+            }
+            PirExpr::Binary { left, right, .. }
+            | PirExpr::Range {
+                start: left,
+                end: right,
+                ..
+            }
+            | PirExpr::Index {
+                base: left,
+                index: right,
+                ..
+            } => {
+                self.fuse_expr(left);
+                self.fuse_expr(right);
+            }
+            PirExpr::OrElse {
+                left,
+                fallback,
+                action,
+                ..
+            } => {
+                self.fuse_expr(left);
+                self.fuse_expr(fallback);
+                if let PirOrAction::Return(Some(e)) | PirOrAction::Exit(Some(e)) = action {
+                    self.fuse_expr(e);
+                }
+            }
+            PirExpr::Ternary {
+                cond,
+                then_expr,
+                else_expr,
+                ..
+            } => {
+                self.fuse_expr(cond);
+                self.fuse_expr(then_expr);
+                self.fuse_expr(else_expr);
+            }
+            PirExpr::Unary { expr: inner, .. }
+            | PirExpr::FieldExpr { base: inner, .. }
+            | PirExpr::As { expr: inner, .. }
+            | PirExpr::Is { expr: inner, .. }
+            | PirExpr::CheckContract { expr: inner, .. }
+            | PirExpr::CheckRecord { expr: inner, .. }
+            | PirExpr::CheckRange { expr: inner, .. }
+            | PirExpr::Spread(inner) => self.fuse_expr(inner),
+            PirExpr::Lambda { body, .. } => self.fuse_stmts(body),
+            PirExpr::ForExpr(stmt, _) => self.fuse_stmts(std::slice::from_mut(stmt.as_mut())),
+            other => self.fuse_extra_expr_children(other),
+        }
+    }
+
+    fn fuse_extra_expr_children(&mut self, expr: &mut PirExpr) {
+        match expr {
+            PirExpr::Word { operation, .. } => match operation {
+                PirWord::Magnitude(_) | PirWord::Wide(_, _) => {}
+                PirWord::Bind(v) | PirWord::Unary(_, v) => self.fuse_expr(v),
+                PirWord::Binary(_, l, r) => {
+                    self.fuse_expr(l);
+                    self.fuse_expr(r);
+                }
+            },
+            PirExpr::Format(parts) => {
+                for part in parts {
+                    if let PirPrintPart::Expr(e, _) = part {
+                        self.fuse_expr(e);
+                    }
+                }
+            }
+            PirExpr::List { items, .. } => {
+                for (_, item) in items {
+                    self.fuse_expr(item);
+                }
+            }
+            PirExpr::RecordLit { fields, .. } => {
+                for field in fields {
+                    let (PirRecordField::Spread(e) | PirRecordField::Field { value: e, .. }) =
+                        field;
+                    self.fuse_expr(e);
+                }
+            }
+            PirExpr::Slice { base, items, .. } => {
+                self.fuse_expr(base);
+                self.fuse_slice_items(items);
+            }
+            PirExpr::Int(_)
+            | PirExpr::Float(_)
+            | PirExpr::Decimal(_)
+            | PirExpr::Bool(_)
+            | PirExpr::Null
+            | PirExpr::Text(_)
+            | PirExpr::Var(..)
+            | PirExpr::Field { .. }
+            | PirExpr::ListLen(_)
+            | PirExpr::Quantity { .. }
+            | PirExpr::Call { .. }
+            | PirExpr::MethodCall { .. }
+            | PirExpr::IndirectCall { .. }
+            | PirExpr::Binary { .. }
+            | PirExpr::Range { .. }
+            | PirExpr::Index { .. }
+            | PirExpr::OrElse { .. }
+            | PirExpr::Ternary { .. }
+            | PirExpr::Unary { .. }
+            | PirExpr::FieldExpr { .. }
+            | PirExpr::As { .. }
+            | PirExpr::Is { .. }
+            | PirExpr::CheckContract { .. }
+            | PirExpr::CheckRecord { .. }
+            | PirExpr::CheckRange { .. }
+            | PirExpr::Spread(_)
+            | PirExpr::Lambda { .. }
+            | PirExpr::ForExpr(..) => {}
+        }
+    }
+
+    fn fuse_slice_items(&mut self, items: &mut [PirIndexItem]) {
+        for item in items {
+            match item {
+                PirIndexItem::Single(e) => self.fuse_expr(e),
+                PirIndexItem::Slice {
+                    start, end, step, ..
+                } => {
+                    for bound in [start, end, step].into_iter().flatten() {
+                        self.fuse_expr(bound);
+                    }
+                }
+            }
+        }
     }
 
     fn try_fuse_take_take(&mut self, expr: &mut PirExpr) -> bool {
@@ -304,13 +502,25 @@ impl FusionCtx<'_> {
         };
         let (p1, e1, t1) = extract_unary_lambda(f, self.facts)?;
         let (p2, e2, _) = extract_unary_lambda(g, self.facts)?;
+        let elem = self.next_tmp("x");
+        let mid = self.next_tmp("m");
+        let first_val = match hygienic_rename_expr(e1, &p1, &elem) {
+            Ok(v) => v,
+            Err(reason) => {
+                self.record_hygiene_failure("map_map", reason);
+                return None;
+            }
+        };
+        let second_val = match hygienic_rename_expr(e2, &p2, &mid) {
+            Ok(v) => v,
+            Err(reason) => {
+                self.record_hygiene_failure("map_map", reason);
+                return None;
+            }
+        };
         if !self.certify_pair("map_map", f, g) {
             return None;
         }
-        let elem = self.next_tmp("x");
-        let mid = self.next_tmp("m");
-        let first_val = rename_var(e1, &p1, &elem);
-        let second_val = rename_var(e2, &p2, &mid);
         let loop_stmt = PirStmt::ForEach {
             pat_names: vec![elem],
             iter: src.clone(),
@@ -341,12 +551,24 @@ impl FusionCtx<'_> {
         };
         let (p_pred, e_pred, _) = extract_unary_lambda(pred, self.facts)?;
         let (p_map, e_map, _) = extract_unary_lambda(f, self.facts)?;
+        let elem = self.next_tmp("x");
+        let cond = match hygienic_rename_expr(e_pred, &p_pred, &elem) {
+            Ok(v) => v,
+            Err(reason) => {
+                self.record_hygiene_failure("filter_map", reason);
+                return None;
+            }
+        };
+        let mapped = match hygienic_rename_expr(e_map, &p_map, &elem) {
+            Ok(v) => v,
+            Err(reason) => {
+                self.record_hygiene_failure("filter_map", reason);
+                return None;
+            }
+        };
         if !self.certify_pair("filter_map", pred, f) {
             return None;
         }
-        let elem = self.next_tmp("x");
-        let cond = rename_var(e_pred, &p_pred, &elem);
-        let mapped = rename_var(e_map, &p_map, &elem);
         let loop_stmt = PirStmt::ForEach {
             pat_names: vec![elem],
             iter: src.clone(),
@@ -372,13 +594,25 @@ impl FusionCtx<'_> {
         };
         let (p_map, e_map, t_map) = extract_unary_lambda(f, self.facts)?;
         let (p_pred, e_pred, _) = extract_unary_lambda(pred, self.facts)?;
+        let elem = self.next_tmp("x");
+        let mid = self.next_tmp("m");
+        let mapped = match hygienic_rename_expr(e_map, &p_map, &elem) {
+            Ok(v) => v,
+            Err(reason) => {
+                self.record_hygiene_failure("map_filter", reason);
+                return None;
+            }
+        };
+        let cond = match hygienic_rename_expr(e_pred, &p_pred, &mid) {
+            Ok(v) => v,
+            Err(reason) => {
+                self.record_hygiene_failure("map_filter", reason);
+                return None;
+            }
+        };
         if !self.certify_pair("map_filter", f, pred) {
             return None;
         }
-        let elem = self.next_tmp("x");
-        let mid = self.next_tmp("m");
-        let mapped = rename_var(e_map, &p_map, &elem);
-        let cond = rename_var(e_pred, &p_pred, &mid);
         let loop_stmt = PirStmt::ForEach {
             pat_names: vec![elem],
             iter: src.clone(),
@@ -413,12 +647,24 @@ impl FusionCtx<'_> {
         };
         let (n1, e1, _) = extract_unary_lambda(p1, self.facts)?;
         let (n2, e2, _) = extract_unary_lambda(p2, self.facts)?;
+        let elem = self.next_tmp("x");
+        let c1 = match hygienic_rename_expr(e1, &n1, &elem) {
+            Ok(v) => v,
+            Err(reason) => {
+                self.record_hygiene_failure("filter_filter", reason);
+                return None;
+            }
+        };
+        let c2 = match hygienic_rename_expr(e2, &n2, &elem) {
+            Ok(v) => v,
+            Err(reason) => {
+                self.record_hygiene_failure("filter_filter", reason);
+                return None;
+            }
+        };
         if !self.certify_pair("filter_filter", p1, p2) {
             return None;
         }
-        let elem = self.next_tmp("x");
-        let c1 = rename_var(e1, &n1, &elem);
-        let c2 = rename_var(e2, &n2, &elem);
         let combined = PirExpr::Binary {
             line,
             op: BinOp::And,
@@ -451,14 +697,28 @@ impl FusionCtx<'_> {
         };
         let (p_map, e_map, t_map) = extract_unary_lambda(f, self.facts)?;
         let (p_acc, p_item, e_acc, ret_ty) = extract_binary_lambda(acc, self.facts)?;
-        if !self.certify_pair("map_reduce", f, acc) {
-            return None;
-        }
         let acc_var = self.next_tmp("acc");
         let elem = self.next_tmp("x");
         let mid = self.next_tmp("m");
-        let mapped = rename_var(e_map, &p_map, &elem);
-        let combined = rename_var(&rename_var(e_acc, &p_acc, &acc_var), &p_item, &mid);
+        let mapped = match hygienic_rename_expr(e_map, &p_map, &elem) {
+            Ok(v) => v,
+            Err(reason) => {
+                self.record_hygiene_failure("map_reduce", reason);
+                return None;
+            }
+        };
+        let combined = match hygienic_rename_expr(e_acc, &p_acc, &acc_var)
+            .and_then(|tmp| hygienic_rename_expr(&tmp, &p_item, &mid))
+        {
+            Ok(v) => v,
+            Err(reason) => {
+                self.record_hygiene_failure("map_reduce", reason);
+                return None;
+            }
+        };
+        if !self.certify_pair("map_reduce", f, acc) {
+            return None;
+        }
         let fused_lambda = PirExpr::Lambda {
             params: vec![(acc_var, ret_ty.clone()), (elem, Ty::Unknown)],
             body: vec![
@@ -494,13 +754,27 @@ impl FusionCtx<'_> {
         };
         let (p_pred, e_pred, _) = extract_unary_lambda(pred, self.facts)?;
         let (p_acc, p_item, e_acc, ret_ty) = extract_binary_lambda(acc, self.facts)?;
+        let acc_var = self.next_tmp("acc");
+        let elem = self.next_tmp("x");
+        let cond = match hygienic_rename_expr(e_pred, &p_pred, &elem) {
+            Ok(v) => v,
+            Err(reason) => {
+                self.record_hygiene_failure("filter_reduce", reason);
+                return None;
+            }
+        };
+        let combined = match hygienic_rename_expr(e_acc, &p_acc, &acc_var)
+            .and_then(|tmp| hygienic_rename_expr(&tmp, &p_item, &elem))
+        {
+            Ok(v) => v,
+            Err(reason) => {
+                self.record_hygiene_failure("filter_reduce", reason);
+                return None;
+            }
+        };
         if !self.certify_pair("filter_reduce", pred, acc) {
             return None;
         }
-        let acc_var = self.next_tmp("acc");
-        let elem = self.next_tmp("x");
-        let cond = rename_var(e_pred, &p_pred, &elem);
-        let combined = rename_var(&rename_var(e_acc, &p_acc, &acc_var), &p_item, &elem);
         let fused_lambda = PirExpr::Lambda {
             params: vec![(acc_var.clone(), ret_ty.clone()), (elem, Ty::Unknown)],
             body: vec![
@@ -567,75 +841,4 @@ fn extract_binary_lambda<'a>(
     };
     let _ = facts;
     Some((p1.clone(), p2.clone(), ret_expr, ret_ty.clone()))
-}
-
-fn rename_var(expr: &PirExpr, from: &str, to: &str) -> PirExpr {
-    match expr {
-        PirExpr::Var(name, ty) if name == from => PirExpr::Var(to.to_owned(), ty.clone()),
-        PirExpr::Unary { line, op, expr } => PirExpr::Unary {
-            line: *line,
-            op: *op,
-            expr: Box::new(rename_var(expr, from, to)),
-        },
-        PirExpr::Binary {
-            line,
-            op,
-            left,
-            right,
-            ty,
-        } => PirExpr::Binary {
-            line: *line,
-            op: *op,
-            left: Box::new(rename_var(left, from, to)),
-            right: Box::new(rename_var(right, from, to)),
-            ty: ty.clone(),
-        },
-        PirExpr::Call {
-            line,
-            callee,
-            args,
-            ret_ty,
-        } => PirExpr::Call {
-            line: *line,
-            callee: callee.clone(),
-            args: args.iter().map(|a| rename_var(a, from, to)).collect(),
-            ret_ty: ret_ty.clone(),
-        },
-        PirExpr::MethodCall {
-            line,
-            receiver,
-            method,
-            args,
-            ret_ty,
-        } => PirExpr::MethodCall {
-            line: *line,
-            receiver: Box::new(rename_var(receiver, from, to)),
-            method: method.clone(),
-            args: args.iter().map(|a| rename_var(a, from, to)).collect(),
-            ret_ty: ret_ty.clone(),
-        },
-        PirExpr::Ternary {
-            cond,
-            then_expr,
-            else_expr,
-            ty,
-        } => PirExpr::Ternary {
-            cond: Box::new(rename_var(cond, from, to)),
-            then_expr: Box::new(rename_var(then_expr, from, to)),
-            else_expr: Box::new(rename_var(else_expr, from, to)),
-            ty: ty.clone(),
-        },
-        PirExpr::Index {
-            line,
-            base,
-            index,
-            ty,
-        } => PirExpr::Index {
-            line: *line,
-            base: Box::new(rename_var(base, from, to)),
-            index: Box::new(rename_var(index, from, to)),
-            ty: ty.clone(),
-        },
-        other => other.clone(),
-    }
 }

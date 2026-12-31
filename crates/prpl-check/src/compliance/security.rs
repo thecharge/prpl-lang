@@ -246,6 +246,9 @@ fn sink_arguments(name: &str, args: &[(bool, Expr)], masks: &[u8], combined: u8)
         // Only the statement is executable. Bound data may carry external input.
         return masks.get(1).copied().unwrap_or_default();
     }
+    if name == "os.run" {
+        return os_run_shell_sink_mask(args, masks);
+    }
     if name == "write" && !masks.is_empty() {
         let mode = args
             .get(2 - (masks.len() - args.len()))
@@ -260,6 +263,117 @@ fn sink_arguments(name: &str, args: &[(bool, Expr)], masks: &[u8], combined: u8)
         }
     }
     combined
+}
+
+fn shell_basename(cmd: &str) -> String {
+    let base = cmd
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(cmd)
+        .trim()
+        .to_ascii_lowercase();
+    base.strip_suffix(".exe").unwrap_or(&base).to_owned()
+}
+
+fn is_shell_interpreter(base: &str) -> bool {
+    matches!(
+        base,
+        "sh" | "bash" | "dash" | "zsh" | "ksh" | "fish" | "cmd" | "powershell" | "pwsh"
+    )
+}
+
+fn is_shell_exec_flag(shell: &str, arg: &str) -> bool {
+    let lower = arg.trim().to_ascii_lowercase();
+    match shell {
+        "cmd" => matches!(lower.as_str(), "/c" | "/k"),
+        "powershell" | "pwsh" => {
+            matches!(
+                lower.as_str(),
+                "-c" | "-command" | "-encodedcommand" | "-enc"
+            )
+        }
+        _ => {
+            lower == "-c"
+                || lower == "-lc"
+                || (lower.starts_with('-')
+                    && !lower.starts_with("--")
+                    && lower.len() >= 2
+                    && lower[1..].bytes().all(|b| b.is_ascii_alphabetic())
+                    && lower.ends_with('c'))
+        }
+    }
+}
+
+fn list_has_shell_exec_flag(shell: &str, items: &[(bool, Expr)]) -> bool {
+    items.iter().any(|(spread, expr)| {
+        *spread || const_str_concat(expr).is_some_and(|s| is_shell_exec_flag(shell, &s))
+    })
+}
+
+fn env_list_invokes_shell(items: &[(bool, Expr)]) -> bool {
+    let mut found_shell: Option<String> = None;
+    for (spread, expr) in items {
+        if *spread {
+            return found_shell.is_some();
+        }
+        let Some(lit) = const_str_concat(expr) else {
+            continue;
+        };
+        if let Some(shell) = &found_shell {
+            if is_shell_exec_flag(shell, &lit) {
+                return true;
+            }
+        } else {
+            let base = shell_basename(&lit);
+            if is_shell_interpreter(&base) {
+                found_shell = Some(base);
+            }
+        }
+    }
+    false
+}
+
+fn os_run_shell_sink_mask(args: &[(bool, Expr)], masks: &[u8]) -> u8 {
+    if masks.len() != args.len() || args.len() < 2 {
+        return 0;
+    }
+    let arg_taint = masks[1..].iter().fold(0u8, |acc, &m| acc | m);
+    if arg_taint == 0 {
+        return 0;
+    }
+    let Some(cmd) = const_str_concat(&args[0].1) else {
+        return 0;
+    };
+    let base = shell_basename(&cmd);
+    if base == "env" {
+        return match &args[1].1 {
+            Expr::List { items, .. } if env_list_invokes_shell(items) => arg_taint,
+            _ => 0,
+        };
+    }
+    if !is_shell_interpreter(&base) {
+        return 0;
+    }
+    if args.len() == 2 {
+        return match &args[1].1 {
+            Expr::List { items, .. } => {
+                if list_has_shell_exec_flag(&base, items) {
+                    arg_taint
+                } else {
+                    0
+                }
+            }
+            _ => arg_taint,
+        };
+    }
+    if args[1..]
+        .iter()
+        .any(|(_, e)| const_str_concat(e).is_some_and(|s| is_shell_exec_flag(&base, &s)))
+    {
+        arg_taint
+    } else {
+        0
+    }
 }
 
 // Only complete, unambiguous calls can use the inferred result on its own.
@@ -497,7 +611,7 @@ pub(super) fn is_taint_sink(name: &str) -> bool {
 fn taint_sink_mask(name: &str) -> u8 {
     match name {
         "db.query" | "db.query_with" => TAINT_SQL,
-        "os.exec" | "testing.run" => TAINT_SHELL,
+        "os.exec" | "os.run" | "testing.run" => TAINT_SHELL,
         "write" | "fs.write" | "write_csv" | "open" | "create" => TAINT_FS,
         "html.raw" => TAINT_HTML,
         _ => 0,

@@ -105,34 +105,28 @@ impl SymbolFacets {
         let mut effect_lines = Vec::new();
         let mut security_lines = Vec::new();
         let mut resource_lines = Vec::new();
+        let mut brace_depth: usize = 0;
+        let mut in_sig_header = false;
 
         for raw in src.lines() {
-            let trimmed = raw.trim();
-            if trimmed.is_empty()
-                || trimmed.starts_with("//")
-                || trimmed.starts_with('#')
-                || trimmed.starts_with("/*")
-            {
+            let Some(code) = strip_comments_preserving_strings(raw) else {
                 continue;
+            };
+            classify_source_line(
+                &code,
+                &mut brace_depth,
+                &mut in_sig_header,
+                &mut sig_lines,
+                &mut body_lines,
+            );
+            if has_effect_token(&code) {
+                effect_lines.push(code.clone());
             }
-            let code = trimmed.split("//").next().unwrap_or(trimmed).trim();
-            if code.is_empty() {
-                continue;
+            if has_security_token(&code) {
+                security_lines.push(code.clone());
             }
-            if sig_lines.is_empty() && (code.contains("fn ") || code.contains("def ")) {
-                let header = code.split('{').next().unwrap_or(code).trim();
-                sig_lines.push(header.to_string());
-            } else {
-                body_lines.push(code.to_string());
-            }
-            if has_effect_token(code) {
-                effect_lines.push(code.to_string());
-            }
-            if has_security_token(code) {
-                security_lines.push(code.to_string());
-            }
-            if has_resource_token(code) {
-                resource_lines.push(code.to_string());
+            if has_resource_token(&code) {
+                resource_lines.push(code);
             }
         }
 
@@ -144,6 +138,156 @@ impl SymbolFacets {
             resource_digest: QueryDb::digest_bytes(resource_lines.join("\n").as_bytes()),
             debug_digest: QueryDb::digest_bytes(src.as_bytes()),
         }
+    }
+}
+
+fn classify_source_line(
+    code: &str,
+    brace_depth: &mut usize,
+    in_sig_header: &mut bool,
+    sig_lines: &mut Vec<String>,
+    body_lines: &mut Vec<String>,
+) {
+    let at_top = *brace_depth == 0;
+    if at_top && (*in_sig_header || is_fn_header(code)) {
+        if let Some((before, after)) = split_first_open_brace(code) {
+            if !before.is_empty() {
+                sig_lines.push(before.to_string());
+                if before.starts_with('@') {
+                    body_lines.push(before.to_string());
+                }
+            }
+            if !after.is_empty() {
+                body_lines.push(after.to_string());
+            }
+            *in_sig_header = false;
+        } else {
+            sig_lines.push(code.to_string());
+            if code.starts_with('@') {
+                body_lines.push(code.to_string());
+            }
+            *in_sig_header = true;
+        }
+    } else {
+        body_lines.push(code.to_string());
+    }
+    update_brace_depth(code, brace_depth);
+}
+
+fn consume_quoted_char(trimmed: &str, i: usize, quote: &mut Option<u8>, out: &mut String) -> usize {
+    let bytes = trimmed.as_bytes();
+    let b = bytes[i];
+    if b == b'\\' && i + 1 < bytes.len() {
+        let next = trimmed[i + 1..].chars().next().unwrap_or(' ');
+        out.push('\\');
+        out.push(next);
+        return i + 1 + next.len_utf8();
+    }
+    let ch = trimmed[i..].chars().next().unwrap_or(' ');
+    out.push(ch);
+    if Some(b) == *quote {
+        *quote = None;
+    }
+    i + ch.len_utf8()
+}
+
+fn strip_comments_preserving_strings(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty()
+        || trimmed.starts_with("//")
+        || trimmed.starts_with('#')
+        || trimmed.starts_with("/*")
+    {
+        return None;
+    }
+    let bytes = trimmed.as_bytes();
+    let mut out = String::with_capacity(trimmed.len());
+    let mut i = 0;
+    let mut quote: Option<u8> = None;
+    while i < bytes.len() {
+        if quote.is_some() {
+            i = consume_quoted_char(trimmed, i, &mut quote, &mut out);
+            continue;
+        }
+        let b = bytes[i];
+        if matches!(b, b'"' | b'\'' | b'`') {
+            quote = Some(b);
+            out.push(b as char);
+            i += 1;
+            continue;
+        }
+        if trimmed[i..].starts_with("//") {
+            break;
+        }
+        if trimmed[i..].starts_with("/*")
+            && let Some(rel_end) = trimmed[i + 2..].find("*/")
+        {
+            out.push(' ');
+            i += rel_end + 4;
+            continue;
+        }
+        let ch = trimmed[i..].chars().next().unwrap_or(' ');
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    let cleaned = out.trim();
+    (!cleaned.is_empty()).then(|| cleaned.to_string())
+}
+
+fn is_fn_header(code: &str) -> bool {
+    let prefix = code.split('{').next().unwrap_or(code);
+    let Some(pos) = prefix.find("fn ").or_else(|| prefix.find("def ")) else {
+        return false;
+    };
+    !prefix[..pos].contains('=')
+}
+
+fn split_first_open_brace(code: &str) -> Option<(&str, &str)> {
+    let bytes = code.as_bytes();
+    let mut quote: Option<u8> = None;
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if let Some(q) = quote {
+            if b == b'\\' && i + 1 < bytes.len() {
+                i += 2;
+                continue;
+            }
+            if b == q {
+                quote = None;
+            }
+        } else if b == b'"' || b == b'\'' || b == b'`' {
+            quote = Some(b);
+        } else if b == b'{' {
+            return Some((code[..i].trim(), code[i + 1..].trim()));
+        }
+        i += 1;
+    }
+    None
+}
+
+fn update_brace_depth(code: &str, depth: &mut usize) {
+    let bytes = code.as_bytes();
+    let mut quote: Option<u8> = None;
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if let Some(q) = quote {
+            if b == b'\\' && i + 1 < bytes.len() {
+                i += 2;
+                continue;
+            }
+            if b == q {
+                quote = None;
+            }
+        } else if b == b'"' || b == b'\'' || b == b'`' {
+            quote = Some(b);
+        } else if b == b'{' {
+            *depth += 1;
+        } else if b == b'}' {
+            *depth = depth.saturating_sub(1);
+        }
+        i += 1;
     }
 }
 

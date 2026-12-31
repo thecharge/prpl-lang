@@ -102,16 +102,19 @@ fn format_param_list(params: &[(String, AbiTy)], ret: AbiTy) -> String {
 fn emit_wrapper_return(out: &mut String, ret: AbiTy) {
     match ret {
         AbiTy::Int => {
+            out.push_str("    (void)_ok_call;\n");
             out.push_str("    int64_t _out = _ret.tag == PV_INT ? _ret.as.i : 0;\n");
             out.push_str("    prpl_arena_rewind(_mark);\n");
             out.push_str("    return _out;\n");
         }
         AbiTy::Float => {
+            out.push_str("    (void)_ok_call;\n");
             out.push_str("    double _out = _ret.tag == PV_FLOAT ? _ret.as.f : 0.0;\n");
             out.push_str("    prpl_arena_rewind(_mark);\n");
             out.push_str("    return _out;\n");
         }
         AbiTy::Bool => {
+            out.push_str("    (void)_ok_call;\n");
             out.push_str("    bool _out = pv_truthy(_ret);\n");
             out.push_str("    prpl_arena_rewind(_mark);\n");
             out.push_str("    return _out;\n");
@@ -121,10 +124,12 @@ fn emit_wrapper_return(out: &mut String, ret: AbiTy) {
             out.push_str("    size_t _n = strlen(_s);\n");
             out.push_str("    char *_copy = (char *)malloc(_n + 1u);\n");
             out.push_str("    if (_copy) memcpy(_copy, _s, _n + 1u);\n");
+            out.push_str("    if (!_ok_call) { free(_copy); _copy = NULL; }\n");
             out.push_str("    prpl_arena_rewind(_mark);\n");
             out.push_str("    return _copy;\n");
         }
         AbiTy::IntList => {
+            out.push_str("    (void)_ok_call;\n");
             out.push_str("    int64_t _out = 0;\n");
             out.push_str("    if (_ret.tag == PV_LIST && _ret.as.list) {\n");
             out.push_str("        int64_t _n = _ret.as.list->len;\n");
@@ -145,63 +150,93 @@ fn emit_wrapper_return(out: &mut String, ret: AbiTy) {
             out.push_str("    return _out;\n");
         }
         AbiTy::Void => {
+            out.push_str("    (void)_ok_call;\n");
             out.push_str("    (void)_ret;\n");
             out.push_str("    prpl_arena_rewind(_mark);\n");
         }
     }
 }
 
+const fn fault_sentinel(ret: AbiTy) -> &'static str {
+    match ret {
+        AbiTy::Void => "return;",
+        AbiTy::Float => "return 0.0;",
+        AbiTy::Bool => "return false;",
+        AbiTy::Text => "return NULL;",
+        AbiTy::Int | AbiTy::IntList => "return 0;",
+    }
+}
+
+fn emit_wrapper_args(out: &mut String, f: &PirFn, params: &[(String, AbiTy)]) {
+    if params.is_empty() {
+        let _ = writeln!(out, "        _ret = prpl_fn_{}(NULL, 0, NULL);", f.name);
+        return;
+    }
+    let _ = writeln!(out, "        prpl_val_t _argv[{}];", params.len());
+    for (idx, (name, ty)) in params.iter().enumerate() {
+        match ty {
+            AbiTy::Int => {
+                let _ = writeln!(out, "        _argv[{idx}] = pv_int({name});");
+            }
+            AbiTy::Float => {
+                let _ = writeln!(out, "        _argv[{idx}] = pv_float({name});");
+            }
+            AbiTy::Bool => {
+                let _ = writeln!(out, "        _argv[{idx}] = pv_bool({name});");
+            }
+            AbiTy::Text => {
+                let _ = writeln!(
+                    out,
+                    "        _argv[{idx}] = pv_text({name} ? prpl_rt_strdup({name}) : \"\");"
+                );
+            }
+            AbiTy::IntList | AbiTy::Void => {}
+        }
+    }
+    let _ = writeln!(
+        out,
+        "        _ret = prpl_fn_{}(NULL, {}, _argv);",
+        f.name,
+        params.len()
+    );
+}
+
 fn emit_wrapper(out: &mut String, f: &PirFn, params: &[(String, AbiTy)], ret: AbiTy) {
     let plist = format_param_list(params, ret);
+    let sentinel = fault_sentinel(ret);
     let _ = writeln!(
         out,
         "PRPL_EXPORT {} {}({plist}) {{",
         ret.c_ret_type(),
         f.name
     );
-    match ret {
-        AbiTy::Void => out.push_str("    if (!prpl_try_init()) return;\n"),
-        AbiTy::IntList => out.push_str(
-            "    if (!out_ids) return 0;\n    *out_ids = NULL;\n    if (!prpl_try_init()) return 0;\n",
-        ),
-        _ => out.push_str("    if (!prpl_try_init()) return 0;\n"),
+    out.push_str("    prpl_shared_clear_fault();\n");
+    if matches!(ret, AbiTy::IntList) {
+        out.push_str("    if (!out_ids) return 0;\n    *out_ids = NULL;\n");
     }
+    let _ = writeln!(
+        out,
+        "    if (!prpl_try_init()) {{ prpl_shared_set_init_fault(); {sentinel} }}"
+    );
     out.push_str("    prpl_arena_mark_t _mark = prpl_arena_save();\n");
-    if params.is_empty() {
-        let _ = writeln!(
-            out,
-            "    prpl_val_t _ret = prpl_fn_{}(NULL, 0, NULL);",
-            f.name
-        );
-    } else {
-        let _ = writeln!(out, "    prpl_val_t _argv[{}];", params.len());
-        for (idx, (name, ty)) in params.iter().enumerate() {
-            match ty {
-                AbiTy::Int => {
-                    let _ = writeln!(out, "    _argv[{idx}] = pv_int({name});");
-                }
-                AbiTy::Float => {
-                    let _ = writeln!(out, "    _argv[{idx}] = pv_float({name});");
-                }
-                AbiTy::Bool => {
-                    let _ = writeln!(out, "    _argv[{idx}] = pv_bool({name});");
-                }
-                AbiTy::Text => {
-                    let _ = writeln!(
-                        out,
-                        "    _argv[{idx}] = pv_text({name} ? prpl_rt_strdup({name}) : \"\");"
-                    );
-                }
-                AbiTy::IntList | AbiTy::Void => {}
-            }
-        }
-        let _ = writeln!(
-            out,
-            "    prpl_val_t _ret = prpl_fn_{}(NULL, {}, _argv);",
-            f.name,
-            params.len()
-        );
-    }
+    out.push_str("    prpl_mem_budget_t *_budget = g_prpl_mem;\n");
+    out.push_str("    int _depth = g_prpl_otel_depth;\n");
+    out.push_str("    prpl_unwind_frame_t _frame = {0};\n");
+    out.push_str("    _frame.prev = g_prpl_unwind;\n");
+    out.push_str("    prpl_enter_frame(&_frame);\n");
+    out.push_str("    prpl_val_t _ret = pv_null();\n");
+    out.push_str("    bool _ok_call = true;\n");
+    out.push_str("    if (setjmp(_frame.jb) == 0) {\n");
+    emit_wrapper_args(out, f, params);
+    out.push_str("    } else {\n");
+    out.push_str("        _ok_call = false;\n");
+    out.push_str("        _ret = pv_null();\n");
+    out.push_str("        prpl_shared_record_fault();\n");
+    out.push_str("        g_prpl_in_fault = false;\n");
+    out.push_str("        g_prpl_mem = _budget;\n");
+    out.push_str("        g_prpl_otel_depth = _depth;\n");
+    out.push_str("    }\n");
+    out.push_str("    g_prpl_unwind = _frame.prev;\n");
     emit_wrapper_return(out, ret);
     out.push_str("}\n\n");
 }
@@ -241,6 +276,10 @@ pub fn emit_shared_c_and_header(
     hdr.push_str("#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n");
     hdr.push_str("void prpl_init(void);\n");
     hdr.push_str("void prpl_free(char *ptr);\n");
+    hdr.push_str("uint32_t prpl_last_status(void);\n");
+    hdr.push_str("const char *prpl_last_fault_code(void);\n");
+    hdr.push_str("const char *prpl_last_error(void);\n");
+    hdr.push_str("int64_t prpl_live_bytes(void);\n");
     let buffers = include_str!("../c_src/shared_buffer.h");
     hdr.push_str(buffers);
     c_out.push_str(buffers);

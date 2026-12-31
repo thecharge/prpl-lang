@@ -439,6 +439,11 @@ fn check_security_gates(
     {
         return Err(Box::new(prpl_diag::manifest::weak_crypto_policy(file, w)));
     }
+    if let Some(t) = comp.get("taint").and_then(toml::Value::as_str)
+        && !matches!(t, "error" | "warn")
+    {
+        return Err(Box::new(crate::manifest::taint_policy_diag(file, t)));
+    }
     Ok(())
 }
 

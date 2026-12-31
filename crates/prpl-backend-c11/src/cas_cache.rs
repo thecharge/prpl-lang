@@ -63,10 +63,12 @@ pub fn content_hash(c_source: &str, opts: &BuildOptions) -> String {
     let cc = std::env::var(prpl_constants::env::CC).unwrap_or_default();
     let matrix = prpl_query::pipeline::CacheMatrixKey {
         target_triple: format!(
-            "{}-{}:{cc}:{}",
+            "{}-{}:{cc}:{}:{}:{}",
             std::env::consts::OS,
             std::env::consts::ARCH,
-            opts.target.zig_triple()
+            opts.target.zig_triple(),
+            opts.tls_provider.as_str(),
+            u8::from(opts.requires_tls),
         ),
         opt_level: opts.opt_level,
         mem_engine: detect_mem_engine(c_source).to_owned(),

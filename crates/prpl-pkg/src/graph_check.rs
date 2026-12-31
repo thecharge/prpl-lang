@@ -409,6 +409,26 @@ fn check_manifest_policies(
         .package
         .as_ref()
         .map_or("root", |p| p.name.as_str());
+    let ws_root = crate::resolver::find_workspace_root(entry_dir);
+    let ws_freezes = if ws_root == entry_dir {
+        manifest
+            .workspace
+            .as_ref()
+            .map(|w| w.freeze.clone())
+            .unwrap_or_default()
+    } else {
+        crate::load_manifest(&ws_root)
+            .ok()
+            .and_then(|m| m.workspace.map(|w| w.freeze))
+            .unwrap_or_default()
+    };
+    diags.extend(crate::resolver::enforce_manifest_freezes(
+        entry_dir,
+        &manifest,
+        &ws_freezes,
+        file,
+    ));
+    check_lockfile_freezes(&ws_root, &manifest, &ws_freezes, file, diags);
     diags.extend(crate::validate_memory_contract(
         &manifest.memory,
         root_name,
@@ -437,6 +457,50 @@ fn check_manifest_policies(
     {
         let (_, lic_diags) = crate::evaluate_license_policy(&manifest.licenses, &subjects, file);
         diags.extend(lic_diags);
+    }
+}
+
+fn check_lockfile_freezes(
+    lock_dir: &Path,
+    manifest: &crate::Manifest,
+    ws_freezes: &[crate::FreezeRule],
+    file: &str,
+    diags: &mut Vec<Diagnostic>,
+) {
+    let mut collect_diags = Vec::new();
+    let freezes = crate::resolver::collect_freezes(manifest, ws_freezes, file, &mut collect_diags);
+    if freezes.is_empty() {
+        return;
+    }
+    let lock_path = lock_dir.join("prpl.lock");
+    let Ok(raw) = fs::read_to_string(&lock_path) else {
+        return;
+    };
+    let Ok(lock) = crate::Lockfile::from_toml(&raw, file) else {
+        return;
+    };
+    let root_name = manifest
+        .package
+        .as_ref()
+        .map_or("root", |p| p.name.as_str());
+    for pkg in &lock.package {
+        let name = pkg.identity.split('@').next().unwrap_or(&pkg.identity);
+        let Ok(ver) = semver::Version::parse(&pkg.version) else {
+            continue;
+        };
+        if let Some(frz) = crate::resolver::find_matching_freeze(&freezes, name, &ver)
+            && ver != frz.version
+        {
+            diags.push(prpl_diag::resolution::incompatible_requirement(
+                file,
+                root_name,
+                name,
+                &ver,
+                &frz.identity,
+                &frz.version,
+                &frz.reason,
+            ));
+        }
     }
 }
 

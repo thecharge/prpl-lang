@@ -245,7 +245,24 @@ pub fn validate_manifest(
     validate_authors_and_provenance(pkg, file, ctx, &mut diags);
     validate_release_policy(&manifest.release, file, ctx, &mut diags);
     validate_compliance_policy(&manifest.compliance.resolve(pkg.level), file, &mut diags);
+    if let Some(dir) = ctx.pkg_dir {
+        diags.extend(crate::resolver::enforce_manifest_freezes(
+            dir,
+            manifest,
+            &[],
+            file,
+        ));
+    }
     diags
+}
+
+/// Build the normative `E050` diagnostic when `compliance.taint` is set to `"off"` or invalid.
+pub(crate) fn taint_policy_diag(file: &str, setting: &str) -> Diagnostic {
+    prpl_diag::manifest::invalid_manifest(
+        file,
+        1,
+        &format!("compliance.taint cannot be '{setting}' (must be 'error' or 'warn')"),
+    )
 }
 
 fn validate_compliance_policy(
@@ -264,6 +281,9 @@ fn validate_compliance_policy(
             file,
             &compliance.weak_crypto,
         ));
+    }
+    if !matches!(compliance.taint.as_str(), "error" | "warn") {
+        diags.push(taint_policy_diag(file, &compliance.taint));
     }
 }
 

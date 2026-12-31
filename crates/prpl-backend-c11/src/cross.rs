@@ -2,8 +2,12 @@
 //! supports Linux/macOS/Windows × x86-64/ARM64/RISC-V 64 with deterministic
 //! `SOURCE_DATE_EPOCH`, `-ffile-prefix-map`, and optional ASan+UBSan sanitizers.
 
+use crate::tls_target::{
+    TlsProvider, push_tls_compile_flags, push_tls_link_flags, validate_tls_target,
+    write_capabilities_receipt,
+};
 use prpl_backend::toolchain;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Supported cross-compilation targets for standalone MIT C11 binaries (`R-BLD-1`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -18,6 +22,10 @@ pub enum CrossTarget {
     LinuxArmv7,
     /// `riscv64-linux-musl` static ELF binary.
     LinuxRiscv64,
+    /// `x86_64-linux-gnu` dynamic glibc ELF binary (supports `dlopen("libssl.so.3")`).
+    LinuxGnuX86_64,
+    /// `aarch64-linux-gnu` dynamic glibc ELF binary (supports `dlopen("libssl.so.3")`).
+    LinuxGnuAarch64,
     /// `x86_64-macos` Mach-O binary.
     MacosX86_64,
     /// `aarch64-macos` Mach-O binary.
@@ -53,6 +61,14 @@ const TARGET_ALIASES: &[(&str, CrossTarget)] = &[
     ("riscv64-linux-musl", CrossTarget::LinuxRiscv64),
     ("riscv64-unknown-linux-musl", CrossTarget::LinuxRiscv64),
     ("riscv64gc-unknown-linux-musl", CrossTarget::LinuxRiscv64),
+    ("linux-gnu", CrossTarget::LinuxGnuX86_64),
+    ("linux-gnu-x86_64", CrossTarget::LinuxGnuX86_64),
+    ("x86_64-linux-gnu", CrossTarget::LinuxGnuX86_64),
+    ("x86_64-unknown-linux-gnu", CrossTarget::LinuxGnuX86_64),
+    ("linux-gnu-aarch64", CrossTarget::LinuxGnuAarch64),
+    ("linux-gnu-arm64", CrossTarget::LinuxGnuAarch64),
+    ("aarch64-linux-gnu", CrossTarget::LinuxGnuAarch64),
+    ("aarch64-unknown-linux-gnu", CrossTarget::LinuxGnuAarch64),
     ("macos-x86_64", CrossTarget::MacosX86_64),
     ("x86_64-macos", CrossTarget::MacosX86_64),
     ("x86_64-apple-darwin", CrossTarget::MacosX86_64),
@@ -92,20 +108,26 @@ impl CrossTarget {
             .map(|(_, target)| *target)
     }
 
+    const fn linux_zig_triple(self) -> Option<&'static str> {
+        match self {
+            Self::HostNative if cfg!(target_os = "linux") => Some("native-linux-musl"),
+            Self::HostNative => Some("native"),
+            Self::LinuxX86_64 => Some("x86_64-linux-musl"),
+            Self::LinuxAarch64 => Some("aarch64-linux-musl"),
+            Self::LinuxArmv7 => Some("arm-linux-musleabihf"),
+            Self::LinuxRiscv64 => Some("riscv64-linux-musl"),
+            Self::LinuxGnuX86_64 => Some("x86_64-linux-gnu"),
+            Self::LinuxGnuAarch64 => Some("aarch64-linux-gnu"),
+            _ => None,
+        }
+    }
+
     /// Return the exact `zig cc -target <triple>` argument string.
     pub const fn zig_triple(self) -> &'static str {
+        if let Some(triple) = self.linux_zig_triple() {
+            return triple;
+        }
         match self {
-            Self::HostNative => {
-                if cfg!(target_os = "linux") {
-                    "native-linux-musl"
-                } else {
-                    "native"
-                }
-            }
-            Self::LinuxX86_64 => "x86_64-linux-musl",
-            Self::LinuxAarch64 => "aarch64-linux-musl",
-            Self::LinuxArmv7 => "arm-linux-musleabihf",
-            Self::LinuxRiscv64 => "riscv64-linux-musl",
             Self::MacosX86_64 => "x86_64-macos",
             Self::MacosAarch64 => "aarch64-macos",
             Self::WindowsX86_64 => "x86_64-windows-gnu",
@@ -114,6 +136,7 @@ impl CrossTarget {
             Self::FreebsdAarch64 => "aarch64-freebsd",
             Self::NetbsdX86_64 => "x86_64-netbsd",
             Self::OpenbsdX86_64 => "x86_64-openbsd",
+            _ => "native",
         }
     }
 
@@ -125,9 +148,15 @@ impl CrossTarget {
         ) || (matches!(self, Self::HostNative) && cfg!(target_os = "linux"))
     }
 
+    /// True if this target produces a Linux glibc dynamic ELF binary.
+    pub const fn is_linux_gnu(self) -> bool {
+        matches!(self, Self::LinuxGnuX86_64 | Self::LinuxGnuAarch64)
+    }
+
     /// True if this target emits an ELF binary.
     pub const fn is_elf(self) -> bool {
         self.is_linux_musl()
+            || self.is_linux_gnu()
             || matches!(
                 self,
                 Self::FreebsdX86_64
@@ -137,9 +166,10 @@ impl CrossTarget {
             )
     }
 
-    /// True if this Linux musl target supports `-fPIE -pie` alongside `-static` in `zig cc`.
-    const fn supports_musl_pie(self) -> bool {
-        matches!(self, Self::LinuxX86_64 | Self::LinuxAarch64)
+    /// True if this target supports `-fPIE -pie` in `zig cc`.
+    pub(crate) const fn supports_pie(self) -> bool {
+        self.is_linux_gnu()
+            || matches!(self, Self::LinuxX86_64 | Self::LinuxAarch64)
             || (matches!(self, Self::HostNative)
                 && cfg!(all(
                     target_os = "linux",
@@ -164,6 +194,14 @@ pub struct BuildOptions {
     pub opt_level: u8,
     /// Opt-in small binary build (`-Os`, section GC, strip, `R30`).
     pub small: bool,
+    /// TLS runtime provider selected for native builds.
+    pub tls_provider: TlsProvider,
+    /// True when the compiled PRPL module requires TLS (enforces fail-closed validation).
+    pub requires_tls: bool,
+    /// Emit `<out>.capabilities.json` receipt beside the compiled binary.
+    pub emit_capabilities: bool,
+    /// Optional directory containing static TLS archives (`libssl.a`/`libcrypto.a` or `libmbedtls.a`).
+    pub static_tls_lib_dir: Option<PathBuf>,
 }
 
 impl Default for BuildOptions {
@@ -175,6 +213,10 @@ impl Default for BuildOptions {
             deterministic: true,
             opt_level: 2,
             small: false,
+            tls_provider: TlsProvider::DynamicOpenSsl,
+            requires_tls: false,
+            emit_capabilities: false,
+            static_tls_lib_dir: None,
         }
     }
 }
@@ -213,24 +255,24 @@ fn restore_zig(semantic: &str, output: &Path) -> bool {
         .is_ok_and(|key| crate::cas_cache::try_restore_cached_binary(&key, output))
 }
 
-/// Compile emitted ISO C11 source to a binary using MIT `zig cc` with [`BuildOptions`].
-pub fn compile_c11_with_options(
-    c_source: &str,
+fn maybe_write_capabilities(
     out_bin: &Path,
+    program: &str,
     opts: &BuildOptions,
 ) -> Result<(), String> {
-    opts.validate_sanitizer_target()?;
-    let parent = crate::cas_cache::output_directory(out_bin);
-    std::fs::create_dir_all(parent)
-        .map_err(|e| format!(prpl_diag::error_text!(create_output_dir), e))?;
-    let semantic =
-        crate::cas_cache::cache_dir().map(|_| crate::cas_cache::content_hash(c_source, opts));
-    if opts
-        .preferred_zig_key(semantic.as_deref())
-        .is_some_and(|key| restore_zig(key, out_bin))
-    {
-        return Ok(());
+    if opts.emit_capabilities {
+        write_capabilities_receipt(out_bin, program, opts).map_err(|e| e.to_string())?;
     }
+    Ok(())
+}
+
+fn compile_and_publish(
+    c_source: &str,
+    out_bin: &Path,
+    parent: &Path,
+    opts: &BuildOptions,
+    semantic: Option<String>,
+) -> Result<&'static str, String> {
     let c_dir = tempfile::Builder::new()
         .prefix("prpl_c11_")
         .tempdir()
@@ -253,7 +295,7 @@ pub fn compile_c11_with_options(
         .as_deref()
         .is_some_and(|key| crate::cas_cache::try_restore_cached_binary(key, out_bin))
     {
-        return Ok(());
+        return Ok(program);
     }
     cmd.args(&args);
     if opts.deterministic {
@@ -262,12 +304,37 @@ pub fn compile_c11_with_options(
     let status = cmd
         .output()
         .map_err(|e| format!(prpl_diag::error_text!(spawn_program), program, e))?;
-
     if !status.status.success() {
         let stderr = String::from_utf8_lossy(&status.stderr);
         return Err(format!(prpl_diag::error_text!(c11_compile), stderr));
     }
-    publish_binary(&binary, out_bin, cas_key.as_deref())
+    publish_binary(&binary, out_bin, cas_key.as_deref())?;
+    Ok(program)
+}
+
+/// Compile emitted ISO C11 source to a binary using MIT `zig cc` with [`BuildOptions`].
+pub fn compile_c11_with_options(
+    c_source: &str,
+    out_bin: &Path,
+    opts: &BuildOptions,
+) -> Result<(), String> {
+    opts.validate_sanitizer_target()?;
+    validate_tls_target(opts.target, opts.tls_provider, opts.requires_tls)
+        .map_err(|e| e.to_string())?;
+    let parent = crate::cas_cache::output_directory(out_bin);
+    std::fs::create_dir_all(parent)
+        .map_err(|e| format!(prpl_diag::error_text!(create_output_dir), e))?;
+    let semantic =
+        crate::cas_cache::cache_dir().map(|_| crate::cas_cache::content_hash(c_source, opts));
+    let program = if opts
+        .preferred_zig_key(semantic.as_deref())
+        .is_some_and(|key| restore_zig(key, out_bin))
+    {
+        "zig"
+    } else {
+        compile_and_publish(c_source, out_bin, parent, opts, semantic)?
+    };
+    maybe_write_capabilities(out_bin, program, opts)
 }
 
 pub(crate) fn publish_binary(
@@ -299,9 +366,14 @@ pub fn build_compiler_args(
         safe_compiler_path(out_bin),
         "-lm".into(),
     ]);
-    if opts.target.is_linux_musl() {
+    if opts.target.is_linux_musl() || opts.target.is_linux_gnu() {
         args.push("-ldl".into());
     }
+    push_tls_link_flags(
+        &mut args,
+        opts.tls_provider,
+        opts.static_tls_lib_dir.as_deref(),
+    );
     Ok((program, args))
 }
 
@@ -362,7 +434,7 @@ fn push_hardening_flags(program: &str, args: &mut Vec<String>, opts: &BuildOptio
     if opts.target.is_elf() {
         args.extend(["-Wl,-z,relro,-z,now".into(), "-Wl,-z,noexecstack".into()]);
     }
-    if (program == "zig" && opts.target.supports_musl_pie())
+    if (program == "zig" && opts.target.supports_pie())
         || (program != "zig" && cfg!(target_os = "linux"))
     {
         args.extend(["-fPIE".into(), "-pie".into()]);
@@ -377,6 +449,7 @@ pub(crate) fn driver_flags(
     let (program, mut args) = compiler_for(opts)?;
     push_opt_and_small_flags(program, &mut args, opts, any_san);
     push_hardening_flags(program, &mut args, opts, any_san);
+    push_tls_compile_flags(&mut args, opts.tls_provider);
     if cfg!(test) || any_san {
         args.push("-Werror".into());
     }
@@ -459,7 +532,9 @@ fn compiler_for(opts: &BuildOptions) -> Result<(&'static str, Vec<String>), Stri
                 "-Wl,--gc-sections".into(),
                 "-Wl,-s".into(),
             ]);
-        } else if cfg!(target_os = "linux") && opts.target == CrossTarget::HostNative {
+        } else if opts.target.is_linux_gnu()
+            || (cfg!(target_os = "linux") && opts.target == CrossTarget::HostNative)
+        {
             args.extend([
                 "-ffunction-sections".into(),
                 "-fdata-sections".into(),

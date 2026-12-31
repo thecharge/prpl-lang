@@ -110,10 +110,19 @@ pub(super) fn index_cargo_deps(
     root: &Path,
     batch: &mut HyperGraph,
 ) -> io::Result<()> {
-    let out = Command::new(TOOL_CARGO)
+    if !root.join("Cargo.toml").is_file() {
+        store.delete_edges_by_kind(EDGE_IDX_DEP).map_err(err_io)?;
+        return Ok(());
+    }
+    let out = match Command::new(TOOL_CARGO)
         .args(["metadata", "--no-deps", "--format-version", "1"])
         .current_dir(root)
-        .output()?;
+        .output()
+    {
+        Ok(out) => out,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(err) => return Err(err),
+    };
     if !out.status.success() {
         return Ok(());
     }

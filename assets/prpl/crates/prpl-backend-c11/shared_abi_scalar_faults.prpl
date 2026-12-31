@@ -1,0 +1,21 @@
+export fn double_neg(x: int): int {
+    return -(-x)
+}
+
+export fn self_sub(x: int): int {
+    return (x + 1) - (x + 1)
+}
+
+export fn div_int(a: int, b: int): int {
+    return div(a, b)
+}
+
+export fn index_list(i: int): int {
+    let xs = [10, 20, 30]
+    return xs[i]
+}
+
+export fn alloc_oom(n: int): int {
+    let xs = fill(n, 1)
+    return len(xs)
+}

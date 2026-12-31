@@ -13,9 +13,11 @@ pub mod facts;
 pub mod passes;
 pub mod pco;
 pub mod polyhedral;
+pub mod pure_inline;
 pub mod regions;
 pub mod storage_reuse;
 pub mod stream_fusion;
+mod stream_hygiene;
 pub mod value_facts;
 
 pub use cost_model::{
@@ -36,16 +38,20 @@ pub use pco::{
     certify_range_bounds_target,
 };
 pub use polyhedral::{L1_TILE_SIZE, PolyhedralReport, optimize_polyhedral_fn};
+pub use pure_inline::optimize_pure_hot_wrappers;
 pub use regions::{LoopRegionPlan, RewindKind, analyze_loop_region};
 pub use storage_reuse::{lower_storage_reuse, proved_unique_buffers};
-pub use stream_fusion::lower_pure_stream_fusion;
+pub use stream_fusion::{lower_pure_stream_fusion, lower_pure_stream_fusion_with_facts};
 pub use value_facts::{
     FunctionValueFacts, IntRange, OwnershipKind, RANGE_WIDENING_THRESHOLD, ValueFacts,
     compute_value_facts,
 };
 
 use prpl_check::WaitKind;
-use prpl_pir::{PirExpr, PirFn, PirModule, PirPrintPart, PirStmt, pir_verify};
+use prpl_pir::{
+    PirExpr, PirFn, PirIndexItem, PirModule, PirOrAction, PirPrintPart, PirRecordField, PirStmt,
+    PirWord, pir_verify,
+};
 use prpl_syntax::ast::{BinOp, UnaryOp};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -163,7 +169,13 @@ pub fn optimize_pir_with_external(
     }
 
     let mut pco_ledger = PcoLedger::new();
-    stream_fusion::lower_pure_stream_fusion(&mut out, &mut pco_ledger, &mut report);
+    stream_fusion::lower_pure_stream_fusion_with_facts(
+        &mut out,
+        &facts,
+        &mut pco_ledger,
+        &mut report,
+    );
+    pure_inline::optimize_pure_hot_wrappers(&mut out, &facts, &mut report);
     storage_reuse::lower_storage_reuse(&mut out, &mut pco_ledger, &mut report);
 
     // Re-analyze after passes and annotate PirFn::markers for all downstream backends.
@@ -264,7 +276,32 @@ fn scalar_body(expr: &PirExpr, params: &[(String, prpl_check::Ty)]) -> bool {
         PirExpr::Binary { left, right, .. } => {
             scalar_body(left, params) && scalar_body(right, params)
         }
-        _ => false,
+        PirExpr::Word { .. }
+        | PirExpr::Decimal(_)
+        | PirExpr::Text(_)
+        | PirExpr::Format(_)
+        | PirExpr::List { .. }
+        | PirExpr::RecordLit { .. }
+        | PirExpr::CheckContract { .. }
+        | PirExpr::CheckRecord { .. }
+        | PirExpr::Ternary { .. }
+        | PirExpr::Range { .. }
+        | PirExpr::Field { .. }
+        | PirExpr::FieldExpr { .. }
+        | PirExpr::ListLen(_)
+        | PirExpr::Call { .. }
+        | PirExpr::MethodCall { .. }
+        | PirExpr::IndirectCall { .. }
+        | PirExpr::Index { .. }
+        | PirExpr::Slice { .. }
+        | PirExpr::As { .. }
+        | PirExpr::Quantity { .. }
+        | PirExpr::CheckRange { .. }
+        | PirExpr::Is { .. }
+        | PirExpr::OrElse { .. }
+        | PirExpr::Lambda { .. }
+        | PirExpr::Spread(_)
+        | PirExpr::ForExpr(..) => false,
     }
 }
 
@@ -304,51 +341,230 @@ fn substitute_vars(expr: &PirExpr, env: &BTreeMap<String, PirExpr>) -> PirExpr {
     }
 }
 
+fn visit_expr_children_mut<C>(
+    expr: &mut PirExpr,
+    ctx: &mut C,
+    on_expr: fn(&mut PirExpr, &mut C),
+    on_stmts: fn(&mut Vec<PirStmt>, &mut C),
+) {
+    match expr {
+        PirExpr::Unary { expr: inner, .. }
+        | PirExpr::FieldExpr { base: inner, .. }
+        | PirExpr::As { expr: inner, .. }
+        | PirExpr::Is { expr: inner, .. }
+        | PirExpr::CheckContract { expr: inner, .. }
+        | PirExpr::CheckRecord { expr: inner, .. }
+        | PirExpr::CheckRange { expr: inner, .. }
+        | PirExpr::Spread(inner) => on_expr(inner, ctx),
+        PirExpr::Binary { left, right, .. }
+        | PirExpr::Range {
+            start: left,
+            end: right,
+            ..
+        }
+        | PirExpr::Index {
+            base: left,
+            index: right,
+            ..
+        } => {
+            on_expr(left, ctx);
+            on_expr(right, ctx);
+        }
+        PirExpr::Call { args, .. } => {
+            for a in args {
+                on_expr(a, ctx);
+            }
+        }
+        PirExpr::MethodCall { receiver, args, .. }
+        | PirExpr::IndirectCall {
+            callee: receiver,
+            args,
+            ..
+        } => {
+            on_expr(receiver, ctx);
+            for a in args {
+                on_expr(a, ctx);
+            }
+        }
+        PirExpr::Ternary {
+            cond,
+            then_expr,
+            else_expr,
+            ..
+        } => {
+            on_expr(cond, ctx);
+            on_expr(then_expr, ctx);
+            on_expr(else_expr, ctx);
+        }
+        PirExpr::Lambda { body, .. } => on_stmts(body, ctx),
+        PirExpr::ForExpr(stmt, _) => {
+            let mut single = vec![stmt.as_ref().clone()];
+            on_stmts(&mut single, ctx);
+            if let Some(updated) = single.into_iter().next() {
+                **stmt = updated;
+            }
+        }
+        other => visit_extra_expr_children_mut(other, ctx, on_expr),
+    }
+}
+
+fn visit_extra_expr_children_mut<C>(
+    expr: &mut PirExpr,
+    ctx: &mut C,
+    on_expr: fn(&mut PirExpr, &mut C),
+) {
+    match expr {
+        PirExpr::Word { operation, .. } => match operation {
+            PirWord::Magnitude(_) | PirWord::Wide(_, _) => {}
+            PirWord::Bind(v) | PirWord::Unary(_, v) => on_expr(v, ctx),
+            PirWord::Binary(_, l, r) => {
+                on_expr(l, ctx);
+                on_expr(r, ctx);
+            }
+        },
+        PirExpr::Format(parts) => visit_print_parts_mut(parts, ctx, on_expr),
+        PirExpr::List { items, .. } => {
+            for (_, item) in items {
+                on_expr(item, ctx);
+            }
+        }
+        PirExpr::RecordLit { fields, .. } => {
+            for field in fields {
+                let (PirRecordField::Spread(e) | PirRecordField::Field { value: e, .. }) = field;
+                on_expr(e, ctx);
+            }
+        }
+        PirExpr::Slice { base, items, .. } => {
+            on_expr(base, ctx);
+            visit_slice_items_mut(items, ctx, on_expr);
+        }
+        PirExpr::OrElse {
+            left,
+            fallback,
+            action,
+            ..
+        } => {
+            on_expr(left, ctx);
+            on_expr(fallback, ctx);
+            if let PirOrAction::Return(Some(e)) | PirOrAction::Exit(Some(e)) = action {
+                on_expr(e, ctx);
+            }
+        }
+        PirExpr::Int(_)
+        | PirExpr::Float(_)
+        | PirExpr::Decimal(_)
+        | PirExpr::Bool(_)
+        | PirExpr::Null
+        | PirExpr::Text(_)
+        | PirExpr::Var(..)
+        | PirExpr::Field { .. }
+        | PirExpr::ListLen(_)
+        | PirExpr::Quantity { .. }
+        | PirExpr::Unary { .. }
+        | PirExpr::FieldExpr { .. }
+        | PirExpr::As { .. }
+        | PirExpr::Is { .. }
+        | PirExpr::CheckContract { .. }
+        | PirExpr::CheckRecord { .. }
+        | PirExpr::CheckRange { .. }
+        | PirExpr::Spread(_)
+        | PirExpr::Binary { .. }
+        | PirExpr::Range { .. }
+        | PirExpr::Index { .. }
+        | PirExpr::Call { .. }
+        | PirExpr::MethodCall { .. }
+        | PirExpr::IndirectCall { .. }
+        | PirExpr::Ternary { .. }
+        | PirExpr::Lambda { .. }
+        | PirExpr::ForExpr(..) => {}
+    }
+}
+
+fn visit_print_parts_mut<C>(
+    parts: &mut [PirPrintPart],
+    ctx: &mut C,
+    on_expr: fn(&mut PirExpr, &mut C),
+) {
+    for p in parts {
+        if let PirPrintPart::Expr(e, _) = p {
+            on_expr(e, ctx);
+        }
+    }
+}
+
+fn visit_slice_items_mut<C>(
+    items: &mut [PirIndexItem],
+    ctx: &mut C,
+    on_expr: fn(&mut PirExpr, &mut C),
+) {
+    for item in items {
+        match item {
+            PirIndexItem::Single(e) => on_expr(e, ctx),
+            PirIndexItem::Slice {
+                start, end, step, ..
+            } => {
+                for bound in [start, end, step].into_iter().flatten() {
+                    on_expr(bound, ctx);
+                }
+            }
+        }
+    }
+}
+
 fn inline_expr(
     expr: &mut PirExpr,
     inline_map: &BTreeMap<String, (Vec<String>, PirExpr)>,
     report: &mut OptReport,
 ) {
-    match expr {
-        PirExpr::Unary { expr: inner, .. } => inline_expr(inner, inline_map, report),
-        PirExpr::Binary { left, right, .. } => {
-            inline_expr(left, inline_map, report);
-            inline_expr(right, inline_map, report);
-        }
-        PirExpr::Call { callee, args, .. } => {
-            for a in args.iter_mut() {
-                inline_expr(a, inline_map, report);
-            }
-            if let Some((params, body_expr)) = inline_map.get(callee)
-                && params.len() == args.len()
-            {
-                // Only substitute already evaluated arguments. Discarding an unused
-                // expression or changing evaluation order could suppress a fault.
-                for argument in args.iter_mut() {
-                    fold_expr(argument, report);
-                }
-                let safe_to_inline = args.iter().all(|arg| {
-                    matches!(
-                        arg,
-                        PirExpr::Int(_)
-                            | PirExpr::Float(_)
-                            | PirExpr::Bool(_)
-                            | PirExpr::Null
-                            | PirExpr::Var(_, _)
-                    )
-                });
-                if safe_to_inline {
-                    let mut env = BTreeMap::new();
-                    for (p, a) in params.iter().zip(args.iter()) {
-                        env.insert(p.clone(), a.clone());
-                    }
-                    *expr = substitute_vars(body_expr, &env);
-                    report.calls_inlined += 1;
-                }
-            }
-        }
-        _ => {}
+    let mut ctx = (inline_map, report);
+    visit_expr_children_mut(
+        expr,
+        &mut ctx,
+        |child, (map, rep)| inline_expr(child, map, rep),
+        |stmts, (map, rep)| inline_stmts(stmts, map, rep),
+    );
+    let (inline_map, report) = ctx;
+    if let PirExpr::Call { callee, args, .. } = expr
+        && let Some(replacement) = try_inline_scalar_call(callee, args, inline_map, report)
+    {
+        *expr = replacement;
     }
+}
+
+fn try_inline_scalar_call(
+    callee: &str,
+    args: &mut [PirExpr],
+    inline_map: &BTreeMap<String, (Vec<String>, PirExpr)>,
+    report: &mut OptReport,
+) -> Option<PirExpr> {
+    let (params, body_expr) = inline_map.get(callee)?;
+    if params.len() != args.len() {
+        return None;
+    }
+    // Only substitute already evaluated arguments. Discarding an unused
+    // expression or changing evaluation order could suppress a fault.
+    for argument in args.iter_mut() {
+        fold_expr(argument, report);
+    }
+    let safe_to_inline = args.iter().all(|arg| {
+        matches!(
+            arg,
+            PirExpr::Int(_)
+                | PirExpr::Float(_)
+                | PirExpr::Bool(_)
+                | PirExpr::Null
+                | PirExpr::Var(_, _)
+        )
+    });
+    if !safe_to_inline {
+        return None;
+    }
+    let mut env = BTreeMap::new();
+    for (p, a) in params.iter().zip(args.iter()) {
+        env.insert(p.clone(), a.clone());
+    }
+    report.calls_inlined += 1;
+    Some(substitute_vars(body_expr, &env))
 }
 
 fn inline_stmts(
@@ -359,9 +575,17 @@ fn inline_stmts(
     for stmt in stmts {
         match stmt {
             PirStmt::Let { value, .. }
+            | PirStmt::LetPattern { value, .. }
             | PirStmt::Assign { value, .. }
             | PirStmt::Expr(value)
-            | PirStmt::Return(Some(value)) => inline_expr(value, inline_map, report),
+            | PirStmt::Defer(value)
+            | PirStmt::Yield(value)
+            | PirStmt::Return(Some(value))
+            | PirStmt::Exit(Some(value)) => inline_expr(value, inline_map, report),
+            PirStmt::AssignTarget { target, value, .. } => {
+                inline_expr(target, inline_map, report);
+                inline_expr(value, inline_map, report);
+            }
             PirStmt::Assert { cond, message, .. } => {
                 inline_expr(cond, inline_map, report);
                 inline_expr(message, inline_map, report);
@@ -377,23 +601,30 @@ fn inline_stmts(
             }
             PirStmt::ForRange {
                 start, end, body, ..
+            }
+            | PirStmt::CapFor {
+                start, end, body, ..
             } => {
                 inline_expr(start, inline_map, report);
                 inline_expr(end, inline_map, report);
                 inline_stmts(body, inline_map, report);
             }
-            PirStmt::While { cond, body } => {
-                inline_expr(cond, inline_map, report);
+            PirStmt::ForEach { iter, body, .. } | PirStmt::While { cond: iter, body } => {
+                inline_expr(iter, inline_map, report);
                 inline_stmts(body, inline_map, report);
             }
+            PirStmt::ForRecordList { body, .. }
+            | PirStmt::Forever { body }
+            | PirStmt::MemLimit { body, .. } => inline_stmts(body, inline_map, report),
             PirStmt::Print(parts) => {
-                for p in parts {
-                    if let PirPrintPart::Expr(e, _) = p {
-                        inline_expr(e, inline_map, report);
-                    }
-                }
+                let mut ctx = (inline_map, &mut *report);
+                visit_print_parts_mut(parts, &mut ctx, |e, (map, rep)| inline_expr(e, map, rep));
             }
-            _ => {}
+            PirStmt::LoadCsv { .. }
+            | PirStmt::Skip
+            | PirStmt::Stop
+            | PirStmt::Return(None)
+            | PirStmt::Exit(None) => {}
         }
     }
 }
@@ -408,7 +639,8 @@ fn fold_stmts(stmts: &mut Vec<PirStmt>, report: &mut OptReport) {
             | PirStmt::Expr(value)
             | PirStmt::Defer(value)
             | PirStmt::Yield(value)
-            | PirStmt::Return(Some(value)) => fold_expr(value, report),
+            | PirStmt::Return(Some(value))
+            | PirStmt::Exit(Some(value)) => fold_expr(value, report),
             PirStmt::AssignTarget { target, value, .. } => {
                 fold_expr(target, report);
                 fold_expr(value, report);
@@ -450,14 +682,12 @@ fn fold_stmts(stmts: &mut Vec<PirStmt>, report: &mut OptReport) {
                 fold_expr(cond, report);
                 fold_stmts(body, report);
             }
-            PirStmt::Print(parts) => {
-                for p in parts {
-                    if let PirPrintPart::Expr(e, _) = p {
-                        fold_expr(e, report);
-                    }
-                }
-            }
-            _ => {}
+            PirStmt::Print(parts) => visit_print_parts_mut(parts, report, fold_expr),
+            PirStmt::LoadCsv { .. }
+            | PirStmt::Skip
+            | PirStmt::Stop
+            | PirStmt::Return(None)
+            | PirStmt::Exit(None) => {}
         }
         out.push(stmt);
     }
@@ -499,77 +729,28 @@ fn try_prune_const_if(
 }
 
 fn fold_expr(expr: &mut PirExpr, report: &mut OptReport) {
-    match expr {
-        PirExpr::CheckContract { expr: inner, .. }
-        | PirExpr::CheckRecord { expr: inner, .. }
-        | PirExpr::CheckRange { expr: inner, .. } => fold_expr(inner, report),
-        PirExpr::Unary {
-            op, expr: inner, ..
-        } => {
-            fold_expr(inner, report);
-            let folded = match (*op, inner.as_ref()) {
-                (UnaryOp::Neg, PirExpr::Int(v)) => v.checked_neg().map(PirExpr::Int),
-                (UnaryOp::Not, PirExpr::Bool(b)) => Some(PirExpr::Bool(!b)),
-                (UnaryOp::Complement, PirExpr::Int(v)) => Some(PirExpr::Int(!v)),
-                _ => None,
-            };
-            if let Some(res) = folded {
-                *expr = res;
-                report.constants_folded += 1;
-            }
+    visit_expr_children_mut(expr, report, fold_expr, fold_stmts);
+    if let PirExpr::Unary {
+        op, expr: inner, ..
+    } = expr
+    {
+        let folded = match (*op, inner.as_ref()) {
+            (UnaryOp::Neg, PirExpr::Int(v)) => v.checked_neg().map(PirExpr::Int),
+            (UnaryOp::Not, PirExpr::Bool(b)) => Some(PirExpr::Bool(!b)),
+            (UnaryOp::Complement, PirExpr::Int(v)) => Some(PirExpr::Int(!v)),
+            _ => None,
+        };
+        if let Some(res) = folded {
+            *expr = res;
+            report.constants_folded += 1;
         }
-        PirExpr::Binary {
-            op, left, right, ..
-        } => {
-            fold_expr(left, report);
-            fold_expr(right, report);
-            if let Some(res) = fold_bin_const(*op, left, right) {
-                *expr = res;
-                report.constants_folded += 1;
-            }
-        }
-        _ => fold_compound_expr(expr, report),
-    }
-}
-
-fn fold_compound_expr(expr: &mut PirExpr, report: &mut OptReport) {
-    match expr {
-        PirExpr::Call { args, .. } => {
-            for a in args {
-                fold_expr(a, report);
-            }
-        }
-        PirExpr::MethodCall { receiver, args, .. } => {
-            fold_expr(receiver, report);
-            for a in args {
-                fold_expr(a, report);
-            }
-        }
-        PirExpr::Index { base, index, .. } => {
-            fold_expr(base, report);
-            fold_expr(index, report);
-        }
-        PirExpr::Ternary {
-            cond,
-            then_expr,
-            else_expr,
-            ..
-        } => {
-            fold_expr(cond, report);
-            fold_expr(then_expr, report);
-            fold_expr(else_expr, report);
-        }
-        PirExpr::List { items, .. } => {
-            for (_, it) in items {
-                fold_expr(it, report);
-            }
-        }
-        PirExpr::OrElse { left, fallback, .. } => {
-            fold_expr(left, report);
-            fold_expr(fallback, report);
-        }
-        PirExpr::Lambda { body, .. } => fold_stmts(body, report),
-        _ => {}
+    } else if let PirExpr::Binary {
+        op, left, right, ..
+    } = expr
+        && let Some(res) = fold_bin_const(*op, left, right)
+    {
+        *expr = res;
+        report.constants_folded += 1;
     }
 }
 
@@ -659,28 +840,71 @@ fn count_proven_bounds(stmts: &[PirStmt], proven: &BTreeSet<String>) -> usize {
     let mut count = 0;
     for s in stmts {
         match s {
-            PirStmt::Assert {
-                cond:
-                    PirExpr::Binary {
-                        op: BinOp::Lt | BinOp::Le | BinOp::Ge,
-                        left,
-                        ..
-                    },
-                ..
-            } => {
-                if let PirExpr::Var(v, _) = left.as_ref() {
+            PirStmt::Assert { cond, message, .. } => {
+                if let PirExpr::Binary {
+                    op: BinOp::Lt | BinOp::Le | BinOp::Ge,
+                    left,
+                    ..
+                } = cond
+                    && let PirExpr::Var(v, _) = left.as_ref()
+                {
                     local_proven.insert(v.clone());
                 }
+                count += count_index_hits(cond, &local_proven)
+                    + count_index_hits(message, &local_proven);
             }
-            PirStmt::ForRange { var, body, .. } => {
+            PirStmt::ForRange { var, body, .. } | PirStmt::CapFor { var, body, .. } => {
                 let mut inner = local_proven.clone();
                 inner.insert(var.clone());
                 count += count_proven_bounds(body, &inner);
             }
-            PirStmt::Let { value, .. } | PirStmt::Assign { value, .. } | PirStmt::Expr(value) => {
+            PirStmt::If {
+                cond,
+                then_body,
+                else_body,
+            } => {
+                count += count_index_hits(cond, &local_proven)
+                    + count_proven_bounds(then_body, &local_proven)
+                    + count_proven_bounds(else_body, &local_proven);
+            }
+            PirStmt::While { cond, body }
+            | PirStmt::ForEach {
+                iter: cond, body, ..
+            } => {
+                count += count_index_hits(cond, &local_proven)
+                    + count_proven_bounds(body, &local_proven);
+            }
+            PirStmt::ForRecordList { body, .. }
+            | PirStmt::Forever { body }
+            | PirStmt::MemLimit { body, .. } => {
+                count += count_proven_bounds(body, &local_proven);
+            }
+            PirStmt::Let { value, .. }
+            | PirStmt::LetPattern { value, .. }
+            | PirStmt::Assign { value, .. }
+            | PirStmt::Defer(value)
+            | PirStmt::Yield(value)
+            | PirStmt::Return(Some(value))
+            | PirStmt::Exit(Some(value))
+            | PirStmt::Expr(value) => {
                 count += count_index_hits(value, &local_proven);
             }
-            _ => {}
+            PirStmt::AssignTarget { target, value, .. } => {
+                count += count_index_hits(target, &local_proven)
+                    + count_index_hits(value, &local_proven);
+            }
+            PirStmt::Print(parts) => {
+                for p in parts {
+                    if let PirPrintPart::Expr(e, _) = p {
+                        count += count_index_hits(e, &local_proven);
+                    }
+                }
+            }
+            PirStmt::LoadCsv { .. }
+            | PirStmt::Skip
+            | PirStmt::Stop
+            | PirStmt::Return(None)
+            | PirStmt::Exit(None) => {}
         }
     }
     count

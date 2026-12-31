@@ -20,8 +20,14 @@ enum {
     PRPL_V1_ENCODING,
     PRPL_V1_STATE,
     PRPL_V1_ALLOCATION,
-    PRPL_V1_FAULT
+    PRPL_V1_FAULT,
+    PRPL_V1_FAULT_OVERFLOW,
+    PRPL_V1_FAULT_DIV_ZERO,
+    PRPL_V1_FAULT_INDEX,
+    PRPL_V1_FAULT_OOM
 };
+
+typedef uint32_t prpl_status_t;
 
 typedef struct {
     uint32_t version;

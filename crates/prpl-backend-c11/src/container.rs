@@ -116,11 +116,7 @@ pub fn build_rootless_container_bundle_with_caps(
     let bin_path = bundle_dir.join(app_name);
     let opts = BuildOptions {
         target: CrossTarget::LinuxX86_64,
-        sanitize: false,
-        tsan: false,
-        deterministic: true,
-        opt_level: 2,
-        small: false,
+        ..BuildOptions::default()
     };
     compile_c11_with_options(&c_src, &bin_path, &opts)?;
 

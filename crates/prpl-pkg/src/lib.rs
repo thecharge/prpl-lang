@@ -28,8 +28,9 @@ pub use contracts::{
     validate_memory_contract,
 };
 pub use fetch::{
-    FetchOptions, FetchedDep, FetchedSource, fetch_dependency, fetch_dependency_with_options,
-    has_embedded_url_credentials, hash_tree_sha256, sanitize_url_for_storage, scrub_credentials,
+    FetchOptions, FetchedDep, FetchedSource, VerifiedRelease, canonical_release_payload,
+    fetch_dependency, fetch_dependency_with_options, has_embedded_url_credentials,
+    hash_tree_sha256, sanitize_url_for_storage, scrub_credentials, verify_release_signature,
 };
 pub use graph_check::check_package_graph;
 pub use licenses::{
@@ -52,8 +53,9 @@ pub use manifest::{
 };
 pub use resolver::{
     ActiveFreeze, LoadedWorkspace, PackageIndex, RegistryRelease, Resolution, ResolvedPackage,
-    WorkspaceMember, collect_freezes, find_workspace_root, load_workspace,
-    merge_non_loosening_compliance, normalize_freeze_identity, package_identity, resolve_mvs,
+    WorkspaceMember, collect_freezes, enforce_manifest_freezes, find_matching_freeze,
+    find_workspace_root, load_workspace, merge_non_loosening_compliance, normalize_freeze_identity,
+    package_identity, resolve_mvs,
 };
 pub use versioning::{
     ApiSurface, BumpKind, ExportedFnSig, ExportedTypeSig, ParamSig, SurfaceDiff, VersionPlan,

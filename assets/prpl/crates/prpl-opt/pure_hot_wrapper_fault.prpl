@@ -1,0 +1,17 @@
+@pure
+@hot
+fn score_checked(a: i8[], b: i8[]): int {
+  assert(len(a) > 0, `empty query`)
+  return dot_i8(a, b)
+}
+
+fn run_non_empty(query: i8[], rows: i8[][]): int[] {
+  return for i in 0..len(rows) { yield score_checked(query, rows[i]) }
+}
+
+fn main() {
+  let empty: i8[] = []
+  let r0: i8[] = fill(4, 1)
+  let rows: i8[][] = [r0]
+  print(run_non_empty(empty, rows))
+}

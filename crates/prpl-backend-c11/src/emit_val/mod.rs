@@ -10,6 +10,7 @@ mod const_table;
 mod data;
 mod expr;
 mod features;
+pub use features::module_uses_tls;
 mod guards;
 pub(crate) mod helpers;
 mod http_schema;

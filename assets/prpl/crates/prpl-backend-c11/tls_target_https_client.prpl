@@ -1,0 +1,6 @@
+use `std/http`
+
+fn main() {
+    let r = http.get(`https://example.com/health`)
+    print(r)
+}

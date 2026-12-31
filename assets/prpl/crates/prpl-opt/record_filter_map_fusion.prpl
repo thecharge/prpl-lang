@@ -1,0 +1,35 @@
+type Row = {
+  id: int
+  live: bool
+  degree: int
+  tags: int[]
+}
+
+@pure
+fn qualifies(degree: int, minimum: int): bool {
+  return degree >= minimum
+}
+
+fn active_ids(rows: Row[], minimum: int): int[] {
+  return rows.filter(r => r.live && r.degree >= minimum).map(r => r.id)
+}
+
+fn active_with_helper(rows: Row[], minimum: int): int[] {
+  return rows.filter(r => r.live && qualifies(r.degree, minimum)).map(r => r.id * 10)
+}
+
+fn nested_shadowed(rows: Row[]): int[] {
+  return rows.filter(r => len(r.tags.filter(r => r > 1)) > 0).map(r => r.id)
+}
+
+fn main() {
+  let rows: Row[] = [
+    { id: 1, live: true, degree: 3, tags: [1, 2] },
+    { id: 2, live: false, degree: 5, tags: [3] },
+    { id: 3, live: true, degree: 1, tags: [0, 1] },
+    { id: 4, live: true, degree: 4, tags: [2, 4] }
+  ]
+  print(active_ids(rows, 2))
+  print(active_with_helper(rows, 3))
+  print(nested_shadowed(rows))
+}

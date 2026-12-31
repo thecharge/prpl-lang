@@ -1,0 +1,23 @@
+fn main() {
+    sleep(0)
+    sleep(-5)
+    let t0 = now_ms()
+    sleep(25)
+    let d1 = now_ms() - t0
+
+    let mut count: int = 0
+    let t1 = now_ms()
+    for {
+        sleep(10)
+        count = count + 1
+        if count >= 3 {
+            stop
+        }
+    }
+    let d2 = now_ms() - t1
+
+    assert(d1 >= 20)
+    assert(d2 >= 25)
+    assert(count == 3)
+    print(`ok:{count}:{d1 >= 20}:{d2 >= 25}`)
+}

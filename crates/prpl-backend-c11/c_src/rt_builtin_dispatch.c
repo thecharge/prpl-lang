@@ -448,10 +448,21 @@ static prpl_val_t pv_invoke_sleep(const pv_builtin_args *call) {
     if (ms > 0) {
         if (g_prpl_async_sleep_hook && g_prpl_async_sleep_hook(ms))
             return pv_null();
-        struct timespec ts;
-        ts.tv_sec = (time_t)(ms / 1000);
-        ts.tv_nsec = (long)((ms % 1000) * 1000000L);
-        (void)nanosleep(&ts, NULL);
+        struct timespec rem;
+        rem.tv_sec = (time_t)(ms / 1000);
+        rem.tv_nsec = (long)((ms % 1000) * 1000000L);
+        while (nanosleep(&rem, &rem) == -1 && errno == EINTR) {
+        }
+    }
+#elif !defined(__wasm__) && !defined(PRPL_WASM_NO_FS) && !defined(PRPL_EMBEDDED_NO_STD) &&         \
+    defined(_WIN32)
+    const prpl_val_t *argv = call->argv;
+    int argc = call->argc;
+    int64_t ms = (argc >= 1 && argv[0].tag == PV_INT) ? argv[0].as.i : 0;
+    while (ms > 0) {
+        DWORD chunk = (uint64_t)ms > (uint64_t)UINT32_MAX ? (DWORD)UINT32_MAX : (DWORD)ms;
+        Sleep(chunk);
+        ms -= (int64_t)chunk;
     }
 #else
     (void)call;
