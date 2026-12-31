@@ -209,13 +209,13 @@ static bool prpl_http_query_params(const char *cur, prpl_val_t req) {
     return true;
 }
 
+static PRPL_TLS char g_prpl_http_target[PRPL_HTTP_TARGET + 1u];
+
 static prpl_val_t prpl_http_request(const prpl_http_input *input, prpl_val_t body) {
     if (!input || input->header < 4u || input->header > PRPL_HTTP_HEAD)
         return pv_null();
     const char *buf = input->bytes;
     size_t hdr_end = input->header;
-    char method[PRPL_HTTP_METHOD + 1u] = {0};
-    char target[PRPL_HTTP_TARGET + 1u] = {0};
     const char *fl_end = strstr(buf, "\r\n");
     if (!fl_end || fl_end >= buf + hdr_end)
         return pv_null();
@@ -226,10 +226,15 @@ static prpl_val_t prpl_http_request(const prpl_http_input *input, prpl_val_t bod
     const char *space2 = memchr(start, ' ', (size_t)(fl_end - start));
     if (!space2 || space2 == start || (size_t)(space2 - start) > PRPL_HTTP_TARGET)
         return pv_null();
-    memcpy(method, buf, (size_t)(space - buf));
-    memcpy(target, start, (size_t)(space2 - start));
-    char *qmark = strchr(target, '?');
-    const char *path_str = target;
+    size_t mlen = (size_t)(space - buf);
+    size_t tlen = (size_t)(space2 - start);
+    char method[PRPL_HTTP_METHOD + 1u];
+    memcpy(method, buf, mlen);
+    method[mlen] = '\0';
+    memcpy(g_prpl_http_target, start, tlen);
+    g_prpl_http_target[tlen] = '\0';
+    char *qmark = strchr(g_prpl_http_target, '?');
+    const char *path_str = g_prpl_http_target;
     const char *query_str = "";
     if (qmark) {
         *qmark = '\0';

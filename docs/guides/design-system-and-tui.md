@@ -64,33 +64,33 @@ prpl prove examples/prpl_design/
 prpl run --vm examples/prpl_design/main.prpl
 ```
 
-## Rendered screenshots across four form factors
+## Live animated captures across four targets
 
-Regenerate all four views from `assets/ui/tokens.json` and `examples/prpl_design/main.prpl` with `python3 -B scripts/render_design_screenshots.py`.
+These animated WebP recordings show real PRPL execution across Linux desktop, Android 15, Browser WASM, and Linux TUI.
 
-### Desktop OS (1440×900)
+### Native Linux Desktop (`desktop-native-linux.webp`)
 
-![PRPL Desktop OS dashboard showing DTCG tokens, WCAG AAA badges, 24px safe insets, and Z3 proofs](../assets/design-system/desktop-os.png)
+![PRPL-native Linux desktop app compiled with prpl build --shared running std/ui tokens and Z3-proved layout](../assets/design-system/desktop-native-linux.webp)
 
-*Desktop OS dashboard rendered at 1440×900 with 24px safe insets (`1392px` content width) and WCAG AAA text.*
+*Compiled `libprpl_app_desktop.so` runs on Linux X11 (`DISPLAY=:0`) using `std/ui` tokens, Z3 proofs, and checked C-ABI calls.*
 
-### Mobile iOS and Android (390×844)
+### Native Android 15 APK (`mobile-native-android.webp`)
 
-![PRPL Mobile viewport at 390x844 showing 16px safe-area guides, DTCG cards, and bottom tabs](../assets/design-system/mobile-ios-android.png)
+![PRPL-native Android 15 APK running x86_64-linux-android35 NativeActivity on Pixel 6 emulator with live taps](../assets/design-system/mobile-native-android.webp)
 
-*Mobile viewport rendered at 390×844 with 16px safe-area guides (`358px` content width) and bottom tabs.*
+*Signed Android 15 APK (`dev.prpl.design`) runs PRPL-compiled `libprpl_android.so` on `Pixel_6_API_35` with live touch input.*
 
-### TUI Terminal (1280×760)
+### Browser WebAssembly IDE (`web-wasm-app.webp`)
 
-![PRPL TUI terminal at 1280x760 rendering prpl-task DAG output and titan_cli diffs with DTCG ANSI](../assets/design-system/tui-terminal.png)
+![PRPL Browser IDE running Rust Tier-0 WASM VM and interactive Tour of PRPL live in Chrome](../assets/design-system/web-wasm-app.webp)
 
-*Terminal UI rendered at 1280×760 with `std/ui` DTCG ANSI roles for `prpl-task` and `titan_cli`.*
+*Browser IDE (`site/ide/`) executes PRPL programs and Tour chapters live inside the compiled Rust WebAssembly runtime.*
 
-### TV 10-Foot Interface (1920×1080)
+### Titan CLI TUI (`tui-titan-cli.webp`)
 
-![PRPL 10-foot TV UI at 1920x1080 showing 48px overscan safe frame and highlighted D-pad focus ring](../assets/design-system/tv-10ft-focus.png)
+![Real Linux gnome-terminal running PRPL 8.9 Titan CLI test suite in both native C11 memory backends](../assets/design-system/tui-titan-cli.webp)
 
-*10-foot TV UI rendered at 1920×1080 with a 48px overscan frame (`1824px` width) and D-pad focus ring.*
+*Real `gnome-terminal` on `DISPLAY=:0` runs `prpl --version` and all 14 `examples/titan_cli/` tests live.*
 
 ## Unified TUI components across showcase apps
 

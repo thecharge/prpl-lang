@@ -116,9 +116,15 @@ impl NativeLowerer<'_, '_> {
     }
 
     fn lower_var(&mut self, name: &str, ty: &Ty) -> Result<(Value, Ty), String> {
-        if !self.vars.contains_key(name)
-            && let Some(mc) = self.env.module_consts.get(name)
-        {
+        if let Some(&var) = self.vars.get(name) {
+            let eff_ty = self
+                .var_tys
+                .get(name)
+                .cloned()
+                .unwrap_or_else(|| ty.clone());
+            return Ok((self.builder.use_var(var), eff_ty));
+        }
+        if let Some(mc) = self.env.module_consts.get(name) {
             return match mc {
                 NativeConst::Int(n) => Ok((self.builder.ins().iconst(types::I64, *n), Ty::Int)),
                 NativeConst::Float(f) => Ok((self.builder.ins().f64const(*f), Ty::Float)),
@@ -129,13 +135,7 @@ impl NativeLowerer<'_, '_> {
                 NativeConst::Text(s) => self.lower_text_lit(s),
             };
         }
-        let eff_ty = self
-            .var_tys
-            .get(name)
-            .cloned()
-            .unwrap_or_else(|| ty.clone());
-        let var = self.var_for(name, &eff_ty);
-        Ok((self.builder.use_var(var), eff_ty))
+        Err(prpl_diag::error_text!(clif_lower_unsupported_expr).to_owned())
     }
 
     fn lower_unary(&mut self, op: UnaryOp, expr: &PirExpr) -> Result<(Value, Ty), String> {
@@ -176,7 +176,7 @@ impl NativeLowerer<'_, '_> {
         if matches!(lty, Ty::Float) || matches!(rty, Ty::Float) {
             let lf = self.coerce_value(l, &lty, &Ty::Float);
             let rf = self.coerce_value(r, &rty, &Ty::Float);
-            return Ok(self.lower_float_binary(op, lf, rf));
+            return self.lower_float_binary(op, lf, rf);
         }
         let val = self.lower_int_binary(op, l, r);
         let res_ty = if is_cmp_op(op) {
@@ -240,20 +240,30 @@ impl NativeLowerer<'_, '_> {
         }
     }
 
-    fn lower_float_binary(&mut self, op: BinOp, l: Value, r: Value) -> (Value, Ty) {
+    fn lower_float_binary(&mut self, op: BinOp, l: Value, r: Value) -> Result<(Value, Ty), String> {
         match op {
-            BinOp::Add => (self.builder.ins().fadd(l, r), Ty::Float),
-            BinOp::Sub => (self.builder.ins().fsub(l, r), Ty::Float),
-            BinOp::Mul => (self.builder.ins().fmul(l, r), Ty::Float),
-            BinOp::Div => (self.builder.ins().fdiv(l, r), Ty::Float),
-            BinOp::Pow => (self.call_rt(self.env.rt.pow_f64, &[l, r])[0], Ty::Float),
-            BinOp::Eq => (self.emit_fcmp(FloatCC::Equal, l, r), Ty::Bool),
-            BinOp::Ne => (self.emit_fcmp(FloatCC::NotEqual, l, r), Ty::Bool),
-            BinOp::Lt => (self.emit_fcmp(FloatCC::LessThan, l, r), Ty::Bool),
-            BinOp::Le => (self.emit_fcmp(FloatCC::LessThanOrEqual, l, r), Ty::Bool),
-            BinOp::Gt => (self.emit_fcmp(FloatCC::GreaterThan, l, r), Ty::Bool),
-            BinOp::Ge => (self.emit_fcmp(FloatCC::GreaterThanOrEqual, l, r), Ty::Bool),
-            _ => (self.builder.ins().f64const(0.0), Ty::Float),
+            BinOp::Add => Ok((self.builder.ins().fadd(l, r), Ty::Float)),
+            BinOp::Sub => Ok((self.builder.ins().fsub(l, r), Ty::Float)),
+            BinOp::Mul => Ok((self.builder.ins().fmul(l, r), Ty::Float)),
+            BinOp::Div => Ok((self.builder.ins().fdiv(l, r), Ty::Float)),
+            BinOp::Rem => {
+                let zero = self.builder.ins().f64const(0.0);
+                let is_zero = self.builder.ins().fcmp(FloatCC::Equal, r, zero);
+                self.builder
+                    .ins()
+                    .trapnz(is_zero, TrapCode::INTEGER_DIVISION_BY_ZERO);
+                Ok((self.call_rt(self.env.rt.fmod_f64, &[l, r])[0], Ty::Float))
+            }
+            BinOp::Pow => Ok((self.call_rt(self.env.rt.pow_f64, &[l, r])[0], Ty::Float)),
+            BinOp::Eq => Ok((self.emit_fcmp(FloatCC::Equal, l, r), Ty::Bool)),
+            BinOp::Ne => Ok((self.emit_fcmp(FloatCC::NotEqual, l, r), Ty::Bool)),
+            BinOp::Lt => Ok((self.emit_fcmp(FloatCC::LessThan, l, r), Ty::Bool)),
+            BinOp::Le => Ok((self.emit_fcmp(FloatCC::LessThanOrEqual, l, r), Ty::Bool)),
+            BinOp::Gt => Ok((self.emit_fcmp(FloatCC::GreaterThan, l, r), Ty::Bool)),
+            BinOp::Ge => Ok((self.emit_fcmp(FloatCC::GreaterThanOrEqual, l, r), Ty::Bool)),
+            BinOp::And | BinOp::Or | BinOp::Bit(_) => {
+                Err(prpl_diag::error_text!(clif_lower_unsupported_expr).to_owned())
+            }
         }
     }
 
@@ -647,7 +657,8 @@ impl NativeLowerer<'_, '_> {
             (Ty::List(inner), _) => (**inner).clone(),
             _ => Ty::Int,
         };
-        let raw = self.call_rt(self.env.rt.list_get, &[base_val, idx_val])[0];
+        let norm_idx = self.normalize_list_index(base_val, idx_val);
+        let raw = self.call_rt(self.env.rt.list_get, &[base_val, norm_idx])[0];
         Ok((self.unpack_from_i64(raw, &elem_ty), elem_ty))
     }
 

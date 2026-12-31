@@ -74,6 +74,97 @@ stage = "release"
 baseline_ref = "min_crate_mutation_kill_pct"
 params = { direction = "higher_is_better", tolerance_bps = 0, hql = "SELECT COALESCE(MIN(kill_pct), 0) FROM v_mutants" }
 
+[[policy]]
+id = "PERF-006"
+domain = "performance"
+threat_ids = []
+languages = ["*"]
+evaluator = "metric_ratchet"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+baseline_ref = "w1_ingest_opt_ms"
+params = { direction = "lower_is_better", tolerance_bps = 500, receipt_file = "lang-bench-360/results.json", json_pointer = "/workloads/w1_ingest/prpl/optimized/median_ms" }
+
+[[policy]]
+id = "PERF-007"
+domain = "performance"
+threat_ids = []
+languages = ["*"]
+evaluator = "metric_ratchet"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+baseline_ref = "w2_signal_opt_ms"
+params = { direction = "lower_is_better", tolerance_bps = 500, receipt_file = "lang-bench-360/results.json", json_pointer = "/workloads/w2_signal/prpl/optimized/median_ms" }
+
+[[policy]]
+id = "PERF-008"
+domain = "performance"
+threat_ids = []
+languages = ["*"]
+evaluator = "metric_ratchet"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+baseline_ref = "w3_ledger_opt_ms"
+params = { direction = "lower_is_better", tolerance_bps = 500, receipt_file = "lang-bench-360/results.json", json_pointer = "/workloads/w3_ledger/prpl/optimized/median_ms" }
+
+[[policy]]
+id = "PERF-009"
+domain = "performance"
+threat_ids = []
+languages = ["*"]
+evaluator = "metric_ratchet"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+baseline_ref = "w5_edge_opt_ms"
+params = { direction = "lower_is_better", tolerance_bps = 500, receipt_file = "lang-bench-360/results.json", json_pointer = "/workloads/w5_edge/prpl/optimized/median_ms" }
+
+[[policy]]
+id = "PERF-010"
+domain = "performance"
+threat_ids = []
+languages = ["*"]
+evaluator = "metric_ratchet"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+baseline_ref = "w6_radix_opt_ms"
+params = { direction = "lower_is_better", tolerance_bps = 500, receipt_file = "lang-bench-360/results.json", json_pointer = "/workloads/w6_radix/prpl/optimized/median_ms" }
+
+[[policy]]
+id = "PERF-011"
+domain = "performance"
+threat_ids = []
+languages = ["*"]
+evaluator = "metric_ratchet"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+baseline_ref = "gateway_pressure_4w_rps"
+params = { direction = "higher_is_better", tolerance_bps = 500, receipt_file = "benchmarks/gateway/pressure/pressure.json", json_pointer = "/runs/4/healthy", value_pointer = "/rps", aggregate = "median" }
+
+[[policy]]
+id = "PERF-012"
+domain = "performance"
+threat_ids = []
+languages = ["*"]
+evaluator = "metric_ratchet"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+baseline_ref = "gateway_pressure_8w_rps"
+params = { direction = "higher_is_better", tolerance_bps = 500, receipt_file = "benchmarks/gateway/pressure/pressure.json", json_pointer = "/runs/8/healthy", value_pointer = "/rps", aggregate = "median" }
+
 [[test]]
 name = "perf003_passes_when_compile_within_budget"
 policy_id = "PERF-003"
@@ -93,4 +184,74 @@ name = "perf003_fails_closed_when_receipt_missing"
 policy_id = "PERF-003"
 fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"w1_cold_compile_ms\":3000.0}}" }
 expect_verdict = "error"
+expect_decision = "halt"
+
+[[test]]
+name = "perf006_passes_when_w1_ingest_within_budget"
+policy_id = "PERF-006"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"w1_ingest_opt_ms\":29.0}}", "lang-bench-360/results.json" = "{\"workloads\":{\"w1_ingest\":{\"prpl\":{\"optimized\":{\"median_ms\":28.5}}}}}" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "perf006_halts_when_w1_ingest_regresses"
+policy_id = "PERF-006"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"w1_ingest_opt_ms\":29.0}}", "lang-bench-360/results.json" = "{\"workloads\":{\"w1_ingest\":{\"prpl\":{\"optimized\":{\"median_ms\":39.5}}}}}" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "perf007_passes_when_w2_signal_within_budget"
+policy_id = "PERF-007"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"w2_signal_opt_ms\":13.0}}", "lang-bench-360/results.json" = "{\"workloads\":{\"w2_signal\":{\"prpl\":{\"optimized\":{\"median_ms\":12.8}}}}}" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "perf008_passes_when_w3_ledger_within_budget"
+policy_id = "PERF-008"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"w3_ledger_opt_ms\":9.0}}", "lang-bench-360/results.json" = "{\"workloads\":{\"w3_ledger\":{\"prpl\":{\"optimized\":{\"median_ms\":8.9}}}}}" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "perf009_passes_when_w5_edge_within_budget"
+policy_id = "PERF-009"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"w5_edge_opt_ms\":1.0}}", "lang-bench-360/results.json" = "{\"workloads\":{\"w5_edge\":{\"prpl\":{\"optimized\":{\"median_ms\":0.2}}}}}" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "perf010_passes_when_w6_radix_within_budget"
+policy_id = "PERF-010"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"w6_radix_opt_ms\":7.0}}", "lang-bench-360/results.json" = "{\"workloads\":{\"w6_radix\":{\"prpl\":{\"optimized\":{\"median_ms\":6.2}}}}}" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "perf011_passes_when_gateway_4w_rps_meets_baseline"
+policy_id = "PERF-011"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"gateway_pressure_4w_rps\":131380.0}}", "benchmarks/gateway/pressure/pressure.json" = "{\"runs\":{\"4\":{\"healthy\":[{\"rps\":132000.0},{\"rps\":133500.0}]}}}" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "perf011_halts_when_gateway_4w_rps_regresses"
+policy_id = "PERF-011"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"gateway_pressure_4w_rps\":131380.0}}", "benchmarks/gateway/pressure/pressure.json" = "{\"runs\":{\"4\":{\"healthy\":[{\"rps\":100000.0},{\"rps\":102000.0}]}}}" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "perf012_passes_when_gateway_8w_rps_meets_baseline"
+policy_id = "PERF-012"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"gateway_pressure_8w_rps\":172274.0}}", "benchmarks/gateway/pressure/pressure.json" = "{\"runs\":{\"8\":{\"healthy\":[{\"rps\":173000.0},{\"rps\":175000.0}]}}}" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "perf012_halts_when_gateway_8w_rps_regresses"
+policy_id = "PERF-012"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"gateway_pressure_8w_rps\":172274.0}}", "benchmarks/gateway/pressure/pressure.json" = "{\"runs\":{\"8\":{\"healthy\":[{\"rps\":125000.0},{\"rps\":130000.0}]}}}" }
+expect_verdict = "fail"
 expect_decision = "halt"

@@ -1,6 +1,6 @@
 //! Integration tests for Task 5.4: precompiled `libprpl_rt_<engine>.a` sysroot
 //! caching, thin `prpl_rt_api.h`, bit-exact parity against full C11 builds,
-//! and lowered `MIN_SHARD_FUNCTIONS = 4` sharding threshold.
+//! and `MIN_SHARD_FUNCTIONS = 64` sharding threshold.
 
 use prpl_backend_c11::rt_precompile::{
     RtEngine, compile_c_against_precompiled_rt, host_triple, precompile_rt_sysroot,
@@ -114,18 +114,18 @@ fn precompiled_rt_links_fast_and_matches_full_c11_output_bit_for_bit() {
 }
 
 #[test]
-fn boxed_sharding_activates_at_four_functions() {
+fn boxed_sharding_activates_at_threshold() {
     let mut src = String::new();
-    for i in 0..4 {
+    for i in 0..64 {
         let _ = writeln!(
             src,
             "fn fmt_{i}(x: text): text {{ let items = [x, `v{i}`]\n return items[0] + `:` + items[1] }}"
         );
     }
-    src.push_str("print(fmt_0(`a`) + `,` + fmt_3(`b`))\n");
-    let parsed = parse(&src, "four_fns.prpl");
+    src.push_str("print(fmt_0(`a`) + `,` + fmt_63(`b`))\n");
+    let parsed = parse(&src, "sixty_four_fns.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
-    let checked = check_program(&parsed.program, "four_fns.prpl");
+    let checked = check_program(&parsed.program, "sixty_four_fns.prpl");
     assert!(checked.diags.is_empty(), "{:?}", checked.diags);
     let pir = lower_program(&parsed.program, &checked);
     let units = emit_native_units(&pir).expect("emit_native_units");
@@ -136,6 +136,6 @@ fn boxed_sharding_activates_at_four_functions() {
         .count();
     assert!(
         shard_count >= 2,
-        "expected >= 2 shards once function count reaches MIN_SHARD_FUNCTIONS (4), got {shard_count}"
+        "expected >= 2 shards once function count reaches MIN_SHARD_FUNCTIONS (64), got {shard_count}"
     );
 }

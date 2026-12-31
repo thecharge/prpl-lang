@@ -415,11 +415,9 @@ static void *prpl_rt_alloc_raw(size_t n) {
 /* ===== Memory Engine: Hierarchical Scoped Tree Arena (default) ===== */
 typedef struct prpl_tree_pg {
     struct prpl_tree_pg *next;
-    size_t cap;
-    size_t used;
+    size_t cap, used, dirty;
     _Alignas(16) uint8_t data[1];
 } prpl_tree_pg_t;
-
 typedef struct {
     prpl_tree_pg_t *page;
     size_t used;
@@ -427,10 +425,10 @@ typedef struct {
     prpl_owner *owners;
     int64_t owned;
 } prpl_arena_mark_t;
-
 static PRPL_TLS prpl_tree_pg_t *g_prpl_tree_head = NULL;
 static PRPL_TLS prpl_tree_pg_t *g_prpl_tree_cache = NULL;
 static PRPL_TLS size_t g_prpl_tree_cache_len = 0;
+static PRPL_TLS bool g_prpl_rt_alloc_zeroed = false;
 enum { PRPL_TREE_DEFAULT_SPARES = 16 };
 static PRPL_TLS size_t prpl_spare_pages = PRPL_TREE_DEFAULT_SPARES;
 
@@ -519,6 +517,8 @@ static void prpl_arena_rewind(prpl_arena_mark_t mark) {
             if (g_prpl_spill_forbid && pg->used > 0u)
                 prpl_volatile_zero_rt(pg->data, pg->used);
             ASAN_POISON_MEMORY_REGION(pg->data, pg->used);
+            if (pg->used > pg->dirty)
+                pg->dirty = pg->used;
             pg->used = 0u;
             pg->next = g_prpl_tree_cache;
             g_prpl_tree_cache = pg;
@@ -535,6 +535,8 @@ static void prpl_arena_rewind(prpl_arena_mark_t mark) {
         }
         ASAN_POISON_MEMORY_REGION(g_prpl_tree_head->data + mark.used,
                                   g_prpl_tree_head->used - mark.used);
+        if (g_prpl_tree_head->used > g_prpl_tree_head->dirty)
+            g_prpl_tree_head->dirty = g_prpl_tree_head->used;
         g_prpl_tree_head->used = mark.used;
     }
     g_prpl_arena_resets++;
@@ -585,13 +587,17 @@ static void *prpl_rt_alloc_raw(size_t n) {
                 return NULL;
             }
             pg->cap = cap;
-            pg->used = 0u;
+            pg->used = pg->dirty = 0u;
         }
         pg->next = g_prpl_tree_head;
         g_prpl_tree_head = pg;
     }
-    void *ptr = g_prpl_tree_head->data + g_prpl_tree_head->used;
-    g_prpl_tree_head->used += need;
+    size_t old_used = g_prpl_tree_head->used;
+    void *ptr = g_prpl_tree_head->data + old_used;
+    g_prpl_tree_head->used = old_used + need;
+#ifdef PRPL_LARGE_OWNERS
+    g_prpl_rt_alloc_zeroed = old_used >= g_prpl_tree_head->dirty;
+#endif
     prpl_slots_take(need);
     ASAN_UNPOISON_MEMORY_REGION(ptr, need);
     return ptr;
@@ -602,7 +608,10 @@ static void *prpl_rt_alloc_raw(size_t n) {
 static void *prpl_rt_alloc(size_t n) {
     void *ptr = prpl_rt_alloc_raw(n);
     size_t sz = ((n ? n : 1u) + 15u) & ~(size_t)15u;
-#ifdef PRPL_LARGE_OWNERS
+#if defined(PRPL_MEM_ENGINE_TREE) && defined(PRPL_LARGE_OWNERS)
+    if (ptr && !g_prpl_rt_alloc_zeroed)
+        memset(ptr, 0, sz);
+#elif defined(PRPL_LARGE_OWNERS)
     if (ptr && sz <= 16u * PRPL_TREE_PAGE_BYTES)
         memset(ptr, 0, sz);
 #else
@@ -952,10 +961,8 @@ struct prpl_vlist {
     int8_t *signed_bytes;
     prpl_str_pool_t *str_pool;
     prpl_col_list_t *cols;
-    bool matrix;
-    bool wire_items;
+    bool matrix, wire_items, indexed;
     uint8_t packing;
-    bool indexed;
     prpl_shared_flag shared;
     union {
         prpl_int_buffer *integers;
@@ -966,10 +973,8 @@ struct prpl_vlist {
         uint32_t *set_slots;
         prpl_owner *buffer;
     };
-    int64_t len;
-    int64_t cap;
+    int64_t len, cap;
 };
-
 typedef struct {
     const char *key;
     prpl_val_t val;
@@ -981,19 +986,15 @@ typedef struct {
 struct prpl_vrec {
     const char *wire_type;
     prpl_kv_t *entries;
-    int64_t len;
-    int64_t cap;
+    int64_t len, cap;
     prpl_map_index *map;
     prpl_shared_flag shared;
 };
 struct prpl_venum {
-    const char *enum_name;
-    const char *variant;
+    const char *enum_name, *variant;
     prpl_vlist_t *fields;
 };
 struct prpl_verr {
-    const char *kind;
-    const char *msg;
-    const char *path;
+    const char *kind, *msg, *path;
     prpl_vrec_t *fields;
 };

@@ -50,6 +50,7 @@ pub(crate) struct RuntimeFuncs {
     pub rt_exit: FuncId,
     pub pow_i64: FuncId,
     pub pow_f64: FuncId,
+    pub fmod_f64: FuncId,
     pub math_sqrt: FuncId,
     pub math_abs_f64: FuncId,
     pub math_floor: FuncId,
@@ -94,12 +95,13 @@ impl RuntimeFuncs {
             rt_exit: m[1],
             pow_i64: m[2],
             pow_f64: m[3],
-            math_sqrt: m[4],
-            math_abs_f64: m[5],
-            math_floor: m[6],
-            math_ceil: m[7],
-            math_sin: m[8],
-            math_cos: m[9],
+            fmod_f64: m[4],
+            math_sqrt: m[5],
+            math_abs_f64: m[6],
+            math_floor: m[7],
+            math_ceil: m[8],
+            math_sin: m[9],
+            math_cos: m[10],
         })
     }
 }
@@ -158,7 +160,7 @@ fn declare_collections(obj_mod: &mut ObjectModule, ptr_ty: Type) -> Result<[Func
     )
 }
 
-fn declare_math_faults(obj_mod: &mut ObjectModule, ptr_ty: Type) -> Result<[FuncId; 10], String> {
+fn declare_math_faults(obj_mod: &mut ObjectModule, ptr_ty: Type) -> Result<[FuncId; 11], String> {
     let (i64_t, f64_t) = (types::I64, types::F64);
     declare_batch(
         obj_mod,
@@ -167,6 +169,7 @@ fn declare_math_faults(obj_mod: &mut ObjectModule, ptr_ty: Type) -> Result<[Func
             ("prpl_rt_exit", &[i64_t, ptr_ty], &[]),
             ("prpl_rt_pow_i64", &[i64_t, i64_t], &[i64_t]),
             ("prpl_rt_pow_f64", &[f64_t, f64_t], &[f64_t]),
+            ("fmod", &[f64_t, f64_t], &[f64_t]),
             ("prpl_rt_math_sqrt", &[f64_t], &[f64_t]),
             ("prpl_rt_math_abs_f64", &[f64_t], &[f64_t]),
             ("prpl_rt_math_floor", &[f64_t], &[f64_t]),

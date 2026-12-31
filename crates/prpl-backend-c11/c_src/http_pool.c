@@ -6,18 +6,14 @@
 #endif
 typedef struct {
     int listener;
-    _Atomic int64_t served;
-    _Atomic int64_t drain_until;
+    _Atomic int64_t served, drain_until, available;
     int64_t maximum;
     prpl_val_t handler;
     prpl_http_limits limits;
-    atomic_bool stop, pending, failed, draining, processing;
+    atomic_bool stop, pending, failed, draining, processing, fence_reads;
     prpl_vboard_t *pinned[PRPL_MAINTENANCE_CAPACITY];
     size_t pins;
-    atomic_uint waiting_clients, parked, active_readers;
-    atomic_bool fence_reads;
-    atomic_uint queued;
-    _Atomic int64_t available;
+    atomic_uint waiting_clients, parked, active_readers, queued;
     pthread_rwlock_t state;
     pthread_mutex_t schedule, writer_mu;
     pthread_cond_t available_work, writer_cv;
@@ -101,6 +97,8 @@ typedef struct {
     bool append, fence_reads;
 } prpl_http_receipt;
 
+static PRPL_TLS prpl_http_receipt g_prpl_http_receipt;
+
 // Admit work only after promotion succeeds and before the client sees success.
 static void prpl_http_admit_reply(void *context) {
     prpl_http_receipt *receipt = context;
@@ -143,7 +141,14 @@ static bool prpl_http_invoke(prpl_http_server *server, prpl_scope *scope, prpl_d
     bool drain = prpl_http_fence(server, result);
     if (!prpl_read_depth && !prpl_http_append(server, scope, result))
         prpl_http_invalidate(server);
-    prpl_http_receipt receipt = {.server = server, .output = {.fd = fd, .tail = tail}};
+    prpl_http_receipt *receipt = &g_prpl_http_receipt;
+    receipt->server = server;
+    receipt->output.fd = fd;
+    receipt->output.tail = tail;
+    receipt->output.length = 0;
+    receipt->output.body = NULL;
+    receipt->output.size = 0;
+    receipt->append = receipt->fence_reads = false;
     prpl_val_t leaf = result.tag == PV_REC ? pv_rec_get_field(result, "download") : pv_null();
     if (prpl_relay_select(&download->relay, server->limits.relays, result)) {
         scope->committed = prpl_relay_pin;
@@ -153,14 +158,14 @@ static bool prpl_http_invoke(prpl_http_server *server, prpl_scope *scope, prpl_d
         scope->committed = prpl_download_pin;
         scope->context = download;
     } else {
-        receipt.append = !prpl_read_depth && server->limits.inputs.tag == PV_FN &&
-                         result.tag == PV_REC && pv_truthy(pv_rec_get_field(result, "appended"));
-        receipt.fence_reads = drain;
-        if (receipt.append)
+        receipt->append = !prpl_read_depth && server->limits.inputs.tag == PV_FN &&
+                          result.tag == PV_REC && pv_truthy(pv_rec_get_field(result, "appended"));
+        receipt->fence_reads = drain;
+        if (receipt->append)
             drain = false;
-        prpl_http_prepare(&receipt.output, result, reuse);
+        prpl_http_prepare(&receipt->output, result, reuse);
         scope->committed = prpl_http_admit_reply;
-        scope->context = &receipt;
+        scope->context = receipt;
     }
     prpl_observe_response(result);
     prpl_scope_end(scope, pv_null(), true);
@@ -689,10 +694,10 @@ static bool prpl_http_writer_enter(prpl_http_server *server) {
 static void prpl_http_writer_leave(prpl_http_server *server) {
     pthread_mutex_lock(&server->writer_mu);
     ++server->writer_serving_ticket;
-    pthread_cond_broadcast(&server->writer_cv);
+    if (server->writer_next_ticket > server->writer_serving_ticket)
+        pthread_cond_broadcast(&server->writer_cv);
     pthread_mutex_unlock(&server->writer_mu);
 }
-
 static void prpl_http_park_wait(prpl_http_server *server, bool reader) {
     pthread_mutex_lock(&server->schedule);
     atomic_fetch_add(&server->parked, 1);
@@ -704,7 +709,7 @@ static void prpl_http_park_wait(prpl_http_server *server, bool reader) {
 }
 
 static bool prpl_http_lock_request(prpl_http_server *server, bool reader) {
-    if (!reader && (!prpl_http_wait_readers(server, false) || !prpl_http_writer_enter(server)))
+    if (!reader && !prpl_http_writer_enter(server))
         return false;
     // A synchronous change fences later requests without holding the writer lock.
     for (unsigned attempt = 0;; ++attempt) {

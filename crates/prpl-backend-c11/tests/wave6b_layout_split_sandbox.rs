@@ -1,6 +1,6 @@
 //! Wave 6B integration tests for Tasks 5.2, 6.7, and 1.27:
 //! - 5.2: Splitting `TAIL_DATA` & `TIME_DATA` behind actual imports (`>= 40%` size reduction).
-//! - 6.7: Zero-PGO hot/cold cluster layout (`cluster_id`, `idiom_mask`, `.text.hot.c*`/`.text.cold`,
+//! - 6.7: Zero-PGO hot/cold cluster layout (`cluster_id`, `idiom_mask`, `.text.hot`/`.text.cold`,
 //!   `readelf -S` verification, bit-exact parity).
 //! - 1.27: Standalone `fs="none"` Landlock enforcement + exact `F011` ABI/syscall/errno diagnostic.
 
@@ -107,7 +107,7 @@ if total < 0 {
     );
 
     let c = emit_c11(&opt_pir, None).expect("emit_c11");
-    assert!(c.contains("__attribute__((section(\".text.hot.c"));
+    assert!(c.contains("__attribute__((section(\".text.hot\")))"));
     assert!(c.contains("__attribute__((section(\".text.cold\")))"));
 
     let dir = tempdir().unwrap();
@@ -161,8 +161,8 @@ fn verify_elf_cluster_sections(dir: &std::path::Path, c: &str) {
     {
         let sections = String::from_utf8_lossy(&readelf.stdout);
         assert!(
-            sections.contains(".text.hot.c") && sections.contains(".text.cold"),
-            "readelf -S on .o must show .text.hot.c* and .text.cold:\n{sections}"
+            sections.contains(".text.hot") && sections.contains(".text.cold"),
+            "readelf -S on .o must show .text.hot and .text.cold:\n{sections}"
         );
     }
 }

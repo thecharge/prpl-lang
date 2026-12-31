@@ -4,9 +4,11 @@
 //! generators, `cap` concurrency, `mem.limit`, schema `as` casts, or unimplemented
 //! `std/*` calls) before codegen so the backend never emits broken object code.
 
+use crate::native_consts::{NativeConst, collect_native_consts};
 use prpl_check::{Ty, WaitKind};
+use prpl_pir::visit::{Visitor, walk_expr, walk_stmt};
 use prpl_pir::{PirExpr, PirFn, PirModule, PirPrintPart, PirRecordField, PirStmt};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Validate that every function and statement in `module` is supported by the
 /// direct Cranelift native `.o` backend. Returns a clear diagnostic on failure.
@@ -25,7 +27,95 @@ pub fn check_native_eligibility(module: &PirModule) -> Result<(), String> {
     for stmt in &module.main_stmts {
         check_stmt(stmt, &fn_names)?;
     }
+    check_fn_globals(module)?;
     Ok(())
+}
+
+fn check_fn_globals(module: &PirModule) -> Result<(), String> {
+    let mut globals = BTreeSet::new();
+    for stmt in &module.main_stmts {
+        match stmt {
+            PirStmt::Let { name, .. } | PirStmt::LoadCsv { var_name: name, .. } => {
+                globals.insert(name.clone());
+            }
+            PirStmt::LetPattern { names, .. } => globals.extend(names.iter().cloned()),
+            _ => {}
+        }
+    }
+    if globals.is_empty() {
+        return Ok(());
+    }
+    let consts = collect_native_consts(module);
+    for func in &module.functions {
+        let mut checker = GlobalRefChecker {
+            globals: &globals,
+            consts: &consts,
+            local: func.params.iter().map(|(n, _)| n.clone()).collect(),
+        };
+        checker.block(&func.body)?;
+    }
+    Ok(())
+}
+
+struct GlobalRefChecker<'a> {
+    globals: &'a BTreeSet<String>,
+    consts: &'a BTreeMap<String, NativeConst>,
+    local: BTreeSet<String>,
+}
+
+impl Visitor for GlobalRefChecker<'_> {
+    type Break = String;
+
+    fn block(&mut self, stmts: &[PirStmt]) -> Result<(), Self::Break> {
+        let saved = self.local.clone();
+        for stmt in stmts {
+            self.stmt(stmt)?;
+            if let PirStmt::Let { name, .. } = stmt {
+                self.local.insert(name.clone());
+            }
+        }
+        self.local = saved;
+        Ok(())
+    }
+
+    fn stmt(&mut self, stmt: &PirStmt) -> Result<(), Self::Break> {
+        match stmt {
+            PirStmt::Assign { name, .. }
+                if self.globals.contains(name) && !self.local.contains(name) =>
+            {
+                return Err(prpl_diag::error_text!(clif_unsupported_assign_target).to_owned());
+            }
+            PirStmt::ForRange {
+                var,
+                start,
+                end,
+                body,
+                ..
+            } => {
+                self.expr(start)?;
+                self.expr(end)?;
+                let saved = self.local.clone();
+                self.local.insert(var.clone());
+                let res = self.block(body);
+                self.local = saved;
+                return res;
+            }
+            _ => {}
+        }
+        walk_stmt(self, stmt)
+    }
+
+    fn expr(&mut self, expr: &PirExpr) -> Result<(), Self::Break> {
+        if let PirExpr::Var(name, _) | PirExpr::Field { base: name, .. } | PirExpr::ListLen(name) =
+            expr
+            && self.globals.contains(name)
+            && !self.local.contains(name)
+            && !self.consts.contains_key(name)
+        {
+            return Err(prpl_diag::error_text!(clif_unsupported_expr_form).to_owned());
+        }
+        walk_expr(self, expr)
+    }
 }
 
 fn check_fn(f: &PirFn, fns: &BTreeMap<&str, &PirFn>) -> Result<(), String> {

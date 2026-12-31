@@ -274,13 +274,15 @@ impl NativeLowerer<'_, '_> {
     }
 
     fn lower_assign(&mut self, name: &str, op: AssignOp, value: &PirExpr) -> Result<(), String> {
+        let Some(&var) = self.vars.get(name) else {
+            return Err(prpl_diag::error_text!(clif_lower_unsupported_assign).to_owned());
+        };
         let (rhs, rhs_ty) = self.lower_expr(value)?;
         let cur_ty = self
             .var_tys
             .get(name)
             .cloned()
             .unwrap_or_else(|| rhs_ty.clone());
-        let var = self.var_for(name, &cur_ty);
         let cur = self.builder.use_var(var);
         let rhs = self.coerce_value(rhs, &rhs_ty, &cur_ty);
         let next = self.apply_assign_op(op, cur, rhs, &cur_ty);
@@ -306,6 +308,7 @@ impl NativeLowerer<'_, '_> {
                     return Ok(());
                 }
                 let (idx_val, _) = self.lower_expr(index)?;
+                let norm_idx = self.normalize_list_index(base_val, idx_val);
                 let eff_ty = if matches!(ty, Ty::Unknown) {
                     &rhs_ty
                 } else {
@@ -315,12 +318,12 @@ impl NativeLowerer<'_, '_> {
                 let next = if op == AssignOp::Set {
                     rhs
                 } else {
-                    let raw = self.call_rt(self.env.rt.list_get, &[base_val, idx_val])[0];
+                    let raw = self.call_rt(self.env.rt.list_get, &[base_val, norm_idx])[0];
                     let cur = self.unpack_from_i64(raw, eff_ty);
                     self.apply_assign_op(op, cur, rhs, eff_ty)
                 };
                 let packed = self.pack_to_i64(next, eff_ty);
-                self.call_rt(self.env.rt.list_set, &[base_val, idx_val, packed]);
+                self.call_rt(self.env.rt.list_set, &[base_val, norm_idx, packed]);
                 Ok(())
             }
             PirExpr::Field {
@@ -588,9 +591,60 @@ impl NativeLowerer<'_, '_> {
         self.builder.ins().sdiv(l, r)
     }
 
+    pub(crate) fn normalize_list_index(&mut self, list_ptr: Value, idx: Value) -> Value {
+        let zero = self.builder.ins().iconst(types::I64, 0);
+        let is_neg = self.builder.ins().icmp(IntCC::SignedLessThan, idx, zero);
+        let neg_blk = self.builder.create_block();
+        let merge_blk = self.builder.create_block();
+        self.builder.append_block_param(merge_blk, types::I64);
+        self.builder
+            .ins()
+            .brif(is_neg, neg_blk, &[], merge_blk, &[idx]);
+
+        self.builder.switch_to_block(neg_blk);
+        self.builder.seal_block(neg_blk);
+        let len = self.call_rt(self.env.rt.list_len, &[list_ptr])[0];
+        let adjusted = self.builder.ins().iadd(idx, len);
+        self.builder.ins().jump(merge_blk, &[adjusted]);
+
+        self.builder.switch_to_block(merge_blk);
+        self.builder.seal_block(merge_blk);
+        self.builder.block_params(merge_blk)[0]
+    }
+
     pub(crate) fn emit_checked_rem(&mut self, l: Value, r: Value) -> Value {
-        self.emit_div_guards(l, r);
-        self.builder.ins().srem(l, r)
+        let z = self.builder.ins().iconst(types::I64, 0);
+        let dz = self.builder.ins().icmp(IntCC::Equal, r, z);
+        self.builder
+            .ins()
+            .trapnz(dz, TrapCode::INTEGER_DIVISION_BY_ZERO);
+        let min_i = self.builder.ins().iconst(types::I64, i64::MIN);
+        let neg1 = self.builder.ins().iconst(types::I64, -1);
+        let is_min = self.builder.ins().icmp(IntCC::Equal, l, min_i);
+        let is_neg1 = self.builder.ins().icmp(IntCC::Equal, r, neg1);
+        let is_min_neg1 = self.builder.ins().band(is_min, is_neg1);
+
+        let zero_blk = self.builder.create_block();
+        let rem_blk = self.builder.create_block();
+        let merge_blk = self.builder.create_block();
+        self.builder.append_block_param(merge_blk, types::I64);
+        self.builder
+            .ins()
+            .brif(is_min_neg1, zero_blk, &[], rem_blk, &[]);
+
+        self.builder.switch_to_block(zero_blk);
+        self.builder.seal_block(zero_blk);
+        let zero_res = self.builder.ins().iconst(types::I64, 0);
+        self.builder.ins().jump(merge_blk, &[zero_res]);
+
+        self.builder.switch_to_block(rem_blk);
+        self.builder.seal_block(rem_blk);
+        let rem_res = self.builder.ins().srem(l, r);
+        self.builder.ins().jump(merge_blk, &[rem_res]);
+
+        self.builder.switch_to_block(merge_blk);
+        self.builder.seal_block(merge_blk);
+        self.builder.block_params(merge_blk)[0]
     }
 
     pub(crate) fn emit_fcmp(&mut self, cc: FloatCC, l: Value, r: Value) -> Value {

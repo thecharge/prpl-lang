@@ -600,8 +600,38 @@ impl ClifLowerer<'_, '_> {
     }
 
     fn emit_checked_rem(&mut self, l: Value, r: Value) -> Value {
-        self.emit_div_guards(l, r);
-        self.builder.ins().srem(l, r)
+        let z = self.builder.ins().iconst(types::I64, 0);
+        let dz = self.builder.ins().icmp(IntCC::Equal, r, z);
+        self.builder
+            .ins()
+            .trapnz(dz, TrapCode::INTEGER_DIVISION_BY_ZERO);
+        let min_i = self.builder.ins().iconst(types::I64, i64::MIN);
+        let neg1 = self.builder.ins().iconst(types::I64, -1);
+        let is_min = self.builder.ins().icmp(IntCC::Equal, l, min_i);
+        let is_neg1 = self.builder.ins().icmp(IntCC::Equal, r, neg1);
+        let is_min_neg1 = self.builder.ins().band(is_min, is_neg1);
+
+        let zero_blk = self.builder.create_block();
+        let rem_blk = self.builder.create_block();
+        let merge_blk = self.builder.create_block();
+        self.builder.append_block_param(merge_blk, types::I64);
+        self.builder
+            .ins()
+            .brif(is_min_neg1, zero_blk, &[], rem_blk, &[]);
+
+        self.builder.switch_to_block(zero_blk);
+        self.builder.seal_block(zero_blk);
+        let zero_res = self.builder.ins().iconst(types::I64, 0);
+        self.builder.ins().jump(merge_blk, &[zero_res]);
+
+        self.builder.switch_to_block(rem_blk);
+        self.builder.seal_block(rem_blk);
+        let rem_res = self.builder.ins().srem(l, r);
+        self.builder.ins().jump(merge_blk, &[rem_res]);
+
+        self.builder.switch_to_block(merge_blk);
+        self.builder.seal_block(merge_blk);
+        self.builder.block_params(merge_blk)[0]
     }
 }
 

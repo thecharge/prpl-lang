@@ -378,7 +378,7 @@ fn clif_ir_emits_div_guards_separators_string_dedup_and_main_exit_code() {
     let art = compile_native_object(&pir).expect("compile");
     assert!(art.clif_ir.contains("}\n\nfunction "));
     assert_eq!(art.clif_ir.matches("int_divz").count(), 2);
-    assert!(art.clif_ir.matches("int_ovf").count() >= 2);
+    assert_eq!(art.clif_ir.matches("int_ovf").count(), 1);
 
     let dir = tempdir().expect("tempdir");
     let obj = dir.path().join("m.o");

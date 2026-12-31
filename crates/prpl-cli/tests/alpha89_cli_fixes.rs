@@ -314,3 +314,57 @@ fn p1_4_fips_profiles_and_ota_update_fail_closed() {
     );
     assert_eq!(upd.status.code(), Some(1));
 }
+
+#[test]
+fn bug5_pqc_cnsa2_flags_sha256_and_var_bindings_and_fips_profile_valid() {
+    let dir = tempfile::tempdir().expect("tempdir");
+
+    // --profile pqc-cnsa2 must flag crypto.sha256 (CNSA 2.0 requires SHA-384+).
+    let sha_src = dir.path().join("sha256_cnsa2.prpl");
+    std::fs::write(
+        &sha_src,
+        "use `std/crypto`\nfn main(): int {\n    let h = crypto.sha256(`data`)\n    return 0\n}\n",
+    )
+    .expect("write sha256_cnsa2.prpl");
+    let sha_res = run_prpl(
+        dir.path(),
+        &["check", "--profile", "pqc-cnsa2", sha_src.to_str().unwrap()],
+    );
+    assert_eq!(
+        sha_res.status.code(),
+        Some(3),
+        "pqc-cnsa2 must reject crypto.sha256: {}",
+        String::from_utf8_lossy(&sha_res.stderr)
+    );
+
+    // --profile pqc-cnsa2 must flag variable string bindings like `let alg = "rsa"`.
+    let var_src = dir.path().join("var_rsa_cnsa2.prpl");
+    std::fs::write(
+        &var_src,
+        "fn main(): int {\n    let alg = `rsa`\n    print(alg)\n    return 0\n}\n",
+    )
+    .expect("write var_rsa_cnsa2.prpl");
+    let var_res = run_prpl(
+        dir.path(),
+        &["check", "--profile", "pqc-cnsa2", var_src.to_str().unwrap()],
+    );
+    assert_eq!(
+        var_res.status.code(),
+        Some(3),
+        "pqc-cnsa2 must reject variable string binding `rsa`: {}",
+        String::from_utf8_lossy(&var_res.stderr)
+    );
+
+    // `prpl sec --profile fips` must accept `fips` as a valid CLI profile.
+    let ok_src = dir.path().join("ok_fips.prpl");
+    std::fs::write(&ok_src, "fn main(): int { return 0 }\n").expect("write ok_fips.prpl");
+    let fips_sec = run_prpl(
+        dir.path(),
+        &["sec", "--profile", "fips", ok_src.to_str().unwrap()],
+    );
+    assert!(
+        fips_sec.status.success(),
+        "prpl sec --profile fips must succeed on clean file: {}",
+        String::from_utf8_lossy(&fips_sec.stderr)
+    );
+}

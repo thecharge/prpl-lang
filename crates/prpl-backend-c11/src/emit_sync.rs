@@ -815,19 +815,34 @@ fn emit_binary_expr(
             _ => unreachable!("text operation requires the value emitter"),
         };
     }
-    let is_int = *ty == Ty::Int
+    let is_float = *ty == Ty::Float
         || matches!(
             left,
-            PirExpr::Int(_) | PirExpr::Var(_, Ty::Int) | PirExpr::Field { ty: Ty::Int, .. }
+            PirExpr::Float(_) | PirExpr::Var(_, Ty::Float) | PirExpr::Field { ty: Ty::Float, .. }
         )
         || matches!(
             right,
-            PirExpr::Int(_) | PirExpr::Var(_, Ty::Int) | PirExpr::Field { ty: Ty::Int, .. }
+            PirExpr::Float(_) | PirExpr::Var(_, Ty::Float) | PirExpr::Field { ty: Ty::Float, .. }
         );
+    let is_int = !is_float
+        && (*ty == Ty::Int
+            || matches!(
+                left,
+                PirExpr::Int(_) | PirExpr::Var(_, Ty::Int) | PirExpr::Field { ty: Ty::Int, .. }
+            )
+            || matches!(
+                right,
+                PirExpr::Int(_) | PirExpr::Var(_, Ty::Int) | PirExpr::Field { ty: Ty::Int, .. }
+            ));
     if (is_int || matches!(op, BinOp::Bit(_)))
         && let Some(expr) = checked_binary_i64(op, &l, &r, line)
     {
         return expr;
+    }
+    if op == BinOp::Rem {
+        return format!(
+            "(((double)({r}) == 0.0) ? (prpl_fault(PRPL_CODE_F004, PRPL_MSG_DIVISION_BY_ZERO, {line}), 0.0) : fmod((double)({l}), (double)({r})))"
+        );
     }
     let Some(sym) = c_infix_symbol(op) else {
         return format!("pow((double)({l}), (double)({r}))");

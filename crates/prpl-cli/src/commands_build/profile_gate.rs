@@ -1,7 +1,7 @@
 //! CLI `--profile` enforcement for `safety-c11`, `pqc-hybrid`, and `pqc-cnsa2`.
 
 use prpl_diag::{Diagnostic, Severity};
-use prpl_syntax::ast::{Expr, Item, Program};
+use prpl_syntax::ast::{Expr, Item, Program, Stmt, StrPart};
 use prpl_syntax::visitor::{self, AstVisitor};
 
 /// Return `true` when `profile` is a recognized compiler/security profile.
@@ -15,6 +15,7 @@ pub(crate) fn is_valid_cli_profile(profile: &str) -> bool {
             | "safety-c11"
             | "pqc-hybrid"
             | "pqc-cnsa2"
+            | "fips"
     )
 }
 
@@ -93,6 +94,14 @@ fn dotted_callee_name(expr: &Expr) -> Option<String> {
     }
 }
 
+fn is_deprecated_alg_literal(lit: &str, profile: &str) -> bool {
+    let lower = lit.to_ascii_lowercase();
+    matches!(
+        lower.as_str(),
+        "p-256" | "secp256r1" | "ffdhe2048" | "rsa" | "ed25519" | "x25519"
+    ) || (profile == "pqc-cnsa2" && matches!(lower.as_str(), "sha256" | "sha-256"))
+}
+
 fn check_pqc_profile(program: &Program, file: &str, profile: &str) -> Vec<Diagnostic> {
     struct VisitorState<'a> {
         file: &'a str,
@@ -114,17 +123,39 @@ fn check_pqc_profile(program: &Program, file: &str, profile: &str) -> Vec<Diagno
                 line,
                 span: None,
                 message: format!(
-                    "`--profile {}` flags classical algorithm `{label}`; migrate to ML-KEM-1024 / ML-DSA-87 / SLH-DSA-256f.",
+                    "`--profile {}` flags classical algorithm `{label}`; migrate to ML-KEM-1024 / ML-DSA-87 / SLH-DSA-256f / SHA-384+.",
                     self.profile
                 ),
                 why: format!("profile `{}` enforces post-quantum readiness.", self.profile),
-                fix: "Use CNSA 2.0 primitives from `std/pqc`.".to_owned(),
+                fix: "Use CNSA 2.0 primitives from `std/pqc` and SHA-384/SHA-512.".to_owned(),
                 patch: Vec::new(),
             });
+        }
+
+        fn check_str_expr(&mut self, expr: &Expr, line: usize) {
+            if let Expr::Str { parts, .. } = expr {
+                for p in parts {
+                    if let StrPart::Literal(lit) = p
+                        && is_deprecated_alg_literal(lit, self.profile)
+                    {
+                        self.record_deprecated(line, lit);
+                    }
+                }
+            }
         }
     }
 
     impl AstVisitor for VisitorState<'_> {
+        fn visit_stmt(&mut self, stmt: &Stmt) {
+            match stmt {
+                Stmt::Let { value, line, .. } | Stmt::Assign { value, line, .. } => {
+                    self.check_str_expr(value, *line);
+                }
+                _ => {}
+            }
+            visitor::walk_stmt(self, stmt);
+        }
+
         fn visit_expr(&mut self, expr: &Expr) {
             if let Expr::Call {
                 callee, args, line, ..
@@ -136,19 +167,14 @@ fn check_pqc_profile(program: &Program, file: &str, profile: &str) -> Vec<Diagno
                     self.record_deprecated(*line, "Ed25519");
                 } else if lower.contains("x25519") && !lower.contains("mlkem") {
                     self.record_deprecated(*line, "X25519");
+                } else if self.profile == "pqc-cnsa2"
+                    && lower.contains("sha256")
+                    && !lower.contains("lms")
+                {
+                    self.record_deprecated(*line, "SHA-256");
                 }
                 for (_, arg) in args {
-                    if let Expr::Str { parts, .. } = arg {
-                        for p in parts {
-                            if let prpl_syntax::ast::StrPart::Literal(lit) = p {
-                                let l = lit.to_ascii_lowercase();
-                                if matches!(l.as_str(), "p-256" | "secp256r1" | "ffdhe2048" | "rsa")
-                                {
-                                    self.record_deprecated(*line, lit);
-                                }
-                            }
-                        }
-                    }
+                    self.check_str_expr(arg, *line);
                 }
             }
             visitor::walk_expr(self, expr);

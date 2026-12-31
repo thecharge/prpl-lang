@@ -139,7 +139,7 @@ fn dependencies(emitter: &ValEmitter<'_>) -> BTreeMap<String, BTreeSet<String>> 
     }
 }
 
-const MIN_SHARD_FUNCTIONS: usize = 4;
+const MIN_SHARD_FUNCTIONS: usize = 64;
 
 pub(super) fn finalize_boxed_shards(
     emitter: &mut ValEmitter<'_>,
@@ -150,6 +150,24 @@ pub(super) fn finalize_boxed_shards(
         return;
     }
     shard_bridge::emit_entry_std_bridges(entry_out, &emitter.sharded_std_calls);
+    let hot_fns: BTreeSet<&str> = emitter
+        .module
+        .functions
+        .iter()
+        .filter(|f| f.markers.is_hot || f.markers.inferred_hot)
+        .map(|f| f.name.as_str())
+        .collect();
+    if !hot_fns.is_empty() {
+        let mut kept = Vec::with_capacity(emitter.sharded_fns.len());
+        for (name, body) in emitter.sharded_fns.drain(..) {
+            if hot_fns.contains(name.as_str()) {
+                fns_buf.push_str(&body);
+            } else {
+                kept.push((name, body));
+            }
+        }
+        emitter.sharded_fns = kept;
+    }
     if emitter.sharded_fns.len() < MIN_SHARD_FUNCTIONS {
         for (_, body) in emitter.sharded_fns.drain(..) {
             fns_buf.push_str(&body);

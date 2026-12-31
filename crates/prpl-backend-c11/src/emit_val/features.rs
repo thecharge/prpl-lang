@@ -537,15 +537,11 @@ pub(crate) fn reachable_fn_indices(
     collector.reachable
 }
 
-/// Emit ELF `.text.hot.c<id>` / `.text.cold` section attribute for zero-PGO cluster layout (`Task 6.7`).
+/// Emit ELF `.text.hot` / `.text.cold` section attribute for zero-PGO hot/cold layout (`Task 6.7`).
 pub(super) fn emit_cluster_section_attr(out: &mut String, f: &prpl_pir::PirFn) {
-    use std::fmt::Write as _;
-    if let Some(cid) = f.markers.cluster_id
-        && !f.markers.is_cold
-    {
-        let _ = writeln!(
-            out,
-            "#if defined(__linux__) && !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD) && (defined(__GNUC__) || defined(__clang__))\n__attribute__((section(\".text.hot.c{cid}\")))\n#endif"
+    if f.markers.cluster_id.is_some() && !f.markers.is_cold {
+        out.push_str(
+            "#if defined(__linux__) && !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD) && (defined(__GNUC__) || defined(__clang__))\n__attribute__((section(\".text.hot\")))\n#endif\n",
         );
     } else if f.markers.is_cold || f.markers.inferred_cold {
         out.push_str(

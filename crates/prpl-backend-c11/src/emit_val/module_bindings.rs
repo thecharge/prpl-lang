@@ -27,11 +27,21 @@ impl Visitor for Uses<'_> {
     fn block(&mut self, statements: &[PirStmt]) -> Result<(), Self::Break> {
         let saved = self.local.clone();
         for statement in statements {
-            walk_stmt(self, statement)?;
+            self.stmt(statement)?;
             bindings(statement, &mut self.local);
         }
         self.local = saved;
         Ok(())
+    }
+
+    fn stmt(&mut self, statement: &PirStmt) -> Result<(), Self::Break> {
+        if let PirStmt::Assign { name, .. } = statement
+            && self.available.contains(name)
+            && !self.local.contains(name)
+        {
+            self.captured.insert(name.clone());
+        }
+        walk_stmt(self, statement)
     }
 
     fn expr(&mut self, expr: &PirExpr) -> Result<(), Self::Break> {
