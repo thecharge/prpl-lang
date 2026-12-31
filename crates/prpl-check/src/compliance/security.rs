@@ -405,10 +405,21 @@ fn const_str_concat(expr: &Expr) -> Option<String> {
 fn sink_arguments(name: &str, args: &[(bool, Expr)], masks: &[u8], combined: u8) -> u8 {
     if name == "db.query_with" {
         // Only the statement is executable. Bound data may carry external input.
-        return masks.get(1).copied().unwrap_or_default();
+        // Supports both 2-arg `(sql, params)` and 3-arg `(handle, sql, params)` forms.
+        return match masks.len() {
+            2 => masks[0],
+            3.. => masks[1],
+            _ => 0,
+        };
     }
-    if name == "os.run" {
+    if matches!(name, "os.run" | "os.run_opts") {
         return os_run_shell_sink_mask(args, masks);
+    }
+    if matches!(
+        name,
+        "fs.write" | "fs.write_bytes" | "fs.append" | "fs.chmod"
+    ) {
+        return masks.first().copied().unwrap_or_default();
     }
     if name == "write" && !masks.is_empty() {
         let mode = args
@@ -436,11 +447,29 @@ fn shell_basename(cmd: &str) -> String {
     base.strip_suffix(".exe").unwrap_or(&base).to_owned()
 }
 
+fn is_python_interpreter(base: &str) -> bool {
+    matches!(base, "python" | "python2" | "python3")
+        || base.starts_with("python2.")
+        || base.starts_with("python3.")
+}
+
 fn is_shell_interpreter(base: &str) -> bool {
     matches!(
         base,
-        "sh" | "bash" | "dash" | "zsh" | "ksh" | "fish" | "cmd" | "powershell" | "pwsh"
-    )
+        "sh" | "bash"
+            | "dash"
+            | "zsh"
+            | "ksh"
+            | "fish"
+            | "cmd"
+            | "powershell"
+            | "pwsh"
+            | "node"
+            | "nodejs"
+            | "perl"
+            | "ruby"
+            | "php"
+    ) || is_python_interpreter(base)
 }
 
 fn is_shell_exec_flag(shell: &str, arg: &str) -> bool {
@@ -453,6 +482,10 @@ fn is_shell_exec_flag(shell: &str, arg: &str) -> bool {
                 "-c" | "-command" | "-encodedcommand" | "-enc"
             )
         }
+        "node" | "nodejs" => matches!(lower.as_str(), "-e" | "--eval" | "-p" | "--print"),
+        "perl" | "ruby" => lower == "-e",
+        "php" => lower == "-r",
+        s if is_python_interpreter(s) => lower == "-c",
         _ => {
             lower == "-c"
                 || lower == "-lc"
@@ -495,45 +528,43 @@ fn env_list_invokes_shell(items: &[(bool, Expr)]) -> bool {
 }
 
 fn os_run_shell_sink_mask(args: &[(bool, Expr)], masks: &[u8]) -> u8 {
-    if masks.len() != args.len() || args.len() < 2 {
-        return 0;
-    }
-    let arg_taint = masks[1..].iter().fold(0u8, |acc, &m| acc | m);
+    let cmd_taint = masks.first().copied().unwrap_or_default();
+    let arg_taint = masks
+        .get(1..)
+        .map_or(0u8, |rest| rest.iter().fold(0u8, |acc, &m| acc | m));
     if arg_taint == 0 {
-        return 0;
+        return cmd_taint;
     }
-    let Some(cmd) = const_str_concat(&args[0].1) else {
-        return 0;
+    // Piped call (`cmd |> os.run(...)`) or non-literal command variable cannot be proven non-shell.
+    if masks.len() != args.len() {
+        return cmd_taint | arg_taint;
+    }
+    let Some(cmd) = args.first().and_then(|(_, e)| const_str_concat(e)) else {
+        return cmd_taint | arg_taint;
     };
     let base = shell_basename(&cmd);
     if base == "env" {
-        return match &args[1].1 {
-            Expr::List { items, .. } if env_list_invokes_shell(items) => arg_taint,
-            _ => 0,
+        return match args.get(1).map(|(_, e)| e) {
+            Some(Expr::List { items, .. }) if env_list_invokes_shell(items) => {
+                cmd_taint | arg_taint
+            }
+            _ => cmd_taint,
         };
     }
     if !is_shell_interpreter(&base) {
-        return 0;
+        return cmd_taint;
     }
-    if args.len() == 2 {
-        return match &args[1].1 {
-            Expr::List { items, .. } => {
-                if list_has_shell_exec_flag(&base, items) {
-                    arg_taint
-                } else {
-                    0
-                }
-            }
-            _ => arg_taint,
-        };
-    }
-    if args[1..]
-        .iter()
-        .any(|(_, e)| const_str_concat(e).is_some_and(|s| is_shell_exec_flag(&base, &s)))
-    {
-        arg_taint
+    let exec_flag_hit = match args.get(1).map(|(_, e)| e) {
+        Some(Expr::List { items, .. }) => list_has_shell_exec_flag(&base, items),
+        Some(_) if args.len() == 2 => true,
+        _ => args[1..]
+            .iter()
+            .any(|(_, e)| const_str_concat(e).is_some_and(|s| is_shell_exec_flag(&base, &s))),
+    };
+    if exec_flag_hit {
+        cmd_taint | arg_taint
     } else {
-        0
+        cmd_taint
     }
 }
 
@@ -772,8 +803,10 @@ pub(super) fn is_taint_sink(name: &str) -> bool {
 fn taint_sink_mask(name: &str) -> u8 {
     match name {
         "db.query" | "db.query_with" => TAINT_SQL,
-        "os.exec" | "os.run" | "testing.run" => TAINT_SHELL,
-        "write" | "fs.write" | "write_csv" | "open" | "create" => TAINT_FS,
+        "os.exec" | "os.run" | "os.run_opts" | "testing.run" => TAINT_SHELL,
+        "write" | "read" | "write_csv" | "open" | "create" | "fs.write" | "fs.write_bytes"
+        | "fs.append" | "fs.remove" | "fs.remove_all" | "fs.rename" | "fs.copy" | "fs.mkdir"
+        | "fs.mkdir_all" | "fs.read" | "fs.read_bytes" | "fs.symlink" | "fs.chmod" => TAINT_FS,
         "html.raw" => TAINT_HTML,
         _ => 0,
     }

@@ -27,6 +27,7 @@ mod commands_pkg_ops;
 mod commands_quality;
 mod commands_spell;
 mod commands_test_doc;
+mod commands_update;
 
 use prpl_diag::cli_message;
 use std::process::ExitCode;
@@ -98,6 +99,7 @@ const HANDLERS: &[(&str, Handler)] = &[
     ("sig", commands_dev::cmd_sig),
     ("spell", commands_spell::cmd_spell),
     ("test", commands_test_doc::cmd_test),
+    ("update", commands_update::cmd_update),
     ("version", commands_pkg_ops::cmd_version),
 ];
 

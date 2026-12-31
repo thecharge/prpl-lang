@@ -4,9 +4,13 @@ mod cranelift;
 mod embedded;
 pub(crate) mod fixture;
 mod gpu;
+mod hdl;
 mod llvm;
 mod policy;
+pub(crate) mod profile_gate;
+pub(crate) mod query_dag;
 mod tls;
+mod wasm;
 use policy::resolve_mem_engine;
 pub(crate) use policy::{apply_manifest_c11_hardening, apply_vm_engine, check_engine_flag};
 
@@ -16,7 +20,7 @@ use crate::commands_core::{
 };
 use prpl_backend::BackendAdapter;
 use prpl_backend_c11::{C11Backend, compile_c11_to_binary};
-use prpl_backend_llvm::{LlvmOptConfig, WasiCapabilities, WasmTarget, compile_wasm_via_llvm};
+use prpl_backend_llvm::LlvmOptConfig;
 use prpl_check::{check_program, parse_budget_bytes};
 use prpl_diag::cli_message;
 use prpl_pir::{PirModule, lower_program};
@@ -118,7 +122,9 @@ pub(crate) fn cmd_build(raw_args: &[String]) -> u8 {
     let (emit_pco, filtered_args) = crate::commands_build_shared::extract_emit_pco(raw_args);
     let args = filtered_args.as_slice();
     let emit_c = args.iter().any(|a| a == "--emit-c");
-    let profile = find_flag_value(args, "--profile");
+    let Ok(profile) = parse_build_profile(args) else {
+        return 3;
+    };
     let target = find_flag_value(args, "--target");
     let out_path = find_flag_value(args, "-o").map(PathBuf::from);
     let Some(file) = find_positional(args) else {
@@ -142,6 +148,10 @@ pub(crate) fn cmd_build(raw_args: &[String]) -> u8 {
         Ok(pair) => pair,
         Err(code) => return code,
     };
+    if let Err(code) = run_profile_and_query_dag(file, work_dir, profile, target, args, &prog, &pir)
+    {
+        return code;
+    }
     if let Some(triple) = target {
         return dispatch_target_triple(
             &prog,
@@ -191,6 +201,55 @@ pub(crate) fn cmd_build(raw_args: &[String]) -> u8 {
     status
 }
 
+fn parse_build_profile(args: &[String]) -> Result<Option<&str>, u8> {
+    let profile = find_flag_value(args, "--profile");
+    if let Some(prof) = profile
+        && !profile_gate::is_valid_cli_profile(prof)
+    {
+        eprintln!(cli_message!(option_value), "--profile");
+        return Err(3);
+    }
+    Ok(profile)
+}
+
+fn run_profile_and_query_dag(
+    file: &str,
+    work_dir: &Path,
+    profile: Option<&str>,
+    target: Option<&str>,
+    args: &[String],
+    prog: &prpl_syntax::Program,
+    pir: &PirModule,
+) -> Result<(), u8> {
+    if let Some(prof) = profile {
+        let prof_diags = profile_gate::check_cli_profile(prog, file, prof);
+        if !prof_diags.is_empty() {
+            print_diags(&prof_diags, false);
+            if prof_diags
+                .iter()
+                .any(|d| d.severity == prpl_diag::Severity::Error)
+            {
+                return Err(3);
+            }
+        }
+    }
+    let opt_level = if compiler_flag(args, "--no-optimize") {
+        2
+    } else {
+        3
+    };
+    let backend_sel = llvm::selection(args, work_dir);
+    let _ = query_dag::record_build_pipeline(
+        file,
+        prog,
+        pir,
+        opt_level,
+        backend_sel.resolve(),
+        target.unwrap_or("host"),
+    );
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)]
 fn dispatch_target_triple(
     prog: &prpl_syntax::Program,
@@ -211,13 +270,13 @@ fn dispatch_target_triple(
         crate::commands_build_shared::flush_build_hypergraph(tracer, file, args);
         return status;
     }
-    if let Err(code) = check_wasm_cli_gate(prog, path, triple) {
+    if let Err(code) = wasm::check_wasm_cli_gate(prog, path, triple) {
         return code;
     }
     if llvm::selection(args, work_dir).resolve() == "wasm-lite" {
-        return build_wasm_lite_target(pir, path, out_path);
+        return wasm::build_wasm_lite_target(pir, path, out_path);
     }
-    build_wasm_target(pir, path, triple, args, out_path)
+    wasm::build_wasm_target(pir, path, triple, args, out_path)
 }
 
 fn dispatch_non_c11_backend(
@@ -253,11 +312,12 @@ fn dispatch_non_c11_backend(
             args,
             out_path.as_deref(),
         )),
+        "hdl" => Some(hdl::build_hdl_target(prog, path, out_path)),
         "wasm-lite" => {
-            if let Err(code) = check_wasm_cli_gate(prog, path, "wasm32-wasip1") {
+            if let Err(code) = wasm::check_wasm_cli_gate(prog, path, "wasm32-wasip1") {
                 return Some(code);
             }
-            Some(build_wasm_lite_target(pir, path, out_path))
+            Some(wasm::build_wasm_lite_target(pir, path, out_path))
         }
         other => {
             eprintln!(cli_message!(unsupported_backend), other);
@@ -491,111 +551,6 @@ fn build_embedded_profile(
                 rep.target,
                 rep.slab_bytes,
                 rep.undefined_symbols.len()
-            );
-            0
-        }
-        Err(e) => {
-            eprintln!("{e}");
-            3
-        }
-    }
-}
-
-fn check_wasm_cli_gate(
-    prog: &prpl_syntax::ast::Program,
-    path: &Path,
-    triple: &str,
-) -> Result<(), u8> {
-    let file_str = path.display().to_string();
-    let mut diags = if triple == WasmTarget::BrowserUnknown.triple() {
-        prpl_pkg::permissions::check(prog, None, &file_str)
-    } else {
-        Vec::new()
-    };
-    for item in &prog.items {
-        if let prpl_syntax::ast::Item::Use {
-            path: mod_path,
-            line,
-            ..
-        } = item
-            && mod_path.starts_with("std/")
-            && let Err(d) = prpl_stdlib::check_module_target_support(
-                mod_path,
-                prpl_stdlib::TargetProfile::Wasm,
-                &file_str,
-                *line,
-            )
-        {
-            diags.push(*d);
-        }
-    }
-    if !diags.is_empty() {
-        print_diags(&diags, false);
-        return Err(3);
-    }
-    Ok(())
-}
-
-fn build_wasm_lite_target(pir: &PirModule, path: &Path, out_path: Option<PathBuf>) -> u8 {
-    let out_wasm = out_path.unwrap_or_else(|| path.with_extension("wasm"));
-    let bytes = match prpl_backend_wasm_lite::emit_wasm_bytes(pir) {
-        Ok(b) => b,
-        Err(e) => {
-            eprintln!(cli_message!(backend_error), e);
-            return 3;
-        }
-    };
-    if let Err(e) = std::fs::write(&out_wasm, &bytes) {
-        eprintln!(cli_message!(cannot_write), out_wasm.display(), e);
-        return 3;
-    }
-    let sha = format!("{:x}", <sha2::Sha256 as sha2::Digest>::digest(&bytes));
-    println!(
-        "Built {} ({} bytes, backend=wasm-lite, sha256={})",
-        out_wasm.display(),
-        bytes.len(),
-        &sha[..12]
-    );
-    0
-}
-
-fn build_wasm_target(
-    pir: &prpl_pir::PirModule,
-    path: &Path,
-    triple: &str,
-    args: &[String],
-    out_path: Option<PathBuf>,
-) -> u8 {
-    let wasm_target = match triple {
-        "wasm32-wasip1" | "wasm32-wasi" => WasmTarget::WasiP1,
-        "wasm32-wasip2" => WasmTarget::WasiP2,
-        "wasm32-unknown-unknown" => WasmTarget::BrowserUnknown,
-        other => {
-            eprintln!(cli_message!(unsupported_wasm), other);
-            return 3;
-        }
-    };
-    let mut caps = WasiCapabilities::default();
-    if args.iter().any(|a| a == "--allow-fs") {
-        caps = caps.allow_fs();
-    }
-    if args.iter().any(|a| a == "--allow-net") {
-        caps = caps.allow_net();
-    }
-    let out_wasm = out_path.unwrap_or_else(|| path.with_extension("wasm"));
-    if let Err(err) = llvm::ensure_zig_available(&format!("--target {triple}")) {
-        eprintln!("{err}");
-        return 3;
-    }
-    match compile_wasm_via_llvm(pir, wasm_target, caps, &out_wasm) {
-        Ok(rep) => {
-            println!(
-                "Built {} ({} bytes, memory={}, imports={}, sha256={})",
-                out_wasm.display(),
-                rep.wasm_bytes,
-                rep.memory_backend,
-                rep.imports.len(),
-                &rep.sha256[..12]
             );
             0
         }

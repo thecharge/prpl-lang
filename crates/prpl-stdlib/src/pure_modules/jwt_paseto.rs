@@ -712,25 +712,14 @@ pub fn jwt_eddsa_sign_with_header(header_json: &str, payload: &str, seed: &[u8; 
     format!("{signing_input}.{}", b64u_encode(&sig))
 }
 
-fn json_extract_str<'a>(json: &'a str, key: &str) -> Option<&'a str> {
-    let pat = format!("\"{key}\"");
-    let pos = json.find(&pat)? + pat.len();
-    let rest = json[pos..]
-        .trim_start()
-        .strip_prefix(':')?
-        .trim_start()
-        .strip_prefix('"')?;
-    Some(&rest[..rest.find('"')?])
+fn json_extract_str(json: &str, key: &str) -> Option<String> {
+    let val: serde_json::Value = serde_json::from_str(json).ok()?;
+    val.as_object()?.get(key)?.as_str().map(str::to_owned)
 }
 
 fn json_extract_u64(json: &str, key: &str) -> Option<u64> {
-    let pat = format!("\"{key}\"");
-    let pos = json.find(&pat)? + pat.len();
-    let rest = json[pos..].trim_start().strip_prefix(':')?.trim_start();
-    let end = rest
-        .find(|c: char| !c.is_ascii_digit())
-        .unwrap_or(rest.len());
-    rest[..end].parse().ok()
+    let val: serde_json::Value = serde_json::from_str(json).ok()?;
+    val.as_object()?.get(key)?.as_u64()
 }
 
 pub fn jwt_eddsa_verify(token: &str, pk: &[u8; 32], now_unix: u64) -> Result<String, &'static str> {
@@ -740,7 +729,7 @@ pub fn jwt_eddsa_verify(token: &str, pk: &[u8; 32], now_unix: u64) -> Result<Str
     }
     let hdr = String::from_utf8(b64u_decode(parts[0])?)
         .map_err(|_| prpl_diag::stdlib::JWT_INVALID_HEADER_UTF8)?;
-    if json_extract_str(&hdr, "alg") != Some("EdDSA") {
+    if json_extract_str(&hdr, "alg").as_deref() != Some("EdDSA") {
         return Err(prpl_diag::stdlib::JWT_UNSUPPORTED_ALG);
     }
     let sig_vec = b64u_decode(parts[2])?;
@@ -772,25 +761,28 @@ pub fn jwks_export_ed25519(kid: &str, pk: &[u8; 32]) -> String {
 }
 
 pub fn jwks_lookup_ed25519(jwks_json: &str, kid: &str) -> Result<[u8; 32], &'static str> {
-    let needle = format!("\"kid\":\"{kid}\"");
-    let pos = jwks_json
-        .find(&needle)
-        .ok_or(prpl_diag::stdlib::JWKS_KID_NOT_FOUND)?;
-    let start = jwks_json[..pos]
-        .rfind('{')
+    let val: serde_json::Value =
+        serde_json::from_str(jwks_json).map_err(|_| prpl_diag::stdlib::JWKS_MALFORMED_KEY_OBJ)?;
+    let keys = val
+        .as_object()
+        .and_then(|o| o.get("keys"))
+        .and_then(serde_json::Value::as_array)
         .ok_or(prpl_diag::stdlib::JWKS_MALFORMED_KEY_OBJ)?;
-    let end = jwks_json[pos..]
-        .find('}')
-        .ok_or(prpl_diag::stdlib::JWKS_MALFORMED_KEY_OBJ)?
-        + pos
-        + 1;
-    let obj = &jwks_json[start..end];
-    if json_extract_str(obj, "kty") != Some("OKP")
-        || json_extract_str(obj, "crv") != Some("Ed25519")
+    let obj = keys
+        .iter()
+        .filter_map(serde_json::Value::as_object)
+        .find(|o| o.get("kid").and_then(serde_json::Value::as_str) == Some(kid))
+        .ok_or(prpl_diag::stdlib::JWKS_KID_NOT_FOUND)?;
+    if obj.get("kty").and_then(serde_json::Value::as_str) != Some("OKP")
+        || obj.get("crv").and_then(serde_json::Value::as_str) != Some("Ed25519")
     {
         return Err(prpl_diag::stdlib::JWKS_NOT_OKP_ED25519);
     }
-    let raw = b64u_decode(json_extract_str(obj, "x").ok_or(prpl_diag::stdlib::JWKS_MISSING_X)?)?;
+    let x = obj
+        .get("x")
+        .and_then(serde_json::Value::as_str)
+        .ok_or(prpl_diag::stdlib::JWKS_MISSING_X)?;
+    let raw = b64u_decode(x)?;
     if raw.len() != 32 {
         return Err(prpl_diag::stdlib::JWKS_INVALID_X_LEN);
     }

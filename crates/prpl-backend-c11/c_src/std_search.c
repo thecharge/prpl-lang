@@ -416,7 +416,22 @@ static int64_t pv_search_packed_interp(const prpl_vlist_t *l, int64_t target) {
             return -1;
         if (vlo == vhi)
             return vlo == target ? lo : -1;
-        int64_t pos = lo + (int64_t)((__int128)(target - vlo) * (hi - lo) / (vhi - vlo));
+#if defined(__SIZEOF_INT128__)
+        __int128 span = (__int128)vhi - (__int128)vlo;
+        __int128 off = (__int128)target - (__int128)vlo;
+        int64_t pos = lo + (int64_t)((off * (__int128)(hi - lo)) / span);
+#else
+        double span = (double)vhi - (double)vlo;
+        int64_t pos = lo;
+        if (span != 0.0) {
+            double frac = ((double)target - (double)vlo) / span;
+            pos = lo + (int64_t)(frac * (double)(hi - lo));
+        }
+        if (pos < lo)
+            pos = lo;
+        if (pos > hi)
+            pos = hi;
+#endif
         int64_t v = pv_search_i64_at(l, pos);
         if (v == target)
             return pos;

@@ -28,6 +28,7 @@ prpl-backend.workspace = true
 prpl-backend-c11.workspace = true
 prpl-backend-cranelift.workspace = true
 prpl-backend-gpu.workspace = true
+prpl-backend-hdl.workspace = true
 prpl-backend-llvm.workspace = true
 prpl-backend-smt.workspace = true
 prpl-backend-wasm-lite.workspace = true

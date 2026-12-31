@@ -127,6 +127,7 @@ pub(crate) fn find_positional(args: &[String]) -> Option<&str> {
                 | "--exclude"
                 | "--flamegraph"
                 | "--mcu"
+                | "--cbom"
         ) {
             skip_next = true;
             continue;
@@ -203,13 +204,30 @@ pub(crate) fn resolve_effective_level(args: &[String], dir: &Path) -> u8 {
 pub(crate) fn cmd_check(args: &[String]) -> u8 {
     let json = args.iter().any(|a| a == "--json");
     let show_types = args.iter().any(|a| a == "--types");
+    let profile = find_flag_value(args, "--profile");
+    if let Some(prof) = profile
+        && !crate::commands_build::profile_gate::is_valid_cli_profile(prof)
+    {
+        eprintln!(cli_message!(option_value), "--profile");
+        return 3;
+    }
     let Some(file) = find_positional(args) else {
         eprintln!(cli_message!(check_usage));
         return 3;
     };
     let path = Path::new(file);
     let started = std::time::Instant::now();
-    let diags = crate::source_directory::check(path, args);
+    let mut diags = crate::source_directory::check(path, args);
+    if path.is_file()
+        && let Ok((_, prog)) = read_and_parse(path)
+    {
+        let _ = crate::commands_build::query_dag::record_check_pipeline(file, &prog);
+        if let Some(prof) = profile {
+            diags.extend(crate::commands_build::profile_gate::check_cli_profile(
+                &prog, file, prof,
+            ));
+        }
+    }
     let has_errors = diags.iter().any(|d| d.severity == Severity::Error);
     crate::commands_build_shared::flush_cli_hypergraph(
         "surface:check",
@@ -496,6 +514,14 @@ pub(crate) fn cmd_ast(args: &[String]) -> u8 {
 
 pub(crate) fn cmd_sec(args: &[String]) -> u8 {
     let json = args.iter().any(|a| a == "--json");
+    let cbom_opt = crate::commands_audit::cbom::parse_cbom_flag(args);
+    let profile = find_flag_value(args, "--profile");
+    if let Some(prof) = profile
+        && !crate::commands_build::profile_gate::is_valid_cli_profile(prof)
+    {
+        eprintln!(cli_message!(option_value), "--profile");
+        return 3;
+    }
     let target_str = find_positional(args).unwrap_or(".");
     let target_path = Path::new(target_str);
     if !target_path.exists() {
@@ -527,9 +553,62 @@ pub(crate) fn cmd_sec(args: &[String]) -> u8 {
             &mut findings,
             &mut hatches,
         );
+        if let Some(prof) = profile {
+            findings.extend(crate::commands_build::profile_gate::check_cli_profile(
+                &prog,
+                &file_label,
+                prof,
+            ));
+        }
     }
 
     let audit = collect_manifest_audit(&pkg_dir, &mut findings);
+    if let Some(cbom_target) = cbom_opt {
+        return emit_sec_cbom(&pkg_dir, target_path, profile, cbom_target, &findings);
+    }
+    print_sec_report(json, &findings, &hatches, &audit);
+    u8::from(findings.iter().any(|f| f.code.starts_with('E')))
+}
+
+fn emit_sec_cbom(
+    pkg_dir: &Path,
+    target_path: &Path,
+    profile: Option<&str>,
+    cbom_target: crate::commands_audit::cbom::CbomTarget<'_>,
+    findings: &[Diagnostic],
+) -> u8 {
+    let manifest = load_manifest(pkg_dir).ok();
+    let root_name = manifest
+        .as_ref()
+        .and_then(|m| m.package.as_ref())
+        .map_or("workspace", |p| p.name.as_str());
+    let root_ver = manifest
+        .as_ref()
+        .and_then(|m| m.package.as_ref())
+        .map_or("0.0.0", |p| p.version.as_str());
+    let effective_profile = profile
+        .or_else(|| {
+            manifest
+                .as_ref()
+                .and_then(|m| m.security.crypto_profile.as_deref())
+        })
+        .unwrap_or("standard");
+    crate::commands_audit::cbom::emit_cbom_document(
+        target_path,
+        root_name,
+        root_ver,
+        effective_profile,
+        cbom_target,
+        findings,
+    )
+}
+
+fn print_sec_report(
+    json: bool,
+    findings: &[Diagnostic],
+    hatches: &[String],
+    audit: &ManifestAuditSummary,
+) {
     if json {
         let payload = serde_json::json!({
             "findings": findings,
@@ -543,33 +622,32 @@ pub(crate) fn cmd_sec(args: &[String]) -> u8 {
             "{}",
             serde_json::to_string_pretty(&payload).unwrap_or_default()
         );
-    } else {
-        for d in &findings {
-            println!("{d}");
-        }
-        if !hatches.is_empty() {
-            println!("escape hatches ({}): {}", hatches.len(), hatches.join(", "));
-        }
-        if !audit.freezes.is_empty() {
-            println!(
-                "freezes ({}): {}",
-                audit.freezes.len(),
-                audit.freezes.join("; ")
-            );
-        }
-        if !audit.license_exceptions.is_empty() {
-            println!(
-                "license exceptions ({}): {}",
-                audit.license_exceptions.len(),
-                audit.license_exceptions.join("; ")
-            );
-        }
-        if let Some(caps) = &audit.capabilities {
-            println!("capabilities: {caps}");
-        }
-        println!("{} security finding(s).", findings.len());
+        return;
     }
-    u8::from(findings.iter().any(|f| f.code.starts_with('E')))
+    for d in findings {
+        println!("{d}");
+    }
+    if !hatches.is_empty() {
+        println!("escape hatches ({}): {}", hatches.len(), hatches.join(", "));
+    }
+    if !audit.freezes.is_empty() {
+        println!(
+            "freezes ({}): {}",
+            audit.freezes.len(),
+            audit.freezes.join("; ")
+        );
+    }
+    if !audit.license_exceptions.is_empty() {
+        println!(
+            "license exceptions ({}): {}",
+            audit.license_exceptions.len(),
+            audit.license_exceptions.join("; ")
+        );
+    }
+    if let Some(caps) = &audit.capabilities {
+        println!("capabilities: {caps}");
+    }
+    println!("{} security finding(s).", findings.len());
 }
 
 #[derive(Default)]

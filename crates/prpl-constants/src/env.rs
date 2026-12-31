@@ -38,6 +38,8 @@ environment! {
     ACTIVE_GIT_TOKEN_ENV;
     /// Disable local compilation cache reuse.
     NO_CACHE;
+    /// Enable FIPS 140-3 provider delegation mode.
+    FIPS;
     /// Resolve dependencies without network access.
     OFFLINE;
     /// Select the telemetry output mode.

@@ -12,6 +12,8 @@ pub mod debt;
 pub mod evidence;
 pub mod fastrange;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod gates;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod gbdt_eval;
 pub mod graph;
 #[cfg(not(target_arch = "wasm32"))]
@@ -26,6 +28,8 @@ pub mod ota_safety;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod packed_csr;
 pub mod pipeline;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod policy;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod quality_metrics;
 pub mod red_green;

@@ -5,9 +5,10 @@ use crate::smtlib::{SmtObligation, SmtSort, SmtVarInfo, lower_pir_proofs};
 use prpl_pir::PirModule;
 use prpl_syntax::ast::Program;
 use serde::{Deserialize, Serialize};
-use std::io::Write as _;
+use std::io::{Read as _, Write as _};
 use std::process::Stdio;
 use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 use z3::ast::{BV, Bool, Float};
 use z3::{Model, SatResult, Solver};
 
@@ -312,6 +313,34 @@ pub fn format_counterexample(reason: &str, bindings: &[(&str, String)]) -> Strin
     }
 }
 
+const EXTERNAL_SOLVER_TIMEOUT: Duration = Duration::from_secs(30);
+
+fn wait_child_with_timeout(
+    child: &mut std::process::Child,
+    cmd: &str,
+    timeout: Duration,
+) -> Result<std::process::ExitStatus, String> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return Ok(status),
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(format!(
+                        prpl_diag::error_text!(solver_wait),
+                        cmd,
+                        timeout.as_secs()
+                    ));
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Err(e) => return Err(format!(prpl_diag::error_text!(solver_wait), cmd, e)),
+        }
+    }
+}
+
 /// Run an external SMT-LIB2 solver (`z3` or `cvc5`) if present on `PATH`.
 pub fn run_external_smt2(kind: SolverKind, smt2: &str) -> Result<String, String> {
     let (cmd, args): (&str, &[&str]) = match kind {
@@ -327,22 +356,41 @@ pub fn run_external_smt2(kind: SolverKind, smt2: &str) -> Result<String, String>
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!(prpl_diag::error_text!(solver_unavailable), cmd, e))?;
-    let sent = child
-        .stdin
-        .take()
-        .expect("piped solver input")
-        .write_all(smt2.as_bytes());
-    let out = child
-        .wait_with_output()
-        .map_err(|e| format!(prpl_diag::error_text!(solver_wait), cmd, e))?;
-    if !out.status.success() {
-        return Err(format!(
-            prpl_diag::error_text!(solver_failed),
-            cmd, out.status
-        ));
+    let mut stdin = child.stdin.take().expect("piped solver input");
+    let mut stdout = child.stdout.take().expect("piped solver output");
+    let mut stderr = child.stderr.take().expect("piped solver stderr");
+
+    let (sent, stdout_res, status_res) = std::thread::scope(|s| {
+        let writer = s.spawn(move || {
+            let res = stdin.write_all(smt2.as_bytes());
+            drop(stdin);
+            res
+        });
+        let reader = s.spawn(move || {
+            let mut buf = Vec::new();
+            stdout.read_to_end(&mut buf).map(|_| buf)
+        });
+        let err_reader = s.spawn(move || {
+            let mut buf = Vec::new();
+            let _ = stderr.read_to_end(&mut buf);
+        });
+        let status = wait_child_with_timeout(&mut child, cmd, EXTERNAL_SOLVER_TIMEOUT);
+        let sent = writer
+            .join()
+            .unwrap_or_else(|_| Err(std::io::Error::from(std::io::ErrorKind::BrokenPipe)));
+        let out = reader
+            .join()
+            .unwrap_or_else(|_| Err(std::io::Error::from(std::io::ErrorKind::BrokenPipe)));
+        let _ = err_reader.join();
+        (sent, out, status)
+    });
+    let status = status_res?;
+    if !status.success() {
+        return Err(format!(prpl_diag::error_text!(solver_failed), cmd, status));
     }
     sent.map_err(|e| format!(prpl_diag::error_text!(solver_input), cmd, e))?;
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    let out = stdout_res.map_err(|e| format!(prpl_diag::error_text!(solver_wait), cmd, e))?;
+    Ok(String::from_utf8_lossy(&out).into_owned())
 }
 
 fn outcome(

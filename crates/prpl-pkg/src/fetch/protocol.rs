@@ -3,11 +3,12 @@
 
 use crate::fetch::FetchOptions;
 use crate::manifest::{AuthEnvConfig, RegistryConfig, RegistrySpec};
+use prpl_stdlib::pure_modules::crypto_ext::ed25519_verify;
 use semver::{Version, VersionReq};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -82,6 +83,12 @@ pub struct RekorBundle {
     /// Sibling hashes along the Merkle path (`"L:<hex>"` or `"R:<hex>"`).
     #[serde(default)]
     pub hashes: Vec<String>,
+    /// Hex-encoded 32-byte Ed25519 public key of the pinned Rekor transparency log (64-hex).
+    #[serde(default)]
+    pub rekor_public_key: String,
+    /// Hex-encoded 64-byte Ed25519 Signed Entry Timestamp (SET) / checkpoint signature (128-hex).
+    #[serde(default)]
+    pub signed_entry_timestamp: String,
 }
 
 /// Compute the deterministic sparse index relative path for `pkg_name`.
@@ -201,14 +208,44 @@ pub fn rekor_leaf_hash(artifact_sha256: &str, payload_sha256: &str) -> String {
     super::hex_lower(&h.finalize())
 }
 
+/// Build the canonical Rekor Signed Entry Timestamp (SET) / checkpoint payload.
+#[must_use]
+pub fn canonical_rekor_set_payload(
+    log_id: &str,
+    log_index: u64,
+    integrated_time: u64,
+    root_hash: &str,
+    leaf_hash: &str,
+) -> String {
+    format!(
+        "prpl-rekor-set-v1\nlog_id={}\nlog_index={log_index}\nintegrated_time={integrated_time}\nroot_hash={}\nleaf_hash={}\n",
+        log_id.to_ascii_lowercase(),
+        root_hash.to_ascii_lowercase(),
+        leaf_hash.to_ascii_lowercase(),
+    )
+}
+
 /// Verify a Sigstore/Rekor transparency log bundle fail-closed (`E033`).
+///
+/// Requires a valid Ed25519 Signed Entry Timestamp (SET) / checkpoint signature over the
+/// canonical inclusion payload (`log_id`, `log_index`, `integrated_time`, `root_hash`,
+/// `leaf_hash`) signed by a key in `pinned_rekor_pubkeys`.
 pub fn verify_rekor_bundle(
     name: &str,
     ver: &str,
     bundle_bytes: &[u8],
     expected_artifact_sha: &str,
     expected_payload_sha: &str,
+    pinned_rekor_pubkeys: &[String],
 ) -> crate::PkgResult<RekorBundle> {
+    if expected_artifact_sha.is_empty() || expected_payload_sha.is_empty() {
+        return Err(super::signature::sig_error_public(
+            name,
+            ver,
+            "missing expected release digests for Rekor verification",
+            "Rekor verification requires non-empty verified artifact and payload digests.",
+        ));
+    }
     let bundle: RekorBundle = serde_json::from_slice(bundle_bytes).map_err(|_| {
         super::signature::sig_error_public(
             name,
@@ -217,7 +254,7 @@ pub fn verify_rekor_bundle(
             "Rekor transparency bundle could not be parsed.",
         )
     })?;
-    if bundle.log_id.len() != 64 || !bundle.log_id.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if !is_hex_64(&bundle.log_id) {
         return Err(super::signature::sig_error_public(
             name,
             ver,
@@ -249,7 +286,114 @@ pub fn verify_rekor_bundle(
         ));
     }
     verify_merkle_inclusion(name, ver, &bundle)?;
+    verify_rekor_set_signature(name, ver, &bundle, pinned_rekor_pubkeys)?;
     Ok(bundle)
+}
+
+fn verify_rekor_set_signature(
+    name: &str,
+    ver: &str,
+    bundle: &RekorBundle,
+    pinned_rekor_pubkeys: &[String],
+) -> crate::PkgResult<()> {
+    let allowed: BTreeSet<String> = pinned_rekor_pubkeys
+        .iter()
+        .map(|k| normalize_pubkey_hex(k))
+        .filter(|k| !k.is_empty())
+        .collect();
+    if allowed.is_empty() {
+        return Err(super::signature::sig_error_public(
+            name,
+            ver,
+            "missing pinned Rekor public keys",
+            "Rekor transparency verification requires at least one pinned Rekor Ed25519 public key.",
+        ));
+    }
+    let pk_norm = normalize_pubkey_hex(&bundle.rekor_public_key);
+    let Some(pk_bytes) = decode_hex_fixed::<32>(&pk_norm) else {
+        return Err(super::signature::sig_error_public(
+            name,
+            ver,
+            "missing or invalid Rekor public key",
+            "Rekor bundle must provide a 64-character hex Ed25519 rekor_public_key.",
+        ));
+    };
+    if !allowed.contains(&pk_norm) {
+        return Err(super::signature::sig_error_public(
+            name,
+            ver,
+            "unpinned Rekor transparency log key",
+            "Rekor bundle public key is not in the pinned trust-root key set.",
+        ));
+    }
+    let expected_log_id = super::hex_lower(&Sha256::digest(pk_bytes));
+    if !bundle.log_id.eq_ignore_ascii_case(&expected_log_id) {
+        return Err(super::signature::sig_error_public(
+            name,
+            ver,
+            "Rekor log_id does not match pinned public key",
+            "Rekor log_id must equal SHA-256 of the pinned Rekor public key.",
+        ));
+    }
+    let Some(sig_bytes) = decode_hex_fixed::<64>(bundle.signed_entry_timestamp.trim()) else {
+        return Err(super::signature::sig_error_public(
+            name,
+            ver,
+            "missing or invalid Rekor signed_entry_timestamp",
+            "Rekor bundle must include a 128-character hex Ed25519 signed_entry_timestamp.",
+        ));
+    };
+    let set_payload = canonical_rekor_set_payload(
+        &bundle.log_id,
+        bundle.log_index,
+        bundle.integrated_time,
+        &bundle.root_hash,
+        &bundle.leaf_hash,
+    );
+    if !ed25519_verify(&pk_bytes, set_payload.as_bytes(), &sig_bytes) {
+        return Err(super::signature::sig_error_public(
+            name,
+            ver,
+            "invalid Rekor signed_entry_timestamp signature",
+            "Ed25519 verification of the Rekor SET/checkpoint signature failed.",
+        ));
+    }
+    Ok(())
+}
+
+fn normalize_pubkey_hex(raw: &str) -> String {
+    let trimmed = raw.trim();
+    let stripped = trimmed
+        .strip_prefix("ed25519:")
+        .or_else(|| trimmed.strip_prefix("ED25519:"))
+        .unwrap_or(trimmed);
+    stripped.trim().to_ascii_lowercase()
+}
+
+fn is_hex_64(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn decode_hex_fixed<const N: usize>(hex: &str) -> Option<[u8; N]> {
+    if hex.len() != N * 2 {
+        return None;
+    }
+    let mut out = [0u8; N];
+    for (slot, chunk) in out.iter_mut().zip(hex.as_bytes().chunks_exact(2)) {
+        let hi = hex_nibble(chunk[0])?;
+        let lo = hex_nibble(chunk[1])?;
+        *slot = (hi << 4) | lo;
+    }
+    Some(out)
+}
+
+fn hex_nibble(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
 }
 
 fn verify_merkle_inclusion(name: &str, ver: &str, bundle: &RekorBundle) -> crate::PkgResult<()> {
@@ -263,6 +407,14 @@ fn verify_merkle_inclusion(name: &str, ver: &str, bundle: &RekorBundle) -> crate
                 "Each Rekor proof hash must use L:<hex> or R:<hex> format.",
             ));
         };
+        if !matches!(side, "L" | "R") || !is_hex_64(sibling) {
+            return Err(super::signature::sig_error_public(
+                name,
+                ver,
+                "malformed Rekor inclusion proof step",
+                "Each Rekor proof hash must use L:<64-hex> or R:<64-hex> format.",
+            ));
+        }
         let mut h = Sha256::new();
         h.update([0x01u8]);
         if side == "L" {
@@ -439,8 +591,26 @@ pub(crate) fn fetch_and_verify_rekor_bundle(
     pkg_dir: &Path,
     sig_path: &Path,
     verified: Option<&super::VerifiedRelease>,
+    pinned_pubkeys: &[String],
     opts: &FetchOptions,
 ) -> crate::PkgResult<()> {
+    let Some(verified_release) = verified else {
+        return Err(super::signature::sig_error_public(
+            name,
+            ver,
+            "missing verified release signature for Rekor check",
+            "Rekor transparency verification requires a verified signature.json.",
+        ));
+    };
+    let expected_art = verified_release.archive_sha256.as_str();
+    if expected_art.is_empty() {
+        return Err(super::signature::sig_error_public(
+            name,
+            ver,
+            "missing verified archive_sha256 for Rekor check",
+            "Verified release metadata did not contain a non-empty archive_sha256.",
+        ));
+    }
     let rekor_url = format!(
         "{}/{name}/{ver}/rekor_bundle.json",
         reg_url.trim_end_matches('/')
@@ -461,16 +631,46 @@ pub(crate) fn fetch_and_verify_rekor_bundle(
             "pkg.toml", 1, name, ver,
         ))
     })?;
-    let sig_val: serde_json::Value = fs::read(sig_path)
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or(serde_json::Value::Null);
-    let expected_payload = sig_val
+    let sig_bytes = fs::read(sig_path).map_err(|_| {
+        super::signature::sig_error_public(
+            name,
+            ver,
+            "missing signature.json for Rekor check",
+            "Rekor transparency verification requires a readable signature.json.",
+        )
+    })?;
+    let sig_val: serde_json::Value = serde_json::from_slice(&sig_bytes).map_err(|_| {
+        super::signature::sig_error_public(
+            name,
+            ver,
+            "invalid signature.json for Rekor check",
+            "Could not parse signature.json while verifying Rekor transparency bundle.",
+        )
+    })?;
+    let Some(expected_payload) = sig_val
         .get("payload_sha256")
         .and_then(serde_json::Value::as_str)
-        .unwrap_or("");
-    let expected_art = verified.map_or("", |v| v.archive_sha256.as_str());
-    verify_rekor_bundle(name, ver, &rekor_bytes, expected_art, expected_payload)?;
+        .filter(|s| !s.is_empty())
+    else {
+        return Err(super::signature::sig_error_public(
+            name,
+            ver,
+            "missing payload_sha256 in signature.json",
+            "Rekor transparency verification requires a non-empty payload_sha256 in signature.json.",
+        ));
+    };
+    let mut merged_keys = pinned_pubkeys.to_vec();
+    if let Some(env_keys) = super::signature::env_trusted_pubkeys() {
+        merged_keys.extend(env_keys);
+    }
+    verify_rekor_bundle(
+        name,
+        ver,
+        &rekor_bytes,
+        expected_art,
+        expected_payload,
+        &merged_keys,
+    )?;
     let _ = fs::remove_file(&rekor_path);
     Ok(())
 }
@@ -510,6 +710,7 @@ pub(crate) fn verify_and_extract_https_release(
             pkg_dir,
             &sig_path,
             verified.as_ref(),
+            &reg_cfg.trusted_pubkeys,
             opts,
         )?;
     }

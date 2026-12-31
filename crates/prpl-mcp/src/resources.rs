@@ -54,7 +54,8 @@ pub fn read_resource(server: &McpServer, params: &Value) -> Result<Value, RpcErr
 }
 
 fn read_manifest(server: &McpServer, uri: &str) -> Result<Value, RpcError> {
-    let manifest_path = server.root().join(prpl_constants::MANIFEST_FILE);
+    let manifest_path =
+        crate::jail::resolve_jailed_path(server.root(), prpl_constants::MANIFEST_FILE)?;
     let text = std::fs::read_to_string(&manifest_path).map_err(|err| {
         RpcError::new(
             ERR_INVALID_PARAMS,

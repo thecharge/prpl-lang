@@ -80,19 +80,34 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
-      - name: Run Windows WARP DX12 GPU crate tests
+      - name: Build prpl-cli and run Windows WARP DX12 GPU verification
         shell: bash
         run: |
+          cargo build --locked -p prpl-cli
           cargo test --locked -p prpl-backend-gpu
+          python3 tests/hooks/test_gpu_platform_parity.py target/debug/prpl.exe
+          python3 tests/hooks/test_gpu_artifacts.py target/debug/prpl.exe
+          python3 tests/hooks/test_gpu_workgroup_and_safety.py target/debug/prpl.exe
+          target/debug/prpl.exe build --level 3 --backend gpu --gpu-format wgsl examples/13_gpu_kernel.prpl -o target/saxpy_dx12.wgsl
           python3 - <<'PY'
-          import json, pathlib
+          import hashlib, json, pathlib
+          wgsl = pathlib.Path("target/saxpy_dx12.wgsl")
           receipt = {
-              "schema_version": 1,
+              "schema_version": 2,
               "platform": "windows-latest",
               "backend": "dx12-warp",
+              "shader_artifact": wgsl.as_posix(),
+              "shader_sha256": hashlib.sha256(wgsl.read_bytes()).hexdigest(),
+              "hooks_verified": [
+                  "tests/hooks/test_gpu_platform_parity.py",
+                  "tests/hooks/test_gpu_artifacts.py",
+                  "tests/hooks/test_gpu_workgroup_and_safety.py",
+              ],
               "status": "passed",
           }
-          pathlib.Path("gpu-ci-receipt-windows.json").write_text(json.dumps(receipt, indent=2) + "\n")
+          pathlib.Path("gpu-ci-receipt-windows.json").write_text(
+              json.dumps(receipt, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+          )
           PY
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -110,20 +125,35 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
-      - name: Verify macOS MSL compile-only shader pipeline
+      - name: Build prpl-cli and verify macOS MSL compile-only shader pipeline
         shell: bash
         run: |
+          cargo build --locked -p prpl-cli
           cargo test --locked -p prpl-backend-gpu
+          python3 tests/hooks/test_gpu_platform_parity.py target/debug/prpl
+          python3 tests/hooks/test_gpu_artifacts.py target/debug/prpl
+          python3 tests/hooks/test_gpu_workgroup_and_safety.py target/debug/prpl
+          target/debug/prpl build --level 3 --backend gpu --gpu-format wgsl examples/13_gpu_kernel.prpl -o target/saxpy_msl.wgsl
           python3 - <<'PY'
-          import json, pathlib
+          import hashlib, json, pathlib
+          wgsl = pathlib.Path("target/saxpy_msl.wgsl")
           receipt = {
-              "schema_version": 1,
+              "schema_version": 2,
               "platform": "macos-15",
               "backend": "msl-compile-only",
               "note": "MTLCreateSystemDefaultDevice() is nil on virtualized Apple Silicon runners",
+              "shader_artifact": wgsl.as_posix(),
+              "shader_sha256": hashlib.sha256(wgsl.read_bytes()).hexdigest(),
+              "hooks_verified": [
+                  "tests/hooks/test_gpu_platform_parity.py",
+                  "tests/hooks/test_gpu_artifacts.py",
+                  "tests/hooks/test_gpu_workgroup_and_safety.py",
+              ],
               "status": "passed",
           }
-          pathlib.Path("gpu-ci-receipt-macos.json").write_text(json.dumps(receipt, indent=2) + "\n")
+          pathlib.Path("gpu-ci-receipt-macos.json").write_text(
+              json.dumps(receipt, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+          )
           PY
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

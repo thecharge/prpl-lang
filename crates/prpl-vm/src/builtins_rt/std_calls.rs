@@ -41,7 +41,11 @@ impl Vm<'_> {
             "testing" => self.eval_std_testing_call(func, args, line),
             "os" => {
                 if func == "run" {
-                    Ok(Some(eval_os_run(args)))
+                    if self.cfg.sandbox_fs {
+                        Ok(Some(super::io::io_error("os.run blocked by sandbox")))
+                    } else {
+                        Ok(Some(eval_os_run(args)))
+                    }
                 } else {
                     Ok(self.eval_std_os_ext(func, args))
                 }

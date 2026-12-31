@@ -14,6 +14,8 @@ use crate::ir::{
     ClockDomain, HdlAlwaysComb, HdlAlwaysFf, HdlCombBranch, HdlDiagnostic, HdlModule, HdlPort,
     HdlSignal, HdlSvaProperty, PortDir,
 };
+use crate::lower_expr::{ExprRenderCtx, collect_prove_assertions, render_expr};
+use crate::lower_stmt::{CombLowerCtx, lower_for_body_iter, lower_nested_if_chain};
 use prpl_syntax::ast::{
     Block, ElseBranch, EnumDecl, Expr, ExternDecl, FnDecl, ForKind, ImportAlias, Item, LambdaBody,
     OrAction, Pattern, Program, ProveDecl, RecordFieldInit, Stmt, StrPart, TypeArg, TypeExpr,
@@ -496,10 +498,12 @@ impl LowerCtx {
         };
         default_assigns.insert(out_name.to_owned(), (default_rhs, Vec::new()));
 
+        let state_var = is_state_fn.then(|| format!("{}_state", func.name));
         self.lower_block_stmts(
             &func.body,
             out_name,
             state_ty,
+            state_var.as_deref(),
             &mut default_assigns,
             &mut branches,
         );
@@ -530,103 +534,103 @@ impl LowerCtx {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn lower_block_stmts(
         &mut self,
         block: &Block,
         out_name: &str,
         state_ty: Option<&str>,
+        state_var: Option<&str>,
         default_assigns: &mut BTreeMap<String, (String, Vec<String>)>,
         branches: &mut Vec<HdlCombBranch>,
     ) {
+        let mut env: BTreeMap<String, (String, Vec<String>)> = BTreeMap::new();
         for stmt in &block.stmts {
-            if let Stmt::Return {
-                value: Some(expr), ..
-            } = stmt
-            {
-                let (sv, deps) = render_expr(expr, state_ty, &self.enums);
-                default_assigns.insert(out_name.to_owned(), (sv, deps));
-            } else if let Stmt::If {
-                cond,
-                then_block,
-                else_branch,
-                ..
-            } = stmt
-            {
-                self.lower_if_chain(
+            match stmt {
+                Stmt::Let { pat, value, .. } => {
+                    let rctx = ExprRenderCtx::new(state_ty, state_var, &self.enums, &env);
+                    env.insert(pattern_name(pat), render_expr(value, &rctx));
+                }
+                Stmt::Assign {
+                    target: Expr::Ident { name, .. },
+                    value,
+                    ..
+                } => {
+                    let rctx = ExprRenderCtx::new(state_ty, state_var, &self.enums, &env);
+                    let rendered = render_expr(value, &rctx);
+                    env.insert(name.clone(), rendered.clone());
+                    default_assigns.insert(name.clone(), rendered);
+                }
+                Stmt::Return {
+                    value: Some(expr), ..
+                } => {
+                    let rctx = ExprRenderCtx::new(state_ty, state_var, &self.enums, &env);
+                    default_assigns.insert(out_name.to_owned(), render_expr(expr, &rctx));
+                }
+                Stmt::If {
                     cond,
                     then_block,
-                    else_branch.as_ref(),
-                    out_name,
-                    state_ty,
-                    branches,
-                );
-            } else if let Stmt::Expr {
-                expr:
-                    Expr::For {
-                        kind: ForKind::Each { pat, iter, .. },
-                        body,
-                        ..
-                    },
-                ..
-            } = stmt
-            {
-                self.unroll_bounded_for(pat, iter, body, state_ty, default_assigns);
-            }
-        }
-    }
-
-    fn lower_if_chain(
-        &self,
-        cond: &Expr,
-        then_block: &Block,
-        else_branch: Option<&ElseBranch>,
-        out_name: &str,
-        state_ty: Option<&str>,
-        branches: &mut Vec<HdlCombBranch>,
-    ) {
-        let (cond_sv, _) = render_expr(cond, state_ty, &self.enums);
-        let mut assigns = BTreeMap::new();
-        if let Some(ret_expr) = find_return_expr(then_block) {
-            let (sv, deps) = render_expr(ret_expr, state_ty, &self.enums);
-            assigns.insert(out_name.to_owned(), (sv, deps));
-        }
-        branches.push(HdlCombBranch {
-            cond: Some(cond_sv),
-            assigns,
-        });
-        match else_branch {
-            Some(ElseBranch::ElseIf(next)) => {
-                if let Stmt::If {
-                    cond: c2,
-                    then_block: tb2,
-                    else_branch: eb2,
+                    else_branch,
                     ..
-                } = next.as_ref()
-                {
-                    self.lower_if_chain(c2, tb2, eb2.as_ref(), out_name, state_ty, branches);
+                } => {
+                    let mut comb_ctx = CombLowerCtx {
+                        out_name,
+                        state_ty,
+                        state_var,
+                        enums: &self.enums,
+                        branches,
+                    };
+                    let empty = BTreeMap::new();
+                    lower_nested_if_chain(
+                        cond,
+                        then_block,
+                        else_branch.as_ref(),
+                        None,
+                        &env,
+                        &empty,
+                        &mut comb_ctx,
+                    );
                 }
-            }
-            Some(ElseBranch::Block(b)) => {
-                let mut else_assigns = BTreeMap::new();
-                if let Some(ret_expr) = find_return_expr(b) {
-                    let (sv, deps) = render_expr(ret_expr, state_ty, &self.enums);
-                    else_assigns.insert(out_name.to_owned(), (sv, deps));
+                Stmt::Expr {
+                    expr:
+                        Expr::For {
+                            kind: ForKind::Each { pat, iter, .. },
+                            body,
+                            ..
+                        },
+                    ..
+                } => {
+                    self.unroll_bounded_for(
+                        pat,
+                        iter,
+                        body,
+                        state_ty,
+                        state_var,
+                        &env,
+                        default_assigns,
+                    );
                 }
-                branches.push(HdlCombBranch {
-                    cond: None,
-                    assigns: else_assigns,
-                });
+                Stmt::Assign { .. }
+                | Stmt::Return { value: None, .. }
+                | Stmt::Expr { .. }
+                | Stmt::Yield { .. }
+                | Stmt::Defer { .. }
+                | Stmt::Exit { .. }
+                | Stmt::Skip { .. }
+                | Stmt::Stop { .. } => {}
             }
-            None => {}
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn unroll_bounded_for(
         &mut self,
         pat: &Pattern,
         iter: &Expr,
-        _body: &Block,
-        _state_ty: Option<&str>,
+        body: &Block,
+        state_ty: Option<&str>,
+        state_var: Option<&str>,
+        outer_env: &BTreeMap<String, (String, Vec<String>)>,
         default_assigns: &mut BTreeMap<String, (String, Vec<String>)>,
     ) {
         let Some((lo, hi)) = extract_const_range(iter) else {
@@ -638,14 +642,20 @@ impl LowerCtx {
         };
         let var = pattern_name(pat);
         for lane in lo..hi {
-            let lane_sig = format!("lane_{var}_{lane}");
-            self.signals.push(HdlSignal {
-                name: lane_sig.clone(),
-                width: 8,
-                clock_domain: None,
-                is_reg: false,
-            });
-            default_assigns.insert(lane_sig, (format!("8'd{lane}"), Vec::new()));
+            if let Err(diag) = lower_for_body_iter(
+                &var,
+                lane,
+                body,
+                state_ty,
+                state_var,
+                &self.enums,
+                outer_env,
+                &mut self.signals,
+                default_assigns,
+            ) {
+                self.diags.push(diag);
+                return;
+            }
         }
     }
 
@@ -662,23 +672,39 @@ impl LowerCtx {
             .chars()
             .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
             .collect::<String>();
-        let expr_sv = prove
-            .body
-            .stmts
-            .iter()
-            .find_map(|s| {
-                if let Stmt::Expr { expr, .. } = s {
-                    Some(render_expr(expr, None, &self.enums).0)
-                } else {
-                    None
-                }
-            })
-            .unwrap_or_else(|| "1'b1".to_owned());
-        self.sva_properties.push(HdlSvaProperty {
-            name: format!("p_{prop_name}"),
-            clock: clk,
-            expr: expr_sv,
-        });
+        let mut env = BTreeMap::new();
+        let mut guards = Vec::new();
+        let mut assertions = Vec::new();
+        collect_prove_assertions(
+            &prove.body,
+            &self.enums,
+            &mut env,
+            &mut guards,
+            &mut assertions,
+        );
+        if assertions.is_empty() {
+            self.diags.push(HdlDiagnostic {
+                code: "HDL007".to_owned(),
+                message: format!(
+                    "prove block `{}` produced zero verifiable assertions; vacuous 1'b1 fallback is forbidden",
+                    prove.name
+                ),
+            });
+            return;
+        }
+        let multi = assertions.len() > 1;
+        for (idx, expr_sv) in assertions.into_iter().enumerate() {
+            let name = if multi {
+                format!("p_{prop_name}_{idx}")
+            } else {
+                format!("p_{prop_name}")
+            };
+            self.sva_properties.push(HdlSvaProperty {
+                name,
+                clock: clk.clone(),
+                expr: expr_sv,
+            });
+        }
     }
 
     fn type_width(&self, ty: &TypeExpr) -> u16 {
@@ -750,16 +776,6 @@ fn pattern_name(pat: &Pattern) -> String {
     }
 }
 
-fn find_return_expr(block: &Block) -> Option<&Expr> {
-    block.stmts.iter().find_map(|s| {
-        if let Stmt::Return { value: Some(e), .. } = s {
-            Some(e)
-        } else {
-            None
-        }
-    })
-}
-
 fn extract_const_range(expr: &Expr) -> Option<(i64, i64)> {
     if let Expr::Range {
         start,
@@ -776,63 +792,4 @@ fn extract_const_range(expr: &Expr) -> Option<(i64, i64)> {
         }
     }
     None
-}
-
-fn sv_binary_op(op_debug: &str) -> &'static str {
-    const TABLE: &[(&str, &str)] = &[
-        ("Sub", "-"),
-        ("Mul", "*"),
-        ("Eq", "=="),
-        ("Ne", "!="),
-        ("Lt", "<"),
-        ("Le", "<="),
-        ("Gt", ">"),
-        ("Ge", ">="),
-        ("And", "&&"),
-        ("Or", "||"),
-    ];
-    TABLE
-        .iter()
-        .find(|&&(k, _)| k == op_debug)
-        .map_or("+", |&(_, v)| v)
-}
-
-fn render_expr(
-    expr: &Expr,
-    state_ty: Option<&str>,
-    enums: &BTreeMap<String, Vec<String>>,
-) -> (String, Vec<String>) {
-    if let Expr::Int { value: n, .. } = expr {
-        return (format!("{n}"), Vec::new());
-    }
-    if let Expr::Bool { value: b, .. } = expr {
-        return (if *b { "1'b1" } else { "1'b0" }.to_owned(), Vec::new());
-    }
-    if let Expr::Ident { name, .. } = expr {
-        if let Some(st) = state_ty
-            && let Some(vs) = enums.get(st)
-            && let Some(pos) = vs.iter().position(|v| v == name)
-        {
-            return (format!("{pos}"), Vec::new());
-        }
-        return (name.clone(), vec![name.clone()]);
-    }
-    if let Expr::Binary {
-        op, left, right, ..
-    } = expr
-    {
-        let (l, mut dl) = render_expr(left, state_ty, enums);
-        let (r, dr) = render_expr(right, state_ty, enums);
-        dl.extend(dr);
-        let sv_op = sv_binary_op(&format!("{op:?}"));
-        return (format!("({l} {sv_op} {r})"), dl);
-    }
-    if let Expr::Call { callee, args, .. } = expr
-        && let Expr::Ident { name, .. } = callee.as_ref()
-        && name == "assert"
-        && let Some((_, arg)) = args.first()
-    {
-        return render_expr(arg, state_ty, enums);
-    }
-    ("'0".to_owned(), Vec::new())
 }

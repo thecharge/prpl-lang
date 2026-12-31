@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "baseline_version": "1.0.0-alpha.8.8",
+  "captured_at": "2026-12-30T00:00:00Z",
+  "tolerances": {
+    "rss_max_ratio": 1.05,
+    "rps_min_ratio": 0.95,
+    "latency_p99_max_ratio": 1.10,
+    "compile_ms_max_ratio": 1.00,
+    "min_mutation_kill_pct": 80.0,
+    "max_stride_failures": 0,
+    "max_formal_proof_failures": 0
+  },
+  "metrics": {
+    "gateway_8kib_rps": 6386.0,
+    "gateway_peak_rss_kib": 1104.0,
+    "gateway_pressure_4w_rps": 5800.0,
+    "gateway_pressure_4w_rss_kib": 1408.0,
+    "gateway_pressure_8w_rps": 5400.0,
+    "gateway_pressure_8w_rss_kib": 1920.0,
+    "w1_cold_compile_ms": 3000.0,
+    "prpl_task_unchanged_latency_ms": 50.0,
+    "stride_failures": 0,
+    "min_crate_mutation_kill_pct": 80.0,
+    "formal_proof_failures": 0
+  }
+}

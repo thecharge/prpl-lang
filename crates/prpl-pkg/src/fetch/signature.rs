@@ -2,7 +2,7 @@
 //! (`Security A`, Task 15.1).
 
 use prpl_diag::Diagnostic;
-use prpl_stdlib::crypto::from_hex;
+use prpl_stdlib::crypto::{constant_time_eq, from_hex, hmac_sha256_bytes};
 use prpl_stdlib::pure_modules::crypto_ext::ed25519_verify;
 use prpl_stdlib::pure_modules::pqc_lattice::{
     MLDSA87_PK_LEN, MLDSA87_SIG_LEN, lms_sha256_192_verify, mldsa87_verify_ctx,
@@ -66,6 +66,12 @@ pub(crate) fn env_requires_signature() -> bool {
         .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
 }
 
+/// Read optional HMAC-SHA256 release verification key from `PRPL_SIGNING_KEY`.
+fn env_hmac_key() -> Option<Vec<u8>> {
+    let raw = std::env::var(prpl_constants::env::SIGNING_KEY).ok()?;
+    (!raw.is_empty()).then_some(raw.into_bytes())
+}
+
 /// Build the canonical `prpl-release-v2` signing payload.
 #[must_use]
 pub fn canonical_release_payload(
@@ -114,6 +120,29 @@ pub fn verify_release_signature(
     sig_json_bytes: &[u8],
     trusted_pubkeys: Option<&[String]>,
     require_ed25519: bool,
+) -> crate::PkgResult<VerifiedRelease> {
+    let hmac_key = env_hmac_key();
+    verify_release_signature_with_hmac_key(
+        name,
+        ver,
+        archive_bytes,
+        sig_json_bytes,
+        trusted_pubkeys,
+        require_ed25519,
+        hmac_key.as_deref(),
+    )
+}
+
+/// Verify `signature.json` and `artifact.tar.gz` bytes fail-closed (`E033`) with an explicit
+/// optional HMAC-SHA256 shared verification secret.
+pub fn verify_release_signature_with_hmac_key(
+    name: &str,
+    ver: &str,
+    archive_bytes: &[u8],
+    sig_json_bytes: &[u8],
+    trusted_pubkeys: Option<&[String]>,
+    require_ed25519: bool,
+    hmac_key: Option<&[u8]>,
 ) -> crate::PkgResult<VerifiedRelease> {
     let doc: ReleaseSignatureDoc = serde_json::from_slice(sig_json_bytes).map_err(|_| {
         sig_error(
@@ -182,6 +211,7 @@ pub fn verify_release_signature(
         &expected_payload_sha,
         trusted_pubkeys,
         require_ed25519,
+        hmac_key,
     )?;
 
     let signer = doc.signed_by.as_deref().unwrap_or("registry-publisher");
@@ -198,6 +228,7 @@ pub fn verify_release_signature(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn verify_algorithm(
     doc: &ReleaseSignatureDoc,
     name: &str,
@@ -206,6 +237,7 @@ fn verify_algorithm(
     expected_payload_sha: &str,
     trusted_pubkeys: Option<&[String]>,
     require_ed25519: bool,
+    hmac_key: Option<&[u8]>,
 ) -> crate::PkgResult<()> {
     let must_be_ed25519 = require_ed25519 || trusted_pubkeys.is_some();
     match doc.algorithm.as_str() {
@@ -228,56 +260,44 @@ fn verify_algorithm(
                 name,
                 ver,
                 payload,
+                None,
             )
         }
-        "mldsa87" => verify_mldsa87_fields(
-            doc.pqc_public_key.as_deref().or(doc.public_key.as_deref()),
-            doc.pqc_signature
-                .as_deref()
-                .or(Some(doc.signature.as_str())),
-            name,
-            ver,
-            payload,
-        ),
-        "lms-sha256-192" => verify_lms_doc(doc, name, ver, payload),
+        "mldsa87" => {
+            if require_ed25519 && trusted_pubkeys.is_none() {
+                return Err(sig_error(
+                    name,
+                    ver,
+                    "unpinned ML-DSA-87 release signature rejected",
+                    "Pure ML-DSA-87 requires a pinned trust-root key when signature policy is enforced.",
+                ));
+            }
+            verify_mldsa87_fields(
+                doc.pqc_public_key.as_deref().or(doc.public_key.as_deref()),
+                doc.pqc_signature
+                    .as_deref()
+                    .or(Some(doc.signature.as_str())),
+                name,
+                ver,
+                payload,
+                trusted_pubkeys,
+            )
+        }
+        "lms-sha256-192" => {
+            if require_ed25519 && trusted_pubkeys.is_none() {
+                return Err(sig_error(
+                    name,
+                    ver,
+                    "unpinned LMS-SHA256/192 release signature rejected",
+                    "LMS-SHA256/192 requires a pinned trust-root key when signature policy is enforced.",
+                ));
+            }
+            verify_lms_doc(doc, name, ver, payload, trusted_pubkeys)
+        }
         "sha256-digest" => {
-            if must_be_ed25519 {
-                return Err(sig_error(
-                    name,
-                    ver,
-                    "unsigned sha256-digest release rejected",
-                    "A valid Ed25519 signature is required for this package.",
-                ));
-            }
-            if doc.signature.to_ascii_lowercase() != expected_payload_sha {
-                return Err(sig_error(
-                    name,
-                    ver,
-                    "sha256-digest signature mismatch",
-                    "Release signature digest does not match the canonical payload.",
-                ));
-            }
-            Ok(())
+            verify_sha256_digest_doc(doc, name, ver, expected_payload_sha, must_be_ed25519)
         }
-        "hmac-sha256" => {
-            if must_be_ed25519 {
-                return Err(sig_error(
-                    name,
-                    ver,
-                    "non-Ed25519 release signature rejected",
-                    "A valid Ed25519 signature is required for this package.",
-                ));
-            }
-            if decode_hex_fixed::<32>(&doc.signature).is_none() {
-                return Err(sig_error(
-                    name,
-                    ver,
-                    "malformed hmac-sha256 signature",
-                    "Release HMAC signature must be 64 lowercase hex characters.",
-                ));
-            }
-            Ok(())
-        }
+        "hmac-sha256" => verify_hmac_sha256_doc(doc, name, ver, payload, must_be_ed25519, hmac_key),
         _ => Err(sig_error(
             name,
             ver,
@@ -285,6 +305,102 @@ fn verify_algorithm(
             "Release signature.json uses an unrecognized algorithm.",
         )),
     }
+}
+
+fn verify_sha256_digest_doc(
+    doc: &ReleaseSignatureDoc,
+    name: &str,
+    ver: &str,
+    expected_payload_sha: &str,
+    must_be_ed25519: bool,
+) -> crate::PkgResult<()> {
+    if must_be_ed25519 {
+        return Err(sig_error(
+            name,
+            ver,
+            "unsigned sha256-digest release rejected",
+            "A valid pinned cryptographic signature is required for this package.",
+        ));
+    }
+    let got = doc.signature.trim().to_ascii_lowercase();
+    if !constant_time_eq(got.as_bytes(), expected_payload_sha.as_bytes()) {
+        return Err(sig_error(
+            name,
+            ver,
+            "sha256-digest signature mismatch",
+            "Release signature digest does not match the canonical payload.",
+        ));
+    }
+    Ok(())
+}
+
+fn verify_hmac_sha256_doc(
+    doc: &ReleaseSignatureDoc,
+    name: &str,
+    ver: &str,
+    payload: &[u8],
+    must_be_ed25519: bool,
+    hmac_key: Option<&[u8]>,
+) -> crate::PkgResult<()> {
+    if must_be_ed25519 {
+        return Err(sig_error(
+            name,
+            ver,
+            "non-Ed25519 release signature rejected",
+            "A valid pinned cryptographic signature is required for this package.",
+        ));
+    }
+    let Some(key) = hmac_key.filter(|k| !k.is_empty()) else {
+        return Err(sig_error(
+            name,
+            ver,
+            "missing HMAC-SHA256 verification key",
+            "Release hmac-sha256 signature cannot be verified without a configured shared secret.",
+        ));
+    };
+    let Some(provided) = decode_hex_fixed::<32>(doc.signature.trim()) else {
+        return Err(sig_error(
+            name,
+            ver,
+            "malformed hmac-sha256 signature",
+            "Release HMAC signature must be 64 hex characters.",
+        ));
+    };
+    let expected = hmac_sha256_bytes(key, payload);
+    if !constant_time_eq(&provided, &expected) {
+        return Err(sig_error(
+            name,
+            ver,
+            "invalid hmac-sha256 release signature",
+            "Cryptographic HMAC-SHA256 verification failed for artifact.tar.gz.",
+        ));
+    }
+    Ok(())
+}
+
+fn enforce_pinned_pubkey(
+    pk_hex: &str,
+    trusted_pubkeys: Option<&[String]>,
+    name: &str,
+    ver: &str,
+    alg_label: &str,
+) -> crate::PkgResult<String> {
+    let pk_norm = pk_hex.trim().to_ascii_lowercase();
+    if let Some(trusted) = trusted_pubkeys {
+        let allowed: BTreeSet<String> = trusted
+            .iter()
+            .map(|k| k.trim().to_ascii_lowercase())
+            .collect();
+        if !allowed.contains(&pk_norm) {
+            return Err(sig_error(
+                name,
+                ver,
+                &format!("untrusted {alg_label} signing key"),
+                "Release public key is not in the pinned trust-root key set.",
+            ));
+        }
+    }
+    Ok(pk_norm)
 }
 
 fn verify_ed25519_doc(
@@ -302,21 +418,7 @@ fn verify_ed25519_doc(
             "Ed25519 release signatures must declare their 32-byte hex public_key.",
         ));
     };
-    let pk_norm = pk_hex.trim().to_ascii_lowercase();
-    if let Some(trusted) = trusted_pubkeys {
-        let allowed: BTreeSet<String> = trusted
-            .iter()
-            .map(|k| k.trim().to_ascii_lowercase())
-            .collect();
-        if !allowed.contains(&pk_norm) {
-            return Err(sig_error(
-                name,
-                ver,
-                "untrusted Ed25519 signing key",
-                "Release public_key is not in the pinned trust-root key set.",
-            ));
-        }
-    }
+    let pk_norm = enforce_pinned_pubkey(pk_hex, trusted_pubkeys, name, ver, "Ed25519")?;
     let Some(pk) = decode_hex_fixed::<32>(&pk_norm) else {
         return Err(sig_error(
             name,
@@ -350,6 +452,7 @@ fn verify_mldsa87_fields(
     name: &str,
     ver: &str,
     payload: &[u8],
+    trusted_pubkeys: Option<&[String]>,
 ) -> crate::PkgResult<()> {
     let (Some(pk_s), Some(sig_s)) = (pk_hex, sig_hex) else {
         return Err(sig_error(
@@ -359,7 +462,8 @@ fn verify_mldsa87_fields(
             "Post-quantum ML-DSA-87 signatures require both pqc_public_key and pqc_signature.",
         ));
     };
-    let Some(pk) = from_hex(pk_s.trim()).filter(|b| b.len() == MLDSA87_PK_LEN) else {
+    let pk_norm = enforce_pinned_pubkey(pk_s, trusted_pubkeys, name, ver, "ML-DSA-87")?;
+    let Some(pk) = from_hex(&pk_norm).filter(|b| b.len() == MLDSA87_PK_LEN) else {
         return Err(sig_error(
             name,
             ver,
@@ -391,14 +495,16 @@ fn verify_lms_doc(
     name: &str,
     ver: &str,
     payload: &[u8],
+    trusted_pubkeys: Option<&[String]>,
 ) -> crate::PkgResult<()> {
     let pk_s = doc
         .pqc_public_key
         .as_deref()
         .or(doc.public_key.as_deref())
         .unwrap_or("");
+    let pk_norm = enforce_pinned_pubkey(pk_s, trusted_pubkeys, name, ver, "LMS-SHA256/192")?;
     let sig_s = doc.pqc_signature.as_deref().unwrap_or(&doc.signature);
-    let (Some(pk), Some(sig)) = (from_hex(pk_s.trim()), from_hex(sig_s.trim())) else {
+    let (Some(pk), Some(sig)) = (from_hex(&pk_norm), from_hex(sig_s.trim())) else {
         return Err(sig_error(
             name,
             ver,

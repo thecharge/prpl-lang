@@ -88,6 +88,31 @@ def sample(topic, key, report):
     </article>"""
 
 
+def has_fresh_replay(rel, body):
+    if rel not in PAGES:
+        return False
+    topic = PAGES[rel]
+    topics = (topic, "stage") if topic == "cap" else (topic,)
+    for name in topics:
+        checks, path, stamp = recording(name)
+        report_path = ROOT / path
+        if not report_path.is_file():
+            return False
+        content = report_path.read_bytes()
+        if sha256(content).hexdigest() != stamp:
+            return False
+        report = json.loads(content)
+        if report.get("inputs") != checks.inputs():
+            return False
+    before = {"trace": "compare-output-modes", "http": "submit-the-form-in-a-browser"}
+    if topic in before:
+        return body.find(f'<h2 id="{before[topic]}">') >= 0
+    if topic == "cap":
+        first = body.find("<h2")
+        return first >= 0 and body.find("<h2", first + 1) >= 0
+    return True
+
+
 def insert(rel, body, scripts):
     if rel not in PAGES:
         return body

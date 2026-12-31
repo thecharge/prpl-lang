@@ -53,6 +53,19 @@ def inventory():
     return records
 
 
+def is_fresh(rel, body):
+    key = Path(rel).stem
+    blocks = BLOCK.findall(body)
+    if ART.search(body) or body.count('class="mermaid"') != len(blocks):
+        return False
+    if rel != f"guides/{key}.html" or key not in GUIDES:
+        return not blocks
+    if len(blocks) != 1:
+        return False
+    record = entry(key, unescape(blocks[0]))
+    return record == json.loads(INDEX.read_bytes())[key]
+
+
 def render(rel, body):
     key = Path(rel).stem
     blocks = BLOCK.findall(body)

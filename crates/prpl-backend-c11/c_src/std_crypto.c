@@ -218,7 +218,12 @@ static prpl_val_t pv_hkdf_sha256(const char *ikm, const char *salt, const char *
         memcpy(okm + pos, prev, take);
         pos += take;
     }
-    return pv_crypto_to_hex(okm, (size_t)out_len);
+    prpl_val_t res = pv_crypto_to_hex(okm, (size_t)out_len);
+    pv_crypto_zeroize(prk, sizeof(prk));
+    pv_crypto_zeroize(prev, sizeof(prev));
+    pv_crypto_zeroize(okm, (size_t)out_len);
+    pv_crypto_zeroize(msg, 32u + ilen + 1u);
+    return res;
 }
 
 static void pv_chacha_qr(uint32_t s[16], int a, int b, int c, int d) {
@@ -268,6 +273,7 @@ static void pv_chacha20_xor(const uint8_t key[32], uint32_t counter, const uint8
         for (size_t i = 0; i < chunk; i++)
             out[off + i] = in[off + i] ^ blk[i];
     }
+    pv_crypto_zeroize(blk, sizeof(blk));
 }
 
 static void pv_poly1305_mac(const uint8_t otk[32], const uint8_t *msg, size_t len,
@@ -381,15 +387,21 @@ static void pv_aead_tag(const uint8_t key[32], const uint8_t nonce[12], const ui
         buf[off + 8u + (size_t)i] = (uint8_t)((lc >> (i * 8)) & 0xFFu);
     }
     pv_poly1305_mac(blk0, buf, total, tag);
+    pv_crypto_zeroize(blk0, sizeof(blk0));
 }
 
 static prpl_val_t pv_crypto_aead_op(int is_encrypt, int argc, const prpl_val_t *argv) {
     uint8_t key[32], nonce[12];
     size_t klen = 0, nlen = 0;
-    if (!pv_crypto_from_hex(argc > 0 ? pv_to_str(argv[0]) : "", key, 32u, &klen) || klen != 32u)
+    if (!pv_crypto_from_hex(argc > 0 ? pv_to_str(argv[0]) : "", key, 32u, &klen) || klen != 32u) {
+        pv_crypto_zeroize(key, sizeof(key));
         return pv_err("ValidationError", PRPL_MSG_INVALID_CRYPTO_KEY);
-    if (!pv_crypto_from_hex(argc > 1 ? pv_to_str(argv[1]) : "", nonce, 12u, &nlen) || nlen != 12u)
+    }
+    if (!pv_crypto_from_hex(argc > 1 ? pv_to_str(argv[1]) : "", nonce, 12u, &nlen) || nlen != 12u) {
+        pv_crypto_zeroize(key, sizeof(key));
+        pv_crypto_zeroize(nonce, sizeof(nonce));
         return pv_err("ValidationError", PRPL_MSG_INVALID_CRYPTO_NONCE);
+    }
     const char *payload = argc > 2 ? pv_to_str(argv[2]) : "";
     const char *aad = argc > 3 ? pv_to_str(argv[3]) : "";
     size_t alen = strlen(aad);
@@ -398,14 +410,19 @@ static prpl_val_t pv_crypto_aead_op(int is_encrypt, int argc, const prpl_val_t *
         uint8_t *out = (uint8_t *)prpl_rt_alloc(plen + 16u);
         pv_chacha20_xor(key, 1u, nonce, (const uint8_t *)payload, out, plen);
         pv_aead_tag(key, nonce, (const uint8_t *)aad, alen, out, plen, out + plen);
+        pv_crypto_zeroize(key, sizeof(key));
+        pv_crypto_zeroize(nonce, sizeof(nonce));
         return pv_crypto_to_hex(out, plen + 16u);
     }
     size_t hex_len = strlen(payload);
     size_t raw_cap = hex_len / 2u + 1u;
     uint8_t *raw = (uint8_t *)prpl_rt_alloc(raw_cap);
     size_t raw_len = 0u;
-    if (!pv_crypto_from_hex(payload, raw, raw_cap, &raw_len) || raw_len < 16u)
+    if (!pv_crypto_from_hex(payload, raw, raw_cap, &raw_len) || raw_len < 16u) {
+        pv_crypto_zeroize(key, sizeof(key));
+        pv_crypto_zeroize(nonce, sizeof(nonce));
         return pv_err("ValidationError", PRPL_MSG_CRYPTO_AUTH_FAILED);
+    }
     size_t clen = raw_len - 16u;
     uint8_t expected[16];
     pv_aead_tag(key, nonce, (const uint8_t *)aad, alen, raw, clen, expected);
@@ -413,13 +430,17 @@ static prpl_val_t pv_crypto_aead_op(int is_encrypt, int argc, const prpl_val_t *
     pv_crypto_zeroize(expected, sizeof(expected));
     if (!tag_ok) {
         pv_crypto_zeroize(key, sizeof(key));
+        pv_crypto_zeroize(nonce, sizeof(nonce));
         return pv_err("ValidationError", PRPL_MSG_CRYPTO_AUTH_FAILED);
     }
     char *pt = (char *)prpl_rt_alloc(clen + 1u);
     pv_chacha20_xor(key, 1u, nonce, raw, (uint8_t *)pt, clen);
     pv_crypto_zeroize(key, sizeof(key));
-    if (!pv_enc_valid_utf8_no_nul((const uint8_t *)pt, clen))
+    pv_crypto_zeroize(nonce, sizeof(nonce));
+    if (!pv_enc_valid_utf8_no_nul((const uint8_t *)pt, clen)) {
+        pv_crypto_zeroize(pt, clen);
         return pv_err("ValidationError", PRPL_MSG_CRYPTO_AUTH_FAILED);
+    }
     pt[clen] = '\0';
     return pv_text(pt);
 }
@@ -434,9 +455,13 @@ static prpl_val_t pv_crypto_random_hex(int64_t n) {
         return pv_err("ValidationError", PRPL_MSG_INVALID_CRYPTO_LEN);
     size_t got = fread(buf, 1u, (size_t)n, f);
     fclose(f);
-    if (got != (size_t)n)
+    if (got != (size_t)n) {
+        pv_crypto_zeroize(buf, sizeof(buf));
         return pv_err("ValidationError", PRPL_MSG_INVALID_CRYPTO_LEN);
-    return pv_crypto_to_hex(buf, (size_t)n);
+    }
+    prpl_val_t res = pv_crypto_to_hex(buf, (size_t)n);
+    pv_crypto_zeroize(buf, sizeof(buf));
+    return res;
 #else
     return pv_err("ValidationError", PRPL_MSG_INVALID_CRYPTO_LEN);
 #endif

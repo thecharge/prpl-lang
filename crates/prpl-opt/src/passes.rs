@@ -164,7 +164,20 @@ pub fn run_licm(stmts: &mut Vec<PirStmt>, facts: &ModuleFacts, report: &mut Pass
             | PirStmt::CapFor { body, .. }
             | PirStmt::ForRecordList { body, .. }
             | PirStmt::MemLimit { body, .. } => run_licm(body, facts, report),
-            _ => {}
+            PirStmt::Let { .. }
+            | PirStmt::LetPattern { .. }
+            | PirStmt::LoadCsv { .. }
+            | PirStmt::Assign { .. }
+            | PirStmt::AssignTarget { .. }
+            | PirStmt::Skip
+            | PirStmt::Stop
+            | PirStmt::Defer(_)
+            | PirStmt::Yield(_)
+            | PirStmt::Return(_)
+            | PirStmt::Print(_)
+            | PirStmt::Assert { .. }
+            | PirStmt::Exit(_)
+            | PirStmt::Expr(_) => {}
         }
         out.push(stmt);
     }
@@ -183,6 +196,15 @@ fn licm_for_range(stmt: PirStmt, facts: &ModuleFacts, report: &mut PassReport) -
         return stmt;
     };
     run_licm(&mut body, facts, report);
+    if !expr_is_pure_and_reuse_safe(&start, facts) || !expr_is_pure_and_reuse_safe(&end, facts) {
+        return PirStmt::ForRange {
+            var,
+            start,
+            end,
+            inclusive,
+            body,
+        };
+    }
     let mut blocked = BTreeSet::new();
     blocked.insert(var.clone());
     collect_mutated_vars(&body, &mut blocked);
@@ -272,7 +294,16 @@ pub fn run_egraph_pass(stmts: &mut [PirStmt], report: &mut PassReport) {
             | PirStmt::CapFor { body, .. }
             | PirStmt::ForRecordList { body, .. }
             | PirStmt::MemLimit { body, .. } => run_egraph_pass(body, report),
-            _ => {}
+            PirStmt::LetPattern { .. }
+            | PirStmt::LoadCsv { .. }
+            | PirStmt::Skip
+            | PirStmt::Stop
+            | PirStmt::Defer(_)
+            | PirStmt::Yield(_)
+            | PirStmt::Return(None)
+            | PirStmt::Print(_)
+            | PirStmt::Assert { .. }
+            | PirStmt::Exit(_) => {}
         }
     }
 }
@@ -304,7 +335,7 @@ fn canonical_arg_key(expr: &PirExpr, deps: &mut BTreeSet<String>) -> Option<Stri
     match expr {
         PirExpr::Int(n) => Some(format!("i:{n}")),
         PirExpr::Bool(b) => Some(format!("b:{b}")),
-        PirExpr::Text(s) => Some(format!("s:{s}")),
+        PirExpr::Text(s) => Some(format!("s:{}:{s}", s.len())),
         PirExpr::Var(name, _) => {
             deps.insert(name.clone());
             Some(format!("v:{name}"))
@@ -369,7 +400,28 @@ pub(crate) fn expr_is_pure_and_reuse_safe(expr: &PirExpr, facts: &ModuleFacts) -
                 && !is_allocating_callee(callee)
                 && args.iter().all(|a| expr_is_pure_and_reuse_safe(a, facts))
         }
-        _ => false,
+        PirExpr::Word { .. }
+        | PirExpr::Decimal(_)
+        | PirExpr::Format(_)
+        | PirExpr::List { .. }
+        | PirExpr::RecordLit { .. }
+        | PirExpr::CheckContract { .. }
+        | PirExpr::CheckRecord { .. }
+        | PirExpr::Ternary { .. }
+        | PirExpr::Range { .. }
+        | PirExpr::FieldExpr { .. }
+        | PirExpr::MethodCall { .. }
+        | PirExpr::IndirectCall { .. }
+        | PirExpr::Index { .. }
+        | PirExpr::Slice { .. }
+        | PirExpr::As { .. }
+        | PirExpr::Quantity { .. }
+        | PirExpr::CheckRange { .. }
+        | PirExpr::Is { .. }
+        | PirExpr::OrElse { .. }
+        | PirExpr::Lambda { .. }
+        | PirExpr::Spread(_)
+        | PirExpr::ForExpr(_, _) => false,
     }
 }
 

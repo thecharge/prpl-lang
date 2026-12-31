@@ -108,6 +108,32 @@ static void prpl_deny_syscall(struct sock_filter *prog, size_t *n, unsigned nr) 
     prog[(*n)++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM);
 }
 
+static void prpl_deny_fs_meta_xattr(struct sock_filter *prog, size_t *n) {
+    static const unsigned syscalls[] = {
+#ifdef __NR_setxattr
+        __NR_setxattr,
+#endif
+#ifdef __NR_lsetxattr
+        __NR_lsetxattr,
+#endif
+#ifdef __NR_fsetxattr
+        __NR_fsetxattr,
+#endif
+#ifdef __NR_removexattr
+        __NR_removexattr,
+#endif
+#ifdef __NR_lremovexattr
+        __NR_lremovexattr,
+#endif
+#ifdef __NR_fremovexattr
+        __NR_fremovexattr,
+#endif
+    };
+    for (size_t i = 0u; i < sizeof(syscalls) / sizeof(syscalls[0]); ++i) {
+        prpl_deny_syscall(prog, n, syscalls[i]);
+    }
+}
+
 static void prpl_deny_fs_meta(struct sock_filter *prog, size_t *n) {
     static const unsigned syscalls[] = {
 #ifdef __NR_chmod
@@ -118,6 +144,9 @@ static void prpl_deny_fs_meta(struct sock_filter *prog, size_t *n) {
 #endif
 #ifdef __NR_fchmodat
         __NR_fchmodat,
+#endif
+#ifdef __NR_fchmodat2
+        __NR_fchmodat2,
 #endif
 #ifdef __NR_chown
         __NR_chown,
@@ -134,19 +163,11 @@ static void prpl_deny_fs_meta(struct sock_filter *prog, size_t *n) {
 #ifdef __NR_utimensat
         __NR_utimensat,
 #endif
-#ifdef __NR_setxattr
-        __NR_setxattr,
-#endif
-#ifdef __NR_lsetxattr
-        __NR_lsetxattr,
-#endif
-#ifdef __NR_fsetxattr
-        __NR_fsetxattr,
-#endif
     };
     for (size_t i = 0u; i < sizeof(syscalls) / sizeof(syscalls[0]); ++i) {
         prpl_deny_syscall(prog, n, syscalls[i]);
     }
+    prpl_deny_fs_meta_xattr(prog, n);
 }
 
 static int prpl_apply_seccomp(int allow_net, int allow_fs_write, int allow_exec) {

@@ -282,6 +282,57 @@ static void prpl_uline_read_error(prpl_uline_reader_t *r) {
     prpl_fault(PRPL_CODE_F005, PRPL_MSG_CANNOT_READ_FILE, 0);
 }
 
+static inline int64_t prpl_shard_offset(int64_t fsize, int64_t num, int64_t total) {
+    if (fsize <= 0 || num <= 0 || total <= 0)
+        return 0;
+    if (num >= total)
+        return fsize;
+#if defined(__SIZEOF_INT128__)
+    return (int64_t)((__int128)fsize * (__int128)num / (__int128)total);
+#else
+    uint64_t uf = (uint64_t)fsize;
+    uint64_t un = (uint64_t)num;
+    uint64_t ut = (uint64_t)total;
+    uint64_t q = uf / ut;
+    uint64_t r = uf % ut;
+    uint64_t rem_term = 0u;
+    if (r == 0u) {
+        rem_term = 0u;
+    } else if (r <= UINT64_MAX / un) {
+        rem_term = (r * un) / ut;
+    } else {
+        uint64_t acc_q = 0u;
+        uint64_t acc_r = 0u;
+        uint64_t cur_q = 0u;
+        uint64_t cur_r = r;
+        uint64_t mult = un;
+        while (mult > 0u) {
+            if (mult & 1u) {
+                acc_q += cur_q;
+                if (acc_r >= ut - cur_r) {
+                    acc_r -= (ut - cur_r);
+                    acc_q += 1u;
+                } else {
+                    acc_r += cur_r;
+                }
+            }
+            mult >>= 1u;
+            if (mult > 0u) {
+                cur_q <<= 1u;
+                if (cur_r >= ut - cur_r) {
+                    cur_r -= (ut - cur_r);
+                    cur_q += 1u;
+                } else {
+                    cur_r += cur_r;
+                }
+            }
+        }
+        rem_term = acc_q;
+    }
+    return (int64_t)(q * un + rem_term);
+#endif
+}
+
 #if defined(__linux__) || defined(__APPLE__) || defined(__unix__)
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -361,8 +412,8 @@ static bool prpl_uline_try_pread(prpl_uline_reader_t *r, const char *path, bool 
         r->eof = true;
         return true;
     }
-    int64_t start = bounded ? (int64_t)((__int128)fsize * shard / total) : 0;
-    int64_t end = bounded ? (int64_t)((__int128)fsize * (shard + 1) / total) : fsize;
+    int64_t start = bounded ? prpl_shard_offset(fsize, shard, total) : 0;
+    int64_t end = bounded ? prpl_shard_offset(fsize, shard + 1, total) : fsize;
     r->bounded = bounded && (shard + 1 < total);
     r->end_off = end;
     r->read_off = start;
@@ -417,8 +468,8 @@ static void prpl_uline_seek_shard(prpl_uline_reader_t *r, int64_t shard, int64_t
         r->eof = true;
         return;
     }
-    int64_t start = (int64_t)((__int128)fsize * shard / total);
-    int64_t end = (int64_t)((__int128)fsize * (shard + 1) / total);
+    int64_t start = prpl_shard_offset(fsize, shard, total);
+    int64_t end = prpl_shard_offset(fsize, shard + 1, total);
     r->bounded = (shard + 1 < total);
     r->end_off = end;
     r->line_off = start;

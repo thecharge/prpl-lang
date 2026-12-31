@@ -1424,6 +1424,7 @@ dependencies = [
  "prpl-backend-c11",
  "prpl-backend-cranelift",
  "prpl-backend-gpu",
+ "prpl-backend-hdl",
  "prpl-backend-llvm",
  "prpl-backend-smt",
  "prpl-backend-wasm-lite",

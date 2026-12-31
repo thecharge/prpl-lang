@@ -1,0 +1,34 @@
+# Example off-codebase experiment overlay pack.
+# Pass via `--overlay policies/example-experiment-overlay.toml` or `PRPL_POLICY_OVERLAY`.
+# Demonstrates adding custom language-agnostic rules without recompiling prpl.
+# Locked root rules (SEC-001..SEC-006, FORMAL-001..FORMAL-004, PERF-001..PERF-005)
+# cannot be weakened, unlocked, or removed by this overlay.
+
+[pack]
+pack_id = "local.experiment.overlay"
+version = "0.1.0"
+schema_version = 1
+languages = ["prpl", "rust", "python", "*"]
+description = "Example off-codebase overlay adding unlocked experimental checks."
+
+[[policy]]
+id = "EXP-001"
+domain = "quality"
+threat_ids = []
+languages = ["*"]
+evaluator = "static_invariant"
+mode = "warn"
+stoppable = false
+locked = false
+params = { check = "release_baseline_present" }
+
+[[policy]]
+id = "EXP-002"
+domain = "quality"
+threat_ids = []
+languages = ["python"]
+evaluator = "static_invariant"
+mode = "audit"
+stoppable = false
+locked = false
+params = { check = "forbid_pattern", paths = ["scripts"], extensions = ["py"], forbid = "eval(" }

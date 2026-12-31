@@ -163,6 +163,12 @@ pub(crate) fn apply_manifest_c11_hardening(
     include_sandbox: bool,
 ) -> String {
     c_src.insert_str(0, &memory_header(work_dir, args));
+    if super::tls::fips_mode_enabled(args) {
+        c_src.insert_str(0, "#define PRPL_FIPS 1\n");
+    }
+    if find_flag_value(args, "--profile") == Some("safety-c11") {
+        c_src.insert_str(0, "#define PRPL_SAFETY_C11 1\n");
+    }
     if let Ok(m) = load_runtime_settings(work_dir) {
         if let Some(server) = &m.ntp {
             let permit = u8::from(m.capabilities.net);

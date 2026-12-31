@@ -4,9 +4,10 @@ use prpl_config::graph_advisory::LspAdvisoryConfig;
 use prpl_lsp::LspServer;
 use prpl_lsp::advisory::{
     AdvisoryEngine, ExternalModuleKind, LSP_SEVERITY_ERROR, LSP_SEVERITY_HINT,
-    LSP_SEVERITY_INFORMATION, build_advisory_code_actions, inspect_hardware_external_diagnostics,
+    LSP_SEVERITY_INFORMATION, build_advisory_code_actions, build_advisory_code_actions_for_source,
+    inspect_hardware_external_diagnostics,
 };
-use serde_json::json;
+use serde_json::{Value, json};
 use std::fmt::Write as _;
 use std::fs;
 use std::time::Instant;
@@ -165,11 +166,97 @@ fn advisory_wired_into_lsp_server_code_actions() {
         }
     }));
     let acts = act_msgs[0]["result"].as_array().unwrap();
+    let adv3 = acts
+        .iter()
+        .find(|a| a["title"].as_str().unwrap_or("").contains("ADV003"))
+        .expect("expected ADV003 CodeAction quick-fix");
+    let updated = apply_lsp_edit(src, &adv3["edit"]["changes"][uri][0]);
     assert!(
-        acts.iter()
-            .any(|a| a["title"].as_str().unwrap_or("").contains("ADV003")),
-        "expected ADV003 CodeAction quick-fix: {acts:?}"
+        updated.contains("fn _dead_helper(x: int) -> int {"),
+        "expected ADV003 quick-fix to prefix identifier in place, got:\n{updated}"
     );
+    assert!(
+        !updated.contains("// TODO(ADV"),
+        "quick-fix must not insert TODO stubs:\n{updated}"
+    );
+}
+
+fn line_col_to_byte(src: &str, target_line: usize, target_col: usize) -> usize {
+    let mut offset = 0usize;
+    for (idx, line) in src.split_inclusive('\n').enumerate() {
+        if idx == target_line {
+            return offset + target_col.min(line.len());
+        }
+        offset += line.len();
+    }
+    src.len()
+}
+
+fn apply_lsp_edit(src: &str, edit: &Value) -> String {
+    let start_line = usize::try_from(edit["range"]["start"]["line"].as_u64().unwrap()).unwrap();
+    let start_col = usize::try_from(edit["range"]["start"]["character"].as_u64().unwrap()).unwrap();
+    let end_line = usize::try_from(edit["range"]["end"]["line"].as_u64().unwrap()).unwrap();
+    let end_col = usize::try_from(edit["range"]["end"]["character"].as_u64().unwrap()).unwrap();
+    let start = line_col_to_byte(src, start_line, start_col);
+    let end = line_col_to_byte(src, end_line, end_col);
+    let new_text = edit["newText"].as_str().unwrap();
+    format!("{}{new_text}{}", &src[..start], &src[end..])
+}
+
+#[test]
+fn advisory_quickfixes_produce_real_prpl_edits_for_adv001_to_adv004() {
+    let cfg = LspAdvisoryConfig {
+        enabled: true,
+        cooldown_ms: 0,
+        max_diagnostics_per_file: 16,
+        ..LspAdvisoryConfig::default()
+    };
+    let mut engine = AdvisoryEngine::new(cfg);
+    let uri = "file:///tmp/real_quickfixes.prpl";
+    let mut src = String::new();
+    src.push_str("fn huge_fn(a: int, b: int, c: int, d: int, e: int, f: int, g: int): int {\n");
+    for i in 0..70 {
+        let _ = writeln!(src, "    let v{i} = a + {i}");
+    }
+    src.push_str("    return v0\n}\n");
+    for h in 0..4 {
+        let _ = writeln!(src, "fn tiny_{h}(x: int): int {{\n    return x + {h}\n}}");
+    }
+    src.push_str("fn main() {\n    let _ = huge_fn(1, 2, 3, 4, 5, 6, 7)\n}\n");
+
+    let res = engine.evaluate(uri, &src, 1_000);
+    let range = json!({
+        "start": { "line": 0, "character": 0 },
+        "end": { "line": 200, "character": 0 }
+    });
+    let actions = build_advisory_code_actions_for_source(uri, Some(&src), &res.items, &range);
+
+    for code in ["ADV001", "ADV002", "ADV003", "ADV004"] {
+        let act = actions
+            .iter()
+            .find(|a| a["title"].as_str().unwrap_or("").contains(code))
+            .unwrap_or_else(|| panic!("missing quick-fix for {code}: {actions:?}"));
+        let edit = &act["edit"]["changes"][uri][0];
+        let new_text = edit["newText"].as_str().unwrap();
+        assert!(
+            !new_text.contains("// TODO(ADV"),
+            "{code} quick-fix must not contain TODO stub: {new_text:?}"
+        );
+        let transformed = apply_lsp_edit(&src, edit);
+        let parsed = prpl_syntax::parse(&transformed, "<quickfix>");
+        assert!(
+            parsed.diags.is_empty(),
+            "{code} quick-fix must produce valid PRPL syntax, got diags: {:?}\nedit: {new_text}",
+            parsed.diags
+        );
+        match code {
+            "ADV001" => assert!(transformed.contains("fn huge_fn_helper(")),
+            "ADV002" => assert!(transformed.contains("fn tiny_0_consolidated(x: int)")),
+            "ADV003" => assert!(transformed.contains("fn _tiny_0(x: int): int {")),
+            "ADV004" => assert!(transformed.contains("type HugeFnInput = {")),
+            _ => unreachable!(),
+        }
+    }
 }
 
 #[test]

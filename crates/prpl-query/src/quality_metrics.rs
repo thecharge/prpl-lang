@@ -82,13 +82,23 @@ pub struct DuplicationReport {
     pub clones: Vec<ClonePair>,
 }
 
+const TYPE3_MIN_LINES: usize = 6;
+const TYPE3_MIN_STMTS: usize = 3;
+const TYPE3_SHINGLE_K: usize = 5;
+const TYPE3_MIN_SHINGLES: usize = 20;
+const TYPE3_COSINE_MIN: f32 = 0.90;
+const TYPE3_JACCARD_MIN: f32 = 0.60;
+
 struct EmbeddedFn {
     file: String,
     name: String,
     lines: usize,
+    stmt_count: usize,
+    token_count: usize,
     raw_body: String,
     t2_hash: String,
     vec: [i8; 64],
+    shingles: BTreeSet<u64>,
 }
 
 /// Compute `HyperVec` Type 1–3 code duplication percentage across PRPL source files (Task 15.10).
@@ -107,38 +117,62 @@ pub fn analyze_duplication(files: &[(String, String)], min_lines: usize) -> Dupl
                 if len < min_lines {
                     continue;
                 }
-                let start = fd.line.saturating_sub(1).min(src_lines.len());
-                let end = fd.end_line.min(src_lines.len());
-                let raw_body = src_lines[start..end].join("\n");
-                let (vec, t2_hash) = embed_function_struct(&raw_body, 1, len, 1);
-                fns.push(EmbeddedFn {
-                    file: file.clone(),
-                    name: fd.name.clone(),
-                    lines: len,
-                    raw_body: raw_body.trim().to_owned(),
-                    t2_hash,
-                    vec,
-                });
+                fns.push(build_embedded_fn(file, fd, &src_lines, len));
             }
         }
     }
+    let (clones, dup_indices) = detect_clone_pairs(&fns, min_lines);
+    let duplicated_lines: usize = dup_indices.iter().map(|&idx| fns[idx].lines).sum();
+    let duplication_pct = if total_lines > 0 {
+        (duplicated_lines as f64 / total_lines as f64) * 100.0
+    } else {
+        0.0
+    };
+    DuplicationReport {
+        total_lines,
+        duplicated_lines,
+        duplication_pct,
+        clones,
+    }
+}
+
+fn build_embedded_fn(file: &str, fd: &FnDecl, src_lines: &[&str], len: usize) -> EmbeddedFn {
+    let start = fd.line.saturating_sub(1).min(src_lines.len());
+    let end = fd.end_line.min(src_lines.len());
+    let raw_body = src_lines[start..end].join("\n");
+    let (vec, t2_hash) = embed_function_struct(&raw_body, 1, len, 1);
+    let body_src = extract_body_source(&raw_body);
+    let norm_tokens = tokenize_body_norm(body_src);
+    let shingles = build_token_shingles(&norm_tokens);
+    EmbeddedFn {
+        file: file.to_owned(),
+        name: fd.name.clone(),
+        lines: len,
+        stmt_count: count_stmts(&fd.body.stmts),
+        token_count: norm_tokens.len(),
+        raw_body: raw_body.trim().to_owned(),
+        t2_hash,
+        vec,
+        shingles,
+    }
+}
+
+fn detect_clone_pairs(fns: &[EmbeddedFn], min_lines: usize) -> (Vec<ClonePair>, BTreeSet<usize>) {
     let mut clones = Vec::new();
     let mut dup_indices = BTreeSet::new();
     for i in 0..fns.len() {
         for j in (i + 1)..fns.len() {
             let a = &fns[i];
             let b = &fns[j];
-            let sim = cosine_sq8(&a.vec, &b.vec);
-            let clone_type = if a.raw_body == b.raw_body {
-                Some(1)
+            let cos = cosine_sq8(&a.vec, &b.vec);
+            let matched = if a.raw_body == b.raw_body {
+                Some((1u8, 1.0f32))
             } else if a.t2_hash == b.t2_hash {
-                Some(2)
-            } else if sim >= 0.90 {
-                Some(3)
+                Some((2u8, cos.max(0.95)))
             } else {
-                None
+                match_type3_clone(a, b, min_lines, cos).map(|sim| (3u8, sim))
             };
-            if let Some(ct) = clone_type {
+            if let Some((ct, sim)) = matched {
                 dup_indices.insert(j);
                 clones.push(ClonePair {
                     file_a: a.file.clone(),
@@ -152,17 +186,182 @@ pub fn analyze_duplication(files: &[(String, String)], min_lines: usize) -> Dupl
             }
         }
     }
-    let duplicated_lines: usize = dup_indices.iter().map(|&idx| fns[idx].lines).sum();
-    let duplication_pct = if total_lines > 0 {
-        (duplicated_lines as f64 / total_lines as f64) * 100.0
-    } else {
+    (clones, dup_indices)
+}
+
+fn match_type3_clone(
+    a: &EmbeddedFn,
+    b: &EmbeddedFn,
+    min_lines: usize,
+    cosine_sim: f32,
+) -> Option<f32> {
+    if cosine_sim < TYPE3_COSINE_MIN {
+        return None;
+    }
+    let min_t3_lines = min_lines.max(TYPE3_MIN_LINES);
+    let large_enough = a.lines >= min_t3_lines
+        && b.lines >= min_t3_lines
+        && a.stmt_count >= TYPE3_MIN_STMTS
+        && b.stmt_count >= TYPE3_MIN_STMTS
+        && a.shingles.len() >= TYPE3_MIN_SHINGLES
+        && b.shingles.len() >= TYPE3_MIN_SHINGLES;
+    if !large_enough {
+        return None;
+    }
+    let parity_ok = ratio_at_least(a.lines, b.lines, 7, 10)
+        && ratio_at_least(a.stmt_count, b.stmt_count, 6, 10)
+        && ratio_at_least(a.token_count, b.token_count, 7, 10);
+    if !parity_ok {
+        return None;
+    }
+    let jacc = shingle_jaccard(&a.shingles, &b.shingles);
+    (jacc >= TYPE3_JACCARD_MIN).then_some(jacc)
+}
+
+fn ratio_at_least(a: usize, b: usize, num: usize, den: usize) -> bool {
+    let lo = a.min(b);
+    let hi = a.max(b);
+    hi > 0 && lo.saturating_mul(den) >= hi.saturating_mul(num)
+}
+
+fn count_stmts(stmts: &[Stmt]) -> usize {
+    use prpl_syntax::AstVisitor;
+    struct StmtCounter(usize);
+    impl AstVisitor for StmtCounter {
+        fn visit_stmt(&mut self, stmt: &Stmt) {
+            self.0 += 1;
+            prpl_syntax::walk_stmt(self, stmt);
+        }
+    }
+    let mut counter = StmtCounter(0);
+    for stmt in stmts {
+        counter.visit_stmt(stmt);
+    }
+    counter.0
+}
+
+fn extract_body_source(raw: &str) -> &str {
+    raw.find('{').map_or(raw, |idx| &raw[idx..])
+}
+
+fn tokenize_body_norm(src: &str) -> Vec<&str> {
+    let bytes = src.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b.is_ascii_whitespace() {
+            i += 1;
+        } else if b == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
+            i = skip_line_comment(bytes, i + 2);
+        } else if matches!(b, b'"' | b'\'' | b'`') {
+            out.push("STR");
+            i = skip_quoted_lit(bytes, i, b);
+        } else if b.is_ascii_digit() {
+            out.push("NUM");
+            i = skip_word_tail(bytes, i);
+        } else if b.is_ascii_alphabetic() || b == b'_' {
+            let end = skip_word_tail(bytes, i);
+            let word = &src[i..end];
+            out.push(norm_keyword_or_id(word));
+            i = end;
+        } else {
+            let (tok, step) = read_punct_tok(src, bytes, i);
+            out.push(tok);
+            i += step;
+        }
+    }
+    out
+}
+
+fn skip_line_comment(bytes: &[u8], mut i: usize) -> usize {
+    while i < bytes.len() && bytes[i] != b'\n' {
+        i += 1;
+    }
+    i
+}
+
+fn skip_word_tail(bytes: &[u8], mut i: usize) -> usize {
+    while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+        i += 1;
+    }
+    i
+}
+
+fn skip_quoted_lit(bytes: &[u8], start: usize, quote: u8) -> usize {
+    let mut i = start + 1;
+    while i < bytes.len() {
+        if bytes[i] == b'\\' && i + 1 < bytes.len() {
+            i += 2;
+            continue;
+        }
+        if bytes[i] == quote {
+            return i + 1;
+        }
+        i += 1;
+    }
+    bytes.len()
+}
+
+const NORM_KEYWORDS: &[&str] = &[
+    "as", "cap", "defer", "else", "exit", "false", "for", "if", "in", "is", "let", "match", "mut",
+    "or", "return", "skip", "stop", "true", "while", "yield",
+];
+
+fn norm_keyword_or_id(word: &str) -> &'static str {
+    NORM_KEYWORDS
+        .binary_search(&word)
+        .map_or("ID", |idx| NORM_KEYWORDS[idx])
+}
+
+fn read_punct_tok<'a>(src: &'a str, bytes: &[u8], i: usize) -> (&'a str, usize) {
+    if !bytes[i].is_ascii() {
+        let step = src[i..].chars().next().map_or(1, char::len_utf8);
+        return (&src[i..i + step], step);
+    }
+    if i + 1 < bytes.len() && bytes[i + 1].is_ascii() {
+        let pair = &src[i..i + 2];
+        if matches!(
+            pair,
+            "==" | "!=" | "<=" | ">=" | "&&" | "||" | "+=" | "-=" | "*=" | "/=" | ".." | "->"
+        ) {
+            return (pair, 2);
+        }
+    }
+    (&src[i..=i], 1)
+}
+
+fn build_token_shingles(tokens: &[&str]) -> BTreeSet<u64> {
+    let mut set = BTreeSet::new();
+    if tokens.len() < TYPE3_SHINGLE_K {
+        return set;
+    }
+    for win in tokens.windows(TYPE3_SHINGLE_K) {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for tok in win {
+            for &b in tok.as_bytes() {
+                h ^= u64::from(b);
+                h = h.wrapping_mul(0x0100_0000_01b3);
+            }
+            h ^= 0x1f;
+            h = h.wrapping_mul(0x0100_0000_01b3);
+        }
+        set.insert(h);
+    }
+    set
+}
+
+#[allow(clippy::cast_precision_loss)]
+fn shingle_jaccard(a: &BTreeSet<u64>, b: &BTreeSet<u64>) -> f32 {
+    if a.is_empty() || b.is_empty() {
+        return 0.0;
+    }
+    let inter = a.intersection(b).count();
+    let union = a.len() + b.len() - inter;
+    if union == 0 {
         0.0
-    };
-    DuplicationReport {
-        total_lines,
-        duplicated_lines,
-        duplication_pct,
-        clones,
+    } else {
+        (inter as f32) / (union as f32)
     }
 }
 

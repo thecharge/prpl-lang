@@ -527,6 +527,9 @@ pub fn run_dap_stdio_server() -> io::Result<()> {
     serve_dap(stdin.lock(), stdout.lock())
 }
 
+/// Maximum allowed `Content-Length` for a single DAP frame (64 MiB), matching LSP framing.
+const MAX_DAP_FRAME_BYTES: usize = 64 * 1024 * 1024;
+
 /// Read one `Content-Length`-framed DAP JSON message from `reader`.
 pub fn read_dap_frame<R: BufRead>(reader: &mut R) -> io::Result<Option<Value>> {
     let mut content_len: Option<usize> = None;
@@ -543,12 +546,22 @@ pub fn read_dap_frame<R: BufRead>(reader: &mut R) -> io::Result<Option<Value>> {
         if let Some((name, val)) = trimmed.split_once(':')
             && name.trim().eq_ignore_ascii_case("Content-Length")
         {
-            content_len = val.trim().parse::<usize>().ok();
+            let parsed = val
+                .trim()
+                .parse::<usize>()
+                .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
+            content_len = Some(parsed);
         }
     }
     let Some(len) = content_len else {
         return Ok(None);
     };
+    if len > MAX_DAP_FRAME_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            prpl_diag::error_text!(lsp_frame_too_large),
+        ));
+    }
     let mut buf = vec![0u8; len];
     reader.read_exact(&mut buf)?;
     let parsed = serde_json::from_slice(&buf)

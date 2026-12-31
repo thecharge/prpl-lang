@@ -16,7 +16,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 VERSION_FILE = ROOT / "VERSION"
 SEMVER_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$")
-PRPL_VER_RE = r"1\.0\.0-alpha\.[0-9]+(?:\.[0-9]+)?"
+PRPL_VER_RE = r"[0-9]+\.[0-9]+\.[0-9]+(?:-(?:alpha|beta|rc)\.[0-9]+(?:\.[0-9]+)*)?"
+
+
+def _next_bump_version(ver: str) -> str:
+    m = re.match(r"^(.*?)([0-9]+)$", ver)
+    if not m:
+        return f"{ver}.1"
+    return f"{m.group(1)}{int(m.group(2)) + 1}"
 
 
 def read_version(root: Path = ROOT) -> str:
@@ -32,6 +39,7 @@ def _sub_all(text: str, pattern: str, repl: str) -> str:
 
 def _sync_rules(ver: str) -> list[tuple[str, list[tuple[str, str]]]]:
     tag = f"v{ver}"
+    next_ver = _next_bump_version(ver)
     return [
         (
             "Cargo.toml",
@@ -112,6 +120,35 @@ def _sync_rules(ver: str) -> list[tuple[str, list[tuple[str, str]]]]:
         (
             "examples/prpl_grep/pkg.toml",
             [(r'(?m)^(version = ")[^"]+(")$', rf"\g<1>{ver}\g<2>")],
+        ),
+        (
+            "examples/hypergraph_flow/pkg.toml",
+            [(r'(?m)^(version = ")[^"]+(")$', rf"\g<1>{ver}\g<2>")],
+        ),
+        (
+            "examples/prpl_lsd/pkg.toml",
+            [(r'(?m)^(version = ")[^"]+(")$', rf"\g<1>{ver}\g<2>")],
+        ),
+        (
+            "editors/emacs/prpl-mode.el",
+            [(r"(?m)^(;; Version:\s*).*$", rf"\g<1>{ver}")],
+        ),
+        (
+            "tests/hooks/test_native_dependency.py",
+            [
+                (
+                    rf"(self\.assertIn\('version = \"){PRPL_VER_RE}(\"', original_toml\))",
+                    rf"\g<1>{ver}\g<2>",
+                ),
+                (
+                    rf'(original_toml\.replace\("){PRPL_VER_RE}(", "){PRPL_VER_RE}("\))',
+                    rf"\g<1>{ver}\g<2>{next_ver}\g<3>",
+                ),
+                (
+                    rf"(\.replace\(\s*'version = \"){PRPL_VER_RE}(\"',\s*'version = \"){PRPL_VER_RE}(\"',)",
+                    rf"\g<1>{ver}\g<2>{next_ver}\g<3>",
+                ),
+            ],
         ),
         (
             "man/prpl.1",

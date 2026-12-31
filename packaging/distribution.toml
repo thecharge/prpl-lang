@@ -32,7 +32,7 @@ recommended_deps = ["zig"]
 [scoop]
 bucket = "prpl"
 package = "prpl/prpl"
-bins = ["prpl.exe", "prpl-task.exe"]
+bins = ["prpl.exe", "prpl-task.exe", "prpl-jq.exe", "prpl-grep.exe"]
 suggest_zig = ["main/zig"]
 
 [winget]
@@ -43,7 +43,7 @@ manifest_version = "1.6.0"
 [snap]
 base = "core24"
 confinement = "classic"
-apps = ["prpl", "prpl-task"]
+apps = ["prpl", "prpl-task", "prpl-jq", "prpl-grep"]
 
 [[targets]]
 key = "linux_x86_64"

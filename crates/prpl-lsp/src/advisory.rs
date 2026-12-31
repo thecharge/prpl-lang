@@ -226,80 +226,18 @@ impl AdvisoryEngine {
 /// Build LSP `CodeAction` quick-fixes for `ADV001-ADV004` diagnostics overlapping `range`.
 #[must_use]
 pub fn build_advisory_code_actions(uri: &str, items: &[AdvisoryItem], range: &Value) -> Vec<Value> {
-    let start_line = range["start"]["line"]
-        .as_u64()
-        .and_then(|v| usize::try_from(v).ok())
-        .unwrap_or(0);
-    let end_line = range["end"]["line"]
-        .as_u64()
-        .and_then(|v| usize::try_from(v).ok())
-        .unwrap_or(usize::MAX);
+    crate::advisory_actions::build_code_actions_for_source(uri, None, items, range)
+}
 
-    let mut actions = Vec::new();
-    for item in items {
-        if item.line < start_line || item.line > end_line {
-            continue;
-        }
-        let (title, new_text) = match item.code.as_str() {
-            ADV_CODE_SPLIT_CANDIDATE => (
-                format!(
-                    "PRPL Advisory (ADV001): Extract helper from `{}`",
-                    item.symbol
-                ),
-                format!(
-                    "// TODO(ADV001): split cohesive helper out of {}\n",
-                    item.symbol
-                ),
-            ),
-            ADV_CODE_JOIN_CANDIDATE => (
-                format!(
-                    "PRPL Advisory (ADV002): Consolidate tiny helpers near `{}`",
-                    item.symbol
-                ),
-                format!(
-                    "// TODO(ADV002): join sibling tiny helpers with {}\n",
-                    item.symbol
-                ),
-            ),
-            ADV_CODE_DEAD_EXPORT => (
-                format!(
-                    "PRPL Advisory (ADV003): Prefix unused helper `_{}`",
-                    item.symbol
-                ),
-                format!(
-                    "// TODO(ADV003): remove or prefix unused helper _{}\n",
-                    item.symbol
-                ),
-            ),
-            ADV_CODE_COMPLEXITY_BUDGET => (
-                format!(
-                    "PRPL Advisory (ADV004): Group `{}` parameters/branches",
-                    item.symbol
-                ),
-                format!(
-                    "// TODO(ADV004): refactor {} complexity budget into record/helper\n",
-                    item.symbol
-                ),
-            ),
-            _ => continue,
-        };
-        actions.push(json!({
-            "title": title,
-            "kind": "quickfix",
-            "edit": {
-                "changes": {
-                    uri: [{
-                        "range": {
-                            "start": { "line": item.line, "character": 0 },
-                            "end": { "line": item.line, "character": 0 }
-                        },
-                        "newText": new_text
-                    }]
-                }
-            }
-        }));
-    }
-    actions
+/// Build source-aware LSP `CodeAction` quick-fixes for `ADV001-ADV004` diagnostics overlapping `range`.
+#[must_use]
+pub fn build_advisory_code_actions_for_source(
+    uri: &str,
+    source: Option<&str>,
+    items: &[AdvisoryItem],
+    range: &Value,
+) -> Vec<Value> {
+    crate::advisory_actions::build_code_actions_for_source(uri, source, items, range)
 }
 
 #[derive(Debug, Clone)]

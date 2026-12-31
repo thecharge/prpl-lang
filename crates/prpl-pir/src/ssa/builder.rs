@@ -301,16 +301,7 @@ impl SsaBuilder {
 
     fn lower_effect_stmt(&mut self, stmt: &PirStmt) {
         match stmt {
-            PirStmt::Defer(expr) => {
-                let action = self.lower_expr(expr);
-                let slot = self.defer_count;
-                self.defer_count = self.defer_count.saturating_add(1);
-                self.emit_clean(Ty::Void, SsaInst::RegisterDefer { slot, action });
-                let unwind_bb = self.new_block(self.cur_region);
-                self.blocks[self.cur_bb.0 as usize]
-                    .defer_unwind_edges
-                    .push(unwind_bb);
-            }
+            PirStmt::Defer(expr) => self.lower_defer_stmt(expr),
             PirStmt::Yield(expr) => {
                 self.wait_kind = WaitKind::MayWait;
                 let v = self.lower_expr(expr);
@@ -328,30 +319,35 @@ impl SsaBuilder {
                 self.emit_clean(Ty::Void, SsaInst::MemLimitExit);
                 self.cur_region = prev_reg;
             }
-            PirStmt::Print(parts) => {
-                let vals: Vec<ValueId> = parts
-                    .iter()
-                    .map(|p| match p {
-                        crate::PirPrintPart::Lit(s) => {
-                            self.emit_clean(Ty::Text, SsaInst::ConstText(s.clone()))
-                        }
-                        crate::PirPrintPart::Expr(e, _) => self.lower_expr(e),
-                    })
-                    .collect();
-                self.emit_clean(Ty::Void, SsaInst::Print(vals));
-            }
+            PirStmt::Print(parts) => self.lower_print_stmt(parts),
             PirStmt::Expr(e) => {
                 let _ = self.lower_expr(e);
             }
             PirStmt::LoadCsv { .. } | PirStmt::LetPattern { .. } | PirStmt::AssignTarget { .. } => {
                 self.lower_binding_stmt(stmt);
             }
-            PirStmt::ForRecordList { body, .. }
-            | PirStmt::CapFor { body, .. }
-            | PirStmt::Forever { body } => {
-                if matches!(stmt, PirStmt::CapFor { .. }) {
-                    self.wait_kind = WaitKind::MayWait;
-                }
+            PirStmt::ForRecordList {
+                var,
+                record_name,
+                list_var,
+                body,
+            } => self.lower_for_record_list_ssa(var, record_name, list_var, body),
+            PirStmt::CapFor {
+                var,
+                start,
+                end,
+                inclusive,
+                cap,
+                body,
+            } => {
+                self.wait_kind = WaitKind::MayWait;
+                let _ = self.emit_clean(
+                    Ty::Int,
+                    SsaInst::ConstInt(i64::try_from(*cap).unwrap_or(i64::MAX)),
+                );
+                self.lower_for_range(var, start, end, *inclusive, body);
+            }
+            PirStmt::Forever { body } => {
                 let prev = self.push_region();
                 self.lower_stmts(body);
                 self.cur_region = prev;
@@ -362,8 +358,41 @@ impl SsaBuilder {
                 cap,
                 body,
             } => self.lower_for_each_ssa(pat_names, iter, *cap, body),
-            _ => {}
+            PirStmt::Skip
+            | PirStmt::Stop
+            | PirStmt::Let { .. }
+            | PirStmt::Assign { .. }
+            | PirStmt::If { .. }
+            | PirStmt::ForRange { .. }
+            | PirStmt::While { .. }
+            | PirStmt::Return(_)
+            | PirStmt::Exit(_)
+            | PirStmt::Assert { .. } => {}
         }
+    }
+
+    fn lower_defer_stmt(&mut self, expr: &PirExpr) {
+        let action = self.lower_expr(expr);
+        let slot = self.defer_count;
+        self.defer_count = self.defer_count.saturating_add(1);
+        self.emit_clean(Ty::Void, SsaInst::RegisterDefer { slot, action });
+        let unwind_bb = self.new_block(self.cur_region);
+        self.blocks[self.cur_bb.0 as usize]
+            .defer_unwind_edges
+            .push(unwind_bb);
+    }
+
+    fn lower_print_stmt(&mut self, parts: &[crate::PirPrintPart]) {
+        let vals: Vec<ValueId> = parts
+            .iter()
+            .map(|p| match p {
+                crate::PirPrintPart::Lit(s) => {
+                    self.emit_clean(Ty::Text, SsaInst::ConstText(s.clone()))
+                }
+                crate::PirPrintPart::Expr(e, _) => self.lower_expr(e),
+            })
+            .collect();
+        self.emit_clean(Ty::Void, SsaInst::Print(vals));
     }
 
     fn lower_binding_stmt(&mut self, stmt: &PirStmt) {
@@ -404,8 +433,49 @@ impl SsaBuilder {
                 let v = self.lower_expr(value);
                 self.emit_clean(Ty::Void, SsaInst::StoreTarget { target: t, val: v });
             }
-            _ => {}
+            PirStmt::Let { .. }
+            | PirStmt::Assign { .. }
+            | PirStmt::If { .. }
+            | PirStmt::ForRange { .. }
+            | PirStmt::ForRecordList { .. }
+            | PirStmt::ForEach { .. }
+            | PirStmt::While { .. }
+            | PirStmt::Forever { .. }
+            | PirStmt::CapFor { .. }
+            | PirStmt::Skip
+            | PirStmt::Stop
+            | PirStmt::Defer(_)
+            | PirStmt::Yield(_)
+            | PirStmt::MemLimit { .. }
+            | PirStmt::Return(_)
+            | PirStmt::Print(_)
+            | PirStmt::Assert { .. }
+            | PirStmt::Exit(_)
+            | PirStmt::Expr(_) => {}
         }
+    }
+
+    fn lower_for_record_list_ssa(
+        &mut self,
+        var: &str,
+        record_name: &str,
+        list_var: &str,
+        body: &[PirStmt],
+    ) {
+        let list_v = self.emit_clean(
+            Ty::List(Box::new(Ty::Record(record_name.to_owned()))),
+            SsaInst::LoadVar(list_var.to_owned()),
+        );
+        let prev = self.push_region();
+        self.emit_clean(
+            Ty::Record(record_name.to_owned()),
+            SsaInst::StoreVar {
+                name: var.to_owned(),
+                val: list_v,
+            },
+        );
+        self.lower_stmts(body);
+        self.cur_region = prev;
     }
 
     fn lower_for_each_ssa(
@@ -612,5 +682,55 @@ fn lower_fn_to_ssa(func: &PirFn) -> SsaFn {
         blocks: b.blocks,
         region_parents: b.region_parents,
         defer_count: b.defer_count,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ssa::verify::verify_ssa_module;
+
+    #[test]
+    fn lowers_for_record_list_and_cap_for_headers() {
+        let mut b = SsaBuilder::new(WaitKind::Sync);
+        b.lower_stmts(&[
+            PirStmt::ForRecordList {
+                var: "row".into(),
+                record_name: "Row".into(),
+                list_var: "rows".into(),
+                body: vec![],
+            },
+            PirStmt::CapFor {
+                var: "i".into(),
+                start: PirExpr::Int(0),
+                end: PirExpr::Var("n".into(), Ty::Int),
+                inclusive: false,
+                cap: 4,
+                body: vec![],
+            },
+        ]);
+        let f = SsaFn {
+            name: "t".into(),
+            wait_kind: b.wait_kind,
+            ret: Ty::Void,
+            arena: b.arena,
+            blocks: b.blocks,
+            region_parents: b.region_parents,
+            defer_count: b.defer_count,
+        };
+        let m = SsaModule {
+            layouts: BTreeMap::new(),
+            functions: vec![f],
+        };
+        verify_ssa_module(&m).expect("valid SSA");
+        let insts = &m.functions[0].arena.values;
+        assert_eq!(m.functions[0].wait_kind, WaitKind::MayWait);
+        let has = |p: fn(&SsaInst) -> bool| insts.iter().any(|v| p(&v.inst));
+        assert!(has(|i| matches!(i, SsaInst::LoadVar(n) if n == "rows")));
+        assert!(has(
+            |i| matches!(i, SsaInst::StoreVar { name, .. } if name == "row")
+        ));
+        assert!(has(|i| matches!(i, SsaInst::LoadVar(n) if n == "n")));
+        assert!(has(|i| matches!(i, SsaInst::ConstInt(4))));
     }
 }

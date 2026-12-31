@@ -80,7 +80,7 @@ typedef struct {
 
 static prpl_tls_api g_prpl_tls = {0};
 static pthread_mutex_t g_prpl_tls_mu = PTHREAD_MUTEX_INITIALIZER;
-static bool g_prpl_tls_pqc_groups_active = false;
+static _Atomic bool g_prpl_tls_pqc_groups_active = false;
 static char g_prpl_tls_last_group[64] = {0};
 
 #if defined(PRPL_TLS_STATIC_OPENSSL)
@@ -232,22 +232,26 @@ static bool prpl_tls_configure_pqc_groups(void *ctx, bool cnsa2) {
         return true;
     }
     g_prpl_tls_pqc_groups_active = false;
-    const char *fallback = cnsa2 ? "P-384" : "X25519:P-384:P-256";
-    (void)g_prpl_tls.ctx_ctrl(ctx, PRPL_SSL_CTRL_SET_GROUPS_LIST, 0, (void *)fallback);
+    if (cnsa2)
+        return false;
+    (void)g_prpl_tls.ctx_ctrl(ctx, PRPL_SSL_CTRL_SET_GROUPS_LIST, 0, (void *)"X25519:P-384:P-256");
     return true;
 }
 
 static void prpl_tls_record_negotiated_group(void *ssl) {
-    g_prpl_tls_last_group[0] = '\0';
-    if (!ssl || !g_prpl_tls.ssl_ctrl)
-        return;
-    long nid = g_prpl_tls.ssl_ctrl(ssl, PRPL_SSL_CTRL_GET_NEGOTIATED_GROUP, 0, NULL);
-    if (nid > 0 && g_prpl_tls.ssl_group_to_name) {
-        const char *name = g_prpl_tls.ssl_group_to_name(ssl, (int)nid);
-        if (name && name[0]) {
-            snprintf(g_prpl_tls_last_group, sizeof(g_prpl_tls_last_group), "%s", name);
-        }
+    const char *name = NULL;
+    if (ssl && g_prpl_tls.ssl_ctrl) {
+        long nid = g_prpl_tls.ssl_ctrl(ssl, PRPL_SSL_CTRL_GET_NEGOTIATED_GROUP, 0, NULL);
+        if (nid > 0 && g_prpl_tls.ssl_group_to_name)
+            name = g_prpl_tls.ssl_group_to_name(ssl, (int)nid);
     }
+    pthread_mutex_lock(&g_prpl_tls_mu);
+    if (name && name[0]) {
+        snprintf(g_prpl_tls_last_group, sizeof(g_prpl_tls_last_group), "%s", name);
+    } else {
+        g_prpl_tls_last_group[0] = '\0';
+    }
+    pthread_mutex_unlock(&g_prpl_tls_mu);
 }
 
 static bool prpl_tls_enforce_min_proto(void *ctx) {

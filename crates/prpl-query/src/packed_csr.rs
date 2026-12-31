@@ -167,17 +167,21 @@ impl PackedCsrGraph {
     /// Compute the deterministic `SQLite` authority revision token from
     /// `(node_count, edge_count, max_edge_id)`.
     pub fn compute_db_revision(store: &SqliteHyperGraph) -> io::Result<String> {
-        let node_count: i64 = store
-            .conn()
-            .query_row("SELECT COUNT(*) FROM nodes", [], |r| r.get(0))
+        let mut node_stmt = crate::sqlite_store::QueryFactory::prepare(
+            store.conn(),
+            crate::sqlite_store::QueryFactory::SQL_COUNT_NODES,
+        )
+        .map_err(sqlite_to_io)?;
+        let node_count: i64 = node_stmt
+            .query_row([], |r| r.get(0))
             .map_err(sqlite_to_io)?;
-        let (edge_count, max_edge_id): (i64, String) = store
-            .conn()
-            .query_row(
-                "SELECT COUNT(*), COALESCE(MAX(id), '') FROM edges",
-                [],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
+        let mut edge_stmt = crate::sqlite_store::QueryFactory::prepare(
+            store.conn(),
+            crate::sqlite_store::QueryFactory::SQL_EDGE_REVISION_SUMMARY,
+        )
+        .map_err(sqlite_to_io)?;
+        let (edge_count, max_edge_id): (i64, String) = edge_stmt
+            .query_row([], |r| Ok((r.get(0)?, r.get(1)?)))
             .map_err(sqlite_to_io)?;
         Ok(format!("{node_count}:{edge_count}:{max_edge_id}"))
     }
@@ -438,10 +442,12 @@ impl PackedCsrGraph {
 pub fn verify_csr_parity(store: &SqliteHyperGraph) -> io::Result<CsrVerifyReport> {
     let csr = PackedCsrGraph::from_sqlite(store)?;
     csr.verify_revision(store)?;
-    let sql_inc_count: i64 = store
-        .conn()
-        .query_row("SELECT COUNT(*) FROM incidence", [], |r| r.get(0))
-        .map_err(sqlite_to_io)?;
+    let mut inc_stmt = crate::sqlite_store::QueryFactory::prepare(
+        store.conn(),
+        crate::sqlite_store::QueryFactory::SQL_COUNT_INCIDENCE,
+    )
+    .map_err(sqlite_to_io)?;
+    let sql_inc_count: i64 = inc_stmt.query_row([], |r| r.get(0)).map_err(sqlite_to_io)?;
     let expected_inc = usize::try_from(sql_inc_count).unwrap_or(0);
     let unpopulated = csr.node_ids.is_empty();
     let passed = !unpopulated
@@ -477,10 +483,11 @@ type NodeTable = (
 );
 
 fn load_node_table(store: &SqliteHyperGraph) -> io::Result<NodeTable> {
-    let mut stmt = store
-        .conn()
-        .prepare("SELECT id, CAST(key AS TEXT) FROM nodes ORDER BY id")
-        .map_err(sqlite_to_io)?;
+    let mut stmt = crate::sqlite_store::QueryFactory::prepare(
+        store.conn(),
+        crate::sqlite_store::QueryFactory::SQL_CSR_NODE_TABLE,
+    )
+    .map_err(sqlite_to_io)?;
     let rows = stmt
         .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
         .map_err(sqlite_to_io)?;
@@ -503,10 +510,11 @@ fn load_node_table(store: &SqliteHyperGraph) -> io::Result<NodeTable> {
 type EdgeTable = (Vec<String>, HashMap<String, u32>, Vec<u64>, Vec<u64>);
 
 fn load_edge_table(store: &SqliteHyperGraph) -> io::Result<EdgeTable> {
-    let mut stmt = store
-        .conn()
-        .prepare("SELECT id, samples, total_ns FROM edges ORDER BY id")
-        .map_err(sqlite_to_io)?;
+    let mut stmt = crate::sqlite_store::QueryFactory::prepare(
+        store.conn(),
+        crate::sqlite_store::QueryFactory::SQL_CSR_EDGE_TABLE,
+    )
+    .map_err(sqlite_to_io)?;
     let rows = stmt
         .query_map([], |r| {
             Ok((
@@ -541,10 +549,11 @@ fn load_incidence_buckets(
     edge_adj: &mut [Vec<(u32, u16)>],
     edge_kinds: &mut [u8],
 ) -> io::Result<()> {
-    let mut stmt = store
-        .conn()
-        .prepare("SELECT edge_id, node_id, position FROM incidence ORDER BY edge_id, position")
-        .map_err(sqlite_to_io)?;
+    let mut stmt = crate::sqlite_store::QueryFactory::prepare(
+        store.conn(),
+        crate::sqlite_store::QueryFactory::SQL_CSR_INCIDENCE_TABLE,
+    )
+    .map_err(sqlite_to_io)?;
     let rows = stmt
         .query_map([], |r| {
             Ok((
@@ -638,10 +647,11 @@ mod tests {
     }
 
     fn sqlite_incidences(store: &SqliteHyperGraph) -> BTreeSet<(String, String, u16)> {
-        let mut stmt = store
-            .conn()
-            .prepare("SELECT edge_id, node_id, position FROM incidence")
-            .unwrap();
+        let mut stmt = crate::sqlite_store::QueryFactory::prepare(
+            store.conn(),
+            crate::sqlite_store::QueryFactory::SQL_CSR_INCIDENCE_TABLE,
+        )
+        .unwrap();
         stmt.query_map([], |r| {
             Ok((
                 r.get::<_, String>(0)?,

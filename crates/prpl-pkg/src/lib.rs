@@ -33,7 +33,7 @@ pub use fetch::{
     has_embedded_url_credentials, hash_tree_sha256, hydrate_from_mirror_tarball,
     parse_sparse_index, rekor_leaf_hash, resolve_keyring_token, resolve_sparse_index_version,
     sanitize_url_for_storage, scrub_credentials, select_sparse_entry, sparse_index_path,
-    verify_rekor_bundle, verify_release_signature,
+    verify_rekor_bundle, verify_release_signature, verify_release_signature_with_hmac_key,
 };
 pub use graph_check::check_package_graph;
 pub use licenses::{

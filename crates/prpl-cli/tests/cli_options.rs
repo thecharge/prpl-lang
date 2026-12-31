@@ -115,7 +115,7 @@ fn documented_options_reject_attached_values_without_echoing_them() {
 }
 
 fn examples() -> Vec<(&'static str, &'static str)> {
-    vec![
+    let mut list = vec![
         ("init --force hello", "Initialized"),
         ("graph index --db hypergraph.sqlite", "hypergraph index:"),
         ("graph status --db hypergraph.sqlite", "PRPL Hypergraph"),
@@ -131,16 +131,21 @@ fn examples() -> Vec<(&'static str, &'static str)> {
             "Hello, PRPL!",
         ),
         ("build --optimize --tree-shake main.prpl -o app", ""),
+        ("build --profile standard --fips main.prpl -o app_fips", ""),
         ("build --target wasm32-wasip1 ../wasm.prpl -o app.wasm", ""),
         ("build --mcu rp2040 ../board.prpl -o board.o", ""),
         (
             "build --level 3 --backend gpu --gpu-format wgsl ../gpu.prpl -o shader.wgsl",
             "",
         ),
+        (
+            "build --level 2 --backend hdl ../controller.prpl -o ctrl.sv",
+            "",
+        ),
         ("build --container main.prpl -o bundle", "OCI"),
         ("fmt --check --max-depth 1 main.prpl", "canonical"),
         ("fmt --stdout main.prpl", "greet"),
-        ("check --json --level 2 main.prpl", "[]"),
+        ("check --json --level 2 --profile standard main.prpl", "[]"),
         (
             "test --vm --tier unit --coverage main_test.prpl",
             "1 passed",
@@ -158,6 +163,13 @@ fn examples() -> Vec<(&'static str, &'static str)> {
         ("diag --markdown", "E017"),
         ("diag --json", "E017"),
         ("profile --native main.prpl", "wall"),
+    ];
+    list.extend(verify_and_package_examples());
+    list
+}
+
+fn verify_and_package_examples() -> Vec<(&'static str, &'static str)> {
+    vec![
         (
             "profile --slots --flamegraph flame --otel file --otel-out profile.jsonl main.prpl",
             "profile",
@@ -173,6 +185,13 @@ fn examples() -> Vec<(&'static str, &'static str)> {
         ("audit --licenses", "MIT"),
         ("audit --json", "packages_audited"),
         ("audit --sbom", "CycloneDX"),
+        ("audit --profile standard --cbom audit.cdx.json", ""),
+        ("sec --json --profile standard main.prpl", "findings"),
+        ("sec --cbom sec.cdx.json main.prpl", ""),
+        (
+            "update --verify ../ota_bundle.json --host ../ota_host.json --json",
+            "commit_atomic_swap",
+        ),
         (
             "quality --gate --format json --profile standard --semver-baseline surface.json --output quality.json",
             "",
@@ -194,6 +213,70 @@ fn examples() -> Vec<(&'static str, &'static str)> {
     ]
 }
 
+fn hex_bytes(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        let _ = write!(out, "{b:02x}");
+    }
+    out
+}
+
+fn setup_option_fixtures(work: &TempWorkspace, repo: &Path) {
+    work.write_file("hello/words.txt", "greeting\n");
+    work.write_file(
+        "hello/surface.json",
+        &serde_json::to_string(&prpl_pkg::versioning::ApiSurface::default()).unwrap(),
+    );
+    work.write_file("named_test.prpl", "test `greet` {\n    assert(true)\n}\n");
+    work.write_file(
+        "proof.prpl",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/crates/prpl-cli/cli_options_every_documented_option_runs_on_its_owning_comma.prpl"
+        )),
+    );
+    work.write_file(
+        "pico.toml",
+        include_str!("../../../boards/rp2040_pico.toml"),
+    );
+    for (file, example) in [
+        ("wasm.prpl", "16_wasm_target.prpl"),
+        ("board.prpl", "embedded_mcu/rp2040_pid_controller.prpl"),
+        ("gpu.prpl", "27_gpu_multi_kernel.prpl"),
+        ("controller.prpl", "fpga_hdl/controller.prpl"),
+    ] {
+        std::fs::copy(repo.join("examples").join(example), work.path().join(file)).unwrap();
+    }
+    let ota_seed = [7u8; 32];
+    let pk = prpl_stdlib::pure_modules::jwt_paseto::ed25519_pubkey(&ota_seed);
+    let mut bundle = prpl_query::ota_safety::OtaBundleManifest {
+        bundle_id: "ota-cli-opt".to_owned(),
+        version: "1.0.0".to_owned(),
+        target_abi_version: 1,
+        required_capabilities: BTreeSet::from(["net".to_owned()]),
+        payload_sha256: "a".repeat(64),
+        slsa_provenance_sha256: "b".repeat(64),
+        ed25519_pubkey_hex: hex_bytes(&pk),
+        ed25519_sig_hex: String::new(),
+    };
+    bundle.ed25519_sig_hex = prpl_query::ota_safety::sign_ota_bundle_ed25519(&ota_seed, &bundle);
+    let host = prpl_query::ota_safety::OtaHostState {
+        host_abi_version: 1,
+        granted_capabilities: BTreeSet::from(["net".to_owned()]),
+        active_slot: prpl_query::ota_safety::OtaSlot::SlotA,
+        active_version: "0.9.0".to_owned(),
+    };
+    work.write_file(
+        "ota_bundle.json",
+        &serde_json::to_string_pretty(&bundle).unwrap(),
+    );
+    work.write_file(
+        "ota_host.json",
+        &serde_json::to_string_pretty(&host).unwrap(),
+    );
+}
+
 #[test]
 fn every_documented_option_runs_on_its_owning_command() {
     let work = package();
@@ -212,27 +295,7 @@ fn every_documented_option_runs_on_its_owning_command() {
         let output = run(cwd, &args, 0);
         assert!(output.contains(expected), "{line}: {output}");
         if args[0] == "init" {
-            work.write_file("hello/words.txt", "greeting\n");
-            work.write_file(
-                "hello/surface.json",
-                &serde_json::to_string(&prpl_pkg::versioning::ApiSurface::default()).unwrap(),
-            );
-            work.write_file("named_test.prpl", "test `greet` {\n    assert(true)\n}\n");
-            work.write_file(
-                "proof.prpl",
-                include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/prpl/crates/prpl-cli/cli_options_every_documented_option_runs_on_its_owning_comma.prpl")),
-            );
-            work.write_file(
-                "pico.toml",
-                include_str!("../../../boards/rp2040_pico.toml"),
-            );
-            for (file, example) in [
-                ("wasm.prpl", "16_wasm_target.prpl"),
-                ("board.prpl", "embedded_mcu/rp2040_pid_controller.prpl"),
-                ("gpu.prpl", "27_gpu_multi_kernel.prpl"),
-            ] {
-                std::fs::copy(repo.join("examples").join(example), work.path().join(file)).unwrap();
-            }
+            setup_option_fixtures(&work, &repo);
         }
         for arg in line.split_whitespace().filter(|a| a.starts_with('-')) {
             seen.insert((line.split_whitespace().next().unwrap(), arg));

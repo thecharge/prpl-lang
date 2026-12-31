@@ -4,6 +4,12 @@
     !defined(_WIN32)
 #include <fcntl.h>
 #include <poll.h>
+#include <signal.h>
+#include <sys/resource.h>
+#ifdef __linux__
+#include <sys/syscall.h>
+#endif
+#include <time.h>
 extern char **environ;
 
 static bool prpl_os_wait_readable(int fd, int64_t deadline_ns) {
@@ -13,6 +19,8 @@ static bool prpl_os_wait_readable(int fd, int64_t deadline_ns) {
         if (now >= deadline_ns)
             return false;
         rem_ms = (deadline_ns - now) / INT64_C(1000000) + 1;
+        if (rem_ms > INT_MAX)
+            rem_ms = INT_MAX;
     }
 #if PRPL_ASYNC_FIBERS
     return prpl_async_wait_fd(fd, EPOLLIN, rem_ms) || deadline_ns == 0;
@@ -25,7 +33,8 @@ static bool prpl_os_wait_readable(int fd, int64_t deadline_ns) {
 #endif
 }
 
-static void prpl_os_drain_fd(int fd, prpl_sbuf_t *sb, int64_t deadline_ns) {
+static void prpl_os_drain_fd_deadline(int fd, prpl_sbuf_t *sb, int64_t deadline_ns,
+                                      bool *timed_out) {
     int flags = fcntl(fd, F_GETFL, 0);
     if (flags >= 0)
         (void)fcntl(fd, F_SETFL, flags | O_NONBLOCK);
@@ -40,10 +49,18 @@ static void prpl_os_drain_fd(int fd, prpl_sbuf_t *sb, int64_t deadline_ns) {
             break;
         if (errno == EINTR)
             continue;
-        if ((errno == EAGAIN || errno == EWOULDBLOCK) && prpl_os_wait_readable(fd, deadline_ns))
-            continue;
+        if (errno == EAGAIN || errno == EWOULDBLOCK) {
+            if (prpl_os_wait_readable(fd, deadline_ns))
+                continue;
+            if (deadline_ns > 0 && timed_out)
+                *timed_out = true;
+        }
         break;
     }
+}
+
+static void prpl_os_drain_fd(int fd, prpl_sbuf_t *sb, int64_t deadline_ns) {
+    prpl_os_drain_fd_deadline(fd, sb, deadline_ns, NULL);
 }
 
 static void prpl_os_apply_child_opts(prpl_val_t opts) {
@@ -94,7 +111,12 @@ static char **prpl_os_build_argv(int argc, const prpl_val_t *argv) {
     int64_t n = (argc >= 2 && argv[1].tag == PV_LIST && argv[1].as.list) ? argv[1].as.list->len : 0;
     if (n < 0)
         n = 0;
-    char **exec_argv = (char **)prpl_rt_alloc_raw(((size_t)n + 2u) * sizeof(char *));
+    size_t count = (size_t)n;
+    if (count > (SIZE_MAX / sizeof(char *)) - 2u)
+        return NULL;
+    char **exec_argv = (char **)prpl_rt_alloc_raw((count + 2u) * sizeof(char *));
+    if (!exec_argv)
+        return NULL;
     exec_argv[0] = (char *)cmd;
     for (int64_t i = 0; i < n; ++i)
         exec_argv[i + 1] = (char *)pv_to_str(pv_at(argv[1].as.list, i));
@@ -113,6 +135,45 @@ static int prpl_os_wait_child(pid_t pid) {
     return (wr > 0 && WIFEXITED(status)) ? WEXITSTATUS(status) : -1;
 }
 
+static int prpl_os_wait_with_deadline(pid_t pid, bool timed_out, int64_t deadline) {
+    if (pid <= 0)
+        return -1;
+    if (deadline <= 0)
+        return prpl_os_wait_child(pid);
+    for (;;) {
+        int status = 0;
+        pid_t wr = waitpid(pid, &status, WNOHANG);
+        if (wr > 0)
+            return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+        if (wr < 0 && errno != EINTR)
+            return -1;
+        if (timed_out || pv_monotonic_now_ns() >= deadline) {
+            (void)kill(pid, SIGKILL);
+            return prpl_os_wait_child(pid);
+        }
+        struct timespec ts = {.tv_sec = 0, .tv_nsec = 5000000};
+        (void)nanosleep(&ts, NULL);
+    }
+}
+
+static void prpl_os_child_close_fds(void) {
+#if defined(__linux__) && defined(SYS_close_range)
+    if (syscall(SYS_close_range, 3u, ~0u, 0u) == 0)
+        return;
+#endif
+    long max_fd = 1024;
+    struct rlimit rl;
+    if (getrlimit(RLIMIT_NOFILE, &rl) == 0 && rl.rlim_cur != RLIM_INFINITY && rl.rlim_cur > 0) {
+        max_fd = (rl.rlim_cur > 65536u) ? 65536L : (long)rl.rlim_cur;
+    } else {
+        long sc = sysconf(_SC_OPEN_MAX);
+        if (sc > 0)
+            max_fd = (sc > 65536L) ? 65536L : sc;
+    }
+    for (long fd = 3; fd < max_fd; ++fd)
+        close((int)fd);
+}
+
 static void prpl_os_exec_child(int out_p[2], int err_p[2], int in_p[2], bool has_in,
                                prpl_val_t opts, char **exec_argv) {
     close(out_p[0]);
@@ -126,14 +187,27 @@ static void prpl_os_exec_child(int out_p[2], int err_p[2], int in_p[2], bool has
         (void)dup2(in_p[0], STDIN_FILENO);
         close(in_p[0]);
     }
+    prpl_os_child_close_fds();
     prpl_os_apply_child_opts(opts);
     execvp(exec_argv[0], exec_argv);
     _exit(127);
 }
 
+static int64_t prpl_os_deadline_ns(prpl_val_t opts) {
+    prpl_val_t tv = (opts.tag == PV_REC) ? pv_rec_get_field(opts, "timeout_ms") : pv_null();
+    if (tv.tag != PV_INT || tv.as.i <= 0)
+        return 0;
+    int64_t now = pv_monotonic_now_ns();
+    int64_t max_ms = (INT64_MAX - now) / INT64_C(1000000);
+    int64_t ms = tv.as.i > max_ms ? max_ms : tv.as.i;
+    return now + ms * INT64_C(1000000);
+}
+
 static prpl_val_t prpl_os_run_opts_host(int argc, const prpl_val_t *argv) {
     prpl_val_t opts = argc >= 3 ? argv[2] : pv_null();
     char **exec_argv = prpl_os_build_argv(argc, argv);
+    if (!exec_argv)
+        return prpl_os_make_run_rec(-1, "", "argv allocation failed");
     int out_p[2] = {-1, -1}, err_p[2] = {-1, -1}, in_p[2] = {-1, -1};
     prpl_val_t in_val = (opts.tag == PV_REC) ? pv_rec_get_field(opts, "stdin") : pv_null();
     bool has_in = (in_val.tag != PV_NULL);
@@ -146,21 +220,27 @@ static prpl_val_t prpl_os_run_opts_host(int argc, const prpl_val_t *argv) {
     pid_t pid = fork();
     if (pid == 0)
         prpl_os_exec_child(out_p, err_p, in_p, has_in, opts, exec_argv);
+    if (pid < 0) {
+        prpl_os_close_pair(out_p);
+        prpl_os_close_pair(err_p);
+        prpl_os_close_pair(in_p);
+        return prpl_os_make_run_rec(-1, "", "fork failed");
+    }
     close(out_p[1]);
     close(err_p[1]);
     if (has_in) {
         close(in_p[0]);
         prpl_os_write_stdin(in_p[1], in_val);
     }
-    prpl_val_t tv = (opts.tag == PV_REC) ? pv_rec_get_field(opts, "timeout_ms") : pv_null();
-    int64_t deadline =
-        (tv.tag == PV_INT && tv.as.i > 0) ? pv_monotonic_now_ns() + tv.as.i * INT64_C(1000000) : 0;
+    int64_t deadline = prpl_os_deadline_ns(opts);
+    bool timed_out = false;
     prpl_sbuf_t out_sb = {0}, err_sb = {0};
-    prpl_os_drain_fd(out_p[0], &out_sb, deadline);
-    prpl_os_drain_fd(err_p[0], &err_sb, deadline);
+    prpl_os_drain_fd_deadline(out_p[0], &out_sb, deadline, &timed_out);
+    prpl_os_drain_fd_deadline(err_p[0], &err_sb, deadline, &timed_out);
     close(out_p[0]);
     close(err_p[0]);
-    return prpl_os_make_run_rec(prpl_os_wait_child(pid), out_sb.data, err_sb.data);
+    int code = prpl_os_wait_with_deadline(pid, timed_out, deadline);
+    return prpl_os_make_run_rec(code, out_sb.data, err_sb.data);
 }
 
 static prpl_val_t prpl_os_env_all_host(void) {

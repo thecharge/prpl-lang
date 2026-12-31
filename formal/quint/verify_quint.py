@@ -26,6 +26,13 @@ SPECS: list[tuple[str, str, int]] = [
     ("stage_checkpoint.qnt", "prpl_stage_checkpoint", 8),
 ]
 
+PROTOCOL_SPECS: list[tuple[str, str, int]] = [
+    ("stage_rpc_protocol.qnt", "stage_rpc_protocol", 8),
+    ("policy_engine.qnt", "policy_engine", 8),
+]
+
+ALL_SPECS: list[tuple[str, str, int]] = [*SPECS, *PROTOCOL_SPECS]
+
 
 def run_in_toolchain(cmd: str) -> subprocess.CompletedProcess[str]:
     if shutil.which("quint") and shutil.which("java"):
@@ -70,7 +77,7 @@ def main() -> int:
     t0 = time.monotonic()
     base = str(DIR) if (shutil.which("quint") and shutil.which("java")) else "/workspace/formal/quint"
     shell_lines = ["set -euo pipefail", "cd /tmp"]
-    for fname, mod, max_steps in SPECS:
+    for fname, mod, max_steps in ALL_SPECS:
         assert (DIR / fname).is_file(), f"missing Quint spec: {fname}"
         fpath = f"{base}/{fname}"
         shell_lines.append(f'quint typecheck "{fpath}"')
@@ -87,9 +94,9 @@ def main() -> int:
 
     elapsed = time.monotonic() - t0
     ok_count = proc.stdout.count("[ok] No violation found")
-    if ok_count != len(SPECS):
+    if ok_count != len(ALL_SPECS):
         print(
-            f"ERROR: expected {len(SPECS)} Apalache `[ok] No violation found` verdicts, got {ok_count}\n"
+            f"ERROR: expected {len(ALL_SPECS)} Apalache `[ok] No violation found` verdicts, got {ok_count}\n"
             f"{proc.stdout}\n{proc.stderr}",
             file=sys.stderr,
         )
@@ -97,7 +104,7 @@ def main() -> int:
 
     check_reference(DIR, SPECS, "--write-docs" in sys.argv)
     print(
-        f"Quint + Apalache formal verification passed: {len(SPECS)}/{len(SPECS)} specs "
+        f"Quint + Apalache formal verification passed: {len(ALL_SPECS)}/{len(ALL_SPECS)} specs "
         f"(typecheck, test, and bounded verification) in {elapsed:.2f}s."
     )
     return 0

@@ -1,6 +1,7 @@
 //! PRPL Language Server Protocol (`prpl lsp`, Task 9.1, `B-TOOL-1`).
 
 pub mod advisory;
+mod advisory_actions;
 mod board_lsp;
 pub mod complete;
 pub mod dap;

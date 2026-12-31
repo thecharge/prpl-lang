@@ -11,7 +11,10 @@ pub use protocol::{
     parse_sparse_index, rekor_leaf_hash, resolve_keyring_token, resolve_sparse_index_version,
     select_sparse_entry, sparse_index_path, verify_rekor_bundle,
 };
-pub use signature::{VerifiedRelease, canonical_release_payload, verify_release_signature};
+pub use signature::{
+    VerifiedRelease, canonical_release_payload, verify_release_signature,
+    verify_release_signature_with_hmac_key,
+};
 
 use crate::manifest::{AuthEnvConfig, DetailedDep};
 use semver::Version;

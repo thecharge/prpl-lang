@@ -39,11 +39,15 @@ class Prpl < Formula
   def install
     bin.install "prpl"
     bin.install "prpl-task" if File.exist?("prpl-task")
+    bin.install "prpl-jq" if File.exist?("prpl-jq")
+    bin.install "prpl-grep" if File.exist?("prpl-grep")
     man1.install "man/prpl.1" if File.exist?("man/prpl.1")
   end
 
   test do
     assert_match "prpl 1.0.0-alpha.8.8", shell_output("#{bin}/prpl --version")
     assert_match "prpl-task 1.0.0-alpha.8.8", shell_output("#{bin}/prpl-task -V") if (bin/"prpl-task").exist?
+    assert_match "prpl-jq", shell_output("#{bin}/prpl-jq --version") if (bin/"prpl-jq").exist?
+    assert_match "prpl-grep", shell_output("#{bin}/prpl-grep --version") if (bin/"prpl-grep").exist?
   end
 end

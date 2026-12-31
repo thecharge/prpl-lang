@@ -30,7 +30,7 @@ export fn dark_theme(): Theme {
     }
 }
 
-export fn light_theme(): Theme {
+fn light_theme(): Theme {
     return {
         name: `light`, back: 0xf6f5f3, raised: 0xfaf9f7, panel: 0xf6f5f3, line: 0xc7c5c1,
         ink: 0x242424, highlight: 0x000000, quiet: 0x5e5e5e, amber: 0x8a5205, blue: 0x1e5a6b, green: 0x255d5f, red: 0xa42f20, violet: 0x52427c,
@@ -54,7 +54,7 @@ fn hex_digit(ch: text): int {
 }
 
 /// Parse a `#RRGGBB` hex color string into a 24-bit integer.
-export fn parse_hex_color(raw: text, fallback: int): int {
+fn parse_hex_color(raw: text, fallback: int): int {
     let clean = raw.trim().starts_with(`#`)? raw.trim().slice(1, len(raw.trim())): raw.trim()
     let ch = clean.chars()
     if len(ch) != 6 { return fallback }
@@ -81,7 +81,7 @@ fn token_hex(tokens: any, group: text, key: text, mode: text, fallback: int): in
 }
 
 /// Load a DTCG `tokens.json` payload into a `Theme`.
-export fn theme_from_dtcg(raw_json: text, mode: text): Theme {
+fn theme_from_dtcg(raw_json: text, mode: text): Theme {
     let base = theme_by_name(mode)
     let doc = json.decode(raw_json) or return base
     let colors = map.get(doc, `color`)

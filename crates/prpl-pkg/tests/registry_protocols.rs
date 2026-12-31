@@ -1,6 +1,7 @@
 //! Integration tests for Unified Public HTTPS Registry (Task 15.7) and
 //! Private HTTPS & Air-Gapped Mirror Registry protocols (Task 15.8).
 
+use prpl_pkg::fetch::protocol::canonical_rekor_set_payload;
 use prpl_pkg::{
     DetailedDep, FetchOptions, RegistryConfig, RegistrySpec, RekorBundle, SparseIndexEntry,
     canonical_release_payload, fetch_dependency_with_options, hash_tree_sha256, parse_manifest,
@@ -47,6 +48,7 @@ struct SignedArtifact {
     sig_json: Vec<u8>,
     rekor_json: Vec<u8>,
     pubkey_hex: String,
+    rekor_pubkey_hex: String,
 }
 
 #[allow(clippy::too_many_lines)]
@@ -116,15 +118,26 @@ fn build_signed_release(name: &str, ver: &str, seed: [u8; 32]) -> SignedArtifact
     h.update(leaf.as_bytes());
     h.update(sibling.as_bytes());
     let root_hash = hex_encode(&h.finalize());
+    let rekor_seed = [0x42u8; 32];
+    let rekor_pubkey = ed25519_public_from_seed(&rekor_seed);
+    let rekor_pubkey_hex = hex_encode(&rekor_pubkey);
+    let log_id = sha256_hex(&rekor_pubkey);
+    let log_index = 12345;
+    let integrated_time = 1_770_000_000;
+    let set_payload =
+        canonical_rekor_set_payload(&log_id, log_index, integrated_time, &root_hash, &leaf);
+    let set_sig = ed25519_sign(&rekor_seed, set_payload.as_bytes());
     let rekor = RekorBundle {
-        log_id: sha256_hex(b"rekor-public-log"),
-        log_index: 12345,
-        integrated_time: 1_770_000_000,
+        log_id,
+        log_index,
+        integrated_time,
         artifact_sha256: archive_sha256.clone(),
         payload_sha256: payload_sha256.clone(),
         root_hash,
         leaf_hash: leaf,
         hashes: vec![format!("R:{sibling}")],
+        rekor_public_key: rekor_pubkey_hex.clone(),
+        signed_entry_timestamp: hex_encode(&set_sig),
     };
     SignedArtifact {
         archive_bytes,
@@ -134,6 +147,7 @@ fn build_signed_release(name: &str, ver: &str, seed: [u8; 32]) -> SignedArtifact
         sig_json: serde_json::to_vec(&sig_doc).unwrap(),
         rekor_json: serde_json::to_vec(&rekor).unwrap(),
         pubkey_hex,
+        rekor_pubkey_hex,
     }
 }
 
@@ -245,7 +259,7 @@ fn public_registry_protocol() {
         "public".to_owned(),
         RegistrySpec::Config(Box::new(RegistryConfig {
             url: url.clone(),
-            trusted_pubkeys: vec![art.pubkey_hex.clone()],
+            trusted_pubkeys: vec![art.pubkey_hex.clone(), art.rekor_pubkey_hex.clone()],
             require_signature: true,
             rekor_verify: true,
             ..RegistryConfig::default()
@@ -301,9 +315,126 @@ fn public_registry_protocol() {
         &serde_json::to_vec(&bad_rekor).unwrap(),
         &art.archive_sha256,
         &art.payload_sha256,
+        std::slice::from_ref(&art.rekor_pubkey_hex),
     )
     .expect_err("tampered Rekor root must fail closed");
     assert_eq!(rekor_err.code, "E033");
+}
+
+#[test]
+fn rekor_rejects_forged_self_consistent_merkle() {
+    let art = build_signed_release("bell", "1.0.0", [7u8; 32]);
+    let pinned = vec![art.rekor_pubkey_hex.clone()];
+
+    // 1. Adversarial forged bundle: hashes = [], root_hash == leaf_hash, NO signature.
+    let leaf = rekor_leaf_hash(&art.archive_sha256, &art.payload_sha256);
+    let forged_unsigned = RekorBundle {
+        log_id: sha256_hex(&ed25519_public_from_seed(&[0x42u8; 32])),
+        log_index: 1,
+        integrated_time: 1_770_000_001,
+        artifact_sha256: art.archive_sha256.clone(),
+        payload_sha256: art.payload_sha256.clone(),
+        root_hash: leaf.clone(),
+        leaf_hash: leaf.clone(),
+        hashes: vec![],
+        rekor_public_key: art.rekor_pubkey_hex.clone(),
+        signed_entry_timestamp: String::new(),
+    };
+    let err_unsigned = verify_rekor_bundle(
+        "bell",
+        "1.0.0",
+        &serde_json::to_vec(&forged_unsigned).unwrap(),
+        &art.archive_sha256,
+        &art.payload_sha256,
+        &pinned,
+    )
+    .expect_err("forged self-consistent Merkle bundle without SET signature must be rejected");
+    assert_eq!(err_unsigned.code, "E033");
+
+    // 2. Adversarial forged bundle signed by an attacker's OWN unpinned Ed25519 keypair.
+    let attacker_seed = [0x99u8; 32];
+    let attacker_pk = ed25519_public_from_seed(&attacker_seed);
+    let attacker_pk_hex = hex_encode(&attacker_pk);
+    let attacker_log_id = sha256_hex(&attacker_pk);
+    let attacker_payload =
+        canonical_rekor_set_payload(&attacker_log_id, 1, 1_770_000_001, &leaf, &leaf);
+    let attacker_sig = ed25519_sign(&attacker_seed, attacker_payload.as_bytes());
+    let forged_unpinned = RekorBundle {
+        log_id: attacker_log_id,
+        log_index: 1,
+        integrated_time: 1_770_000_001,
+        artifact_sha256: art.archive_sha256.clone(),
+        payload_sha256: art.payload_sha256.clone(),
+        root_hash: leaf.clone(),
+        leaf_hash: leaf,
+        hashes: vec![],
+        rekor_public_key: attacker_pk_hex,
+        signed_entry_timestamp: hex_encode(&attacker_sig),
+    };
+    let err_unpinned = verify_rekor_bundle(
+        "bell",
+        "1.0.0",
+        &serde_json::to_vec(&forged_unpinned).unwrap(),
+        &art.archive_sha256,
+        &art.payload_sha256,
+        &pinned,
+    )
+    .expect_err("forged bundle signed by unpinned attacker key must be rejected");
+    assert_eq!(err_unpinned.code, "E033");
+
+    // 3. Empty pinned Rekor key set fails closed even on a valid bundle.
+    let err_no_pins = verify_rekor_bundle(
+        "bell",
+        "1.0.0",
+        &art.rekor_json,
+        &art.archive_sha256,
+        &art.payload_sha256,
+        &[],
+    )
+    .expect_err("verify_rekor_bundle must fail closed when no Rekor key is pinned");
+    assert_eq!(err_no_pins.code, "E033");
+}
+
+#[test]
+fn rekor_verify_fails_closed_when_signature_missing() {
+    let art = build_signed_release("bell", "1.0.0", [7u8; 32]);
+    let mut routes = BTreeMap::new();
+    routes.insert(
+        "/bell/1.0.0/artifact.tar.gz".to_owned(),
+        art.archive_bytes.clone(),
+    );
+    routes.insert(
+        "/bell/1.0.0/rekor_bundle.json".to_owned(),
+        art.rekor_json.clone(),
+    );
+    let (url, _seen) = spawn_mock_registry(routes, None);
+    let mut regs = BTreeMap::new();
+    regs.insert(
+        "public".to_owned(),
+        RegistrySpec::Config(Box::new(RegistryConfig {
+            url,
+            trusted_pubkeys: vec![],
+            require_signature: false,
+            rekor_verify: true,
+            ..RegistryConfig::default()
+        })),
+    );
+    let dep = DetailedDep {
+        version: Some("1.0.0".to_owned()),
+        registry: Some("public".to_owned()),
+        ..DetailedDep::default()
+    };
+    let ws = tempfile::tempdir().unwrap();
+    let err_missing_sig = fetch_dependency_with_options(
+        "bell",
+        &dep,
+        ws.path(),
+        &regs,
+        &ws.path().join("cache_nosig"),
+        &FetchOptions::default(),
+    )
+    .expect_err("rekor_verify without verified signature.json must fail closed");
+    assert_eq!(err_missing_sig.code, "E033");
 }
 
 #[test]

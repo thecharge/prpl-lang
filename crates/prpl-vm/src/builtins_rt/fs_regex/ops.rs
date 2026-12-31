@@ -134,7 +134,21 @@ fn chmod_host(p: &Path, mode: i64) -> Value {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+const MAX_FS_READ_BYTES: usize = 64 * 1024 * 1024;
+
+#[cfg(not(target_arch = "wasm32"))]
+fn is_safe_temp_prefix(prefix: &str) -> bool {
+    !prefix.contains('/')
+        && !prefix.contains('\\')
+        && !prefix.contains("..")
+        && !prefix.contains('\0')
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn temp_file_host(prefix: &str) -> Value {
+    if !is_safe_temp_prefix(prefix) {
+        return io_error("invalid temp_file prefix");
+    }
     let dir = std::env::temp_dir();
     let pref = if prefix.is_empty() { "prpl_" } else { prefix };
     let pid = std::process::id();
@@ -234,14 +248,22 @@ fn eval_fs_seek(p: &Path, args: &[Value]) -> Value {
         Some(Value::Int(n)) if *n >= 0 => u64::try_from(*n).unwrap_or(0),
         _ => return io_error("seek offset must be non-negative"),
     };
-    let len = match args.get(2) {
-        Some(Value::Int(n)) if *n >= 0 => usize::try_from(*n).unwrap_or(0),
+    let req_len = match args.get(2) {
+        Some(Value::Int(n)) if *n >= 0 => match usize::try_from(*n) {
+            Ok(v) if v <= MAX_FS_READ_BYTES => v,
+            _ => return io_error("seek length exceeds maximum allowed buffer size"),
+        },
+        Some(Value::Int(_)) => return io_error("seek length must be non-negative"),
         _ => 0,
     };
     let mut f = match std::fs::File::open(p) {
         Ok(f) => f,
         Err(e) => return io_err_msg(&e),
     };
+    let remaining = f.metadata().ok().map_or(req_len, |m| {
+        usize::try_from(m.len().saturating_sub(off)).unwrap_or(MAX_FS_READ_BYTES)
+    });
+    let len = req_len.min(remaining).min(MAX_FS_READ_BYTES);
     if let Err(e) = f.seek(SeekFrom::Start(off)) {
         return io_err_msg(&e);
     }
@@ -287,19 +309,43 @@ fn eval_fs_io_ops(vm: &Vm<'_>, func: &str, p: &Path, args: &[Value]) -> Option<V
     }
 }
 
-/// Dispatch extended `std/fs` operations (fail-closed on `wasm32`).
+pub(super) fn is_known_fs_op(func: &str) -> bool {
+    matches!(
+        func,
+        "list_names"
+            | "mkdir"
+            | "mkdir_all"
+            | "remove"
+            | "remove_all"
+            | "rename"
+            | "copy"
+            | "append"
+            | "read"
+            | "write"
+            | "read_bytes"
+            | "write_bytes"
+            | "readlink"
+            | "symlink"
+            | "canonicalize"
+            | "chmod"
+            | "temp_dir"
+            | "temp_file"
+            | "truncate"
+            | "hard_link"
+            | "flush"
+            | "seek"
+    )
+}
+
+/// Dispatch extended `std/fs` operations (fail-closed on `wasm32` and in sandbox mode).
 pub(super) fn eval_std_fs_ops(vm: &Vm<'_>, func: &str, args: &[Value]) -> Option<Value> {
+    if vm.cfg.sandbox_fs || vm.cfg.uses_virtual_files() {
+        return is_known_fs_op(func).then(|| io_error("std/fs operation blocked by sandbox"));
+    }
     #[cfg(target_arch = "wasm32")]
     {
         let _ = (vm, args);
-        return match func {
-            "list_names" | "mkdir" | "mkdir_all" | "remove" | "remove_all" | "rename" | "copy"
-            | "append" | "read_bytes" | "write_bytes" | "readlink" | "symlink" | "canonicalize"
-            | "chmod" | "temp_dir" | "temp_file" | "truncate" | "hard_link" | "flush" | "seek" => {
-                Some(io_error("std/fs operation is unavailable on wasm32"))
-            }
-            _ => None,
-        };
+        return is_known_fs_op(func).then(|| io_error("std/fs operation is unavailable on wasm32"));
     }
     #[cfg(not(target_arch = "wasm32"))]
     {

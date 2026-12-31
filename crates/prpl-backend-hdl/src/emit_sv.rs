@@ -73,8 +73,30 @@ pub fn emit_systemverilog(module: &HdlModule, board: Option<&HwBoardManifest>) -
 }
 
 /// Emit a deterministic `SymbiYosys` `.sby` script for `bmc` and `prove` formal tasks.
+///
+/// Sanitizes `module.name` and `sv_filename` against newlines, whitespace, path traversal,
+/// and shell/config metacharacters so untrusted identifiers cannot inject `.sby` directives.
 #[must_use]
 pub fn emit_symbiyosys_sby(module: &HdlModule, sv_filename: &str, depth: u32) -> String {
+    let safe_mod = sanitize_sv_ident(&module.name);
+    let safe_file = sanitize_sby_filename(sv_filename);
+    format_symbiyosys_sby(&safe_mod, &safe_file, depth)
+}
+
+/// Validate `module.name` and `sv_filename` fail-closed before emitting a `SymbiYosys` `.sby`
+/// script, rejecting newlines, carriage returns, whitespace, path traversal, and shell/config
+/// metacharacters.
+pub fn try_emit_symbiyosys_sby(
+    module: &HdlModule,
+    sv_filename: &str,
+    depth: u32,
+) -> Result<String, crate::ir::HdlDiagnostic> {
+    validate_sv_ident(&module.name)?;
+    validate_sby_filename(sv_filename)?;
+    Ok(format_symbiyosys_sby(&module.name, sv_filename, depth))
+}
+
+fn format_symbiyosys_sby(module_name: &str, sv_filename: &str, depth: u32) -> String {
     let d = depth.max(1);
     format!(
         "[tasks]\n\
@@ -89,11 +111,88 @@ pub fn emit_symbiyosys_sby(module: &HdlModule, sv_filename: &str, depth: u32) ->
          smtbmc z3\n\n\
          [script]\n\
          read -formal -sv {sv_filename}\n\
-         prep -top {}\n\n\
+         prep -top {module_name}\n\n\
          [files]\n\
-         {sv_filename}\n",
-        module.name
+         {sv_filename}\n"
     )
+}
+
+fn is_valid_sv_ident(ident: &str) -> bool {
+    let mut bytes = ident.bytes();
+    let Some(first) = bytes.next() else {
+        return false;
+    };
+    (first.is_ascii_alphabetic() || first == b'_')
+        && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+fn validate_sv_ident(ident: &str) -> Result<(), crate::ir::HdlDiagnostic> {
+    if is_valid_sv_ident(ident) {
+        return Ok(());
+    }
+    Err(crate::ir::HdlDiagnostic {
+        code: "HDL008".into(),
+        message: "invalid SystemVerilog module identifier for .sby script: only ASCII [A-Za-z_][A-Za-z0-9_]* is permitted".into(),
+    })
+}
+
+fn is_valid_sby_filename(filename: &str) -> bool {
+    !filename.is_empty()
+        && !filename.starts_with('-')
+        && !filename.starts_with('.')
+        && !filename.contains("..")
+        && filename
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+}
+
+fn validate_sby_filename(filename: &str) -> Result<(), crate::ir::HdlDiagnostic> {
+    if is_valid_sby_filename(filename) {
+        return Ok(());
+    }
+    Err(crate::ir::HdlDiagnostic {
+        code: "HDL008".into(),
+        message: "invalid SystemVerilog filename for .sby script: newlines, whitespace, path separators, and shell/config metacharacters are forbidden".into(),
+    })
+}
+
+fn sanitize_sv_ident(ident: &str) -> String {
+    if is_valid_sv_ident(ident) {
+        return ident.to_owned();
+    }
+    let cleaned: String = ident
+        .bytes()
+        .filter(|b| b.is_ascii_alphanumeric() || *b == b'_')
+        .map(char::from)
+        .collect();
+    if cleaned.is_empty() {
+        return "hdl_top".to_owned();
+    }
+    if cleaned.as_bytes()[0].is_ascii_digit() {
+        format!("_{cleaned}")
+    } else {
+        cleaned
+    }
+}
+
+fn sanitize_sby_filename(filename: &str) -> String {
+    if is_valid_sby_filename(filename) {
+        return filename.to_owned();
+    }
+    let mut cleaned: String = filename
+        .bytes()
+        .filter(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+        .map(char::from)
+        .collect();
+    while cleaned.contains("..") {
+        cleaned = cleaned.replace("..", ".");
+    }
+    let trimmed = cleaned.trim_start_matches(['.', '-']);
+    if trimmed.is_empty() {
+        "module.sv".to_owned()
+    } else {
+        trimmed.to_owned()
+    }
 }
 
 fn width_range(width: u16) -> String {
@@ -104,35 +203,124 @@ fn width_range(width: u16) -> String {
     }
 }
 
+fn lookup_signal_width(module: &HdlModule, name: &str) -> Option<u16> {
+    if let Some(sig) = module.signals.iter().find(|s| s.name == name) {
+        return Some(sig.width);
+    }
+    module
+        .ports
+        .iter()
+        .find(|p| p.name == name)
+        .map(|p| p.width)
+}
+
+fn resolve_cdc_width(module: &HdlModule, src: &str, dst: &str) -> u16 {
+    lookup_signal_width(module, dst)
+        .or_else(|| lookup_signal_width(module, src))
+        .unwrap_or(1)
+        .max(1)
+}
+
 fn emit_synchronizers(out: &mut String, module: &HdlModule) {
     for sync in &module.synchronizers {
+        let width = resolve_cdc_width(module, &sync.src_signal, &sync.dst_signal);
         match sync.kind {
-            CdcSyncKind::Sync2Ff => {
-                let _ = writeln!(
-                    out,
-                    "  // CDC Sync2Ff `{}`: Clock<{}> -> Clock<{}>",
-                    sync.name, sync.src_domain.0, sync.dst_domain.0
-                );
-                let _ = writeln!(out, "  logic {}_meta;", sync.name);
-                let _ = writeln!(out, "  always_ff @(posedge {}) begin", sync.dst_domain.0);
-                let _ = writeln!(out, "    {}_meta <= {};", sync.name, sync.src_signal);
-                let _ = writeln!(out, "    {} <= {}_meta;", sync.dst_signal, sync.name);
-                out.push_str("  end\n\n");
-            }
-            CdcSyncKind::AsyncFifo => {
-                let _ = writeln!(
-                    out,
-                    "  // CDC AsyncFifo `{}`: Clock<{}> -> Clock<{}>",
-                    sync.name, sync.src_domain.0, sync.dst_domain.0
-                );
-                let _ = writeln!(
-                    out,
-                    "  always_ff @(posedge {}) begin\n    {} <= {};\n  end\n",
-                    sync.dst_domain.0, sync.dst_signal, sync.src_signal
-                );
-            }
+            CdcSyncKind::Sync2Ff => emit_sync_2ff(out, sync, width),
+            CdcSyncKind::AsyncFifo => emit_async_fifo(out, sync, width),
         }
     }
+}
+
+fn emit_sync_2ff(out: &mut String, sync: &crate::ir::HdlCdcSynchronizer, width: u16) {
+    let range = width_range(width);
+    let _ = writeln!(
+        out,
+        "  // CDC Sync2Ff `{}`: Clock<{}> -> Clock<{}> ({}-bit)",
+        sync.name, sync.src_domain.0, sync.dst_domain.0, width
+    );
+    let _ = writeln!(out, "  logic {range}{}_meta;", sync.name);
+    let _ = writeln!(out, "  always_ff @(posedge {}) begin", sync.dst_domain.0);
+    let _ = writeln!(out, "    {}_meta <= {};", sync.name, sync.src_signal);
+    let _ = writeln!(out, "    {} <= {}_meta;", sync.dst_signal, sync.name);
+    out.push_str("  end\n\n");
+}
+
+fn emit_async_fifo(out: &mut String, sync: &crate::ir::HdlCdcSynchronizer, width: u16) {
+    let n = &sync.name;
+    let src_clk = &sync.src_domain.0;
+    let dst_clk = &sync.dst_domain.0;
+    let range = width_range(width);
+    let _ = writeln!(
+        out,
+        "  // CDC AsyncFifo `{n}`: Clock<{src_clk}> -> Clock<{dst_clk}> ({width}-bit, depth 4)"
+    );
+    let _ = writeln!(out, "  logic {range}{n}_mem [0:3];");
+    let _ = writeln!(out, "  logic [2:0] {n}_wr_ptr_bin = 3'd0;");
+    let _ = writeln!(out, "  logic [2:0] {n}_wr_ptr_gray = 3'd0;");
+    let _ = writeln!(out, "  logic [2:0] {n}_wr_ptr_bin_next;");
+    let _ = writeln!(out, "  logic [2:0] {n}_wr_ptr_gray_next;");
+    let _ = writeln!(out, "  logic [2:0] {n}_rd_ptr_gray_sync1 = 3'd0;");
+    let _ = writeln!(out, "  logic [2:0] {n}_rd_ptr_gray_sync2 = 3'd0;");
+    let _ = writeln!(out, "  logic {n}_full;");
+    let _ = writeln!(out, "  logic [2:0] {n}_rd_ptr_bin = 3'd0;");
+    let _ = writeln!(out, "  logic [2:0] {n}_rd_ptr_gray = 3'd0;");
+    let _ = writeln!(out, "  logic [2:0] {n}_rd_ptr_bin_next;");
+    let _ = writeln!(out, "  logic [2:0] {n}_rd_ptr_gray_next;");
+    let _ = writeln!(out, "  logic [2:0] {n}_wr_ptr_gray_sync1 = 3'd0;");
+    let _ = writeln!(out, "  logic [2:0] {n}_wr_ptr_gray_sync2 = 3'd0;");
+    let _ = writeln!(out, "  logic {n}_empty;");
+    let _ = writeln!(out, "  always_comb begin");
+    let _ = writeln!(
+        out,
+        "    {n}_full = ({n}_wr_ptr_gray == {{~{n}_rd_ptr_gray_sync2[2:1], {n}_rd_ptr_gray_sync2[0]}});"
+    );
+    let _ = writeln!(
+        out,
+        "    {n}_wr_ptr_bin_next = {n}_wr_ptr_bin + ({n}_full ? 3'd0 : 3'd1);"
+    );
+    let _ = writeln!(
+        out,
+        "    {n}_wr_ptr_gray_next = {n}_wr_ptr_bin_next ^ ({n}_wr_ptr_bin_next >> 1);"
+    );
+    let _ = writeln!(
+        out,
+        "    {n}_empty = ({n}_rd_ptr_gray == {n}_wr_ptr_gray_sync2);"
+    );
+    let _ = writeln!(
+        out,
+        "    {n}_rd_ptr_bin_next = {n}_rd_ptr_bin + ({n}_empty ? 3'd0 : 3'd1);"
+    );
+    let _ = writeln!(
+        out,
+        "    {n}_rd_ptr_gray_next = {n}_rd_ptr_bin_next ^ ({n}_rd_ptr_bin_next >> 1);"
+    );
+    let _ = writeln!(out, "  end");
+    let _ = writeln!(out, "  always_ff @(posedge {src_clk}) begin");
+    let _ = writeln!(out, "    {n}_rd_ptr_gray_sync1 <= {n}_rd_ptr_gray;");
+    let _ = writeln!(out, "    {n}_rd_ptr_gray_sync2 <= {n}_rd_ptr_gray_sync1;");
+    let _ = writeln!(out, "    if (!{n}_full) begin");
+    let _ = writeln!(
+        out,
+        "      {n}_mem[{n}_wr_ptr_bin[1:0]] <= {};",
+        sync.src_signal
+    );
+    let _ = writeln!(out, "      {n}_wr_ptr_bin <= {n}_wr_ptr_bin_next;");
+    let _ = writeln!(out, "      {n}_wr_ptr_gray <= {n}_wr_ptr_gray_next;");
+    let _ = writeln!(out, "    end");
+    let _ = writeln!(out, "  end");
+    let _ = writeln!(out, "  always_ff @(posedge {dst_clk}) begin");
+    let _ = writeln!(out, "    {n}_wr_ptr_gray_sync1 <= {n}_wr_ptr_gray;");
+    let _ = writeln!(out, "    {n}_wr_ptr_gray_sync2 <= {n}_wr_ptr_gray_sync1;");
+    let _ = writeln!(out, "    if (!{n}_empty) begin");
+    let _ = writeln!(
+        out,
+        "      {} <= {n}_mem[{n}_rd_ptr_bin[1:0]];",
+        sync.dst_signal
+    );
+    let _ = writeln!(out, "      {n}_rd_ptr_bin <= {n}_rd_ptr_bin_next;");
+    let _ = writeln!(out, "      {n}_rd_ptr_gray <= {n}_rd_ptr_gray_next;");
+    let _ = writeln!(out, "    end");
+    let _ = writeln!(out, "  end\n");
 }
 
 fn emit_always_comb(out: &mut String, comb: &HdlAlwaysComb) {

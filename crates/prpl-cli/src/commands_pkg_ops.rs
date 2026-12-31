@@ -453,6 +453,7 @@ fn load_baseline_api_surface(
         return None;
     }
     let mut untar = Command::new("tar")
+        .env_remove(prpl_constants::env::TAR_OPTIONS)
         .args(["-x", "-C", &tmp.path().display().to_string()])
         .stdin(std::process::Stdio::piped())
         .spawn()

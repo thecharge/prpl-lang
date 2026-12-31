@@ -22,8 +22,11 @@ const U64_BYTES: usize = 8;
 pub(super) const SHA256_BYTES: usize = 32;
 const HEX_CHARS_PER_BYTE: usize = 2;
 const ZERO_OFFSET: usize = 0;
-const ZERO_CAPACITY: usize = 0;
 pub(super) const ZERO_BYTE: u8 = 0;
+const MAX_SECTION_ITEMS: usize = 16_777_216;
+const MIN_NODE_BYTES: usize = U32_BYTES + U32_BYTES;
+const MIN_EDGE_BYTES: usize = U32_BYTES + U64_BYTES + U64_BYTES;
+const MIN_INCIDENCE_BYTES: usize = U32_BYTES + U32_BYTES + U64_BYTES;
 
 const OFF_MAGIC: usize = 0;
 const OFF_FMT_VER: usize = 8;
@@ -131,9 +134,9 @@ pub(super) fn decode_payload(raw: &[u8], meta: &SnapshotMetadata) -> io::Result<
         raw,
         pos: ZERO_OFFSET,
     };
-    let nodes = cur.take_section(decode_node)?;
-    let edges = cur.take_section(decode_edge)?;
-    let incidences = cur.take_section(decode_incidence)?;
+    let nodes = cur.take_section(MIN_NODE_BYTES, decode_node)?;
+    let edges = cur.take_section(MIN_EDGE_BYTES, decode_edge)?;
+    let incidences = cur.take_section(MIN_INCIDENCE_BYTES, decode_incidence)?;
     let matches_header = cur.pos == raw.len()
         && nodes.len() as u64 == meta.node_count
         && edges.len() as u64 == meta.edge_count
@@ -216,11 +219,20 @@ impl BinaryCursor<'_> {
     fn take_utf8(&mut self) -> io::Result<String> {
         String::from_utf8(self.take_bytes()?).map_err(|_| invalid_data("non-UTF8 identifier"))
     }
-    fn take_section<T, F>(&mut self, mut read_item: F) -> io::Result<Vec<T>>
+    fn take_section<T, F>(&mut self, min_item_bytes: usize, mut read_item: F) -> io::Result<Vec<T>>
     where
         F: FnMut(&mut Self) -> io::Result<T>,
     {
-        let count = usize::try_from(self.take_u64()?).unwrap_or(ZERO_CAPACITY);
+        let raw_count = self.take_u64()?;
+        let count = usize::try_from(raw_count)
+            .map_err(|_| invalid_data("snapshot section count exceeds platform capacity"))?;
+        let remaining = self.raw.len().saturating_sub(self.pos);
+        let max_by_bytes = remaining / min_item_bytes.max(1);
+        if count > MAX_SECTION_ITEMS || count > max_by_bytes {
+            return Err(invalid_data(
+                "snapshot section count exceeds remaining payload or maximum limit",
+            ));
+        }
         let mut items = Vec::with_capacity(count);
         for _ in ZERO_OFFSET..count {
             items.push(read_item(self)?);

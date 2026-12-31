@@ -187,6 +187,28 @@ fn tool_test_cached(server: &mut McpServer, args: &Value) -> Result<Value, RpcEr
     Ok(parsed)
 }
 
+/// Format SMT proof outcomes into a fail-closed MCP tool payload.
+///
+/// Only `ProofStatus::Proved` satisfies `ok == true`; `Unknown`, `Bounded`,
+/// `Counterexample`, `Empty`, and `Unreachable` all fail closed (`ok == false`).
+pub fn format_prove_outcomes(outcomes: &[prpl_backend_smt::ProveOutcome]) -> Value {
+    let results: Vec<Value> = outcomes
+        .iter()
+        .map(|o| {
+            json!({
+                "name": o.name,
+                "status": format!("{:?}", o.status),
+                "proved": o.proved,
+                "obligations": o.obligations,
+            })
+        })
+        .collect();
+    let ok = outcomes
+        .iter()
+        .all(|o| matches!(o.status, prpl_backend_smt::ProofStatus::Proved));
+    json!({ "ok": ok, "obligations": results })
+}
+
 fn tool_prove(server: &McpServer, args: &Value) -> Result<Value, RpcError> {
     let path = require_jailed_arg(server, args, None)?;
     let (label, src) = read_prpl_file(&path)?;
@@ -203,21 +225,7 @@ fn tool_prove(server: &McpServer, args: &Value) -> Result<Value, RpcError> {
         return Ok(json!({ "ok": false, "diagnostics": checked.diags }));
     }
     let outcomes = prove_program(&parsed.program);
-    let results: Vec<Value> = outcomes
-        .iter()
-        .map(|o| {
-            json!({
-                "name": o.name,
-                "status": format!("{:?}", o.status),
-                "proved": o.proved,
-                "obligations": o.obligations,
-            })
-        })
-        .collect();
-    let ok = outcomes
-        .iter()
-        .all(|o| !matches!(o.status, prpl_backend_smt::ProofStatus::Counterexample));
-    Ok(json!({ "ok": ok, "obligations": results }))
+    Ok(format_prove_outcomes(&outcomes))
 }
 
 fn tool_sec(server: &McpServer, args: &Value) -> Result<Value, RpcError> {

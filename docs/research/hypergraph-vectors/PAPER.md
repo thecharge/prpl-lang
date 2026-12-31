@@ -357,6 +357,60 @@ HyperVec enforces structural engineering invariants before CI runs via eight aut
 - **Eight Structural Gates:** Gates check IR wildcard exhaustiveness, security validator dominance, and canonical `EvidenceReceipt` authority. They also enforce 8-backend parity, embedded C11 `#ifdef` safety, CI SHA pins, `ChildGuard` spawns, and telemetry budgets.
 - **SQLite Schema v2 & Federation:** `schema_v2.rs` adds 64-bit `INTEGER oid`, binary UUIDv7 BLOBs, hoisted `kind_id`, and `WITHOUT ROWID` incidence. `wal_sync.rs` applies $O(|\Delta|)$ commit deltas to `PackedCsrGraph` without rebuilds. `blob_vectors.rs` streams 64-byte SQ8 rows via `Blob::reopen`. `shard_federation.rs` federates 64 deterministic shards under `<= 512 MiB` peak RSS for 100M LoC monorepos.
 
+### 5.12 Pluggable Language-Agnostic Hypergraph Policy Engine and Monotonic Assurance Ratchets
+
+Hardcoded compiler gates cannot scale across evolving languages, targets, and security threats. HyperVec closes this architectural gap with a declarative, pluggable, language-agnostic **Hypergraph Policy Engine**. Operators add, remove, enable, disable, or scope any rule in a declarative policy registry without modifying compiler code.
+
+#### Policy Algebra over Typed Hypergraphs
+
+Each policy entry defines a deterministic tuple over the typed hypergraph $H$, quantized vectors $\mathbf{Q}$, and build receipts $\mathcal{R}$:
+
+$$P = (\text{id},\; \text{domain},\; \text{lang\_scope},\; \text{evaluator},\; \text{mode},\; \text{stoppable},\; \text{baseline\_ref})$$
+
+Here $\text{id}$ names the rule and $\text{domain}$ selects `security`, `formal`, `perf`, `arch`, `supply_chain`, or `release`. The field $\text{lang\_scope} \subseteq \mathcal{L} \cup \{\ast\}$ filters languages, backends, or pipeline artifacts. The field $\text{mode} \in \{\text{enforce}, \text{warn}, \text{audit}, \text{off}\}$ sets enforcement semantics, while $\text{stoppable} \in \mathbb{B}$ controls pipeline halting. An optional $\text{baseline\_ref}$ binds an immutable prior release receipt digest for monotonic regression checks.
+
+Evaluation maps each active policy deterministically to a verdict, an evidence tier $\ell \in \mathcal{E}$, and a signed receipt:
+
+$$\operatorname{eval}(P, H, \mathbf{Q}, \mathcal{R}) \to (v \in \{\text{PASS}, \text{WARN}, \text{FAIL}, \text{SKIP}\},\; \ell \in \mathcal{E},\; r_{\text{digest}})$$
+
+A policy halts execution iff `mode` equals `enforce`, `stoppable` is `true`, and verdict equals `FAIL`:
+
+$$\text{halt}(P) \iff (\text{mode}(P) = \text{enforce}) \land \text{stoppable}(P) \land (v = \text{FAIL})$$
+
+Policies with `mode = off` skip evaluation with `SKIP`. Advisory or non-stoppable policies emit signed receipts without blocking builds.
+
+#### Pluggable Evaluators (Zero Hardcoding)
+
+The engine eliminates hardcoded checks by dispatching each policy to one of four pluggable evaluator classes:
+
+- **`GraphQuery`:** Runs indexed SQLite hypergraph and packed-CSR queries over structural, dataflow, taint, and sandbox-boundary invariants. It verifies exact incidence paths instead of fragile text regexes.
+- **`MetricRatchet`:** Enforces monotonic non-regression against `baseline_ref` release receipts. It guards peak RSS, throughput, p99 latency, compile latency, mutation score, and STRIDE posture. Lower-is-better metrics need $m_{\text{curr}} \le m_{\text{base}} \cdot (1 + \epsilon)$, and higher-is-better metrics need $m_{\text{curr}} \ge m_{\text{base}} - \epsilon$.
+- **`StaticInvariant`:** Checks cross-target ABI parity, portable C11 `#ifdef` bounds, and formal non-vacuity across Z3 and CBMC ledgers. It rejects vacuous `unsat` axioms and synthetic `PROVED` claims.
+- **`ExternalPlugin`:** Invokes isolated, schema-validated custom evaluators over read-only hypergraph snapshots and receipt JSON. Plugins return typed findings and cannot weaken fail-closed lattice rules.
+
+#### Language-Agnostic Governance
+
+Every frontend lowers source units into the same 3-table UUIDv7 hypergraph schema. One declarative registry therefore governs polyglot repositories and CI pipelines without compiler changes:
+
+| Language / Scope | Policy ID | Evaluator | Mode / Stoppable | Governed Invariant |
+| :--- | :--- | :--- | :--- | :--- |
+| `prpl` | `ARCH-ABI-PARITY` | `StaticInvariant` | `enforce` / `true` | 8-backend semantic and ABI parity |
+| `rust` | `SEC-SPAWN-GUARD` | `GraphQuery` | `enforce` / `true` | All subprocess spawns traverse `ChildGuard` |
+| `c11` | `SEC-C11-SINK` | `GraphQuery` | `enforce` / `true` | Boundary sinks dominate bounds and arena checks |
+| `systemverilog` | `FORMAL-SV-NONVAC` | `StaticInvariant` | `enforce` / `true` | Synthesis and SVA assertions pass non-vacuity |
+| `python` | `PERF-RSS-RATCHET` | `MetricRatchet` | `enforce` / `true` | Tooling RSS non-regression vs prior release |
+| `ci,packaging` | `SUP-SHA-PIN` | `ExternalPlugin` | `enforce` / `true` | Full 40-hex commit SHA pins and SBOM receipts |
+
+Supporting a new language requires only a parser adapter and declarative registry entries.
+
+#### Threat-Model Closure (STRIDE to Stoppable Receipts)
+
+The policy engine binds every STRIDE threat ID $t \in \mathcal{T}_{\text{STRIDE}}$ to stoppable policy IDs via `idx:threat_policy` hyperedges. A release achieves **Threat-Model Closure** iff every threat maps to a passing stoppable `enforce` receipt on $R_{\text{root}}$:
+
+$$\forall t \in \mathcal{T}_{\text{STRIDE}},\; \exists P \in \mathcal{P}_{\text{reg}} : (t, P) \in E_{\text{threat}} \land \text{mode}(P) = \text{enforce} \land \text{stoppable}(P) \land v(P, R_{\text{root}}) = \text{PASS}$$
+
+Unmapped threats, disabled stoppable controls, stale receipt digests, or `FAIL` verdicts fail closed before release publication.
+
 ---
 
 ## 6. Architecture & Schema Diagrams

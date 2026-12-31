@@ -13,7 +13,7 @@ let DEFAULT_TIMEOUT_MS: int = 5000
 let DEFAULT_MAX_BYTES: int = 65536
 
 /// Execute a single hook command with JSON stdin payload and timeout/payload caps.
-export fn run_one_hook(root: text, hook: HookSpec, payload: record): record {
+fn run_one_hook(root: text, hook: HookSpec, payload: record): record {
     let body = json.format(payload)
     let limit = hook.max_payload_bytes > 0? hook.max_payload_bytes: DEFAULT_MAX_BYTES
     if byte_len(body) > limit {

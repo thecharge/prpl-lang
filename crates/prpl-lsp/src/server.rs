@@ -236,8 +236,9 @@ impl LspServer {
                         &params["range"],
                     )
                 });
-                acts.extend(crate::advisory::build_advisory_code_actions(
+                acts.extend(crate::advisory::build_advisory_code_actions_for_source(
                     &uri,
+                    src,
                     self.advisories.cached_items(&uri),
                     &params["range"],
                 ));

@@ -12,7 +12,9 @@
   },
   "bin": [
     "prpl.exe",
-    "prpl-task.exe"
+    "prpl-task.exe",
+    "prpl-jq.exe",
+    "prpl-grep.exe"
   ],
   "suggest": {
     "zig": [

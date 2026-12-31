@@ -95,34 +95,11 @@ def _perf_receipts_html() -> str:
 
 
 def _gateway_html() -> str:
-    try:
-        return gateway_results.section(ROOT)
-    except ValueError:
-        comp = json.loads((ROOT / "benchmarks/gateway/comparison.json").read_text(encoding="utf-8"))
-        gateway_results.compare_reports.verify(comp)
-        ts = html.escape(comp.get("generated_at", ""))
-        sha = html.escape(comp.get("compiler_sha256", comp.get("compiler", ""))[:12])
-        return (
-            f'<section class="bench-panel" id="gateway-api">'
-            f'<span class="lab-hero-eyebrow">Hardened C11 HTTP · {ts} · {sha}</span>'
-            f"<h2>Hardened Gateway Comparison (PRPL vs NGINX &amp; Envoy)</h2>"
-            f"{gateway_results.proxy_table(comp)}</section>"
-        )
+    return gateway_results.section(ROOT)
 
 
 def _math_html() -> str:
-    try:
-        return math_results.section(ROOT)
-    except ValueError:
-        report = json.loads((ROOT / "benchmarks/scalar_math/qualified.json").read_text(encoding="utf-8"))
-        return (
-            f'<section class="bench-panel" id="scalar-math">'
-            f'<span class="lab-hero-eyebrow">Numerical accuracy · extended in alpha.8.9</span>'
-            f'<h2>Scalar Math Qualification ({len(report.get("cells", {}))} targets)</h2>'
-            f'<p><code>std/math</code> gained new IEEE-754 operations in alpha.8.9; '
-            f'see <a href="benchmarks/scalar_math/qualified.json">qualified.json</a> and '
-            f'<a href="benchmarks/scalar_math/scalar.txt">MPFR vectors</a>.</p></section>'
-        )
+    return math_results.section(ROOT)
 
 
 def _gharchive_summary_html() -> str:
@@ -612,12 +589,7 @@ def write_benchmark_page(out_dir: Path, groups, sections) -> None:
     copy_alpha6_receipts(ROOT, out_dir)
     ledger_results.copy_results(ROOT, out_dir)
     demand_results.copy_results(ROOT, out_dir)
-    try:
-        math_results.copy_results(ROOT, out_dir)
-    except ValueError:
-        (out_dir / "benchmarks/scalar_math").mkdir(exist_ok=True, parents=True)
-        shutil.copy2(ROOT / "benchmarks/scalar_math/qualified.json", out_dir / "benchmarks/scalar_math/qualified.json")
-        shutil.copy2(ROOT / math_results.VECTORS, out_dir / "benchmarks/scalar_math/scalar.txt")
+    math_results.copy_results(ROOT, out_dir)
     workspace_results.copy_results(ROOT, out_dir)
     gateway_results.copy_results(ROOT, out_dir)
     embedded_results.copy_results(ROOT, out_dir)
@@ -698,15 +670,11 @@ def _write_section_page(
         sections[rel] = "Reference"
         shutil.copy2(md_file, dst_dir / md_file.name)
     scripts = []
-    try:
+    if guide_figures.is_fresh(rel, body):
         body = guide_figures.render(rel, body)
-    except ValueError:
-        pass
     body = explore_doc(rel, body)
-    try:
+    if site_replay.has_fresh_replay(rel, body):
         body = site_replay.insert(rel, body, scripts)
-    except ValueError:
-        pass
     if rel == "guides/incremental-native-builds.html":
         body += hypergraph_explorer()
         scripts.append("assets/hypergraph.js")
@@ -720,10 +688,16 @@ def _write_section_page(
 
 
 def _copy_example_files(out_dir: Path) -> None:
-    for ex_file in sorted((ROOT / "examples").rglob("*")):
-        rel = ex_file.relative_to(ROOT / "examples")
-        is_new_ex = rel.parts and rel.parts[0] in {"mobile_ffi", "fpga_hdl"} and ex_file.is_file()
-        if (public_file(ex_file) or is_new_ex) and ex_file.suffix != ".md":
+    examples_root = ROOT / "examples"
+    for ex_file in sorted(examples_root.rglob("*")):
+        if not ex_file.is_file() or ex_file.is_symlink():
+            continue
+        rel = ex_file.relative_to(examples_root)
+        if any(part in {"target", ".prpl", "__pycache__", ".git"} for part in rel.parts):
+            continue
+        if len(rel.parts) == 1 and ex_file.suffix == ".md":
+            continue
+        if public_file(ex_file):
             dst = out_dir / "examples" / rel
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ex_file, dst)

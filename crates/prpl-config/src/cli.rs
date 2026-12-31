@@ -55,7 +55,11 @@ fn requires_value(command: &str, flag: &str) -> bool {
                     | "--arch"
                     | "--slab-bytes"
                     | "--gpu-format"
+                    | "--profile"
             )
+            | ("check", "--profile")
+            | ("sec" | "audit", "--profile" | "--cbom")
+            | ("update", "--verify" | "--host")
             | ("test", "--tier" | "--filter" | "--seed" | "--timeout-ms")
             | ("mcp", "--root" | "--timeout-ms")
             | ("config", "--board")
@@ -124,8 +128,8 @@ pub const CLI_COMMANDS: &[CliCommandSpec] = &[
     },
     CliCommandSpec {
         name: "build",
-        usage: "prpl build <file.prpl> [--level N] [--tree-shake] [--optimize] [--target T] [--mcu M] [--backend B] [--gpu-format F] [--container] [-o <out>]",
-        summary: "Compile native, LLVM SIMD, WASM, embedded, GPU, or OCI targets",
+        usage: "prpl build <file.prpl> [--level N] [--tree-shake] [--optimize] [--target T] [--mcu M] [--backend B] [--gpu-format F] [--profile P] [--fips] [--container] [-o <out>]",
+        summary: "Compile native, LLVM SIMD, HDL, WASM, embedded, GPU, or OCI targets",
         group: CommandGroup::Develop,
     },
     CliCommandSpec {
@@ -179,7 +183,7 @@ pub const CLI_COMMANDS: &[CliCommandSpec] = &[
     // Verify
     CliCommandSpec {
         name: "check",
-        usage: "prpl check [--json] [--level N] <file|directory>",
+        usage: "prpl check [--json] [--level N] [--profile P] <file|directory>",
         summary: "Run static type, soundness, level, and security checks",
         group: CommandGroup::Verify,
     },
@@ -209,8 +213,8 @@ pub const CLI_COMMANDS: &[CliCommandSpec] = &[
     },
     CliCommandSpec {
         name: "graph",
-        usage: "prpl graph <index|gates|mutate|release-plan|clones|supply-chain|triage|propagate|fuzz-targets|fuzz-ingest|snapshot|drift|impact|affected|closure|cache-check|cache-record|gc|status> [--db <path>] [--json]",
-        summary: "Query, index, gate, mutate, and cache via the embedded SQLite hypergraph",
+        usage: "prpl graph <index|gates|policy|fix|mutate|release-plan|clones|supply-chain|triage|propagate|fuzz-targets|fuzz-ingest|snapshot|drift|impact|affected|closure|compact-check|export-gbdt-smt|debt|ingest-receipt|cache-check|cache-record|gc|status> [--db <path>] [--json]",
+        summary: "Query, index, gate, policy-check, fix, mutate, and cache via the embedded SQLite hypergraph",
         group: CommandGroup::Verify,
     },
     CliCommandSpec {
@@ -227,8 +231,8 @@ pub const CLI_COMMANDS: &[CliCommandSpec] = &[
     },
     CliCommandSpec {
         name: "sec",
-        usage: "prpl sec <file.prpl>",
-        summary: "Run AppSec taint, secret, crypto, freeze, and license audit",
+        usage: "prpl sec [--json] [--profile P] [--cbom <out>] <file.prpl>",
+        summary: "Run AppSec taint, secret, crypto, CBOM, freeze, and license audit",
         group: CommandGroup::Verify,
     },
     CliCommandSpec {
@@ -276,8 +280,8 @@ pub const CLI_COMMANDS: &[CliCommandSpec] = &[
     },
     CliCommandSpec {
         name: "audit",
-        usage: "prpl audit [--json|--sbom|--licenses|--strict]",
-        summary: "Review packages, licenses, SBOM, escape hatches, and security",
+        usage: "prpl audit [--json|--sbom|--licenses|--strict] [--profile P] [--cbom <out>]",
+        summary: "Review packages, licenses, SBOM/CBOM, escape hatches, and security",
         group: CommandGroup::Verify,
     },
     CliCommandSpec {
@@ -302,6 +306,12 @@ pub const CLI_COMMANDS: &[CliCommandSpec] = &[
         name: "publish",
         usage: "prpl publish [--registry dir] [--branch b]",
         summary: "Check package rules and tests before writing to a local registry",
+        group: CommandGroup::Package,
+    },
+    CliCommandSpec {
+        name: "update",
+        usage: "prpl update [--verify <manifest.json>] [--host <host.json>] [--json]",
+        summary: "Verify signed Ed25519+SLSA OTA update bundles with atomic A/B rollback",
         group: CommandGroup::Package,
     },
     CliCommandSpec {

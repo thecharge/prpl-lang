@@ -25,6 +25,15 @@ import sys
 import tempfile
 from pathlib import Path
 
+from audit_regressions import (
+    verify_licm_and_hdl_soundness,
+    verify_mcp_manifest_symlink_jail,
+    verify_mcp_prove_fail_closed_and_cbom,
+    verify_pqc_trust_root_and_jwt_spoofing,
+    verify_snapshot_codec_and_vm_oom_bounds,
+    verify_taint_sinks_os_run_and_fs_e016,
+    verify_vm_sandbox_and_temp_file_traversal,
+)
 from registry_transport import verify_registry_transport
 from controls import check_guide, load_controls, validate_controls
 from compiler_integrity import verify_archive_identity, verify_entry_points, verify_native_driver
@@ -396,6 +405,34 @@ def test_d5_stage_and_http_socket_timeouts_enforced() -> None:
     src = (ROOT / "crates/prpl-backend-c11/c_src/std_stage_rpc.c").read_text(encoding="utf-8")
     assert src.count("SO_RCVTIMEO") >= 2, "both client and accepted server sockets must set SO_RCVTIMEO"
     assert src.count("SO_SNDTIMEO") >= 2, "both client and accepted server sockets must set SO_SNDTIMEO"
+
+
+def test_s8_pqc_trust_root_and_jwt_claim_spoofing_blocked() -> None:
+    verify_pqc_trust_root_and_jwt_spoofing()
+
+
+def test_t6_licm_impure_bounds_and_hdl_proofs_sound() -> None:
+    verify_licm_and_hdl_soundness()
+
+
+def test_r3_mcp_prove_fails_closed_and_cbom_emitted() -> None:
+    verify_mcp_prove_fail_closed_and_cbom(PRPL)
+
+
+def test_i5_mcp_manifest_symlink_jail_enforced() -> None:
+    verify_mcp_manifest_symlink_jail()
+
+
+def test_d6_snapshot_codec_and_vm_read_oom_bounded() -> None:
+    verify_snapshot_codec_and_vm_oom_bounds()
+
+
+def test_e4_taint_sinks_os_run_and_fs_paths_blocked_e016() -> None:
+    verify_taint_sinks_os_run_and_fs_e016(PRPL)
+
+
+def test_e5_vm_sandbox_fs_and_temp_file_traversal_blocked() -> None:
+    verify_vm_sandbox_and_temp_file_traversal()
 
 
 def _run_one(item: tuple[str, object]) -> tuple[str, str | None]:

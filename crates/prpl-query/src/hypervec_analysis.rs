@@ -381,21 +381,13 @@ pub fn record_snapshot_with_options(
     let vectors_json = serde_json::to_string(&vec_hex).map_err(io::Error::other)?;
     let created_at = prpl_stdlib::iso::uuid_v7();
     let sql = if force {
-        "INSERT OR REPLACE INTO graph_snapshots(\
-            snap_id, created_at, edges_json, vectors_json, \
-            git_commit, compiler_digest, schema_version, index_digest, merkle_root\
-         ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)"
+        crate::sqlite_store::QueryFactory::SQL_UPSERT_SNAPSHOT
     } else {
-        "INSERT INTO graph_snapshots(\
-            snap_id, created_at, edges_json, vectors_json, \
-            git_commit, compiler_digest, schema_version, index_digest, merkle_root\
-         ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)"
+        crate::sqlite_store::QueryFactory::SQL_INSERT_SNAPSHOT
     };
-    store
-        .conn()
-        .execute(
-            sql,
-            params![
+    crate::sqlite_store::QueryFactory::prepare(store.conn(), sql)
+        .and_then(|mut stmt| {
+            stmt.execute(params![
                 snap_id,
                 created_at,
                 edges_json,
@@ -405,8 +397,8 @@ pub fn record_snapshot_with_options(
                 i64::from(schema_version),
                 index_digest,
                 merkle_root
-            ],
-        )
+            ])
+        })
         .map_err(|err| {
             if !force
                 && matches!(
@@ -746,14 +738,11 @@ fn load_property_hypergraph(store: &SqliteHyperGraph) -> io::Result<PropGraph> {
 }
 
 fn load_node_degrees(store: &SqliteHyperGraph) -> io::Result<BTreeMap<String, usize>> {
-    let mut stmt = store
-        .conn()
-        .prepare(
-            "SELECT CAST(n.key AS TEXT), COUNT(*) \
-             FROM incidence i JOIN nodes n ON n.id = i.node_id \
-             GROUP BY n.key",
-        )
-        .map_err(sqlite_to_io)?;
+    let mut stmt = crate::sqlite_store::QueryFactory::prepare(
+        store.conn(),
+        crate::sqlite_store::QueryFactory::SQL_NODE_DEGREES,
+    )
+    .map_err(sqlite_to_io)?;
     let rows = stmt
         .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))
         .map_err(sqlite_to_io)?;
@@ -766,14 +755,11 @@ fn load_node_degrees(store: &SqliteHyperGraph) -> io::Result<BTreeMap<String, us
 }
 
 fn load_fn_vectors(store: &SqliteHyperGraph) -> io::Result<Vec<(String, [i8; HYPERVEC_DIM])>> {
-    let mut stmt = store
-        .conn()
-        .prepare(
-            "SELECT CAST(n.key AS TEXT), v.qvec \
-             FROM node_vectors v JOIN nodes n ON n.id = v.node_id \
-             WHERE v.vec_kind = ?1 ORDER BY n.key",
-        )
-        .map_err(sqlite_to_io)?;
+    let mut stmt = crate::sqlite_store::QueryFactory::prepare(
+        store.conn(),
+        crate::sqlite_store::QueryFactory::SQL_FN_VECTORS_BY_KIND,
+    )
+    .map_err(sqlite_to_io)?;
     let rows = stmt
         .query_map(params![VEC_KIND_FN_STRUCT], |r| {
             Ok((r.get::<_, String>(0)?, r.get::<_, Vec<u8>>(1)?))
@@ -823,6 +809,11 @@ type SnapshotData = (
 );
 
 fn load_snapshot(store: &SqliteHyperGraph, snap_id: &str) -> io::Result<SnapshotData> {
+    let mut stmt = crate::sqlite_store::QueryFactory::prepare(
+        store.conn(),
+        crate::sqlite_store::QueryFactory::SQL_LOAD_SNAPSHOT,
+    )
+    .map_err(sqlite_to_io)?;
     let (ej, vj, git_commit, compiler_digest, schema_ver, index_digest, merkle_root): (
         String,
         String,
@@ -831,25 +822,18 @@ fn load_snapshot(store: &SqliteHyperGraph, snap_id: &str) -> io::Result<Snapshot
         i64,
         String,
         String,
-    ) = store
-        .conn()
-        .query_row(
-            "SELECT edges_json, vectors_json, git_commit, compiler_digest, \
-                    schema_version, index_digest, merkle_root \
-             FROM graph_snapshots WHERE snap_id = ?1",
-            params![snap_id],
-            |r| {
-                Ok((
-                    r.get(0)?,
-                    r.get(1)?,
-                    r.get(2)?,
-                    r.get(3)?,
-                    r.get(4)?,
-                    r.get(5)?,
-                    r.get(6)?,
-                ))
-            },
-        )
+    ) = stmt
+        .query_row(params![snap_id], |r| {
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get(5)?,
+                r.get(6)?,
+            ))
+        })
         .map_err(sqlite_to_io)?;
     let edges: BTreeSet<String> = serde_json::from_str(&ej).map_err(io::Error::other)?;
     let raw_vecs: BTreeMap<String, Vec<i8>> =
@@ -875,20 +859,11 @@ fn load_snapshot(store: &SqliteHyperGraph, snap_id: &str) -> io::Result<Snapshot
 fn load_dependency_graph(
     store: &SqliteHyperGraph,
 ) -> io::Result<BTreeMap<String, BTreeSet<String>>> {
-    let mut stmt = store
-        .conn()
-        .prepare(
-            "SELECT CAST(n1.key AS TEXT), CAST(n2.key AS TEXT) \
-             FROM edges e \
-             JOIN incidence i0 ON i0.edge_id = e.id AND i0.position = 0 \
-             JOIN nodes n0 ON n0.id = i0.node_id \
-             JOIN incidence i1 ON i1.edge_id = e.id AND i1.position = 1 \
-             JOIN nodes n1 ON n1.id = i1.node_id \
-             JOIN incidence i2 ON i2.edge_id = e.id AND i2.position = 2 \
-             JOIN nodes n2 ON n2.id = i2.node_id \
-             WHERE n0.key IN (?1, ?2, ?3)",
-        )
-        .map_err(sqlite_to_io)?;
+    let mut stmt = crate::sqlite_store::QueryFactory::prepare(
+        store.conn(),
+        crate::sqlite_store::QueryFactory::SQL_DEPENDENCY_GRAPH,
+    )
+    .map_err(sqlite_to_io)?;
     let rows = stmt
         .query_map(
             params![
@@ -946,13 +921,13 @@ fn reachable_from(
 }
 
 fn node_exists(store: &SqliteHyperGraph, key: &str) -> io::Result<bool> {
-    let found: Option<i64> = store
-        .conn()
-        .query_row(
-            "SELECT 1 FROM nodes WHERE key = ?1 LIMIT 1",
-            params![key.as_bytes()],
-            |r| r.get(0),
-        )
+    let mut stmt = crate::sqlite_store::QueryFactory::prepare(
+        store.conn(),
+        crate::sqlite_store::QueryFactory::SQL_NODE_EXISTS_BY_KEY,
+    )
+    .map_err(sqlite_to_io)?;
+    let found: Option<i64> = stmt
+        .query_row(params![key.as_bytes()], |r| r.get(0))
         .optional()
         .map_err(sqlite_to_io)?;
     Ok(found.is_some())

@@ -37,38 +37,23 @@ impl Vm<'_> {
         if func == "safe_path" {
             return Some(safe_path(args));
         }
-        if self.cfg.uses_virtual_files()
-            && let Some(result) = self.virtual_metadata(func, &path_str)
-        {
-            return Some(result);
+        if self.cfg.uses_virtual_files() {
+            return self.eval_virtual_fs(func, &path_str, args);
+        }
+        if self.cfg.sandbox_fs {
+            return Self::sandbox_blocked_fs_op(func);
         }
         match func {
-            "exists" => {
-                let p = self.resolve_fs_path(&path_str);
-                Some(Value::Bool(p.exists()))
-            }
-            "is_dir" => {
-                let p = self.resolve_fs_path(&path_str);
-                Some(Value::Bool(p.is_dir()))
-            }
-            "is_file" => {
-                let p = self.resolve_fs_path(&path_str);
-                Some(Value::Bool(p.is_file()))
-            }
+            "exists" => Some(Value::Bool(self.resolve_fs_path(&path_str).exists())),
+            "is_dir" => Some(Value::Bool(self.resolve_fs_path(&path_str).is_dir())),
+            "is_file" => Some(Value::Bool(self.resolve_fs_path(&path_str).is_file())),
             "file_size" => {
                 let p = self.resolve_fs_path(&path_str);
                 let sz =
                     std::fs::metadata(p).map_or(-1, |m| i64::try_from(m.len()).unwrap_or(i64::MAX));
                 Some(Value::Int(sz))
             }
-            "walk" => {
-                let glob = args.get(1).map_or_else(String::new, show_value);
-                let hidden = matches!(args.get(2), Some(Value::Bool(true)));
-                let no_ignore = matches!(args.get(3), Some(Value::Bool(true)));
-                Some(Value::List(
-                    self.walk_files(&path_str, &glob, hidden, no_ignore),
-                ))
-            }
+            "walk" => Some(self.eval_walk(&path_str, args)),
             "walk_opts" => Some(self.eval_walk_opts(&path_str, args)),
             "is_stdin_pipe" | "is_stdout_tty" => Some(Self::eval_tty_flag(func)),
             "list_entries" | "stat_entry" => {
@@ -82,6 +67,58 @@ impl Vm<'_> {
             }
             _ => ops::eval_std_fs_ops(self, func, args),
         }
+    }
+
+    fn eval_virtual_fs(&self, func: &str, path_str: &str, args: &[Value]) -> Option<Value> {
+        if let Some(result) = self.virtual_metadata(func, path_str) {
+            return Some(result);
+        }
+        match func {
+            "walk" => Some(self.eval_walk(path_str, args)),
+            "walk_opts" => Some(self.eval_walk_opts(path_str, args)),
+            "is_stdin_pipe" | "is_stdout_tty" => Some(Value::Bool(false)),
+            "read" => {
+                let key = path_str.strip_prefix("./").unwrap_or(path_str);
+                Some(
+                    self.virtual_fs
+                        .get(path_str)
+                        .or_else(|| self.virtual_fs.get(key))
+                        .map_or_else(
+                            || super::io::io_error(prpl_diag::runtime::cannot_read(path_str)),
+                            |body| Value::Text(body.clone()),
+                        ),
+                )
+            }
+            _ => Self::sandbox_blocked_fs_op(func),
+        }
+    }
+
+    fn sandbox_blocked_fs_op(func: &str) -> Option<Value> {
+        let known_meta = matches!(
+            func,
+            "exists"
+                | "is_dir"
+                | "is_file"
+                | "file_size"
+                | "walk"
+                | "walk_opts"
+                | "is_stdin_pipe"
+                | "is_stdout_tty"
+                | "list_entries"
+                | "stat_entry"
+        );
+        if known_meta || ops::is_known_fs_op(func) {
+            Some(super::io::io_error("std/fs operation blocked by sandbox"))
+        } else {
+            None
+        }
+    }
+
+    fn eval_walk(&self, path_str: &str, args: &[Value]) -> Value {
+        let glob = args.get(1).map_or_else(String::new, show_value);
+        let hidden = matches!(args.get(2), Some(Value::Bool(true)));
+        let no_ignore = matches!(args.get(3), Some(Value::Bool(true)));
+        Value::List(self.walk_files(path_str, &glob, hidden, no_ignore))
     }
 
     fn eval_walk_opts(&self, path_str: &str, args: &[Value]) -> Value {

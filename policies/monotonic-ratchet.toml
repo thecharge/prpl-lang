@@ -1,0 +1,69 @@
+# Off-codebase monotonic release ratchet policy pack.
+# References security/release_baseline.json using exact integer basis-point arithmetic.
+
+[pack]
+pack_id = "prpl.ratchet.monotonic"
+version = "1.0.0"
+schema_version = 1
+languages = ["prpl", "rust", "c11", "*"]
+description = "Monotonic release ratchet gates preventing silent performance or quality drift."
+
+[[policy]]
+id = "PERF-001"
+domain = "performance"
+threat_ids = []
+languages = ["*"]
+evaluator = "metric_ratchet"
+mode = "enforce"
+stoppable = true
+locked = true
+baseline_ref = "gateway_8kib_rps"
+params = { direction = "higher_is_better", tolerance_bps = 500 }
+
+[[policy]]
+id = "PERF-002"
+domain = "performance"
+threat_ids = ["D-01"]
+languages = ["*"]
+evaluator = "metric_ratchet"
+mode = "enforce"
+stoppable = true
+locked = true
+baseline_ref = "gateway_peak_rss_kib"
+params = { direction = "lower_is_better", tolerance_bps = 500 }
+
+[[policy]]
+id = "PERF-003"
+domain = "performance"
+threat_ids = []
+languages = ["*"]
+evaluator = "metric_ratchet"
+mode = "enforce"
+stoppable = true
+locked = true
+baseline_ref = "w1_cold_compile_ms"
+params = { direction = "lower_is_better", tolerance_bps = 0 }
+
+[[policy]]
+id = "PERF-004"
+domain = "quality"
+threat_ids = []
+languages = ["*"]
+evaluator = "metric_ratchet"
+mode = "enforce"
+stoppable = true
+locked = true
+baseline_ref = "min_crate_mutation_kill_pct"
+params = { direction = "higher_is_better", tolerance_bps = 0 }
+
+[[policy]]
+id = "PERF-005"
+domain = "security"
+threat_ids = ["R-01"]
+languages = ["*"]
+evaluator = "metric_ratchet"
+mode = "enforce"
+stoppable = true
+locked = true
+baseline_ref = "stride_failures"
+params = { direction = "lower_is_better", tolerance_bps = 0 }

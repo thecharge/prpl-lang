@@ -17,6 +17,7 @@ const TOP_KEYS: &[&str] = &[
     "mutation",
     "ntp",
     "package",
+    "policy",
     "quality",
     "registries",
     "release",
@@ -146,6 +147,7 @@ const ARCH_KEYS: &[&str] = &["deny_cycles", "layers", "rules"];
 const ARCH_RULE_KEYS: &[&str] = &["allow", "deny", "from", "reason"];
 const BUILD_KEYS: &[&str] = &["backend", "board", "drivers"];
 const SECURITY_KEYS: &[&str] = &["crypto_profile"];
+const POLICY_KEYS: &[&str] = &["baseline_file", "dir", "overlays", "strict_ratchet"];
 const SPELL_KEYS: &[&str] = &[
     "check_comments",
     "check_docs",
@@ -248,6 +250,7 @@ fn check_sections(
         ("ui", UI_KEYS),
         ("compliance", COMPLIANCE_KEYS),
         ("security", SECURITY_KEYS),
+        ("policy", POLICY_KEYS),
         ("build", BUILD_KEYS),
         ("spell", SPELL_KEYS),
         ("mutation", MUTATION_KEYS),

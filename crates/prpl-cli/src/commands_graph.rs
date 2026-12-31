@@ -7,6 +7,8 @@
 mod commands_graph_analytics;
 #[path = "commands_graph_fix.rs"]
 mod commands_graph_fix;
+#[path = "commands_graph_policy.rs"]
+mod commands_graph_policy;
 
 use prpl_constants::graph::{
     DEFAULT_CLONE_MIN_SIM, DEFAULT_DIFFUSION_ALPHA, DEFAULT_DIFFUSION_STEPS,
@@ -65,23 +67,18 @@ pub fn cmd_graph(args: &[String]) -> u8 {
         return EXIT_COMPILE;
     };
     let root = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    if sub == "analyze" {
-        return crate::commands_graph_analyze::cmd_graph_analyze(&root, rest);
-    }
-    if sub == "fix" {
-        return commands_graph_fix::cmd_graph_fix(&root, rest);
-    }
-    if matches!(sub.as_str(), "compact-check" | "export-gbdt-smt" | "debt") {
-        return commands_graph_analytics::cmd_graph_analytics(sub.as_str(), &root, rest);
-    }
-    if sub == "receipt" {
-        return crate::commands_graph_migrate::cmd_graph_receipt(rest);
-    }
-    if matches!(
-        sub.as_str(),
-        "migrate" | "export" | "import" | "inspect-snapshot" | "test-crates"
-    ) {
-        return crate::commands_graph_migrate::cmd_graph_migrate(sub.as_str(), &root, rest);
+    match sub.as_str() {
+        "analyze" => return crate::commands_graph_analyze::cmd_graph_analyze(&root, rest),
+        "fix" => return commands_graph_fix::cmd_graph_fix(&root, rest),
+        "policy" => return commands_graph_policy::cmd_graph_policy(&root, rest),
+        "compact-check" | "export-gbdt-smt" | "debt" => {
+            return commands_graph_analytics::cmd_graph_analytics(sub.as_str(), &root, rest);
+        }
+        "receipt" => return crate::commands_graph_migrate::cmd_graph_receipt(rest),
+        "migrate" | "export" | "import" | "inspect-snapshot" | "test-crates" => {
+            return crate::commands_graph_migrate::cmd_graph_migrate(sub.as_str(), &root, rest);
+        }
+        _ => {}
     }
     let opts = match parse_opts(&root, rest) {
         Ok(opts) => opts,
@@ -356,6 +353,12 @@ fn run_gates(root: &Path, opts: &GraphOpts) -> u8 {
                         unified_advisories.push(f);
                     }
                 }
+                prpl_query::gates::gate_anti_regression_invariants(root, &mut report.violations);
+                commands_graph_policy::apply_policy_engine_gate(
+                    root,
+                    &store,
+                    &mut report.violations,
+                );
                 report.passed = report.violations.is_empty();
             }
             Err(err) => return fail_graph("gates", err),

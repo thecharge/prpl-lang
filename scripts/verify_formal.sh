@@ -201,6 +201,33 @@ run_stage_release_receipt_formal() {
     echo "Quint release_receipt_lifecycle verified."
 }
 
+run_stage_rpc_protocol_formal() {
+    if (( has_local_quint )); then
+        quint typecheck "$root/formal/quint/stage_rpc_protocol.qnt"
+        quint test --main=stage_rpc_protocol "$root/formal/quint/stage_rpc_protocol.qnt"
+        quint verify --main=stage_rpc_protocol --invariant=inv_all --max-steps=8 --verbosity=1 \
+            "$root/formal/quint/stage_rpc_protocol.qnt" | grep -F '[ok] No violation found'
+    else
+        docker run --rm --network none --label "$release_label" \
+            -v "$root:/workspace:ro" "$toolchain_image" \
+            bash -c 'set -euo pipefail; cd /tmp; quint typecheck /workspace/formal/quint/stage_rpc_protocol.qnt; quint test --main=stage_rpc_protocol /workspace/formal/quint/stage_rpc_protocol.qnt; quint verify --main=stage_rpc_protocol --invariant=inv_all --max-steps=8 --verbosity=1 /workspace/formal/quint/stage_rpc_protocol.qnt | grep -F "[ok] No violation found"'
+    fi
+    echo "Quint stage_rpc_protocol verified."
+}
+
+run_stage_policy_engine_formal() {
+    if (( has_local_solvers )); then
+        local out
+        out="$(z3 -smt2 "$root/formal/smt/policy_engine_proofs.smt2")"
+        test "$(printf '%s\n' "$out" | grep -c '^unsat$')" -eq 6 || { echo "FAIL: policy_engine_proofs.smt2: $out" >&2; exit 1; }
+    else
+        docker run --rm --network none --label "$release_label" \
+            -v "$root:/workspace:ro" "$toolchain_image" \
+            bash -c 'set -euo pipefail; out="$(z3 -smt2 /workspace/formal/smt/policy_engine_proofs.smt2)"; test "$(printf "%s\n" "$out" | grep -c "^unsat$")" -eq 6'
+    fi
+    echo "Policy Engine Z3 (6/6 UNSAT) proofs verified."
+}
+
 run_stage_adapter >"$log_dir/adapter.log" 2>&1 & pid_adapter=$!
 run_stage_alethe >"$log_dir/alethe.log" 2>&1 & pid_alethe=$!
 run_stage_smt18 >"$log_dir/smt18.log" 2>&1 & pid_smt18=$!
@@ -211,9 +238,11 @@ python3 -B formal/quint/verify_quint.py >"$log_dir/quint.log" 2>&1 & pid_quint=$
 run_stage_async_reactor >"$log_dir/async_reactor.log" 2>&1 & pid_async=$!
 run_stage_sqlite_hypergraph_formal >"$log_dir/sqlite_formal.log" 2>&1 & pid_sqlite_formal=$!
 run_stage_release_receipt_formal >"$log_dir/release_receipt.log" 2>&1 & pid_release_receipt=$!
+run_stage_rpc_protocol_formal >"$log_dir/stage_rpc_protocol.log" 2>&1 & pid_stage_rpc=$!
+run_stage_policy_engine_formal >"$log_dir/policy_engine.log" 2>&1 & pid_policy_engine=$!
 
-stages=(adapter alethe smt18 smt_sysprim smt_hypergraph alive2 quint async_reactor sqlite_formal release_receipt)
-pids=("$pid_adapter" "$pid_alethe" "$pid_smt18" "$pid_smt_sysprim" "$pid_smt_hypergraph" "$pid_alive2" "$pid_quint" "$pid_async" "$pid_sqlite_formal" "$pid_release_receipt")
+stages=(adapter alethe smt18 smt_sysprim smt_hypergraph alive2 quint async_reactor sqlite_formal release_receipt stage_rpc_protocol policy_engine)
+pids=("$pid_adapter" "$pid_alethe" "$pid_smt18" "$pid_smt_sysprim" "$pid_smt_hypergraph" "$pid_alive2" "$pid_quint" "$pid_async" "$pid_sqlite_formal" "$pid_release_receipt" "$pid_stage_rpc" "$pid_policy_engine")
 status=0
 for i in "${!stages[@]}"; do
     name="${stages[$i]}"

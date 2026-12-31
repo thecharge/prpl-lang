@@ -1,0 +1,75 @@
+# Off-codebase locked STRIDE security policy pack for PRPL.
+# Every rule maps to threat IDs in security/THREAT_MODEL.md and fails closed.
+
+[pack]
+pack_id = "prpl.security.stride"
+version = "1.0.0"
+schema_version = 1
+languages = ["prpl", "rust", "c11", "sv", "python", "*"]
+description = "Locked STRIDE security controls mapped to security/THREAT_MODEL.md."
+
+[[policy]]
+id = "SEC-001"
+domain = "security"
+threat_ids = ["S-01", "S-02", "S-03", "S-04", "S-05"]
+languages = ["rust", "c11", "prpl"]
+evaluator = "static_invariant"
+mode = "enforce"
+stoppable = true
+locked = true
+params = { check = "pkg_trust_root_pinning" }
+
+[[policy]]
+id = "SEC-002"
+domain = "security"
+threat_ids = ["T-01", "T-02", "T-03", "T-05"]
+languages = ["sv", "rust", "prpl"]
+evaluator = "static_invariant"
+mode = "enforce"
+stoppable = true
+locked = true
+params = { check = "hdl_non_vacuous_sva" }
+
+[[policy]]
+id = "SEC-003"
+domain = "security"
+threat_ids = ["T-04", "R-01", "R-02", "R-03", "R-04", "R-05"]
+languages = ["python", "rust", "*"]
+evaluator = "static_invariant"
+mode = "enforce"
+stoppable = true
+locked = true
+params = { check = "release_baseline_present" }
+
+[[policy]]
+id = "SEC-004"
+domain = "security"
+threat_ids = ["I-01", "I-02", "I-03", "I-04", "I-05"]
+languages = ["c11", "rust", "prpl"]
+evaluator = "static_invariant"
+mode = "enforce"
+stoppable = true
+locked = true
+params = { check = "threat_model_present", path = "security/THREAT_MODEL.md" }
+
+[[policy]]
+id = "SEC-005"
+domain = "security"
+threat_ids = ["D-01", "D-02", "D-03", "D-04", "D-05", "D-06"]
+languages = ["c11", "rust", "prpl"]
+evaluator = "static_invariant"
+mode = "enforce"
+stoppable = true
+locked = true
+params = { check = "c11_portable_guards" }
+
+[[policy]]
+id = "SEC-006"
+domain = "security"
+threat_ids = ["E-01", "E-02", "E-03", "E-04"]
+languages = ["prpl", "rust", "c11", "*"]
+evaluator = "graph_query"
+mode = "enforce"
+stoppable = true
+locked = true
+params = { query = "stride_controls_present", min_controls = 1 }

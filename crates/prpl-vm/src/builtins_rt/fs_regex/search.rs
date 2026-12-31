@@ -244,8 +244,20 @@ impl Search {
 
 impl Vm<'_> {
     fn scan_file(&self, search: &Search, path: &str) -> Found {
-        if let Some(input) = self.cfg.virtual_files.get(path) {
+        let key = path.strip_prefix("./").unwrap_or(path);
+        if let Some(input) = self
+            .virtual_fs
+            .get(path)
+            .or_else(|| self.virtual_fs.get(key))
+            .or_else(|| self.cfg.virtual_files.get(path))
+        {
             return search.scan(input);
+        }
+        if self.cfg.uses_virtual_files() || self.cfg.sandbox_fs {
+            return Found {
+                error: true,
+                ..Found::default()
+            };
         }
         match std::fs::read_to_string(self.resolve_fs_path(path)) {
             Ok(input) => search.scan(&input),

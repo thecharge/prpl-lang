@@ -289,3 +289,22 @@ fn dap_empty_program_and_error_handling() {
     assert_eq!(find_response(&msgs, 6, "unknownCmd")["success"], false);
     assert_eq!(find_response(&msgs, 7, "disconnect")["success"], true);
 }
+
+#[test]
+fn dap_rejects_oversized_content_length_without_oom() {
+    let huge = b"Content-Length: 999999999999\r\n\r\n";
+    let err = read_dap_frame(&mut Cursor::new(&huge[..]))
+        .expect_err("oversized Content-Length must be rejected");
+    assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+
+    let mut out = Vec::new();
+    let serve_err = serve_dap(Cursor::new(&huge[..]), &mut out)
+        .expect_err("serve_dap must reject oversized Content-Length");
+    assert_eq!(serve_err.kind(), std::io::ErrorKind::InvalidData);
+    assert!(out.is_empty());
+
+    let just_over_cap = format!("Content-Length: {}\r\n\r\n", 64 * 1024 * 1024 + 1);
+    let cap_err = read_dap_frame(&mut Cursor::new(just_over_cap.as_bytes()))
+        .expect_err("frame 1 byte over 64 MiB cap must be rejected");
+    assert_eq!(cap_err.kind(), std::io::ErrorKind::InvalidData);
+}

@@ -18,9 +18,11 @@ sha256sums_aarch64=('a00af8ca10561a6669118f4b04120170b1a49d1a3956079c8ed49a3bb26
 package() {
   cd "$srcdir"
   install -Dm755 "prpl" "$pkgdir/usr/bin/prpl"
-  if [ -f "prpl-task" ]; then
-    install -Dm755 "prpl-task" "$pkgdir/usr/bin/prpl-task"
-  fi
+  for tool in prpl-task prpl-jq prpl-grep; do
+    if [ -f "$tool" ]; then
+      install -Dm755 "$tool" "$pkgdir/usr/bin/$tool"
+    fi
+  done
   if [ -f "man/prpl.1" ]; then
     install -Dm644 "man/prpl.1" "$pkgdir/usr/share/man/man1/prpl.1"
   fi

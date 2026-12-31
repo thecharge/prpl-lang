@@ -216,7 +216,8 @@ typedef int jmp_buf[1];
 #elif (defined(__SSE2__) || defined(_M_X64) || defined(_M_AMD64)) &&                               \
     !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__)
 #include <emmintrin.h>
-#elif defined(__ARM_NEON) && !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__)
+#elif defined(__aarch64__) && defined(__ARM_NEON) && !defined(PRPL_EMBEDDED_NO_STD) &&             \
+    !defined(__wasm__)
 #include <arm_neon.h>
 #endif
 
@@ -242,7 +243,8 @@ static inline const uint8_t *prpl_memchr_simd(const uint8_t *hay, size_t len, ui
         }
         i += 16u;
     }
-#elif defined(__ARM_NEON) && !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__)
+#elif defined(__aarch64__) && defined(__ARM_NEON) && !defined(PRPL_EMBEDDED_NO_STD) &&             \
+    !defined(__wasm__)
     uint8x16_t vn = vdupq_n_u8(needle);
     while (i + 16u <= len) {
         uint8x16_t eq = vceqq_u8(vld1q_u8(hay + i), vn);

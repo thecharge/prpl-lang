@@ -694,6 +694,71 @@ impl QueryFactory {
         Self::SQL_KEYSET_NODES_SHARD_SLOTS[slot & 3]
     }
 
+    /// Insert a new graph snapshot (fails with constraint violation if `snap_id` already exists).
+    pub const SQL_INSERT_SNAPSHOT: &str = "
+        INSERT INTO graph_snapshots(
+            snap_id, created_at, edges_json, vectors_json,
+            git_commit, compiler_digest, schema_version, index_digest, merkle_root
+        ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)";
+
+    /// Upsert a graph snapshot (`--force` overwrite path).
+    pub const SQL_UPSERT_SNAPSHOT: &str = "
+        INSERT OR REPLACE INTO graph_snapshots(
+            snap_id, created_at, edges_json, vectors_json,
+            git_commit, compiler_digest, schema_version, index_digest, merkle_root
+        ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)";
+
+    /// Load a persisted graph snapshot by `snap_id`.
+    pub const SQL_LOAD_SNAPSHOT: &str = "
+        SELECT edges_json, vectors_json, git_commit, compiler_digest,
+               schema_version, index_digest, merkle_root
+        FROM graph_snapshots WHERE snap_id = ?1";
+
+    /// Compute incident degree per node key for hypervec analysis.
+    pub const SQL_NODE_DEGREES: &str = "
+        SELECT CAST(n.key AS TEXT), COUNT(*)
+        FROM incidence i JOIN nodes n ON n.id = i.node_id
+        GROUP BY n.key";
+
+    /// Load quantized function vectors ordered by node key for a given `vec_kind`.
+    pub const SQL_FN_VECTORS_BY_KIND: &str = "
+        SELECT CAST(n.key AS TEXT), v.qvec
+        FROM node_vectors v JOIN nodes n ON n.id = v.node_id
+        WHERE v.vec_kind = ?1 ORDER BY n.key";
+
+    /// Load directed dependency edges (`idx:dep`, `idx:c11_sink`, `idx:call`) without joining `edges`.
+    pub const SQL_DEPENDENCY_GRAPH: &str = "
+        SELECT CAST(n1.key AS TEXT), CAST(n2.key AS TEXT)
+        FROM nodes n0
+        CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+        CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
+        CROSS JOIN nodes n1 ON n1.id = i1.node_id
+        CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
+        CROSS JOIN nodes n2 ON n2.id = i2.node_id
+        WHERE n0.key IN (?1, ?2, ?3)";
+
+    /// Check whether a node with the given exact BLOB key exists.
+    pub const SQL_NODE_EXISTS_BY_KEY: &str = "SELECT 1 FROM nodes WHERE key = ?1 LIMIT 1";
+
+    /// Count total rows in `nodes` for CSR revision tokens.
+    pub const SQL_COUNT_NODES: &str = "SELECT COUNT(*) FROM nodes";
+
+    /// Count total rows and max edge ID in `edges` for CSR revision tokens.
+    pub const SQL_EDGE_REVISION_SUMMARY: &str = "SELECT COUNT(*), COALESCE(MAX(id), '') FROM edges";
+
+    /// Count total rows in `incidence` for CSR parity verification.
+    pub const SQL_COUNT_INCIDENCE: &str = "SELECT COUNT(*) FROM incidence";
+
+    /// Load ordered `(id, key)` node table for full `PackedCsrGraph` projection.
+    pub const SQL_CSR_NODE_TABLE: &str = "SELECT id, CAST(key AS TEXT) FROM nodes ORDER BY id";
+
+    /// Load ordered `(id, samples, total_ns)` edge table for full `PackedCsrGraph` projection.
+    pub const SQL_CSR_EDGE_TABLE: &str = "SELECT id, samples, total_ns FROM edges ORDER BY id";
+
+    /// Load ordered `(edge_id, node_id, position)` incidence table for `PackedCsrGraph` projection.
+    pub const SQL_CSR_INCIDENCE_TABLE: &str =
+        "SELECT edge_id, node_id, position FROM incidence ORDER BY edge_id, position";
+
     /// Compute half-open `[lo, hi)` BLOB prefix range bounds for known ASCII prefixes.
     #[must_use]
     pub fn prefix_bounds(prefix: &[u8]) -> (Vec<u8>, Vec<u8>) {

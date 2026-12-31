@@ -150,7 +150,10 @@ fn run_with_opts(vm: &Vm<'_>, args: &[Value]) -> Value {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn eval_os_info(func: &str) -> Option<Value> {
+const MAX_STDIN_READ_BYTES: usize = 64 * 1024 * 1024;
+
+#[cfg(not(target_arch = "wasm32"))]
+fn eval_os_info(func: &str, sandbox: bool) -> Option<Value> {
     match func {
         "pid" => Some(Value::Int(i64::from(std::process::id()))),
         "ppid" => Some(Value::Int(read_proc_status_int("PPid:"))),
@@ -162,9 +165,13 @@ fn eval_os_info(func: &str) -> Option<Value> {
         "cpu_count" => Some(Value::Int(
             std::thread::available_parallelism().map_or(1, |n| i64::try_from(n.get()).unwrap_or(1)),
         )),
-        "cwd" => Some(match std::env::current_dir() {
-            Ok(p) => Value::Text(p.to_string_lossy().into_owned()),
-            Err(e) => io_error(e.to_string()),
+        "cwd" => Some(if sandbox {
+            io_error("os.cwd blocked by sandbox")
+        } else {
+            match std::env::current_dir() {
+                Ok(p) => Value::Text(p.to_string_lossy().into_owned()),
+                Err(e) => io_error(e.to_string()),
+            }
         }),
         _ => None,
     }
@@ -173,8 +180,10 @@ fn eval_os_info(func: &str) -> Option<Value> {
 #[cfg(not(target_arch = "wasm32"))]
 fn eval_os_env_all(vm: &Vm<'_>) -> Value {
     let mut map = IndexMap::new();
-    for (k, v) in std::env::vars() {
-        map.insert(k, Value::Text(v));
+    if !vm.cfg.sandbox_fs {
+        for (k, v) in std::env::vars() {
+            map.insert(k, Value::Text(v));
+        }
     }
     for (k, v) in &vm.cfg.env_vars {
         map.insert(k.clone(), Value::Text(v.clone()));
@@ -204,7 +213,7 @@ impl Vm<'_> {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
-            if let Some(v) = eval_os_info(func) {
+            if let Some(v) = eval_os_info(func, self.cfg.sandbox_fs) {
                 return Some(v);
             }
             match func {
@@ -226,23 +235,33 @@ impl Vm<'_> {
                     self.env_overrides.insert(sarg(args, 0), None);
                     Some(Value::Void)
                 }
-                "chdir" => Some(match std::env::set_current_dir(sarg(args, 0)) {
-                    Ok(()) => Value::Void,
-                    Err(e) => io_error(e.to_string()),
-                }),
-                "exit" => {
-                    let code = match args.first() {
-                        Some(Value::Int(c)) => i32::try_from(*c).unwrap_or(1),
-                        _ => 0,
-                    };
-                    std::process::exit(code);
-                }
+                "chdir" | "exit" | "run_opts" => Some(self.eval_os_process_op(func, args)),
                 "stdout_write" | "stderr_write" | "stdin_read_all" | "stdin_read_bytes" => {
                     self.eval_os_stdio(func, args)
                 }
-                "run_opts" => Some(run_with_opts(self, args)),
                 _ => None,
             }
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn eval_os_process_op(&self, func: &str, args: &[Value]) -> Value {
+        if self.cfg.sandbox_fs {
+            return io_error(format!("os.{func} blocked by sandbox"));
+        }
+        match func {
+            "chdir" => match std::env::set_current_dir(sarg(args, 0)) {
+                Ok(()) => Value::Void,
+                Err(e) => io_error(e.to_string()),
+            },
+            "exit" => {
+                let code = match args.first() {
+                    Some(Value::Int(c)) => i32::try_from(*c).unwrap_or(1),
+                    _ => 0,
+                };
+                std::process::exit(code);
+            }
+            _ => run_with_opts(self, args),
         }
     }
 
@@ -260,7 +279,14 @@ impl Vm<'_> {
             "stdin_read_all" => Some(self.eval_stdin_read_all()),
             "stdin_read_bytes" => {
                 let max_n = match args.first() {
-                    Some(Value::Int(n)) if *n > 0 => usize::try_from(*n).unwrap_or(0),
+                    Some(Value::Int(n)) if *n > 0 => match usize::try_from(*n) {
+                        Ok(v) if v <= MAX_STDIN_READ_BYTES => v,
+                        _ => {
+                            return Some(io_error(
+                                "stdin_read_bytes length exceeds maximum allowed buffer size",
+                            ));
+                        }
+                    },
                     _ => 0,
                 };
                 Some(self.eval_stdin_read_bytes(max_n))
@@ -281,6 +307,9 @@ impl Vm<'_> {
                 String::new()
             };
             return Value::Text(rest);
+        }
+        if self.cfg.sandbox_fs {
+            return io_error("stdin blocked by sandbox");
         }
         let mut buf = String::new();
         let _ = std::io::stdin().read_to_string(&mut buf);
@@ -309,7 +338,11 @@ impl Vm<'_> {
                     .collect(),
             );
         }
-        let mut buf = vec![0u8; max_bytes];
+        if self.cfg.sandbox_fs {
+            return io_error("stdin blocked by sandbox");
+        }
+        let cap = max_bytes.min(MAX_STDIN_READ_BYTES);
+        let mut buf = vec![0u8; cap];
         let n = std::io::stdin().read(&mut buf).unwrap_or(0);
         Value::List(buf[..n].iter().map(|&b| Value::Int(i64::from(b))).collect())
     }

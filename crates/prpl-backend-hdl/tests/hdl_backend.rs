@@ -350,3 +350,259 @@ fn top(a: u8): u8 { return a }
         );
     }
 }
+
+#[test]
+fn controller_prpl_emits_real_sva_nested_branches_and_unrolled_loops() {
+    let controller_src = include_str!("../../../examples/fpga_hdl/controller.prpl");
+    let bundle =
+        prpl_backend_hdl::emit_from_prpl_source("controller_top", controller_src, None, 20)
+            .expect("examples/fpga_hdl/controller.prpl must lower cleanly");
+
+    // 1. Real SVA assertions with implication guards, zero vacuous `1'b1` tautologies.
+    assert!(
+        !bundle.sv_source.contains("@(posedge clk) 1'b1);"),
+        "SVA must never emit vacuous 1'b1 tautologies:\n{}",
+        bundle.sv_source
+    );
+    assert!(
+        bundle
+            .sv_source
+            .contains("p_counter_never_exceeds_limit_0: assert property (@(posedge clk)"),
+        "expected first counter SVA assertion:\n{}",
+        bundle.sv_source
+    );
+    assert!(
+        bundle
+            .sv_source
+            .contains("p_counter_never_exceeds_limit_1: assert property (@(posedge clk)"),
+        "expected second counter SVA assertion:\n{}",
+        bundle.sv_source
+    );
+    assert!(
+        bundle.sv_source.contains("|->"),
+        "if-guarded prove assertions must lower to SVA implication `|->`:\n{}",
+        bundle.sv_source
+    );
+    assert!(
+        bundle
+            .sv_source
+            .contains("p_lane_mix_adds_constant_offset: assert property (@(posedge clk)"),
+        "expected lane_mix SVA assertion:\n{}",
+        bundle.sv_source
+    );
+    assert!(
+        bundle.sv_source.contains("lane_mix(seed) == (seed + 18)"),
+        "expected real lane_mix predicate in SVA:\n{}",
+        bundle.sv_source
+    );
+
+    // 2. Nested `if` branches in both `next_count` and `controller_step` must NOT be dropped.
+    assert!(
+        bundle.sv_source.contains("count > limit"),
+        "nested `if count > limit` inside `if !enable` must be emitted:\n{}",
+        bundle.sv_source
+    );
+    assert!(
+        bundle
+            .sv_source
+            .contains("((controller_step_state == 3) && clear)"),
+        "nested `if clear` inside `if state is ControllerState.Fault` must be emitted:\n{}",
+        bundle.sv_source
+    );
+}
+
+#[test]
+fn adversarial_vacuous_prove_and_real_loop_body_lowering() {
+    // 1. A `prove` block with zero assertions must fail closed (never emit vacuous 1'b1).
+    let vacuous_src = r"
+fn id(x: u8): u8 { return x }
+prove `empty_prove` {
+    let y = 1
+}
+";
+    let err = prpl_backend_hdl::emit_from_prpl_source("vacuous_top", vacuous_src, None, 8)
+        .expect_err("prove block with zero assertions must fail closed");
+    assert!(
+        err.iter().any(|d| d.code == "HDL007"),
+        "expected HDL007 for vacuous prove block, got: {err:?}"
+    );
+
+    // 2. Bounded `for` loop lowers actual body expressions (not dummy `lane = 8'd<k>`).
+    let loop_src = r"
+fn scaled_lanes(seed: u8): u8 {
+    for i in 0..3 {
+        let tap = seed + i * 2
+    }
+    return seed
+}
+";
+    let bundle = prpl_backend_hdl::emit_from_prpl_source("loop_top", loop_src, None, 8)
+        .expect("real bounded loop body must lower");
+    assert!(
+        bundle.sv_source.contains("tap_i_0 = (seed + (8'd0 * 2));"),
+        "expected real lowered loop iteration 0:\n{}",
+        bundle.sv_source
+    );
+    assert!(
+        bundle.sv_source.contains("tap_i_2 = (seed + (8'd2 * 2));"),
+        "expected real lowered loop iteration 2:\n{}",
+        bundle.sv_source
+    );
+
+    // 3. Unsupported statement in bounded `for` loop fails closed with HDL004.
+    let bad_loop_src = r"
+fn bad_loop(x: u8): u8 {
+    for i in 0..2 {
+        return x
+    }
+    return x
+}
+";
+    let err_loop = prpl_backend_hdl::emit_from_prpl_source("bad_loop_top", bad_loop_src, None, 8)
+        .expect_err("unsupported statement inside bounded for loop must fail closed");
+    assert!(
+        err_loop.iter().any(|d| d.code == "HDL004"),
+        "expected HDL004 for unsupported loop body, got: {err_loop:?}"
+    );
+}
+
+fn cdc_bridge_module() -> HdlModule {
+    let clk_a = ClockDomain::new("clk_a");
+    let clk_b = ClockDomain::new("clk_b");
+    HdlModule {
+        name: "cdc_bridge".into(),
+        clocks: BTreeSet::from([clk_a.clone(), clk_b.clone()]),
+        ports: vec![
+            port("clk_a", PortDir::Input, 1, None),
+            port("clk_b", PortDir::Input, 1, None),
+            port("ctrl_a", PortDir::Input, 8, Some(clk_a.clone())),
+            port("ctrl_b", PortDir::Output, 8, Some(clk_b.clone())),
+            port("data_a", PortDir::Input, 16, Some(clk_a.clone())),
+            port("data_b", PortDir::Output, 16, Some(clk_b.clone())),
+        ],
+        signals: vec![
+            sig("ctrl_b_sync", 8, Some(clk_b.clone()), true),
+            sig("data_b_fifo", 16, Some(clk_b.clone()), true),
+        ],
+        synchronizers: vec![
+            HdlCdcSynchronizer {
+                name: "sync_ctrl".into(),
+                src_signal: "ctrl_a".into(),
+                src_domain: clk_a.clone(),
+                dst_signal: "ctrl_b_sync".into(),
+                dst_domain: clk_b.clone(),
+                kind: CdcSyncKind::Sync2Ff,
+            },
+            HdlCdcSynchronizer {
+                name: "fifo_data".into(),
+                src_signal: "data_a".into(),
+                src_domain: clk_a,
+                dst_signal: "data_b_fifo".into(),
+                dst_domain: clk_b.clone(),
+                kind: CdcSyncKind::AsyncFifo,
+            },
+        ],
+        comb_blocks: vec![],
+        ff_blocks: vec![HdlAlwaysFf {
+            name: "out_b".into(),
+            clock: clk_b,
+            reset: None,
+            assigns: BTreeMap::from([
+                (
+                    "ctrl_b".into(),
+                    ("ctrl_b_sync".into(), vec!["ctrl_b_sync".into()]),
+                ),
+                (
+                    "data_b".into(),
+                    ("data_b_fifo".into(), vec!["data_b_fifo".into()]),
+                ),
+            ]),
+        }],
+        sva_properties: vec![],
+    }
+}
+
+#[test]
+fn cdc_sync2ff_preserves_multibit_width_and_async_fifo_emits_gray_coded_crossing() {
+    let module = cdc_bridge_module();
+    let bundle = compile_hdl_module(&module, None, 12).expect("CDC bridge must compile");
+    // 1. Multi-bit Sync2Ff preserves the 8-bit width instead of truncating to 1 bit.
+    assert!(
+        bundle.sv_source.contains("logic [7:0] sync_ctrl_meta;"),
+        "expected 8-bit Sync2Ff metastability register:\n{}",
+        bundle.sv_source
+    );
+    assert!(
+        !bundle.sv_source.contains("logic sync_ctrl_meta;"),
+        "multi-bit Sync2Ff must never truncate to 1 bit"
+    );
+
+    // 2. AsyncFifo emits a dual-clock gray-coded pointer + 2-FF synchronized FIFO crossing.
+    assert!(
+        bundle
+            .sv_source
+            .contains("logic [15:0] fifo_data_mem [0:3];"),
+        "expected 16-bit dual-port FIFO storage:\n{}",
+        bundle.sv_source
+    );
+    for needle in [
+        "fifo_data_wr_ptr_bin",
+        "fifo_data_wr_ptr_gray",
+        "fifo_data_rd_ptr_bin",
+        "fifo_data_rd_ptr_gray",
+        "fifo_data_rd_ptr_gray_sync1 <= fifo_data_rd_ptr_gray;",
+        "fifo_data_rd_ptr_gray_sync2 <= fifo_data_rd_ptr_gray_sync1;",
+        "fifo_data_wr_ptr_gray_sync1 <= fifo_data_wr_ptr_gray;",
+        "fifo_data_wr_ptr_gray_sync2 <= fifo_data_wr_ptr_gray_sync1;",
+        "always_ff @(posedge clk_a) begin",
+        "always_ff @(posedge clk_b) begin",
+    ] {
+        assert!(
+            bundle.sv_source.contains(needle),
+            "missing AsyncFifo construct `{needle}` in:\n{}",
+            bundle.sv_source
+        );
+    }
+    assert!(
+        !bundle.sv_source.contains("data_b_fifo <= data_a;"),
+        "AsyncFifo must never emit a raw single-flop dst <= src crossing"
+    );
+}
+
+#[test]
+fn sby_emitter_sanitizes_and_rejects_injected_identifiers() {
+    let mut bad_mod = base_counter_module();
+    bad_mod.name = "safe_counter\n!rm -rf /; [files]".into();
+
+    // Fail-closed validation rejects newlines, whitespace, and shell/config metacharacters.
+    let err_mod = prpl_backend_hdl::emit_sv::try_emit_symbiyosys_sby(&bad_mod, "safe.sv", 10)
+        .expect_err("injected module.name must be rejected");
+    assert_eq!(err_mod.code, "HDL008");
+
+    let good_mod = base_counter_module();
+    for bad_file in [
+        "top.sv\n[script]\n!id",
+        "top.sv\r\nprep -top evil",
+        "top;rm -rf /.sv",
+        "../escape.sv",
+        "has space.sv",
+        "-leading_dash.sv",
+    ] {
+        let err_file = prpl_backend_hdl::emit_sv::try_emit_symbiyosys_sby(&good_mod, bad_file, 10)
+            .expect_err("malicious sv_filename must be rejected");
+        assert_eq!(err_file.code, "HDL008");
+    }
+
+    // Sanitizing emitter strips all forbidden characters so no directive injection is possible.
+    let sanitized =
+        prpl_backend_hdl::emit_symbiyosys_sby(&bad_mod, "../top.sv\n!evil; rm -rf /", 10);
+    assert!(!sanitized.contains("!rm"));
+    assert!(!sanitized.contains("!evil"));
+    assert!(!sanitized.contains(';'));
+    assert!(!sanitized.contains(".."));
+    assert_eq!(
+        sanitized.lines().filter(|l| *l == "[files]").count(),
+        1,
+        "sanitized .sby must contain exactly one [files] section:\n{sanitized}"
+    );
+}

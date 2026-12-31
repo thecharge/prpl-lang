@@ -24,6 +24,10 @@ apps:
     command: bin/prpl
   prpl-task:
     command: bin/prpl-task
+  prpl-jq:
+    command: bin/prpl-jq
+  prpl-grep:
+    command: bin/prpl-grep
 
 parts:
   prpl:
@@ -37,5 +41,9 @@ parts:
     organize:
       "prpl-v1.0.0-alpha.8.8-*/prpl": bin/prpl
       "prpl-v1.0.0-alpha.8.8-*/prpl-task": bin/prpl-task
+      "prpl-v1.0.0-alpha.8.8-*/prpl-jq": bin/prpl-jq
+      "prpl-v1.0.0-alpha.8.8-*/prpl-grep": bin/prpl-grep
       "prpl": bin/prpl
       "prpl-task": bin/prpl-task
+      "prpl-jq": bin/prpl-jq
+      "prpl-grep": bin/prpl-grep
