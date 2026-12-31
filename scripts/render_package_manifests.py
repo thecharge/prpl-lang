@@ -490,7 +490,9 @@ jobs:
           "$STAGE/prpl${{BIN_EXT}}" check examples/01_hello.prpl
           "$STAGE/prpl${{BIN_EXT}}" run examples/01_hello.prpl
           "$STAGE/prpl-task${{BIN_EXT}}" --version
-          printf '{{"ok":true}}\\n' | "$STAGE/prpl-jq${{BIN_EXT}}" '.ok' | grep -F 'true'
+          printf '{{"ok":true}}\\n' > _smoke.json
+          "$STAGE/prpl-jq${{BIN_EXT}}" '.ok' _smoke.json | grep -F 'true'
+          rm -f _smoke.json
           "$STAGE/prpl-grep${{BIN_EXT}}" 'Hello' examples/01_hello.prpl | grep -F 'Hello'
 
       - name: Generate CycloneDX 1.5 SBOM
