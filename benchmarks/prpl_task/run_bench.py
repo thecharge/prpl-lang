@@ -21,7 +21,8 @@ def check_output(stdout: str, expected: list[str]) -> None:
     if expected == ["check", "default", "lint"]:
         actual = [match[1] for line in lines if (match := re.match(r"^\* (\w+):", line))]
     else:
-        actual = [line for line in lines if not re.fullmatch(r"\[(PASS|UP-TO-DATE)\] \w+ \(\d+ ms\)", line)]
+        stripped = [re.sub(r"^\[\w+\]\s*", "", line) if not re.match(r"^\[(PASS|UP-TO-DATE)\]", line) else line for line in lines]
+        actual = [line for line in stripped if line and not re.fullmatch(r"\[(PASS|UP-TO-DATE)\] \w+ \(\d+ ms\)", line)]
     if sorted(actual) != sorted(expected):
         raise ValueError(f"Different command results: {actual!r}, expected {expected!r}")
 

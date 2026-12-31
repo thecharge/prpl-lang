@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>Hypergraph Policy Engine Guide — PRPL Docs</title>
+  <link rel="canonical" href="https://prpl.sndv.xyz/guides/policy-engine.html">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-prefix="../" data-section="Guides">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="top">
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.8.8</span></a>
+    <nav aria-label="Sections">
+      <a href="../README.html">Start</a><a href="../language/index.html">Learn</a><a href="../PRPL-Syntax.html">Reference</a><a href="../docs.html" aria-current="location">Guides</a><a href="../examples/README.html">Examples</a><a href="../benchmarks.html">Performance</a>
+      <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
+      <a class="cta" href="../ide/index.html">Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+      <details class="nav-drawer" open>
+        <summary>Browse documentation</summary>
+<div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
+<details class="nav-group">
+<summary class="nav-group-title">Start</summary>
+<ul class="nav-list">
+<li><a href="../README.html">Install and run</a></li>
+<li><a href="../index.html">Home</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Learn</summary>
+<ul class="nav-list">
+<li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/00-levels-and-grammar.html">Language Levels (--level 0/1/2/3) and Core Grammar</a></li>
+<li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
+<li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
+<li><a href="../language/02a-permission-flags.html">Check file permissions</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="../language/04a-repair-readings.html">Repair one bad reading</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="../language/05a-counter-keys.html">Choose keys for a report</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/07a-import-names.html">Give imports local names</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Run independent work with cap</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
+<li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
+<li><a href="../language/13-gpu-kernels.html">Chapter 13: GPU Compute Kernels (CUDA, ROCm, SPIR-V, WGSL)</a></li>
+<li><a href="../language/14-embedded-mcus.html">Chapter 14: Bare-Metal Embedded MCUs and Static Arenas</a></li>
+<li><a href="../language/15-distributed-stages.html">Chapter 15: Distributed @stage, @checkpoint, and Multi-Node Recovery</a></li>
+<li><a href="../language/16-native-algorithms.html">Chapter 16: Native std/sort and std/search Algorithms</a></li>
+<li><a href="../language/book.html">Complete Single-Page Book</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Reference</summary>
+<ul class="nav-list">
+<li><a href="../PRPL-Syntax.html">Syntax and operators</a></li>
+<li><a href="../DESIGN.html">Human–Agent Co-Design</a></li>
+<li><a href="../guides/types-and-conversions.html">Types, units and conversions</a></li>
+<li><a href="../guides/stdlib-reference.html">Standard library</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics</a></li>
+<li><a href="../guides/cli-reference.html">Command line</a></li>
+<li><a href="../guides/config-manifest.html">Compiler configuration</a></li>
+<li><a href="../dev/ARCHITECTURE_AND_DELIVERY.html">PRPL Architecture and Standard Delivery Guide</a></li>
+<li><a href="../dev/CROSS_COMPILATION_VISION.html">PRPL Multi-Architecture and Multi-OS Cross-Compilation Vision</a></li>
+<li><a href="../dev/EMBEDDED_ECOSYSTEM_VISION.html">PRPL Production Embedded Ecosystem and Chip-Assurance Vision</a></li>
+<li><a href="../dev/LOCAL_SETUP.html">Local Development Setup</a></li>
+<li><a href="../dev/REGEX_ENGINE_RESEARCH.html">Regular expressions in PRPL</a></li>
+<li><a href="../dev/VISIBILITY_AND_ECOSYSTEM_TRACKER.html">PRPL Visibility and Ecosystem Tracker</a></li>
+<li><a href="../dev/WORKFLOW.html">Local Development Workflow</a></li>
+<li><a href="../dev/feature-tests.html">Language feature tests</a></li>
+<li><a href="../dev/formal-checks.html">What the formal checks cover</a></li>
+<li><a href="../guidelines/CODING_GUIDELINES.html">PRPL Coding Guidelines</a></li>
+<li><a href="../guidelines/THREAT_MODEL.html">PRPL STRIDE Threat Model</a></li>
+<li><a href="../std/index.html">Standard Library Index</a></li>
+<li><a href="../std/array.html">std/array</a></li>
+<li><a href="../std/bits.html">std/bits</a></li>
+<li><a href="../std/ble.html">std/ble</a></li>
+<li><a href="../std/board.html">std/board</a></li>
+<li><a href="../std/bpe.html">std/bpe</a></li>
+<li><a href="../std/buf.html">std/buf</a></li>
+<li><a href="../std/bytes.html">std/bytes</a></li>
+<li><a href="../std/cert.html">std/cert</a></li>
+<li><a href="../std/coap.html">std/coap</a></li>
+<li><a href="../std/compress.html">std/compress</a></li>
+<li><a href="../std/crypto.html">std/crypto</a></li>
+<li><a href="../std/csv.html">std/csv</a></li>
+<li><a href="../std/data.html">std/data</a></li>
+<li><a href="../std/db.html">std/db</a></li>
+<li><a href="../std/decimal.html">std/decimal</a></li>
+<li><a href="../std/encoding.html">std/encoding</a></li>
+<li><a href="../std/fft.html">std/fft</a></li>
+<li><a href="../std/frame.html">std/frame</a></li>
+<li><a href="../std/fs.html">std/fs</a></li>
+<li><a href="../std/gpu.html">std/gpu</a></li>
+<li><a href="../std/graph.html">std/graph</a></li>
+<li><a href="../std/grpc.html">std/grpc</a></li>
+<li><a href="../std/hid.html">std/hid</a></li>
+<li><a href="../std/html.html">std/html</a></li>
+<li><a href="../std/http.html">std/http</a></li>
+<li><a href="../std/integrate.html">std/integrate</a></li>
+<li><a href="../std/interpolate.html">std/interpolate</a></li>
+<li><a href="../std/iso.html">std/iso</a></li>
+<li><a href="../std/json.html">std/json</a></li>
+<li><a href="../std/linalg.html">std/linalg</a></li>
+<li><a href="../std/log.html">std/log</a></li>
+<li><a href="../std/map.html">std/map</a></li>
+<li><a href="../std/math.html">std/math</a></li>
+<li><a href="../std/mem.html">std/mem</a></li>
+<li><a href="../std/meta.html">std/meta</a></li>
+<li><a href="../std/mqtt.html">std/mqtt</a></li>
+<li><a href="../std/ndimage.html">std/ndimage</a></li>
+<li><a href="../std/net.html">std/net</a></li>
+<li><a href="../std/once.html">std/once</a></li>
+<li><a href="../std/optimize.html">std/optimize</a></li>
+<li><a href="../std/os.html">std/os</a></li>
+<li><a href="../std/path.html">std/path</a></li>
+<li><a href="../std/plot.html">std/plot</a></li>
+<li><a href="../std/pool.html">std/pool</a></li>
+<li><a href="../std/pqc.html">std/pqc</a></li>
+<li><a href="../std/probe.html">std/probe</a></li>
+<li><a href="../std/queue.html">std/queue</a></li>
+<li><a href="../std/quic.html">std/quic</a></li>
+<li><a href="../std/ram.html">std/ram</a></li>
+<li><a href="../std/regex.html">std/regex</a></li>
+<li><a href="../std/rpc.html">std/rpc</a></li>
+<li><a href="../std/sdio.html">std/sdio</a></li>
+<li><a href="../std/search.html">std/search</a></li>
+<li><a href="../std/set.html">std/set</a></li>
+<li><a href="../std/signal.html">std/signal</a></li>
+<li><a href="../std/sort.html">std/sort</a></li>
+<li><a href="../std/sparse.html">std/sparse</a></li>
+<li><a href="../std/spatial.html">std/spatial</a></li>
+<li><a href="../std/stats.html">std/stats</a></li>
+<li><a href="../std/testing.html">std/testing</a></li>
+<li><a href="../std/text.html">std/text</a></li>
+<li><a href="../std/time.html">std/time</a></li>
+<li><a href="../std/ui.html">std/ui</a></li>
+<li><a href="../std/usb.html">std/usb</a></li>
+<li><a href="../std/wifi.html">std/wifi</a></li>
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">What the compiler checks</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Follow a value through optimization</a></li>
+<li><a href="../internals/03-c11-runtime.html">Follow cleanup through a loop</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Separate test cases from proofs</a></li>
+</ul></details>
+<details class="nav-group" open>
+<summary class="nav-group-title">Guides</summary>
+<ul class="nav-list">
+<li><a href="../docs.html">Guides by task</a></li>
+<li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
+<li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
+<li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
+<li><a href="../guides/design-system-and-tui.html">Design System and TUI Guide</a></li>
+<li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
+<li><a href="../guides/editor-and-ide-setup.html">Editor, IDE, Browser IDE, and AI Agent Setup</a></li>
+<li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
+<li><a href="../guides/embedded-and-boards.html">Embedded Microcontrollers and Board Definitions Guide</a></li>
+<li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
+<li><a href="../guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
+<li><a href="../guides/gpu-programming.html">Production GPU Programming Guide</a></li>
+<li><a href="../guides/http-services.html">Web · browser and HTTP server</a></li>
+<li><a href="../guides/hypergraph-architecture.html">How the PRPL Hypergraph Works</a></li>
+<li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
+<li><a href="../guides/logging-and-observability.html">Logging &amp; Observability (OTel)</a></li>
+<li><a href="../guides/mcu-ch32v003.html">CH32V003 · Calculate a duty cycle</a></li>
+<li><a href="../guides/mcu-ch32v307.html">CH32V307 · Keep four samples</a></li>
+<li><a href="../guides/mcu-esp32c3.html">ESP32-C3 · Encode a sensor packet</a></li>
+<li><a href="../guides/mcu-esp32c6.html">ESP32-C6 · Count missing packets</a></li>
+<li><a href="../guides/mcu-esp32c61.html">ESP32-C61 · Read CAN and USB packets</a></li>
+<li><a href="../guides/mcu-rp2040.html">RP2040 · Adjust a simulated motor</a></li>
+<li><a href="../guides/mcu-stm32f4.html">STM32F4 · Limit a noisy reading</a></li>
+<li><a href="../guides/mcu-stm32h7.html">STM32H7 · Smooth three consecutive readings</a></li>
+<li><a href="../guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
+<li><a href="../guides/observability-otel.html">Trace a build and its executable</a></li>
+<li><a href="../guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
+<li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
+<li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
+<li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/policy-engine.html" class="active" aria-current="page">Hypergraph Policy Engine Guide</a></li>
+<li><a href="../guides/pqc-and-cnsa2.html">Post-Quantum Cryptography and CNSA 2.0 Guide</a></li>
+<li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
+<li><a href="../guides/release-pipeline.html">How the Hypergraph Release Pipeline Works</a></li>
+<li><a href="../guides/safety-manual.html">PRPL Tool Safety Manual</a></li>
+<li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
+<li><a href="../guides/stdlib-cookbook.html">Standard Library Cookbook</a></li>
+<li><a href="../guides/stdlib-decision-matrix.html">Standard Library Decision Matrix (66 Modules)</a></li>
+<li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
+<li><a href="../guides/taskfile-runner.html">Taskfile v3 Runner (prpl-task)</a></li>
+<li><a href="../guides/turing-completeness.html">Turing-Completeness Gate</a></li>
+<li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Examples</summary>
+<ul class="nav-list">
+<li><a href="../examples/README.html">Runnable Examples</a></li>
+<li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
+<li><a href="../guides/conformance-cases.html">Conformance Cases</a></li>
+<li class="lab-heading"><a href="../examples/README.html#lab">Interactive lab</a></li>
+<li><a href="../demos.html">Interactive Demos</a></li>
+<li><a href="../design-system.html">Thermostat and terminal</a></li>
+<li><a href="../pulse.html">PRPL Pulse</a></li>
+<li><a href="../opentui-rune.html">OpenTUI and Rune</a></li>
+<li><a href="../hopf-loom.html">Hopf Loom</a></li>
+<li><a href="../yesterday.html">Yesterday</a></li>
+<li><a href="../bloody-good.html">Bloody Good</a></li>
+<li><a href="../event-horizon.html">Event Horizon</a></li>
+<li><a href="../echo-vault.html">Echo Vault</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Performance</summary>
+<ul class="nav-list">
+<li><a href="../benchmarks.html">Workloads and results</a></li>
+</ul></details>
+      </details>
+    </aside>
+    <main class="content" id="main-content" tabindex="-1">
+      <div class="breadcrumbs"><a href="../index.html">PRPL</a> / <a href="../docs.html">Guides</a> / <strong>Hypergraph Policy Engine Guide</strong></div>
+<h1 id="hypergraph-policy-engine-guide">Hypergraph Policy Engine Guide</h1>
+<p>PRPL separates policy rules from compiler source code.</p>
+<p>Every rule lives in external TOML packs or sandboxed <code>.prpl</code> scripts.</p>
+<p>The Rust engine executes generic evaluators with zero hardcoded domain checks.</p>
+<p>You can author, override, and test custom rules without recompiling <code>prpl</code>.</p>
+<p>---</p>
+<h2 id="1-quick-start">1. Quick Start</h2>
+<p>List all loaded policy packs and active rules:</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> graph policy list
+<span class="tok-kw">prpl</span> graph policy list <span class="tok-op">--json</span></code></pre></div>
+<p>Run embedded self-tests across all policy packs:</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> graph policy test policies/
+<span class="tok-kw">prpl</span> graph policy test policies/ <span class="tok-op">--json</span></code></pre></div>
+<p>Evaluate all policies against the live hypergraph and workspace:</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> graph policy check <span class="tok-op">--strict</span>
+<span class="tok-kw">prpl</span> graph policy check <span class="tok-op">--strict</span> <span class="tok-op">--json</span></code></pre></div>
+<p>Filter checks by language or lifecycle stage (<code>all</code>, <code>commit</code>, <code>release</code>):</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> graph policy check <span class="tok-op">--lang</span> rust <span class="tok-op">--stage</span> commit
+<span class="tok-kw">prpl</span> graph policy check <span class="tok-op">--stage</span> release <span class="tok-op">--strict</span></code></pre></div>
+<p>Inspect one rule and its overlay history:</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> graph policy explain SEC-001
+<span class="tok-kw">prpl</span> graph policy explain QUAL-003 <span class="tok-op">--overlay</span> policies/example-experiment-overlay.toml</code></pre></div>
+<p>---</p>
+<h2 id="2-four-tier-off-codebase-discovery">2. Four-Tier Off-Codebase Discovery</h2>
+<p>The engine merges policy packs in four deterministic tiers:</p>
+<ol>
+<li><strong>Tier 1 (Root):</strong> <code>--root-policy-dir &lt;dir&gt;</code> or <code>PRPL_ROOT_POLICY_DIR</code>.</li>
+<li><strong>Tier 2 (External):</strong> <code>--policy-dir &lt;dir&gt;</code> or <code>PRPL_POLICY_DIR</code>.</li>
+<li><strong>Tier 3 (Project):</strong> <code>[policy]</code> section in <code>pkg.toml</code>, or default <code>policies/</code>.</li>
+<li><strong>Tier 4 (Overlay):</strong> <code>--overlay &lt;path&gt;</code> or <code>PRPL_POLICY_OVERLAY</code>.</li>
+</ol>
+<p>Configure project packs in <code>pkg.toml</code>:</p>
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[policy]
+dir = &quot;../org-policies&quot;
+overlays = [&quot;policies/local-overrides.toml&quot;]
+strict_ratchet = true
+baseline_file = &quot;security/release_baseline.json&quot;</code></pre></div>
+<p>Later tiers override unlocked rules freely.</p>
+<p>Locked rules (<code>locked = true</code>) resist weakening, unlocking, or removal across every tier.</p>
+<p>---</p>
+<h2 id="3-built-in-off-codebase-policy-packs">3. Built-In Off-Codebase Policy Packs</h2>
+<p>PRPL ships seven off-codebase packs under <code>policies/</code>:</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Pack File</th><th>Pack ID</th><th>Focus</th></tr></thead><tbody><tr><td><code>policies/root-security.toml</code></td><td><code>prpl.security.stride</code></td><td>STRIDE controls, C11 unsafe APIs, <code>#![forbid(unsafe_code)]</code>, PRPL crypto script</td></tr><tr><td><code>policies/monotonic-ratchet.toml</code></td><td><code>prpl.ratchet.monotonic</code></td><td>Live benchmark and mutation ratchets against <code>security/release_baseline.json</code></td></tr><tr><td><code>policies/fuzz-resilience.toml</code></td><td><code>prpl.fuzz.resilience</code></td><td>Fuzz target presence, crash traces, and OOM framing bounds</td></tr><tr><td><code>policies/mutation-assurance.toml</code></td><td><code>prpl.mutation.assurance</code></td><td>Workspace crate mutation freshness and <code>&gt;= 80%</code> kill score</td></tr><tr><td><code>policies/quality-architecture.toml</code></td><td><code>prpl.quality.architecture</code></td><td>Function complexity, length, clone clusters, <code>QueryFactory</code>, fail-closed scripts</td></tr><tr><td><code>policies/quantity-coverage.toml</code></td><td><code>prpl.quantity.coverage</code></td><td>Indexed files, indexed functions, parse failures, unit-test freshness</td></tr><tr><td><code>policies/optimization-soundness.toml</code></td><td><code>prpl.optimization.soundness</code></td><td>C11 portability guards, non-vacuous HDL SVA, formal proofs, <code>prpl-opt</code></td></tr></tbody></table></div>
+<p>---</p>
+<h2 id="4-read-only-hypergraph-sql-views">4. Read-Only Hypergraph SQL Views</h2>
+<p>Every <code>hql</code> and <code>prpl</code> rule can query twelve read-only SQL views.</p>
+<p>The engine enforces <code>PRAGMA query_only = ON</code> and a strict VM step budget.</p>
+<p>Write keywords (<code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code>, <code>DROP</code>, <code>ALTER</code>, <code>ATTACH</code>, <code>PRAGMA</code>) fail closed.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>View</th><th>Columns</th><th>Description</th></tr></thead><tbody><tr><td><code>v_files</code></td><td><code>node_id, path, language, lines, parse_failed</code></td><td>Indexed source files and line counts</td></tr><tr><td><code>v_functions</code></td><td><code>node_id, file, name, language, line_start, line_end, lines, cyclomatic, cognitive</code></td><td>Indexed functions across PRPL and host languages</td></tr><tr><td><code>v_edges</code></td><td><code>edge_id, kind, label, meta_json</code></td><td>All hyperedges with sample and timing metadata</td></tr><tr><td><code>v_calls</code></td><td><code>caller_id, caller_name, callee_id, callee_name, file</code></td><td>Static function call edges</td></tr><tr><td><code>v_imports</code></td><td><code>source_file, target_module</code></td><td>Module imports and crate dependencies</td></tr><tr><td><code>v_receipts</code></td><td><code>receipt_id, kind, subject, status, digest, score_pct, elapsed_ms, recorded_at</code></td><td>Cached gate execution receipts</td></tr><tr><td><code>v_mutants</code></td><td><code>crate_name, closure_digest, status, killed, survived, kill_pct, is_fresh</code></td><td>Per-crate mutation freshness and kill scores</td></tr><tr><td><code>v_unit_tests</code></td><td><code>crate_name, closure_digest, status, is_fresh</code></td><td>Per-crate unit-test freshness</td></tr><tr><td><code>v_stride</code></td><td><code>control_id, file, title</code></td><td>Indexed STRIDE security controls</td></tr><tr><td><code>v_formal</code></td><td><code>artifact_id, path, kind</code></td><td>Indexed formal proof artifacts</td></tr><tr><td><code>v_clones</code></td><td><code>edge_id, signature, member_count</code></td><td>Type-2 structural clone clusters</td></tr><tr><td><code>v_parse_failures</code></td><td><code>path, language, detail</code></td><td>Files with parse errors</td></tr></tbody></table></div>
+<p>---</p>
+<h2 id="5-generic-evaluators">5. Generic Evaluators</h2>
+<h3 id="5-1-evaluator-hql">5.1 <code>evaluator = &quot;hql&quot;</code></h3>
+<p>Runs any read-only <code>SELECT</code> or <code>WITH</code> query over <code>v_*</code> views or base tables.</p>
+<ul>
+<li><code>sql</code>: Required read-only SQL query string.</li>
+<li><code>expect</code>: <code>&quot;empty&quot;</code> (default) or <code>&quot;non_empty&quot;</code>.</li>
+<li><code>max_rows</code> / <code>min_rows</code>: Optional row-count bounds.</li>
+<li><code>max_scan_steps</code>: Optional <code>SQLite</code> progress step budget.</li>
+<li><code>finding_template</code>: Optional format string using <code>{column}</code> placeholders.</li>
+</ul>
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[[policy]]
+id = &quot;MUT-001&quot;
+domain = &quot;mutation&quot;
+languages = [&quot;rust&quot;]
+evaluator = &quot;hql&quot;
+mode = &quot;enforce&quot;
+stoppable = true
+locked = true
+stage = &quot;release&quot;
+params = { sql = &quot;SELECT crate_name, kill_pct, is_fresh FROM v_mutants WHERE is_fresh = 0 OR kill_pct &lt; 80&quot;, expect = &quot;empty&quot;, finding_template = &quot;{crate_name}: kill_pct={kill_pct}% fresh={is_fresh}&quot; }</code></pre></div>
+<h3 id="5-2-evaluator-prpl">5.2 <code>evaluator = &quot;prpl&quot;</code></h3>
+<p>Runs a user-authored <code>.prpl</code> script inside the sandboxed PRPL VM (<code>sandbox_fs = true</code>).</p>
+<ul>
+<li><code>script</code>: Relative path to a <code>.prpl</code> script (resolved from the pack directory).</li>
+<li><code>hql</code>: Optional read-only query passed as <code>{&quot;rows&quot;: [...]}</code> in <code>args[0]</code>.</li>
+<li><code>receipt_file</code>: Optional JSON file passed as <code>{&quot;receipt&quot;: ...}</code> in <code>args[0]</code>.</li>
+<li><code>max_steps</code>: Optional VM step cap.</li>
+</ul>
+<p>The script prints one JSON verdict object to stdout:</p>
+<div class="code-block"><div class="code-bar"><span>json</span></div><pre><code class="lang-json">{&quot;verdict&quot;:&quot;pass&quot;,&quot;summary&quot;:&quot;verified&quot;,&quot;findings&quot;:[]}</code></pre></div>
+<h3 id="5-3-evaluator-metric-ratchet">5.3 <code>evaluator = &quot;metric_ratchet&quot;</code></h3>
+<p>Compares a live integer metric against <code>security/release_baseline.json</code> using exact <code>u128</code> basis points.</p>
+<p>Missing live metrics always fail closed with <code>Error</code>.</p>
+<ul>
+<li><code>direction</code>: <code>&quot;higher_is_better&quot;</code> or <code>&quot;lower_is_better&quot;</code>.</li>
+<li><code>tolerance_bps</code>: Allowed drift in basis points (<code>0</code> under <code>--strict</code>).</li>
+<li>Live source: <code>receipt_file</code> + <code>json_pointer</code> (with optional <code>filter_field</code>, <code>filter_equals</code>, <code>value_pointer</code>, <code>aggregate</code>), or <code>hql</code>.</li>
+</ul>
+<h3 id="5-4-evaluator-pattern">5.4 <code>evaluator = &quot;pattern&quot;</code></h3>
+<p>Scans workspace files with zero hardcoded Rust check names.</p>
+<ul>
+<li><code>paths</code>: Required array of files or directories.</li>
+<li><code>extensions</code> / <code>exclude_paths</code>: Optional file filters.</li>
+<li><code>forbid</code> / <code>forbid_any</code>: Forbidden substrings.</li>
+<li><code>require</code> / <code>require_all</code>: Required substrings (<code>require_scope = &quot;each_file&quot;</code> or <code>&quot;any_file&quot;</code>).</li>
+<li><code>ignore_comments</code>: Skip <code>//</code>, <code>#</code>, and <code>/* ... */</code> comments.</li>
+<li><code>allow_lines_matching</code>: Exempt matching lines.</li>
+<li><code>require_guard</code>: Need an enclosing <code>#if</code> guard containing this token.</li>
+</ul>
+<h3 id="5-5-evaluator-external-plugin">5.5 <code>evaluator = &quot;external_plugin&quot;</code></h3>
+<p>External plugins stay disabled by default for untrusted policy packs.</p>
+<p>Pass <code>--allow-plugins</code> to opt in explicitly.</p>
+<p>The runner rejects shell interpreters (<code>sh</code>, <code>bash</code>, <code>cmd</code>, <code>powershell</code>), strips secret env vars, and enforces <code>timeout_ms</code>.</p>
+<p>---</p>
+<h2 id="6-testing-custom-policies-prpl-graph-policy-test">6. Testing Custom Policies (<code>prpl graph policy test</code>)</h2>
+<p>Add <code>[[test]]</code> blocks directly inside any <code>.toml</code> pack:</p>
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[[test]]
+name = &quot;flag_large_file&quot;
+policy_id = &quot;EXP-HQL-001&quot;
+fixture_sql = &quot;INSERT INTO nodes(id, key) VALUES(&#x27;n0&#x27;, X&#x27;6964783a66696c65&#x27;), (&#x27;n1&#x27;, CAST(&#x27;file:src/big.rs&#x27; AS BLOB)), (&#x27;n2&#x27;, CAST(&#x27;lang:rust&#x27; AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES(&#x27;e1&#x27;, 1500, 0); INSERT INTO incidence(edge_id, node_id, position) VALUES(&#x27;e1&#x27;,&#x27;n0&#x27;,0),(&#x27;e1&#x27;,&#x27;n1&#x27;,1),(&#x27;e1&#x27;,&#x27;n2&#x27;,2);&quot;
+expect_verdict = &quot;fail&quot;
+expect_decision = &quot;allow&quot;</code></pre></div>
+<p>Each test runs in an isolated in-memory hypergraph with all twelve <code>v_*</code> views initialized.</p>
+<p>Use <code>fixture_files</code> for <code>pattern</code>, <code>metric_ratchet</code>, and <code>prpl</code> workspace fixtures.</p>
+<p>Use <code>fixture_metrics</code> for mock live metrics.</p>
+<p>Run <code>prpl graph policy test &lt;path&gt;</code> to verify every rule before rollout.</p>
+<p>---</p>
+<h2 id="7-overriding-built-in-packs">7. Overriding Built-In Packs</h2>
+<p>Pass an experiment overlay via <code>--overlay</code>:</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> graph policy check <span class="tok-op">--overlay</span> policies/example-experiment-overlay.toml</code></pre></div>
+<p>Toggle an unlocked rule inside an overlay file:</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> graph policy disable QUAL-003 <span class="tok-op">--overlay</span> policies/local-overlay.toml
+<span class="tok-kw">prpl</span> graph policy enable QUAL-003 <span class="tok-op">--overlay</span> policies/local-overlay.toml</code></pre></div>
+<p>Attempting to disable or remove a locked rule fails closed.</p>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/packaging-install.html"><span class="dir">← Previous</span><span class="title">Packaging and Clean-Host Install Guide</span></a><a class="next" href="../guides/pqc-and-cnsa2.html"><span class="dir">Next →</span><span class="title">Post-Quantum Cryptography and CNSA 2.0 Guide</span></a></nav>
+      <footer class="site-footer">
+        <div>PRPL v1.0.0-alpha.8.8 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.8" target="_blank" rel="noopener">Releases</a> · MIT License</div>
+        <p class="site-disclaimer"><strong>Alpha Software Notice:</strong> PRPL is active alpha software under development; syntax, APIs, and binary formats may evolve before v1.0.0. Provided &ldquo;as is&rdquo; under the MIT License without warranty. <strong>Independent Project &amp; Trademark Disclaimer:</strong> PRPL is an independent open-source programming language by Radoslav Sandov and is not affiliated with, endorsed by, or sponsored by the prpl Foundation, Purple Innovation, or any other third-party organization, product, or brand using &ldquo;PRPL&rdquo; or &ldquo;prpl&rdquo;. All third-party trademarks belong to their respective owners.</p>
+      </footer>
+    </main>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-quick-start">1. Quick Start</a></li><li class="lvl2"><a href="#2-four-tier-off-codebase-discovery">2. Four-Tier Off-Codebase Discovery</a></li><li class="lvl2"><a href="#3-built-in-off-codebase-policy-packs">3. Built-In Off-Codebase Policy Packs</a></li><li class="lvl2"><a href="#4-read-only-hypergraph-sql-views">4. Read-Only Hypergraph SQL Views</a></li><li class="lvl2"><a href="#5-generic-evaluators">5. Generic Evaluators</a></li><li class="lvl3"><a href="#5-1-evaluator-hql">5.1 evaluator = &quot;hql&quot;</a></li><li class="lvl3"><a href="#5-2-evaluator-prpl">5.2 evaluator = &quot;prpl&quot;</a></li><li class="lvl3"><a href="#5-3-evaluator-metric-ratchet">5.3 evaluator = &quot;metric_ratchet&quot;</a></li><li class="lvl3"><a href="#5-4-evaluator-pattern">5.4 evaluator = &quot;pattern&quot;</a></li><li class="lvl3"><a href="#5-5-evaluator-external-plugin">5.5 evaluator = &quot;external_plugin&quot;</a></li><li class="lvl2"><a href="#6-testing-custom-policies-prpl-graph-policy-test">6. Testing Custom Policies (prpl graph policy test)</a></li><li class="lvl2"><a href="#7-overriding-built-in-packs">7. Overriding Built-In Packs</a></li></ul></aside>
+  </div>
+  <script src="../assets/site.js" defer></script>
+  <script src="../assets/explore.js" defer></script>
+</body>
+</html>

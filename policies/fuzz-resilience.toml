@@ -1,0 +1,82 @@
+# Off-codebase fuzz resilience and OOM framing bounds policy pack.
+
+[pack]
+pack_id = "prpl.fuzz.resilience"
+version = "1.0.0"
+schema_version = 1
+languages = ["rust", "prpl", "*"]
+description = "Fuzz target presence, crash-free hypergraph traces, and OOM framing bounds."
+
+[[policy]]
+id = "FUZZ-001"
+domain = "fuzz"
+threat_ids = ["D-02", "D-06"]
+languages = ["rust"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates/prpl-lsp/src/dap.rs"], require_exists = true, require_all = ["MAX_DAP_FRAME_BYTES"] }
+
+[[policy]]
+id = "FUZZ-002"
+domain = "fuzz"
+threat_ids = ["D-06"]
+languages = ["rust"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates/prpl-query/src/sqlite_store/snapshot/codec.rs"], require_exists = true, require_all = ["MAX_SECTION_ITEMS"] }
+
+[[policy]]
+id = "FUZZ-003"
+domain = "fuzz"
+threat_ids = ["D-06"]
+languages = ["rust"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates/prpl-vm/src/builtins_rt/fs_regex/ops.rs"], require_exists = true, require_all = ["MAX_FS_READ_BYTES"] }
+
+[[policy]]
+id = "FUZZ-004"
+domain = "fuzz"
+threat_ids = ["D-02", "T-05"]
+languages = ["rust", "prpl"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["fuzz"], require_exists = true, extensions = ["rs", "toml"], require_scope = "any_file", require = "fuzz" }
+
+[[policy]]
+id = "FUZZ-005"
+domain = "fuzz"
+threat_ids = ["D-02"]
+languages = ["*"]
+evaluator = "hql"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "release"
+params = { sql = "SELECT edge_id, label FROM v_edges WHERE kind = 'run:fuzz_trace' AND meta_json LIKE '%crash%'", expect = "empty", finding_template = "fuzz crash edge {edge_id}: {label}" }
+
+[[test]]
+name = "fuzz001_detects_missing_dap_bound"
+policy_id = "FUZZ-001"
+fixture_files = { "crates/prpl-lsp/src/dap.rs" = "fn read_frame() {}\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "fuzz001_passes_with_dap_bound"
+policy_id = "FUZZ-001"
+fixture_files = { "crates/prpl-lsp/src/dap.rs" = "const MAX_DAP_FRAME_BYTES: usize = 67_108_864;\n" }
+expect_verdict = "pass"
+expect_decision = "allow"

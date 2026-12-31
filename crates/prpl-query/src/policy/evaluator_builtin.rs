@@ -1,175 +1,402 @@
-//! Built-in `StaticInvariantEvaluator` and `ExternalPluginEvaluator`.
+//! Generic `PatternEvaluator` (`evaluator = "pattern"`) and fail-closed
+//! `ExternalPluginEvaluator` (`evaluator = "external_plugin"`).
+//!
+//! Zero hardcoded domain check names: every pattern, path, exclusion, guard, and
+//! requirement is authored purely in off-codebase TOML policy packs.
+//! All paths are canonicalized and jailed inside `workspace_root`; `external_plugin`
+//! requires explicit `ctx.allow_external_plugins == true` opt-in.
 
 use super::evaluator::{
-    PolicyContext, PolicyEvalResult, PolicyEvaluator, param_str, param_str_list, param_u64,
+    PolicyContext, PolicyEvalResult, PolicyEvaluator, param_bool, param_str, param_str_list,
+    param_u64,
 };
-use super::schema::{EvaluatorKind, PolicyRule, PolicyVerdict};
-use crate::gates::gate_anti_regression_invariants;
+use super::evaluator_prpl::parse_prpl_verdict_json;
+use super::schema::{EvaluatorKind, PolicyRule};
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-/// Built-in evaluator for `evaluator = "static_invariant"` rules.
-#[derive(Debug, Default)]
-pub struct StaticInvariantEvaluator;
+/// Maximum file size (4 MiB) scanned by `PatternEvaluator` to prevent OOM `DoS`.
+const MAX_PATTERN_FILE_BYTES: u64 = 4 * 1024 * 1024;
 
-impl PolicyEvaluator for StaticInvariantEvaluator {
+/// Shell executables forbidden as `external_plugin` commands.
+const FORBIDDEN_PLUGIN_SHELLS: &[&str] = &[
+    "sh",
+    "bash",
+    "zsh",
+    "dash",
+    "fish",
+    "ksh",
+    "csh",
+    "tcsh",
+    "cmd",
+    "cmd.exe",
+    "powershell",
+    "pwsh",
+];
+
+/// Sensitive environment variables stripped before spawning any `external_plugin`.
+const STRIPPED_PLUGIN_ENV_VARS: &[&str] = &[
+    "LD_PRELOAD",
+    "LD_LIBRARY_PATH",
+    "DYLD_INSERT_LIBRARIES",
+    "DYLD_LIBRARY_PATH",
+    "AWS_SECRET_ACCESS_KEY",
+    "GITHUB_TOKEN",
+    "GH_TOKEN",
+    "OPENAI_API_KEY",
+    "ANTHROPIC_API_KEY",
+    "PRPL_REGISTRY_TOKEN",
+];
+
+/// Generic pure-TOML file/code pattern scanner (`forbid`/`require`/`require_guard`).
+#[derive(Debug, Default)]
+pub struct PatternEvaluator;
+
+impl PolicyEvaluator for PatternEvaluator {
     fn kind(&self) -> EvaluatorKind {
-        EvaluatorKind::StaticInvariant
+        EvaluatorKind::Pattern
     }
 
     fn evaluate(&self, rule: &PolicyRule, ctx: &PolicyContext<'_>) -> PolicyEvalResult {
-        let Some(check) = param_str(rule, "check") else {
+        let Ok(canon_root) = fs::canonicalize(ctx.workspace_root) else {
+            return PolicyEvalResult::error("failed to canonicalize workspace_root");
+        };
+        let (files, missing_paths) =
+            match resolve_pattern_files(rule, ctx.workspace_root, &canon_root) {
+                Ok(pair) => pair,
+                Err(err) => return PolicyEvalResult::error(err),
+            };
+        if !missing_paths.is_empty() {
+            return PolicyEvalResult::fail(
+                format!("{} required path(s) missing", missing_paths.len()),
+                missing_paths,
+            );
+        }
+        let require_exists = param_bool(rule, "require_exists").unwrap_or(false);
+        let forbids = collect_needles(rule, "forbid", "forbid_any");
+        let requires = collect_needles(rule, "require", "require_all");
+        if forbids.is_empty() && requires.is_empty() && !require_exists {
             return PolicyEvalResult::error(format!(
-                "static_invariant rule '{}' missing string param 'check'",
+                "pattern rule '{}' must specify forbid/forbid_any, require/require_all, or require_exists",
                 rule.id
             ));
-        };
-        match check {
-            "c11_portable_guards" => eval_gate10_prefix(ctx.workspace_root, "c11_unguarded_"),
-            "hdl_non_vacuous_sva" => eval_gate10_prefix(ctx.workspace_root, "hdl_vacuous_"),
-            "pkg_trust_root_pinning" => {
-                eval_gate10_prefix(ctx.workspace_root, "signature_missing_trusted_pubkeys")
-            }
-            "build_pages_fail_closed" => {
-                eval_gate10_prefix(ctx.workspace_root, "pages_silent_value_error")
-            }
-            "release_baseline_present" => {
-                eval_gate10_prefix(ctx.workspace_root, "release_baseline_")
-            }
-            "threat_model_present" => eval_threat_model(rule, ctx.workspace_root),
-            "require_file" => eval_require_file(rule, ctx.workspace_root),
-            "forbid_pattern" => eval_forbid_pattern(rule, ctx.workspace_root),
-            other => PolicyEvalResult::error(format!("unknown static_invariant check '{other}'")),
+        }
+
+        let mut findings = Vec::new();
+        if !forbids.is_empty() {
+            scan_forbid_patterns(rule, &canon_root, &files, &forbids, &mut findings);
+        }
+        if !requires.is_empty() {
+            scan_require_patterns(rule, &canon_root, &files, &requires, &mut findings);
+        }
+
+        if findings.is_empty() {
+            PolicyEvalResult::pass(format!("scanned {} file(s); 0 violations", files.len()))
+        } else {
+            PolicyEvalResult::fail(
+                format!(
+                    "{} pattern violation(s) across {} file(s)",
+                    findings.len(),
+                    files.len()
+                ),
+                findings,
+            )
         }
     }
 }
 
-fn eval_gate10_prefix(root: &Path, prefix: &str) -> PolicyEvalResult {
-    let mut violations = Vec::new();
-    gate_anti_regression_invariants(root, &mut violations);
-    let matched: Vec<String> = violations
-        .into_iter()
-        .filter(|v| v.rule.starts_with(prefix))
-        .map(|v| format!("{} [{}]: {}", v.subject, v.rule, v.detail))
-        .collect();
-    if matched.is_empty() {
-        PolicyEvalResult::pass(format!("invariant '{prefix}' satisfied"))
-    } else {
-        PolicyEvalResult::fail(
-            format!("{} violation(s) for invariant '{prefix}'", matched.len()),
-            matched,
-        )
-    }
-}
-
-fn eval_threat_model(rule: &PolicyRule, root: &Path) -> PolicyEvalResult {
-    let rel = param_str(rule, "path").unwrap_or("security/THREAT_MODEL.md");
-    let path = root.join(rel);
-    let Ok(text) = fs::read_to_string(&path) else {
-        return PolicyEvalResult::fail(
-            format!("missing threat model '{rel}'"),
-            vec![rel.to_owned()],
-        );
-    };
-    let missing: Vec<String> = rule
-        .threat_ids
-        .iter()
-        .filter(|tid| !text.contains(tid.as_str()))
-        .cloned()
-        .collect();
-    if missing.is_empty() {
-        PolicyEvalResult::pass(format!("threat model '{rel}' covers all mapped threat IDs"))
-    } else {
-        PolicyEvalResult::fail(
-            format!(
-                "threat model '{rel}' missing {} threat ID(s)",
-                missing.len()
-            ),
-            missing,
-        )
-    }
-}
-
-fn eval_require_file(rule: &PolicyRule, root: &Path) -> PolicyEvalResult {
-    let Some(rel) = param_str(rule, "path") else {
-        return PolicyEvalResult::error("require_file missing string param 'path'");
-    };
-    let path = root.join(rel);
-    let Ok(text) = fs::read_to_string(&path) else {
-        return PolicyEvalResult::fail(
-            format!("required file '{rel}' missing"),
-            vec![rel.to_owned()],
-        );
-    };
-    if let Some(needle) = param_str(rule, "contains")
-        && !text.contains(needle)
-    {
-        return PolicyEvalResult::fail(
-            format!("required file '{rel}' missing expected marker '{needle}'"),
-            vec![rel.to_owned()],
-        );
-    }
-    PolicyEvalResult::pass(format!("required file '{rel}' verified"))
-}
-
-fn eval_forbid_pattern(rule: &PolicyRule, root: &Path) -> PolicyEvalResult {
-    let Some(needle) = param_str(rule, "forbid") else {
-        return PolicyEvalResult::error("forbid_pattern missing string param 'forbid'");
-    };
+fn resolve_pattern_files(
+    rule: &PolicyRule,
+    workspace_root: &Path,
+    canon_root: &Path,
+) -> Result<(BTreeSet<PathBuf>, Vec<String>), String> {
     let rel_paths = param_str_list(rule, "paths");
+    if rel_paths.is_empty() {
+        let msg = format!(
+            "pattern rule '{}' missing required non-empty array param 'paths'",
+            rule.id
+        );
+        return Err(msg);
+    }
     let exts = param_str_list(rule, "extensions");
+    let excludes = param_str_list(rule, "exclude_paths");
+    let require_exists = param_bool(rule, "require_exists").unwrap_or(false);
+
+    let mut missing_paths = Vec::new();
     let mut files = BTreeSet::new();
     for rel in &rel_paths {
-        let p = root.join(rel);
-        collect_matching_files(&p, &exts, &mut files);
+        let raw = Path::new(rel);
+        if raw.is_absolute()
+            || raw
+                .components()
+                .any(|c| matches!(c, Component::ParentDir | Component::Prefix(_)))
+        {
+            let msg = format!("pattern rule '{}' rejected unsafe path '{rel}'", rule.id);
+            return Err(msg);
+        }
+        let full = workspace_root.join(raw);
+        if !full.exists() {
+            if require_exists {
+                missing_paths.push(format!("missing required path '{rel}'"));
+            }
+            continue;
+        }
+        let Ok(canon_entry) = fs::canonicalize(&full) else {
+            let msg = format!("pattern rule '{}' failed to canonicalize '{rel}'", rule.id);
+            return Err(msg);
+        };
+        if !canon_entry.starts_with(canon_root) {
+            let msg = format!("pattern rule '{}' rejected symlink escape '{rel}'", rule.id);
+            return Err(msg);
+        }
+        collect_matching_files(&canon_entry, canon_root, &exts, &excludes, &mut files);
     }
-    let mut hits = Vec::new();
+    Ok((files, missing_paths))
+}
+
+fn collect_needles(rule: &PolicyRule, single_key: &str, list_key: &str) -> Vec<String> {
+    let mut out = param_str_list(rule, list_key);
+    if let Some(single) = param_str(rule, single_key) {
+        out.push(single.to_owned());
+    }
+    out
+}
+
+fn read_bounded_file(file: &Path) -> Option<String> {
+    let meta = fs::metadata(file).ok()?;
+    if meta.len() > MAX_PATTERN_FILE_BYTES {
+        return None;
+    }
+    fs::read_to_string(file).ok()
+}
+
+fn scan_forbid_patterns(
+    rule: &PolicyRule,
+    root: &Path,
+    files: &BTreeSet<PathBuf>,
+    forbids: &[String],
+    findings: &mut Vec<String>,
+) {
+    let allow_lines = param_str_list(rule, "allow_lines_matching");
+    let ignore_comments = param_bool(rule, "ignore_comments").unwrap_or(false);
+    let word_boundary = param_bool(rule, "word_boundary").unwrap_or(false);
+    let require_guard = param_str(rule, "require_guard");
+
     for file in files {
-        let Ok(content) = fs::read_to_string(&file) else {
+        let Some(content) = read_bounded_file(file) else {
             continue;
         };
-        let label = file
-            .strip_prefix(root)
-            .unwrap_or(&file)
-            .to_string_lossy()
-            .replace('\\', "/");
-        for (idx, line) in content.lines().enumerate() {
-            if line.contains(needle) {
-                hits.push(format!("{label}:{}: forbidden pattern '{needle}'", idx + 1));
-            }
-        }
-    }
-    if hits.is_empty() {
-        PolicyEvalResult::pass(format!("no occurrences of forbidden pattern '{needle}'"))
-    } else {
-        PolicyEvalResult::fail(format!("{} forbidden pattern hit(s)", hits.len()), hits)
+        let label = rel_label(file, root);
+        scan_file_forbids(
+            &label,
+            &content,
+            forbids,
+            &allow_lines,
+            ignore_comments,
+            word_boundary,
+            require_guard,
+            findings,
+        );
     }
 }
 
-fn collect_matching_files(path: &Path, exts: &[String], out: &mut BTreeSet<PathBuf>) {
-    if path.is_file() {
+#[allow(clippy::too_many_arguments)]
+fn scan_file_forbids(
+    label: &str,
+    content: &str,
+    forbids: &[String],
+    allow_lines: &[String],
+    ignore_comments: bool,
+    word_boundary: bool,
+    require_guard: Option<&str>,
+    findings: &mut Vec<String>,
+) {
+    let mut guard_stack: Vec<bool> = Vec::new();
+    let mut in_block_comment = false;
+
+    for (idx, raw_line) in content.lines().enumerate() {
+        let trimmed = raw_line.trim();
+        if ignore_comments && update_block_comment(trimmed, &mut in_block_comment) {
+            continue;
+        }
+        if let Some(guard) = require_guard
+            && trimmed.starts_with('#')
+        {
+            update_guard_stack(trimmed, guard, &mut guard_stack);
+            continue;
+        }
+        if ignore_comments && (trimmed.starts_with("//") || trimmed.starts_with('#')) {
+            continue;
+        }
+        if allow_lines.iter().any(|ok| raw_line.contains(ok.as_str())) {
+            continue;
+        }
+        let code = if ignore_comments {
+            strip_inline_comment(raw_line)
+        } else {
+            raw_line
+        };
+        if require_guard.is_some() && guard_stack.iter().any(|&g| g) {
+            continue;
+        }
+        for needle in forbids {
+            if matches_needle(code, needle.as_str(), word_boundary) {
+                findings.push(format!("{label}:{}: forbidden '{needle}'", idx + 1));
+            }
+        }
+    }
+}
+
+fn matches_needle(haystack: &str, needle: &str, word_boundary: bool) -> bool {
+    if !word_boundary {
+        return haystack.contains(needle);
+    }
+    let bytes = haystack.as_bytes();
+    let mut start = 0;
+    while let Some(pos) = haystack[start..].find(needle) {
+        let abs = start + pos;
+        let prev_is_ident = abs > 0 && is_ident_byte(bytes[abs - 1]);
+        if !prev_is_ident {
+            return true;
+        }
+        start = abs + 1;
+    }
+    false
+}
+
+const fn is_ident_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_'
+}
+
+fn update_block_comment(trimmed: &str, in_block: &mut bool) -> bool {
+    if *in_block {
+        if trimmed.contains("*/") {
+            *in_block = false;
+        }
+        return true;
+    }
+    if trimmed.starts_with("/*") {
+        if !trimmed.contains("*/") {
+            *in_block = true;
+        }
+        return true;
+    }
+    false
+}
+
+fn strip_inline_comment(line: &str) -> &str {
+    let no_sl = line.split("//").next().unwrap_or(line);
+    no_sl.split("/*").next().unwrap_or(no_sl)
+}
+
+fn update_guard_stack(trimmed: &str, guard: &str, stack: &mut Vec<bool>) {
+    if trimmed.starts_with("#if") {
+        stack.push(trimmed.contains(guard));
+    } else if trimmed.starts_with("#elif") {
+        let _ = stack.pop();
+        stack.push(trimmed.contains(guard));
+    } else if trimmed.starts_with("#else") {
+        if let Some(last) = stack.last_mut() {
+            *last = false;
+        }
+    } else if trimmed.starts_with("#endif") {
+        let _ = stack.pop();
+    }
+}
+
+fn scan_require_patterns(
+    rule: &PolicyRule,
+    root: &Path,
+    files: &BTreeSet<PathBuf>,
+    requires: &[String],
+    findings: &mut Vec<String>,
+) {
+    let scope = param_str(rule, "require_scope").unwrap_or("each_file");
+    if files.is_empty() {
+        findings.push("no matching files found for required pattern check".to_owned());
+        return;
+    }
+    if scope == "any_file" {
+        let mut found = vec![false; requires.len()];
+        for file in files {
+            if let Some(content) = read_bounded_file(file) {
+                for (i, needle) in requires.iter().enumerate() {
+                    if !found[i] && content.contains(needle.as_str()) {
+                        found[i] = true;
+                    }
+                }
+            }
+        }
+        for (i, needle) in requires.iter().enumerate() {
+            if !found[i] {
+                findings.push(format!("required pattern '{needle}' not found in any file"));
+            }
+        }
+        return;
+    }
+    for file in files {
+        let Some(content) = read_bounded_file(file) else {
+            continue;
+        };
+        let label = rel_label(file, root);
+        for needle in requires {
+            if !content.contains(needle.as_str()) {
+                findings.push(format!("{label}: missing required pattern '{needle}'"));
+            }
+        }
+    }
+}
+
+fn rel_label(file: &Path, root: &Path) -> String {
+    file.strip_prefix(root)
+        .unwrap_or(file)
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
+fn collect_matching_files(
+    path: &Path,
+    canon_root: &Path,
+    exts: &[String],
+    excludes: &[String],
+    out: &mut BTreeSet<PathBuf>,
+) {
+    let Ok(canon) = fs::canonicalize(path) else {
+        return;
+    };
+    if !canon.starts_with(canon_root) {
+        return;
+    }
+    let label = rel_label(&canon, canon_root);
+    if excludes.iter().any(|ex| label.contains(ex.as_str())) {
+        return;
+    }
+    if canon.is_file() {
         if exts.is_empty()
-            || path
+            || canon
                 .extension()
                 .and_then(|e| e.to_str())
                 .is_some_and(|ext| exts.iter().any(|want| want == ext))
         {
-            out.insert(path.to_path_buf());
+            out.insert(canon);
         }
         return;
     }
-    let Ok(entries) = fs::read_dir(path) else {
+    let Ok(entries) = fs::read_dir(&canon) else {
         return;
     };
     for entry in entries.flatten() {
-        collect_matching_files(&entry.path(), exts, out);
+        collect_matching_files(&entry.path(), canon_root, exts, excludes, out);
     }
 }
 
 /// Built-in fail-closed evaluator for `evaluator = "external_plugin"` rules.
+///
+/// Disabled by default (`ctx.allow_external_plugins == false`); rejects shell
+/// interpreters, path-traversal commands, and strips sensitive env vars.
 #[derive(Debug, Default)]
 pub struct ExternalPluginEvaluator;
 
@@ -179,21 +406,32 @@ impl PolicyEvaluator for ExternalPluginEvaluator {
     }
 
     fn evaluate(&self, rule: &PolicyRule, ctx: &PolicyContext<'_>) -> PolicyEvalResult {
+        if !ctx.allow_external_plugins {
+            return PolicyEvalResult::error(format!(
+                "external_plugin rule '{}' blocked: pass --allow-plugins to opt in",
+                rule.id
+            ));
+        }
         let Some(cmd_name) = param_str(rule, "command") else {
             return PolicyEvalResult::error(format!(
                 "external_plugin rule '{}' missing string param 'command'",
                 rule.id
             ));
         };
+        if let Err(msg) = validate_plugin_command(cmd_name) {
+            return PolicyEvalResult::error(msg);
+        }
         let args = param_str_list(rule, "args");
         let timeout_ms = param_u64(rule, "timeout_ms").unwrap_or(5_000).max(1);
-        let mut child = match Command::new(cmd_name)
-            .args(&args)
+        let mut cmd = Command::new(cmd_name);
+        cmd.args(&args)
             .current_dir(ctx.workspace_root)
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-        {
+            .stderr(Stdio::piped());
+        for var in STRIPPED_PLUGIN_ENV_VARS {
+            cmd.env_remove(var);
+        }
+        let child = match cmd.spawn() {
             Ok(c) => c,
             Err(err) => {
                 return PolicyEvalResult::error(format!(
@@ -201,74 +439,72 @@ impl PolicyEvaluator for ExternalPluginEvaluator {
                 ));
             }
         };
-        let deadline = Instant::now() + Duration::from_millis(timeout_ms);
-        loop {
-            match child.try_wait() {
-                Ok(Some(status)) => {
-                    let output = child.wait_with_output().ok();
-                    let stdout = output
-                        .as_ref()
-                        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
-                        .unwrap_or_default();
-                    if status.success() {
-                        return parse_plugin_stdout(&stdout, cmd_name);
-                    }
-                    let stderr = output
-                        .as_ref()
-                        .map(|o| String::from_utf8_lossy(&o.stderr).trim().to_owned())
-                        .unwrap_or_default();
-                    return PolicyEvalResult::error(format!(
-                        "plugin '{cmd_name}' exited with status {status}: {stderr}"
-                    ));
-                }
-                Ok(None) if Instant::now() >= deadline => {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return PolicyEvalResult::error(format!(
-                        "plugin '{cmd_name}' timed out after {timeout_ms}ms"
-                    ));
-                }
-                Ok(None) => std::thread::sleep(Duration::from_millis(10)),
-                Err(err) => {
-                    let _ = child.kill();
-                    return PolicyEvalResult::error(format!(
-                        "failed waiting on plugin '{cmd_name}': {err}"
-                    ));
-                }
-            }
-        }
+        wait_plugin_child(child, cmd_name, timeout_ms)
     }
 }
 
-fn parse_plugin_stdout(stdout: &str, cmd_name: &str) -> PolicyEvalResult {
-    if let Ok(val) = serde_json::from_str::<serde_json::Value>(stdout)
-        && let Some(v) = val.get("verdict").and_then(serde_json::Value::as_str)
+fn validate_plugin_command(cmd_name: &str) -> Result<(), String> {
+    let trimmed = cmd_name.trim();
+    if trimmed.is_empty()
+        || trimmed.contains("..")
+        || trimmed.contains('/')
+        || trimmed.contains('\\')
     {
-        let summary = val
-            .get("summary")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or("plugin verdict")
-            .to_owned();
-        let findings = val
-            .get("findings")
-            .and_then(serde_json::Value::as_array)
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(serde_json::Value::as_str)
-                    .map(ToOwned::to_owned)
-                    .collect()
-            })
-            .unwrap_or_default();
-        return match v {
-            "pass" => PolicyEvalResult::pass(summary),
-            "warn" => PolicyEvalResult {
-                verdict: PolicyVerdict::Warn,
-                summary,
-                findings,
-            },
-            "fail" => PolicyEvalResult::fail(summary, findings),
-            _ => PolicyEvalResult::error(summary),
-        };
+        let msg =
+            format!("external_plugin command '{cmd_name}' rejected: path traversal forbidden");
+        return Err(msg);
     }
-    PolicyEvalResult::pass(format!("plugin '{cmd_name}' succeeded"))
+    let lower = trimmed.to_ascii_lowercase();
+    if FORBIDDEN_PLUGIN_SHELLS.contains(&lower.as_str()) {
+        let msg =
+            format!("external_plugin command '{cmd_name}' rejected: shell interpreters forbidden");
+        return Err(msg);
+    }
+    Ok(())
+}
+
+fn wait_plugin_child(
+    mut child: std::process::Child,
+    cmd_name: &str,
+    timeout_ms: u64,
+) -> PolicyEvalResult {
+    let deadline = Instant::now() + Duration::from_millis(timeout_ms);
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                let output = child.wait_with_output().ok();
+                let stdout = output
+                    .as_ref()
+                    .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+                    .unwrap_or_default();
+                if status.success() {
+                    if stdout.starts_with('{') {
+                        return parse_prpl_verdict_json(&stdout, cmd_name);
+                    }
+                    return PolicyEvalResult::pass(format!("plugin '{cmd_name}' succeeded"));
+                }
+                let stderr = output
+                    .as_ref()
+                    .map(|o| String::from_utf8_lossy(&o.stderr).trim().to_owned())
+                    .unwrap_or_default();
+                return PolicyEvalResult::error(format!(
+                    "plugin '{cmd_name}' exited with status {status}: {stderr}"
+                ));
+            }
+            Ok(None) if Instant::now() >= deadline => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return PolicyEvalResult::error(format!(
+                    "plugin '{cmd_name}' timed out after {timeout_ms}ms"
+                ));
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(10)),
+            Err(err) => {
+                let _ = child.kill();
+                return PolicyEvalResult::error(format!(
+                    "failed waiting on plugin '{cmd_name}': {err}"
+                ));
+            }
+        }
+    }
 }

@@ -14,6 +14,7 @@ mod schema;
 pub mod schema_v2;
 pub mod snapshot;
 mod vectors;
+pub mod views;
 pub mod wal_sync;
 
 pub use batch_writer::{
@@ -37,6 +38,9 @@ pub use schema_v2::{
     read_rev_seq, uuid_str_to_blob16, verify_v1_v2_parity,
 };
 pub use vectors::{CloneCluster, SupplyChainReport, TriageEntry, Type3CloneReport};
+pub use views::{
+    DEFAULT_HQL_MAX_ROWS, DEFAULT_HQL_MAX_STEPS, SQL_CREATE_POLICY_VIEWS, validate_readonly_hql,
+};
 pub use wal_sync::{WalCsrSync, WalSyncStats};
 
 use crate::graph::HyperGraph;
@@ -109,6 +113,7 @@ pub struct GraphStats {
 pub struct SqliteHyperGraph {
     pub(super) conn: Connection,
     config: SqliteStorageConfig,
+    db_path: Option<std::path::PathBuf>,
 }
 
 impl SqliteHyperGraph {
@@ -136,6 +141,7 @@ impl SqliteHyperGraph {
             &mut store.conn,
             &migrations::MigrationRegistry::default_registry(),
         )?;
+        views::ensure_policy_views(&store.conn).map_err(sqlite_to_io)?;
         Ok(store)
     }
 
@@ -143,7 +149,47 @@ impl SqliteHyperGraph {
         let conn = Connection::open(db_path)?;
         conn.busy_timeout(std::time::Duration::from_millis(SQLITE_BUSY_TIMEOUT_MS))?;
         schema::apply_optimal_pragmas(&conn, &config)?;
-        Ok(Self { conn, config })
+        Ok(Self {
+            conn,
+            config,
+            db_path: Some(db_path.to_path_buf()),
+        })
+    }
+
+    /// Open an isolated in-memory hypergraph with full schema and read-only policy views.
+    pub fn open_in_memory() -> io::Result<Self> {
+        let config = SqliteStorageConfig::default();
+        let conn = Connection::open_in_memory().map_err(sqlite_to_io)?;
+        let mut store = Self {
+            conn,
+            config,
+            db_path: None,
+        };
+        migrations::run_migrations(
+            &mut store.conn,
+            &migrations::MigrationRegistry::default_registry(),
+        )?;
+        views::ensure_policy_views(&store.conn).map_err(sqlite_to_io)?;
+        Ok(store)
+    }
+
+    /// Ensure all 12 read-only hypergraph policy views (`v_*`) exist on this store.
+    pub fn ensure_policy_views(&self) -> rusqlite::Result<()> {
+        views::ensure_policy_views(&self.conn)
+    }
+
+    /// Execute a read-only HQL (`SELECT`/`WITH`) policy query with row cap and step budget.
+    pub fn execute_readonly_hql(
+        &self,
+        sql: &str,
+        max_rows: usize,
+        max_steps: i32,
+    ) -> Result<Vec<BTreeMap<String, serde_json::Value>>, String> {
+        if let Some(path) = &self.db_path {
+            views::execute_readonly_hql_on_file(path, sql, max_rows, max_steps)
+        } else {
+            views::execute_readonly_hql_on_conn(&self.conn, sql, max_rows)
+        }
     }
 
     /// Access the active [`SqliteStorageConfig`] for this store.

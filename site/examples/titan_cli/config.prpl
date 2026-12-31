@@ -26,7 +26,7 @@ let KNOWN_KEYS: text[] = [
     `disable_plugins`, `allow_cmds`, `deny_cmds`, `lsp`, `hooks`, `plugins`,
 ]
 
-export fn default_config(): Config {
+fn default_config(): Config {
     return {
         url: `http://127.0.0.1:11434/v1/chat/completions`,
         model: `qwen3-coder`,
@@ -48,7 +48,7 @@ export fn default_config(): Config {
 }
 
 /// Parse a floating-point number from text with fallback.
-export fn parse_float(raw: text, fallback: float): float {
+fn parse_float(raw: text, fallback: float): float {
     let t = raw.trim()
     if t == `` { return fallback }
     let v = json.decode(t) or return fallback
@@ -115,6 +115,12 @@ fn strip_toml_comment(line: text): text {
     return line.trim()
 }
 
+fn set_toml_entry(root: record, section: text, k: text, v: any): record {
+    if section == `` { return map.set(root, k, v) }
+    let sub = map.get(root, section) or {}
+    return map.set(root, section, map.set(sub, k, v))
+}
+
 /// Pure-PRPL TOML parser supporting flat keys, `[section]` tables, strings, numbers, bools, and arrays.
 export fn parse_toml_text(raw: text): ParsedLayer {
     let mut root: record = {}
@@ -129,14 +135,8 @@ export fn parse_toml_text(raw: text): ParsedLayer {
         }
         let eq = line.split(`=`)
         if len(eq) < 2 { return { ok: false, rec: {}, err: `invalid TOML line: {line}` } }
-        let k = eq[0].trim()
         let v = parse_toml_val(eq[1..len(eq)].join(`=`))
-        if section == `` {
-            root = map.set(root, k, v)
-        } else {
-            let sub = map.get(root, section) or {}
-            root = map.set(root, section, map.set(sub, k, v))
-        }
+        root = set_toml_entry(root, section, eq[0].trim(), v)
     }
     return { ok: true, rec: root, err: `` }
 }
@@ -162,7 +162,7 @@ fn set_prov(prov: Provenance[], key: text, val: text, layer: text): Provenance[]
     return found? updated: updated.push({ key: key, value: red, layer: layer })
 }
 
-fn apply_text_fields(cfg: Config, rec: any, layer: text, prov: Provenance[]): record {
+fn apply_conn_text_fields(cfg: Config, rec: any, layer: text, prov: Provenance[]): record {
     let mut c = cfg
     let mut p = prov
     let u = map.get(rec, `url`)
@@ -185,6 +185,13 @@ fn apply_text_fields(cfg: Config, rec: any, layer: text, prov: Provenance[]): re
         c.api_key = `{ak}`
         p = set_prov(p, `api_key`, c.api_key, layer)
     }
+    return { cfg: c, prov: p }
+}
+
+fn apply_text_fields(cfg: Config, rec: any, layer: text, prov: Provenance[]): record {
+    let s1 = apply_conn_text_fields(cfg, rec, layer, prov)
+    let mut c = s1.cfg
+    let mut p = s1.prov
     let md = map.get(rec, `mode`)
     if md != null {
         c.mode = `{md}`
@@ -203,29 +210,9 @@ fn apply_text_fields(cfg: Config, rec: any, layer: text, prov: Provenance[]): re
     return { cfg: c, prov: p }
 }
 
-fn apply_num_fields(cfg: Config, rec: any, layer: text, prov: Provenance[]): record {
+fn apply_bool_fields(cfg: Config, rec: any, layer: text, prov: Provenance[]): record {
     let mut c = cfg
     let mut p = prov
-    let mt = map.get(rec, `max_turns`)
-    if mt != null {
-        c.max_turns = int(`{mt}`) or c.max_turns
-        p = set_prov(p, `max_turns`, `{c.max_turns}`, layer)
-    }
-    let mb = map.get(rec, `max_budget_usd`)
-    if mb != null {
-        c.max_budget_usd = parse_float(`{mb}`, c.max_budget_usd)
-        p = set_prov(p, `max_budget_usd`, `{c.max_budget_usd}`, layer)
-    }
-    let cw = map.get(rec, `context_window`)
-    if cw != null {
-        c.context_window = int(`{cw}`) or c.context_window
-        p = set_prov(p, `context_window`, `{c.context_window}`, layer)
-    }
-    let ac = map.get(rec, `auto_compact_pct`)
-    if ac != null {
-        c.auto_compact_pct = int(`{ac}`) or c.auto_compact_pct
-        p = set_prov(p, `auto_compact_pct`, `{c.auto_compact_pct}`, layer)
-    }
     let sm = map.get(rec, `safe_mode`)
     if sm != null {
         c.safe_mode = `{sm}` == `true`
@@ -242,6 +229,38 @@ fn apply_num_fields(cfg: Config, rec: any, layer: text, prov: Provenance[]): rec
         p = set_prov(p, `verify_on_edit`, `{c.verify_on_edit}`, layer)
     }
     return { cfg: c, prov: p }
+}
+
+fn apply_context_fields(cfg: Config, rec: any, layer: text, prov: Provenance[]): record {
+    let mut c = cfg
+    let mut p = prov
+    let cw = map.get(rec, `context_window`)
+    if cw != null {
+        c.context_window = int(`{cw}`) or c.context_window
+        p = set_prov(p, `context_window`, `{c.context_window}`, layer)
+    }
+    let ac = map.get(rec, `auto_compact_pct`)
+    if ac != null {
+        c.auto_compact_pct = int(`{ac}`) or c.auto_compact_pct
+        p = set_prov(p, `auto_compact_pct`, `{c.auto_compact_pct}`, layer)
+    }
+    return apply_bool_fields(c, rec, layer, p)
+}
+
+fn apply_num_fields(cfg: Config, rec: any, layer: text, prov: Provenance[]): record {
+    let mut c = cfg
+    let mut p = prov
+    let mt = map.get(rec, `max_turns`)
+    if mt != null {
+        c.max_turns = int(`{mt}`) or c.max_turns
+        p = set_prov(p, `max_turns`, `{c.max_turns}`, layer)
+    }
+    let mb = map.get(rec, `max_budget_usd`)
+    if mb != null {
+        c.max_budget_usd = parse_float(`{mb}`, c.max_budget_usd)
+        p = set_prov(p, `max_budget_usd`, `{c.max_budget_usd}`, layer)
+    }
+    return apply_context_fields(c, rec, layer, p)
 }
 
 fn set_if_env(rec: record, key: text, env_name: text): record {
@@ -285,7 +304,7 @@ fn initial_provenance(d: Config): Provenance[] {
 }
 
 /// Merge 5 layers: user < project < project-local < env < cli.
-export fn load_config_layers(user_path: text, project_path: text, local_path: text, env_overrides: record, cli_overrides: record): ConfigResult {
+fn load_config_layers(user_path: text, project_path: text, local_path: text, env_overrides: record, cli_overrides: record): ConfigResult {
     let mut cfg = default_config()
     let mut prov = initial_provenance(cfg)
     let mut errs: text[] = []
@@ -333,7 +352,7 @@ export type CliOpts = {
     headless: bool,
 }
 
-export fn default_cli_opts(): CliOpts {
+fn default_cli_opts(): CliOpts {
     return {
         folder: `.`, prompt: ``, output_format: `text`, resume_id: ``,
         max_turns: 0, max_budget_usd: -1.0, mode: ``, model: ``,
@@ -354,31 +373,28 @@ fn parse_value_flag(o: CliOpts, a: text, next: text): record {
     return { opts: o, step: 0 }
 }
 
+fn parse_flag_step(o: CliOpts, a: text, next: text): record {
+    let vf = parse_value_flag(o, a, next)
+    if vf.step > 0 { return vf }
+    if a == `--resume` {
+        let has_id = next != `` && !next.starts_with(`-`)
+        return { opts: { ...o, resume_id: has_id? next: `latest` }, step: has_id? 2: 1 }
+    }
+    if a == `--safe-mode` { return { opts: { ...o, safe_mode: true }, step: 1 } }
+    if a == `--disable-plugins` { return { opts: { ...o, disable_plugins: true }, step: 1 } }
+    let folder = !a.starts_with(`-`)? a: o.folder
+    return { opts: { ...o, folder: folder }, step: 1 }
+}
+
 /// Parse CLI flags for both interactive and headless CI invocations.
 export fn parse_cli_args(args: text[]): CliOpts {
     let mut o = default_cli_opts()
     let mut i = 0
     for i < len(args) {
-        let a = args[i]
         let next = i + 1 < len(args)? args[i + 1]: ``
-        let vf = parse_value_flag(o, a, next)
-        if vf.step > 0 {
-            o = vf.opts
-            i += vf.step
-        } else if a == `--resume` {
-            let has_id = next != `` && !next.starts_with(`-`)
-            o.resume_id = has_id? next: `latest`
-            i += has_id? 2: 1
-        } else if a == `--safe-mode` {
-            o.safe_mode = true
-            i += 1
-        } else if a == `--disable-plugins` {
-            o.disable_plugins = true
-            i += 1
-        } else {
-            if !a.starts_with(`-`) { o.folder = a }
-            i += 1
-        }
+        let step_res = parse_flag_step(o, args[i], next)
+        o = step_res.opts
+        i += step_res.step
     }
     return o
 }

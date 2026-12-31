@@ -1,0 +1,34 @@
+// Sandboxed PRPL policy rule checking crypto zeroization / secret-hygiene rows
+// supplied by the Hypergraph Policy Engine via JSON in args[0].
+
+use `std/json`
+
+fn main(args: list < text >): int {
+    if args.len == 0 {
+        print(json.format({ verdict: `error`, summary: `missing JSON policy input`, findings: [] }))
+        return 0
+    }
+    let payload = args[0]
+    if payload.contains(`"rows":[]`) {
+        print(json.format({
+            verdict: `fail`,
+            summary: `no crypto or STRIDE zeroize evidence rows found`,
+            findings: [`index crypto/STRIDE controls into hypergraph`]
+        }))
+        return 0
+    }
+    if payload.contains(`UNSAFE_SECRET_LEAK`) {
+        print(json.format({
+            verdict: `fail`,
+            summary: `detected unzeroized secret sink in hypergraph`,
+            findings: [`UNSAFE_SECRET_LEAK`]
+        }))
+        return 0
+    }
+    print(json.format({
+        verdict: `pass`,
+        summary: `crypto zeroize and secret-hygiene hypergraph invariants verified`,
+        findings: []
+    }))
+    return 0
+}

@@ -1,10 +1,12 @@
-//! Core `PolicyEvaluator` trait, `GraphQueryEvaluator`, and `MetricRatchetEvaluator`.
+//! Core `PolicyEvaluator` trait, `PolicyContext`, and fail-closed `MetricRatchetEvaluator`.
 
-use super::schema::{EvaluatorKind, PolicyRule, PolicyVerdict};
+use super::evaluator_prpl::PrplPolicyRunner;
+use super::schema::{EvaluatorKind, PolicyRule, PolicyStage, PolicyVerdict};
 use crate::SqliteHyperGraph;
+use crate::sqlite_store::DEFAULT_HQL_MAX_STEPS;
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 /// Evaluation context passed to every `PolicyEvaluator`.
 pub struct PolicyContext<'a> {
@@ -14,12 +16,18 @@ pub struct PolicyContext<'a> {
     pub store: Option<&'a SqliteHyperGraph>,
     /// Optional target language filter (e.g. `Some("rust")`).
     pub language_filter: Option<&'a str>,
+    /// Optional execution stage filter (`All`, `Commit`, `Release`).
+    pub stage_filter: Option<PolicyStage>,
     /// Optional baseline JSON path override (defaults to `security/release_baseline.json`).
     pub baseline_file: Option<PathBuf>,
     /// Forces `tolerance_bps = 0` for all `metric_ratchet` rules.
     pub strict_ratchet: bool,
     /// Optional live metric overrides for `metric_ratchet` evaluation.
     pub metrics_override: BTreeMap<String, u64>,
+    /// Optional sandboxed PRPL VM runner for `evaluator = "prpl"` rules.
+    pub prpl_runner: Option<&'a dyn PrplPolicyRunner>,
+    /// Explicit opt-in required to execute `evaluator = "external_plugin"` commands (default `false`).
+    pub allow_external_plugins: bool,
 }
 
 impl<'a> PolicyContext<'a> {
@@ -30,11 +38,52 @@ impl<'a> PolicyContext<'a> {
             workspace_root,
             store: None,
             language_filter: None,
+            stage_filter: None,
             baseline_file: None,
             strict_ratchet: false,
             metrics_override: BTreeMap::new(),
+            prpl_runner: None,
+            allow_external_plugins: false,
         }
     }
+}
+
+/// Canonicalize and jail a relative path strictly inside `root`.
+///
+/// Rejects absolute paths, `..` traversal components, and symlinks escaping `root`.
+pub(super) fn jail_path_in_dir(root: &Path, rel: &str, label: &str) -> Result<PathBuf, String> {
+    let raw = Path::new(rel);
+    if raw.is_absolute()
+        || raw
+            .components()
+            .any(|c| matches!(c, Component::ParentDir | Component::Prefix(_)))
+    {
+        let msg = format!("{label} path '{rel}' rejected: traversal or absolute path forbidden");
+        return Err(msg);
+    }
+    let canon_root = match fs::canonicalize(root) {
+        Ok(p) => p,
+        Err(e) => {
+            let msg = format!("failed to canonicalize root '{}': {e}", root.display());
+            return Err(msg);
+        }
+    };
+    let joined = root.join(raw);
+    let canon_target = match fs::canonicalize(&joined) {
+        Ok(p) => p,
+        Err(e) => {
+            let msg = format!("missing or unreadable {label} '{}': {e}", joined.display());
+            return Err(msg);
+        }
+    };
+    if !canon_target.starts_with(&canon_root) {
+        let msg = format!(
+            "{label} path '{rel}' escapes allowed root '{}'",
+            canon_root.display()
+        );
+        return Err(msg);
+    }
+    Ok(canon_target)
 }
 
 /// Output produced by evaluating one `PolicyRule`.
@@ -56,6 +105,16 @@ impl PolicyEvalResult {
             verdict: PolicyVerdict::Pass,
             summary: summary.into(),
             findings: Vec::new(),
+        }
+    }
+
+    /// Convenience constructor for a warning result.
+    #[must_use]
+    pub fn warn(summary: impl Into<String>, findings: Vec<String>) -> Self {
+        Self {
+            verdict: PolicyVerdict::Warn,
+            summary: summary.into(),
+            findings,
         }
     }
 
@@ -115,140 +174,10 @@ pub fn ratchet_lo_verdict(base: u64, cur: u64, tol_bps: u64) -> PolicyVerdict {
     }
 }
 
-/// Built-in evaluator for `evaluator = "graph_query"` rules.
-#[derive(Debug, Default)]
-pub struct GraphQueryEvaluator;
-
-impl PolicyEvaluator for GraphQueryEvaluator {
-    fn kind(&self) -> EvaluatorKind {
-        EvaluatorKind::GraphQuery
-    }
-
-    fn evaluate(&self, rule: &PolicyRule, ctx: &PolicyContext<'_>) -> PolicyEvalResult {
-        let Some(query) = param_str(rule, "query") else {
-            return PolicyEvalResult::error(format!(
-                "rule '{}' missing required string param 'query'",
-                rule.id
-            ));
-        };
-        match query {
-            "unchecked_c11_sink_reachability" => eval_c11_sinks(rule, ctx),
-            "stride_controls_present" => eval_stride_controls(rule, ctx),
-            "formal_artifacts_present" => eval_formal_artifacts(rule, ctx),
-            "type2_clone_budget" => eval_clone_budget(rule, ctx),
-            other => PolicyEvalResult::error(format!("unknown graph_query '{other}'")),
-        }
-    }
-}
-
-fn eval_c11_sinks(rule: &PolicyRule, ctx: &PolicyContext<'_>) -> PolicyEvalResult {
-    let max_findings = param_u64(rule, "max_findings").unwrap_or(0);
-    if let Some(store) = ctx.store {
-        return match store.query_supply_chain() {
-            Ok(report) => {
-                let count = report.c11_sink_edges as u64;
-                if count <= max_findings {
-                    PolicyEvalResult::pass(format!(
-                        "c11_sink_edges={count} within budget {max_findings}"
-                    ))
-                } else {
-                    let findings = report
-                        .top_c11_files
-                        .into_iter()
-                        .map(|(f, n)| format!("{f}: {n} sink edges"))
-                        .collect();
-                    PolicyEvalResult::fail(
-                        format!("c11_sink_edges={count} exceeds max_findings={max_findings}"),
-                        findings,
-                    )
-                }
-            }
-            Err(err) => {
-                PolicyEvalResult::error(format!("hypergraph supply-chain query failed: {err}"))
-            }
-        };
-    }
-    PolicyEvalResult::pass("hypergraph store not mounted; deferred to indexed gate run")
-}
-
-fn eval_stride_controls(rule: &PolicyRule, ctx: &PolicyContext<'_>) -> PolicyEvalResult {
-    let min_controls = param_u64(rule, "min_controls").unwrap_or(1);
-    if let Some(store) = ctx.store {
-        return match store.stats() {
-            Ok(stats) if stats.stride_controls >= min_controls => PolicyEvalResult::pass(format!(
-                "stride_controls={} >= {min_controls}",
-                stats.stride_controls
-            )),
-            Ok(stats) => PolicyEvalResult::fail(
-                format!("stride_controls={} < {min_controls}", stats.stride_controls),
-                vec!["index STRIDE controls into hypergraph".to_owned()],
-            ),
-            Err(err) => PolicyEvalResult::error(format!("hypergraph stats failed: {err}")),
-        };
-    }
-    let tm = ctx.workspace_root.join("security/THREAT_MODEL.md");
-    if tm.is_file() {
-        PolicyEvalResult::pass("security/THREAT_MODEL.md present")
-    } else {
-        PolicyEvalResult::fail(
-            "missing security/THREAT_MODEL.md",
-            vec![tm.display().to_string()],
-        )
-    }
-}
-
-fn eval_formal_artifacts(rule: &PolicyRule, ctx: &PolicyContext<'_>) -> PolicyEvalResult {
-    let min_artifacts = param_u64(rule, "min_artifacts").unwrap_or(1);
-    if let Some(store) = ctx.store {
-        return match store.stats() {
-            Ok(stats) if stats.formal_artifacts >= min_artifacts => {
-                PolicyEvalResult::pass(format!(
-                    "formal_artifacts={} >= {min_artifacts}",
-                    stats.formal_artifacts
-                ))
-            }
-            Ok(stats) => PolicyEvalResult::fail(
-                format!(
-                    "formal_artifacts={} < {min_artifacts}",
-                    stats.formal_artifacts
-                ),
-                vec!["index formal proofs into hypergraph".to_owned()],
-            ),
-            Err(err) => PolicyEvalResult::error(format!("hypergraph stats failed: {err}")),
-        };
-    }
-    let formal_dir = ctx.workspace_root.join("formal");
-    if formal_dir.is_dir() {
-        PolicyEvalResult::pass("formal/ directory present")
-    } else {
-        PolicyEvalResult::fail(
-            "missing formal/ directory",
-            vec![formal_dir.display().to_string()],
-        )
-    }
-}
-
-fn eval_clone_budget(rule: &PolicyRule, ctx: &PolicyContext<'_>) -> PolicyEvalResult {
-    let max_findings = param_u64(rule, "max_findings").unwrap_or(25);
-    let Some(store) = ctx.store else {
-        return PolicyEvalResult::pass("hypergraph store not mounted; clone budget skipped");
-    };
-    let limit = usize::try_from(max_findings)
-        .unwrap_or(usize::MAX)
-        .saturating_add(1);
-    match store.query_type2_clones(limit) {
-        Ok(clones) if (clones.len() as u64) <= max_findings => {
-            PolicyEvalResult::pass(format!("type2_clones={} <= {max_findings}", clones.len()))
-        }
-        Ok(clones) => PolicyEvalResult::fail(
-            format!("type2_clones={} exceeds {max_findings}", clones.len()),
-            clones.into_iter().map(|c| c.signature).collect(),
-        ),
-        Err(err) => PolicyEvalResult::error(format!("type2 clone query failed: {err}")),
-    }
-}
-
-/// Built-in evaluator for `evaluator = "metric_ratchet"` rules.
+/// Generic fail-closed evaluator for `evaluator = "metric_ratchet"` rules.
+///
+/// Reads LIVE current values from `ctx.metrics_override`, `receipt_file` + `json_pointer`,
+/// or a live `hql` scalar query. Never falls back to comparing `base` against itself.
 #[derive(Debug, Default)]
 pub struct MetricRatchetEvaluator;
 
@@ -264,11 +193,15 @@ impl PolicyEvaluator for MetricRatchetEvaluator {
                 rule.id
             ));
         };
-        let baseline_path = ctx
-            .baseline_file
-            .clone()
-            .unwrap_or_else(|| ctx.workspace_root.join("security/release_baseline.json"));
+        let baseline_path = match resolve_baseline_path(ctx) {
+            Ok(p) => p,
+            Err(msg) => return PolicyEvalResult::error(msg),
+        };
         let base = match read_baseline_metric(&baseline_path, metric_key) {
+            Ok(v) => v,
+            Err(msg) => return PolicyEvalResult::error(msg),
+        };
+        let cur = match resolve_live_metric(rule, ctx, metric_key) {
             Ok(v) => v,
             Err(msg) => return PolicyEvalResult::error(msg),
         };
@@ -277,23 +210,6 @@ impl PolicyEvaluator for MetricRatchetEvaluator {
             0
         } else {
             param_u64(rule, "tolerance_bps").unwrap_or(0)
-        };
-        let require_live = rule
-            .params
-            .get("require_live_metric")
-            .and_then(toml::Value::as_bool)
-            .unwrap_or(false);
-        let cur = if let Some(&v) = ctx.metrics_override.get(metric_key) {
-            v
-        } else if let Some(v) = param_u64(rule, "current") {
-            v
-        } else if require_live {
-            return PolicyEvalResult::error(format!(
-                "live metric '{metric_key}' missing for ratchet rule '{}'",
-                rule.id
-            ));
-        } else {
-            base
         };
         let verdict = match direction {
             "higher_is_better" => ratchet_hi_verdict(base, cur, tol_bps),
@@ -315,18 +231,184 @@ impl PolicyEvaluator for MetricRatchetEvaluator {
     }
 }
 
-fn read_baseline_metric(path: &Path, metric_key: &str) -> Result<u64, String> {
-    let raw = match fs::read_to_string(path) {
+fn resolve_live_metric(
+    rule: &PolicyRule,
+    ctx: &PolicyContext<'_>,
+    metric_key: &str,
+) -> Result<u64, String> {
+    if let Some(&v) = ctx.metrics_override.get(metric_key) {
+        return Ok(v);
+    }
+    if let Some(rel) = param_str(rule, "receipt_file") {
+        return read_receipt_metric(rule, ctx.workspace_root, rel, metric_key);
+    }
+    if let Some(sql) = param_str(rule, "hql") {
+        return read_hql_scalar_metric(ctx, sql, metric_key);
+    }
+    let msg = format!(
+        "metric_ratchet rule '{}' has no live metric source (provide metrics_override, receipt_file+json_pointer, or hql)",
+        rule.id
+    );
+    Err(msg)
+}
+
+fn resolve_baseline_path(ctx: &PolicyContext<'_>) -> Result<PathBuf, String> {
+    let Some(explicit) = &ctx.baseline_file else {
+        return jail_path_in_dir(
+            ctx.workspace_root,
+            "security/release_baseline.json",
+            "baseline_file",
+        );
+    };
+    let rel_str = explicit.to_string_lossy();
+    if !explicit.is_absolute() {
+        return jail_path_in_dir(ctx.workspace_root, &rel_str, "baseline_file");
+    }
+    let canon_root = match fs::canonicalize(ctx.workspace_root) {
+        Ok(p) => p,
+        Err(e) => {
+            let msg = format!("failed to canonicalize workspace_root: {e}");
+            return Err(msg);
+        }
+    };
+    let canon_target = match fs::canonicalize(explicit) {
+        Ok(p) => p,
+        Err(e) => {
+            let msg = format!("missing baseline file '{}': {e}", explicit.display());
+            return Err(msg);
+        }
+    };
+    if !canon_target.starts_with(&canon_root) {
+        let msg = format!(
+            "baseline_file '{}' escapes workspace root '{}'",
+            explicit.display(),
+            canon_root.display()
+        );
+        return Err(msg);
+    }
+    Ok(canon_target)
+}
+
+fn read_receipt_metric(
+    rule: &PolicyRule,
+    workspace_root: &Path,
+    rel: &str,
+    metric_key: &str,
+) -> Result<u64, String> {
+    let path = jail_path_in_dir(workspace_root, rel, "receipt_file")?;
+    let raw = match fs::read_to_string(&path) {
         Ok(s) => s,
-        Err(err) => {
-            let msg = format!("missing baseline file '{}': {err}", path.display());
+        Err(e) => {
+            let msg = format!("missing receipt file '{}': {e}", path.display());
             return Err(msg);
         }
     };
     let doc: serde_json::Value = match serde_json::from_str(&raw) {
         Ok(v) => v,
-        Err(err) => {
-            let msg = format!("invalid baseline JSON '{}': {err}", path.display());
+        Err(e) => {
+            let msg = format!("invalid receipt JSON '{}': {e}", path.display());
+            return Err(msg);
+        }
+    };
+    let Some(pointer) = param_str(rule, "json_pointer") else {
+        let msg = format!(
+            "metric_ratchet rule '{}' with receipt_file requires json_pointer",
+            rule.id
+        );
+        return Err(msg);
+    };
+    let Some(target) = doc.pointer(pointer) else {
+        let msg = format!("receipt '{}' missing pointer '{pointer}'", path.display());
+        return Err(msg);
+    };
+    if let Some(arr) = target.as_array() {
+        return aggregate_json_array(rule, arr, metric_key);
+    }
+    json_number_to_u64(target, metric_key)
+}
+
+fn aggregate_json_array(
+    rule: &PolicyRule,
+    arr: &[serde_json::Value],
+    metric_key: &str,
+) -> Result<u64, String> {
+    let filter_field = param_str(rule, "filter_field");
+    let filter_equals = param_str(rule, "filter_equals");
+    let value_pointer = param_str(rule, "value_pointer");
+    let mut vals = Vec::new();
+    for item in arr {
+        if let (Some(field), Some(want)) = (filter_field, filter_equals)
+            && item.get(field).and_then(serde_json::Value::as_str) != Some(want)
+        {
+            continue;
+        }
+        let leaf = match value_pointer {
+            Some(ptr) => item.pointer(ptr),
+            None => Some(item),
+        };
+        if let Some(v) = leaf {
+            vals.push(json_number_to_u64(v, metric_key)?);
+        }
+    }
+    if vals.is_empty() {
+        let msg = format!("receipt array for '{metric_key}' matched 0 numeric values");
+        return Err(msg);
+    }
+    let agg = param_str(rule, "aggregate").unwrap_or("median");
+    compute_aggregate(&mut vals, agg)
+}
+
+fn compute_aggregate(vals: &mut [u64], agg: &str) -> Result<u64, String> {
+    vals.sort_unstable();
+    match agg {
+        "min" | "first" => Ok(vals[0]),
+        "max" => Ok(vals[vals.len() - 1]),
+        "median" => Ok(vals[vals.len() / 2]),
+        "mean" => {
+            let sum: u128 = vals.iter().map(|&v| u128::from(v)).sum();
+            let avg = sum / (vals.len() as u128);
+            Ok(u64::try_from(avg).unwrap_or(u64::MAX))
+        }
+        other => {
+            let msg = format!("unsupported receipt aggregate '{other}'");
+            Err(msg)
+        }
+    }
+}
+
+fn read_hql_scalar_metric(
+    ctx: &PolicyContext<'_>,
+    sql: &str,
+    metric_key: &str,
+) -> Result<u64, String> {
+    let Some(store) = ctx.store else {
+        let msg = "metric_ratchet HQL source requires a mounted hypergraph store".to_owned();
+        return Err(msg);
+    };
+    let rows = store.execute_readonly_hql(sql, 1, DEFAULT_HQL_MAX_STEPS)?;
+    let Some(first_row) = rows.first() else {
+        let msg = format!("metric_ratchet HQL query for '{metric_key}' returned 0 rows");
+        return Err(msg);
+    };
+    let Some(first_val) = first_row.values().next() else {
+        let msg = format!("metric_ratchet HQL query for '{metric_key}' returned 0 columns");
+        return Err(msg);
+    };
+    json_number_to_u64(first_val, metric_key)
+}
+
+fn read_baseline_metric(path: &Path, metric_key: &str) -> Result<u64, String> {
+    let raw = match fs::read_to_string(path) {
+        Ok(s) => s,
+        Err(e) => {
+            let msg = format!("missing baseline file '{}': {e}", path.display());
+            return Err(msg);
+        }
+    };
+    let doc: serde_json::Value = match serde_json::from_str(&raw) {
+        Ok(v) => v,
+        Err(e) => {
+            let msg = format!("invalid baseline JSON '{}': {e}", path.display());
             return Err(msg);
         }
     };
@@ -337,7 +419,7 @@ fn read_baseline_metric(path: &Path, metric_key: &str) -> Result<u64, String> {
     json_number_to_u64(metric_val, metric_key)
 }
 
-fn json_number_to_u64(val: &serde_json::Value, key: &str) -> Result<u64, String> {
+pub(super) fn json_number_to_u64(val: &serde_json::Value, key: &str) -> Result<u64, String> {
     if let Some(u) = val.as_u64() {
         return Ok(u);
     }
@@ -348,7 +430,7 @@ fn json_number_to_u64(val: &serde_json::Value, key: &str) -> Result<u64, String>
     {
         return Ok(parsed);
     }
-    let msg = format!("baseline metric '{key}' is not a valid non-negative number");
+    let msg = format!("metric '{key}' is not a valid non-negative number");
     Err(msg)
 }
 
@@ -361,6 +443,10 @@ pub(super) fn param_u64(rule: &PolicyRule, key: &str) -> Option<u64> {
         .get(key)
         .and_then(toml::Value::as_integer)
         .and_then(|v| u64::try_from(v).ok())
+}
+
+pub(super) fn param_bool(rule: &PolicyRule, key: &str) -> Option<bool> {
+    rule.params.get(key).and_then(toml::Value::as_bool)
 }
 
 pub(super) fn param_str_list(rule: &PolicyRule, key: &str) -> Vec<String> {

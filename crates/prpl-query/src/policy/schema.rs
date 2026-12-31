@@ -67,6 +67,49 @@ impl FromStr for PolicyMode {
     }
 }
 
+/// Execution stage filter (`all`, `commit`, `release`).
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum PolicyStage {
+    /// Runs in both commit-time gates and full release checks (default).
+    #[default]
+    All,
+    /// Runs during commit-time checks and full checks.
+    Commit,
+    /// Runs during release checks and full `prpl graph policy check`.
+    Release,
+}
+
+impl PolicyStage {
+    /// Canonical lowercase representation.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::Commit => "commit",
+            Self::Release => "release",
+        }
+    }
+}
+
+impl FromStr for PolicyStage {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "all" => Ok(Self::All),
+            "commit" => Ok(Self::Commit),
+            "release" => Ok(Self::Release),
+            other => {
+                let msg = format!("invalid policy stage '{other}' (expected all, commit, release)");
+                Err(msg)
+            }
+        }
+    }
+}
+
 /// Evaluator verdict domain: `Pass(0)`, `Warn(1)`, `Fail(2)`, `Error(3)`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -118,16 +161,18 @@ impl PolicyDecision {
     }
 }
 
-/// Supported pluggable policy evaluator kinds.
+/// Supported generic pluggable policy evaluator kinds (zero hardcoded domain rules).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EvaluatorKind {
-    /// Named/parameterized `SQLite` hypergraph query.
-    GraphQuery,
-    /// Exact integer basis-point monotonic baseline ratchet.
+    /// Arbitrary read-only SQL/CTE query (`SELECT`/`WITH`) over hypergraph views (`v_*`).
+    Hql,
+    /// Sandboxed `.prpl` policy script executed inside `prpl-vm`.
+    Prpl,
+    /// Exact integer basis-point monotonic baseline ratchet against live metrics.
     MetricRatchet,
-    /// Declarative repository/language static invariant check.
-    StaticInvariant,
+    /// Generic pure-TOML file/code pattern scanner (`forbid`/`require`/`require_guard`).
+    Pattern,
     /// External command plugin executed fail-closed with timeout.
     ExternalPlugin,
 }
@@ -137,9 +182,10 @@ impl EvaluatorKind {
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
-            Self::GraphQuery => "graph_query",
+            Self::Hql => "hql",
+            Self::Prpl => "prpl",
             Self::MetricRatchet => "metric_ratchet",
-            Self::StaticInvariant => "static_invariant",
+            Self::Pattern => "pattern",
             Self::ExternalPlugin => "external_plugin",
         }
     }
@@ -169,7 +215,7 @@ pub struct PolicyPackHeader {
 pub struct PolicyRule {
     /// Globally unique policy rule identifier.
     pub id: String,
-    /// Domain (`security`, `performance`, `quality`, `supply_chain`, `formal`).
+    /// Domain (`security`, `performance`, `quality`, `quantity`, `mutation`, `fuzz`, `optimization`, `formal`).
     pub domain: String,
     /// Optional mapped STRIDE threat IDs (`S-01`..`E-04`).
     #[serde(default)]
@@ -184,6 +230,9 @@ pub struct PolicyRule {
     pub stoppable: bool,
     /// Sticky lock bit preventing downstream overlays from weakening or removing this rule.
     pub locked: bool,
+    /// Stage where this rule runs (`all`, `commit`, `release`).
+    #[serde(default)]
+    pub stage: PolicyStage,
     /// Optional baseline metric key for `metric_ratchet` rules.
     #[serde(default)]
     pub baseline_ref: Option<String>,
@@ -193,6 +242,9 @@ pub struct PolicyRule {
     /// Optional overlay removal flag (rejected fail-closed for locked rules).
     #[serde(default)]
     pub remove: bool,
+    /// Directory containing the policy pack file (for resolving relative `.prpl` scripts).
+    #[serde(skip)]
+    pub pack_dir: Option<PathBuf>,
 }
 
 impl PolicyRule {
@@ -208,6 +260,43 @@ impl PolicyRule {
             norm == "*" || norm == target_norm
         })
     }
+
+    /// Returns `true` when this rule runs under `stage_filter`.
+    #[must_use]
+    pub const fn matches_stage(&self, stage_filter: Option<PolicyStage>) -> bool {
+        match stage_filter {
+            None | Some(PolicyStage::All) => true,
+            Some(PolicyStage::Commit) => {
+                matches!(self.stage, PolicyStage::All | PolicyStage::Commit)
+            }
+            Some(PolicyStage::Release) => {
+                matches!(self.stage, PolicyStage::All | PolicyStage::Release)
+            }
+        }
+    }
+}
+
+/// Self-test case declared inside a policy pack (`[[test]]`) for `prpl graph policy test`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PolicyTestCase {
+    /// Descriptive test name.
+    pub name: String,
+    /// Target rule ID inside the pack.
+    pub policy_id: String,
+    /// Optional SQL setup statements executed in an isolated in-memory hypergraph.
+    #[serde(default)]
+    pub fixture_sql: Option<String>,
+    /// Optional live metric overrides for `metric_ratchet` tests.
+    #[serde(default)]
+    pub fixture_metrics: BTreeMap<String, u64>,
+    /// Optional temp-workspace files (`rel_path -> content`) for `pattern`/`prpl`/`metric_ratchet` tests.
+    #[serde(default)]
+    pub fixture_files: BTreeMap<String, String>,
+    /// Expected evaluator verdict (`pass`, `warn`, `fail`, `error`).
+    pub expect_verdict: PolicyVerdict,
+    /// Optional expected lattice decision (`allow`, `warn`, `halt`).
+    #[serde(default)]
+    pub expect_decision: Option<PolicyDecision>,
 }
 
 /// Parsed external TOML policy pack with computed content SHA-256 digest.
@@ -218,6 +307,9 @@ pub struct PolicyPack {
     /// Policy rules declared in this pack.
     #[serde(default)]
     pub policy: Vec<PolicyRule>,
+    /// Optional embedded self-tests (`[[test]]`) for `prpl graph policy test`.
+    #[serde(default)]
+    pub test: Vec<PolicyTestCase>,
     /// Source file path when loaded from disk.
     #[serde(skip)]
     pub source_path: Option<PathBuf>,
@@ -372,6 +464,11 @@ pub fn merge_rule(root: &PolicyRule, overlay: &PolicyRule) -> Result<PolicyRule,
         mode: eff_mode,
         stoppable: eff_stoppable,
         locked: eff_locked,
+        stage: if root.locked {
+            root.stage
+        } else {
+            overlay.stage
+        },
         baseline_ref: if root.locked {
             root.baseline_ref.clone()
         } else {
@@ -382,5 +479,10 @@ pub fn merge_rule(root: &PolicyRule, overlay: &PolicyRule) -> Result<PolicyRule,
         },
         params,
         remove: !root.locked && overlay.remove,
+        pack_dir: if root.locked {
+            root.pack_dir.clone()
+        } else {
+            overlay.pack_dir.clone().or_else(|| root.pack_dir.clone())
+        },
     })
 }

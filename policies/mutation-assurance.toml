@@ -1,0 +1,35 @@
+# Off-codebase mutation assurance policy pack.
+# Enforces 100% workspace crate freshness and >= 80% mutation kill rate via HQL over v_mutants.
+
+[pack]
+pack_id = "prpl.mutation.assurance"
+version = "1.0.0"
+schema_version = 1
+languages = ["rust", "*"]
+description = "Verifies every workspace crate has fresh mutation receipts with >= 80% kill score."
+
+[[policy]]
+id = "MUT-001"
+domain = "mutation"
+threat_ids = ["R-02", "T-03"]
+languages = ["rust"]
+evaluator = "hql"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "release"
+params = { sql = "SELECT crate_name, status, kill_pct, is_fresh FROM v_mutants WHERE is_fresh = 0 OR kill_pct < 80 ORDER BY crate_name", expect = "empty", finding_template = "{crate_name}: status={status} kill_pct={kill_pct}% fresh={is_fresh}" }
+
+[[test]]
+name = "mut001_halts_on_stale_crate"
+policy_id = "MUT-001"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('nc1', CAST('crate:prpl-demo' AS BLOB));"
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "mut001_passes_when_crate_fresh_and_80pct"
+policy_id = "MUT-001"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('nc1', CAST('crate:prpl-demo' AS BLOB)), ('n0', X'72756e3a67617465'), ('n1', CAST('gate:mut_bundle:prpl-demo' AS BLOB)), ('n2', CAST('input:abc123' AS BLOB)), ('n4', CAST('status:ok' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 10, 1000000); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','n0',0),('e1','n1',1),('e1','n2',2),('e1','n4',4);"
+expect_verdict = "pass"
+expect_decision = "allow"

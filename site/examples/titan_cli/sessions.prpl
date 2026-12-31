@@ -69,7 +69,7 @@ fn upsert_meta(metas: SessionMeta[], meta: SessionMeta): SessionMeta[] {
 }
 
 /// Atomically persist a session file and update the session index.
-export fn session_save(root: text, data: SessionData): bool {
+fn session_save(root: text, data: SessionData): bool {
     let _ = fs.mkdir_all(sessions_dir(root))
     let safe = fs.safe_path(sessions_dir(root), `{data.meta.id}.json`) or return false
     let ok = atomic_write(safe, json.format({ meta: data.meta, messages: data.messages }))
@@ -92,7 +92,7 @@ export fn session_create(root: text, id: text, title: text, worktree: text, bran
 }
 
 /// Load a persisted session by ID.
-export fn session_load(root: text, id: text): SessionData? {
+fn session_load(root: text, id: text): SessionData? {
     let safe = fs.safe_path(sessions_dir(root), `{id}.json`) or return null
     if !fs.is_file(safe) { return null }
     let raw = text(fs.read(safe) or return null)
@@ -115,7 +115,7 @@ export fn session_latest_id(root: text): text {
 }
 
 /// Fork an existing session into a new thread with copied message history and optional worktree metadata.
-export fn session_fork(root: text, source_id: text, new_id: text, worktree: text, branch: text): SessionData? {
+fn session_fork(root: text, source_id: text, new_id: text, worktree: text, branch: text): SessionData? {
     let src = session_load(root, source_id) or return null
     let now = time.utc_now_ms()
     let fid = new_id == ``? `{source_id}_fork_{now}`: new_id
@@ -140,7 +140,7 @@ export fn format_sessions_list(metas: SessionMeta[], active_id: text): text {
 }
 
 /// Execute subagent tasks in bounded parallel batches using PRPL `for ... cap 4`, preserving deterministic order.
-export fn fanout_subagents(root: text, tasks: SubagentTask[]): SubagentOutcome[] {
+fn fanout_subagents(root: text, tasks: SubagentTask[]): SubagentOutcome[] {
     return for t in tasks cap 4 {
         let res = run_tool(root, t.command)
         yield { id: t.id, label: t.label, ok: res.ok, output: res.words }

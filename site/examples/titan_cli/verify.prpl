@@ -21,7 +21,7 @@ fn canonical_payload(id: text, ts: int, root: text, passed: bool, checks: Verify
 }
 
 /// Run a single deterministic verification command in `root` without invoking a shell.
-export fn run_verify_cmd(root: text, name: text, command: text, timeout_ms: int): VerifyCheck {
+fn run_verify_cmd(root: text, name: text, command: text, timeout_ms: int): VerifyCheck {
     let argv = tokenize_argv(command)
     if len(argv) == 0 { return { name: name, command: command, ok: false, exit: 2, output: `empty command` } }
     let res = os.run_opts(argv[0], argv[1..len(argv)], { cwd: root, timeout_ms: timeout_ms })
@@ -56,17 +56,9 @@ export fn run_verifier_suite(root: text, commands: text[], lsp_diags: text[]): V
     return receipt
 }
 
-/// Verify the cryptographic SHA-256 integrity of a stored receipt file.
-export fn verify_receipt_file(path: text): bool {
-    if !fs.is_file(path) { return false }
-    let raw = text(fs.read(path) or return false)
-    let doc = json.decode(raw) or return false
-    let id = `{map.get(doc, `id`) or ``}`
-    let ts = int(`{map.get(doc, `timestamp_ms`) or 0}`) or 0
-    let root = `{map.get(doc, `root`) or ``}`
-    let passed = `{map.get(doc, `passed`) or `false`}` == `true`
+fn decode_verify_checks(doc: any): VerifyCheck[] {
     let raw_checks = map.get(doc, `checks`) or []
-    let checks = for c in raw_checks {
+    return for c in raw_checks {
         yield {
             name: `{map.get(c, `name`) or ``}`,
             command: `{map.get(c, `command`) or ``}`,
@@ -75,8 +67,19 @@ export fn verify_receipt_file(path: text): bool {
             output: `{map.get(c, `output`) or ``}`,
         }
     }
-    let raw_diags = map.get(doc, `diagnostics`) or []
-    let diags = for d in raw_diags { yield `{d}` }
+}
+
+/// Verify the cryptographic SHA-256 integrity of a stored receipt file.
+fn verify_receipt_file(path: text): bool {
+    if !fs.is_file(path) { return false }
+    let raw = text(fs.read(path) or return false)
+    let doc = json.decode(raw) or return false
+    let id = `{map.get(doc, `id`) or ``}`
+    let ts = int(`{map.get(doc, `timestamp_ms`) or 0}`) or 0
+    let root = `{map.get(doc, `root`) or ``}`
+    let passed = `{map.get(doc, `passed`) or `false`}` == `true`
+    let checks = decode_verify_checks(doc)
+    let diags = for d in map.get(doc, `diagnostics`) or [] { yield `{d}` }
     let claimed = `{map.get(doc, `payload_sha256`) or ``}`
     let expected = crypto.sha256(canonical_payload(id, ts, root, passed, checks, diags))
     return crypto.constant_time_eq(claimed, expected)

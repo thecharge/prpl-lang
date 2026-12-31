@@ -24,7 +24,7 @@ Square brackets mark optional arguments. Replace each value in angle brackets wi
 
 - `prpl init [--force] [dir]` — Scaffold a new runnable PRPL project with pkg.toml and tests.
 - `prpl run [--vm | --backend c11|llvm] [--optimize] [--tree-shake] [--otel <mode>] [--otel-out <path>] [--level N] <file.prpl>` — Run with C11, LLVM or the reference VM.
-- `prpl build <file.prpl> [--level N] [--tree-shake] [--optimize] [--target T] [--mcu M] [--backend B] [--gpu-format F] [--container] [-o <out>]` — Compile native, LLVM SIMD, WASM, embedded, GPU, or OCI targets.
+- `prpl build <file.prpl> [--level N] [--tree-shake] [--optimize] [--target T] [--mcu M] [--backend B] [--gpu-format F] [--profile P] [--fips] [--container] [-o <out>]` — Compile native, LLVM SIMD, HDL, WASM, embedded, GPU, or OCI targets.
 - `prpl fmt [--check|--stdout] [--max-depth N] <path>` — Format PRPL source in-place to canonical prpl.gbnf form.
 - `prpl fix <file.prpl>` — Apply automated diagnostic fix patches.
 - `prpl repl` — Start interactive stateful PRPL REPL.
@@ -36,20 +36,20 @@ Square brackets mark optional arguments. Replace each value in angle brackets wi
 
 ## Verify Commands
 
-- `prpl check [--json] [--level N] <file|directory>` — Run static type, soundness, level, and security checks.
+- `prpl check [--json] [--level N] [--profile P] <file|directory>` — Run static type, soundness, level, and security checks.
 - `prpl test [--vm] [--json] [--tier unit|integration|e2e] [--filter name] [--seed n] [--timeout-ms n] [--fuzz] [--coverage] [--ci|--update] <file|directory>` — Run @unit, @integration, and @e2e test suites.
 - `prpl config [--json|--markdown] [--board <file.toml>]` — Show compiler defaults or inspect a board's peripheral declarations.
 - `prpl diag [code|--json|--markdown]` — Look up a diagnostic or show the catalog.
 - `prpl prove <file.prpl> [--accept-bounded]` — Check proof blocks with Z3.
-- `prpl graph <index|gates|mutate|release-plan|clones|supply-chain|triage|propagate|fuzz-targets|fuzz-ingest|snapshot|drift|impact|affected|closure|cache-check|cache-record|gc|status> [--db <path>] [--json]` — Query, index, gate, mutate, and cache via the embedded SQLite hypergraph.
+- `prpl graph <index|gates|policy|fix|mutate|release-plan|clones|supply-chain|triage|propagate|fuzz-targets|fuzz-ingest|snapshot|drift|impact|affected|closure|compact-check|export-gbdt-smt|debt|ingest-receipt|cache-check|cache-record|gc|status> [--db <path>] [--json]` — Query, index, gate, policy-check, fix, mutate, and cache via the embedded SQLite hypergraph.
 - `prpl mutate <file.prpl>` — Run mutation testing with E044 exclusion audit.
 - `prpl quality [--gate] [--format text|json|sarif|html] [--profile standard|strict|enterprise|safety] [--semver-baseline <surface.json>] [--output <file>] [dir]` — Compute complexity, SQALE debt, duplication, architecture, supply-chain, and quality gate scorecards.
-- `prpl sec <file.prpl>` — Run AppSec taint, secret, crypto, freeze, and license audit.
+- `prpl sec [--json] [--profile P] [--cbom <out>] <file.prpl>` — Run AppSec taint, secret, crypto, CBOM, freeze, and license audit.
 - `prpl otlp <port>` — Send JSON lines from stdin to a local OTLP HTTP trace receiver.
 - `prpl profile [--native] [--flamegraph <out>] [--slots] [--otel <mode>] [--otel-out <path>] [--json] <file>` — Profile wall timings, allocations, slab slots, and OTel spans.
 - `prpl ast [--json] <file.prpl>` — Inspect AST structure and compliance metrics.
 - `prpl shake <file.prpl>` — Report reachable and pruned symbols.
-- `prpl audit [--json|--sbom|--licenses|--strict]` — Review packages, licenses, SBOM, escape hatches, and security.
+- `prpl audit [--json|--sbom|--licenses|--strict] [--profile P] [--cbom <out>]` — Review packages, licenses, SBOM/CBOM, escape hatches, and security.
 - `prpl spell [--check|--fix|--json] [--dict <file>] [--exclude <pattern>] [path]` — Built-in offline spell check for code, docs, and Markdown.
 
 ## Package & Tooling Commands
@@ -60,6 +60,7 @@ Square brackets mark optional arguments. Replace each value in angle brackets wi
 - `prpl about` — Show PRPL version, author attribution, and license.
 - `prpl version [--explain] [--auto] [--pre <channel>] [--set <bump>] [--json]` — Plan the next package version from public API changes.
 - `prpl publish [--registry dir] [--branch b]` — Check package rules and tests before writing to a local registry.
+- `prpl update [--verify <manifest.json>] [--host <host.json>] [--json]` — Verify signed Ed25519+SLSA OTA update bundles with atomic A/B rollback.
 - `prpl completions <bash|zsh|fish|powershell>` — Generate shell tab-completion scripts.
 - `prpl help [--man]` — Show grouped help or roff man(1) page.
 

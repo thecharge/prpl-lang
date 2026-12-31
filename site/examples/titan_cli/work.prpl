@@ -107,6 +107,39 @@ fn run_turn_tools(root: text, calls: Call[], turn: int, cfg: Config, window: tex
     return { edited: edited, replies: replies }
 }
 
+fn chat_request_body(model: text, sys: text, talk: any[]): text {
+    return json.format({ model: model, stream: true, tools: specs(), messages: [{ role: `system`, content: sys }, ...talk] })
+}
+
+fn push_replies(talk: any[], replies: any[]): any[] {
+    let mut out = talk
+    for r in replies { out = out.push(r) }
+    return out
+}
+
+fn emit_worker_usage(got: Answer) {
+    let _ = send(`usage`, ``, json.format({ prompt: got.usage.prompt, completion: got.usage.completion, cached: got.usage.cached }))
+}
+
+fn run_worker_turn(cfg: Config, sys: text, window: text, turn: int, talk_in: any[], usage_in: Usage): record {
+    let mut talk = should_auto_compact(usage_in, cfg.context_window, cfg.auto_compact_pct)? compact_messages(talk_in, 6, []): talk_in
+    let _ = send(`think`, ``, ``)
+    let got = ask_provider(cfg.url, chat_request_body(cfg.model, sys, talk), cfg.provider, cfg.api_key, window)
+    let usage = record_usage(usage_in, cfg.model, got.usage.prompt, got.usage.completion, got.usage.cached)
+    emit_worker_usage(got)
+    if got.fault != `` {
+        let _ = send(`fault`, ``, got.fault)
+        return { talk: talk, usage: usage, action: `stop` }
+    }
+    talk = talk.push(assistant_msg(got))
+    if stopped(window) { return { talk: talk, usage: usage, action: `return` } }
+    let batch = run_turn_tools(`.`, got.calls, turn + 1, cfg, window, true)
+    talk = push_replies(talk, batch.replies)
+    let v_err = maybe_verify_after_edits(`.`, cfg, batch.edited)
+    if v_err != `` { return { talk: talk.push({ role: `user`, content: v_err }), usage: usage, action: `continue` } }
+    return { talk: talk, usage: usage, action: len(got.calls) == 0? `stop`: `continue` }
+}
+
 /// Interactive worker loop (runs in background subprocess).
 export fn work(url: text, model: text, window: text) {
     let cfg = load_effective_config(`.`, { url: url, model: model }).config
@@ -115,26 +148,11 @@ export fn work(url: text, model: text, window: text) {
     let mut usage = empty_usage()
     let sys = system_prompt(`.`)
     for turn in 0..cfg.max_turns {
-        if should_auto_compact(usage, cfg.context_window, cfg.auto_compact_pct) { talk = compact_messages(talk, 6, []) }
-        let body = json.format({ model: cfg.model, stream: true, tools: specs(), messages: [{ role: `system`, content: sys }, ...talk] })
-        let _ = send(`think`, ``, ``)
-        let got = ask_provider(cfg.url, body, cfg.provider, cfg.api_key, window)
-        usage = record_usage(usage, cfg.model, got.usage.prompt, got.usage.completion, got.usage.cached)
-        let _ = send(`usage`, ``, json.format({ prompt: got.usage.prompt, completion: got.usage.completion, cached: got.usage.cached }))
-        if got.fault != `` {
-            let _ = send(`fault`, ``, got.fault)
-            stop
-        }
-        talk = talk.push(assistant_msg(got))
-        if stopped(window) { return }
-        let batch = run_turn_tools(`.`, got.calls, turn + 1, cfg, window, true)
-        for r in batch.replies { talk = talk.push(r) }
-        let v_err = maybe_verify_after_edits(`.`, cfg, batch.edited)
-        if v_err != `` {
-            talk = talk.push({ role: `user`, content: v_err })
-            skip
-        }
-        if len(got.calls) == 0 { stop }
+        let step = run_worker_turn(cfg, sys, window, turn, talk, usage)
+        talk = step.talk
+        usage = step.usage
+        if step.action == `return` { return }
+        if step.action == `stop` { stop }
     }
     let _ = write(session, json.format(talk))
     let _ = send(`end`, ``, ``)
@@ -145,35 +163,59 @@ fn emit_headless(events: text[], ev: text, stream_ndjson: bool): text[] {
     return events.push(ev)
 }
 
+fn headless_finish(code: int, turns: int, cost: float, answer: text, events: text[], reason: text): HeadlessResult {
+    return { exit_code: code, turns: turns, cost_usd: cost, answer: answer, events: events, reason: reason }
+}
+
+fn headless_budget_result(cfg: Config, turn: int, usage: Usage, last_answer: text, events: text[], stream_ndjson: bool): HeadlessResult {
+    let ev = json.format({ event: `budget_exceeded`, cost_usd: usage.cost_usd, limit_usd: cfg.max_budget_usd })
+    return headless_finish(3, turn, usage.cost_usd, last_answer, emit_headless(events, ev, stream_ndjson), `max_budget_usd`)
+}
+
+type HeadlessCtx = { root: text, cfg: Config, sys: text, stream_ndjson: bool }
+
+type HeadlessStep = {
+    done: bool, res: HeadlessResult, talk: any[], usage: Usage, events: text[], answer: text,
+}
+
+fn headless_turn_step(ctx: HeadlessCtx, turn: int, talk: any[], usage_in: Usage, events_in: text[]): HeadlessStep {
+    let got = ask_provider(ctx.cfg.url, chat_request_body(ctx.cfg.model, ctx.sys, talk), ctx.cfg.provider, ctx.cfg.api_key, `0`)
+    let usage = record_usage(usage_in, ctx.cfg.model, got.usage.prompt, got.usage.completion, got.usage.cached)
+    if got.fault != `` {
+        let evs = emit_headless(events_in, json.format({ event: `error`, message: got.fault }), ctx.stream_ndjson)
+        return { done: true, res: headless_finish(1, turn + 1, usage.cost_usd, ``, evs, got.fault), talk: talk, usage: usage, events: evs, answer: `` }
+    }
+    let turn_ev = json.format({ event: `turn`, turn: turn + 1, text: got.words, calls: len(got.calls), cost_usd: usage.cost_usd })
+    let evs = emit_headless(events_in, turn_ev, ctx.stream_ndjson)
+    let next_talk = push_replies(talk.push(assistant_msg(got)), run_turn_tools(ctx.root, got.calls, turn + 1, ctx.cfg, `0`, false).replies)
+    if len(got.calls) == 0 {
+        let done_ev = json.format({ event: `done`, turns: turn + 1, cost_usd: usage.cost_usd, answer: got.words })
+        let final_evs = emit_headless(evs, done_ev, ctx.stream_ndjson)
+        return { done: true, res: headless_finish(0, turn + 1, usage.cost_usd, got.words, final_evs, `ok`), talk: next_talk, usage: usage, events: final_evs, answer: got.words }
+    }
+    return { done: false, res: headless_finish(0, 0, 0.0, ``, [], ``), talk: next_talk, usage: usage, events: evs, answer: got.words }
+}
+
 /// Non-interactive headless/CI loop: never opens `/dev/tty`, enforces `--max-turns` and `--max-budget-usd`.
 export fn run_headless_agent(root: text, prompt: text, cfg: Config, stream_ndjson: bool): HeadlessResult {
     let mut talk: any[] = [{ role: `user`, content: prompt }]
     let mut usage = empty_usage()
-    let mut events = emit_headless([], json.format({ event: `start`, model: cfg.model, mode: cfg.mode, max_turns: cfg.max_turns }), stream_ndjson)
+    let start_ev = json.format({ event: `start`, model: cfg.model, mode: cfg.mode, max_turns: cfg.max_turns })
+    let mut events = emit_headless([], start_ev, stream_ndjson)
     let mut last_answer = ``
-    let sys = system_prompt(root)
+    let ctx: HeadlessCtx = { root: root, cfg: cfg, sys: system_prompt(root), stream_ndjson: stream_ndjson }
     for turn in 0..cfg.max_turns {
         if cfg.max_budget_usd > 0.0 && usage.cost_usd >= cfg.max_budget_usd {
-            events = emit_headless(events, json.format({ event: `budget_exceeded`, cost_usd: usage.cost_usd, limit_usd: cfg.max_budget_usd }), stream_ndjson)
-            return { exit_code: 3, turns: turn, cost_usd: usage.cost_usd, answer: last_answer, events: events, reason: `max_budget_usd` }
+            return headless_budget_result(cfg, turn, usage, last_answer, events, stream_ndjson)
         }
-        let body = json.format({ model: cfg.model, stream: true, tools: specs(), messages: [{ role: `system`, content: sys }, ...talk] })
-        let got = ask_provider(cfg.url, body, cfg.provider, cfg.api_key, `0`)
-        usage = record_usage(usage, cfg.model, got.usage.prompt, got.usage.completion, got.usage.cached)
-        if got.fault != `` {
-            events = emit_headless(events, json.format({ event: `error`, message: got.fault }), stream_ndjson)
-            return { exit_code: 1, turns: turn + 1, cost_usd: usage.cost_usd, answer: last_answer, events: events, reason: got.fault }
-        }
-        last_answer = got.words
-        events = emit_headless(events, json.format({ event: `turn`, turn: turn + 1, text: got.words, calls: len(got.calls), cost_usd: usage.cost_usd }), stream_ndjson)
-        talk = talk.push(assistant_msg(got))
-        let batch = run_turn_tools(root, got.calls, turn + 1, cfg, `0`, false)
-        for r in batch.replies { talk = talk.push(r) }
-        if len(got.calls) == 0 {
-            events = emit_headless(events, json.format({ event: `done`, turns: turn + 1, cost_usd: usage.cost_usd, answer: last_answer }), stream_ndjson)
-            return { exit_code: 0, turns: turn + 1, cost_usd: usage.cost_usd, answer: last_answer, events: events, reason: `ok` }
-        }
+        let step = headless_turn_step(ctx, turn, talk, usage, events)
+        talk = step.talk
+        usage = step.usage
+        events = step.events
+        if step.done { return step.res }
+        last_answer = step.answer
     }
-    events = emit_headless(events, json.format({ event: `max_turns_reached`, max_turns: cfg.max_turns }), stream_ndjson)
-    return { exit_code: 2, turns: cfg.max_turns, cost_usd: usage.cost_usd, answer: last_answer, events: events, reason: `max_turns` }
+    let max_ev = json.format({ event: `max_turns_reached`, max_turns: cfg.max_turns })
+    events = emit_headless(events, max_ev, stream_ndjson)
+    return headless_finish(2, cfg.max_turns, usage.cost_usd, last_answer, events, `max_turns`)
 }

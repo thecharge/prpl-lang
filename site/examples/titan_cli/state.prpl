@@ -30,7 +30,7 @@ export type Said = { kind: text, name: text, words: text }
 
 export fn empty_usage(): Usage { return { prompt: 0, completion: 0, cached: 0, cost_usd: 0.0 } }
 
-export fn model_pricing(model: text): Pricing {
+fn model_pricing(model: text): Pricing {
     let low = text.lower(model)
     if low.contains(`claude`) { return { prompt_per_1m: 3.0, completion_per_1m: 15.0, cached_per_1m: 0.3 } }
     if low.contains(`gemini`) { return { prompt_per_1m: 1.25, completion_per_1m: 5.0, cached_per_1m: 0.3 } }
@@ -39,7 +39,7 @@ export fn model_pricing(model: text): Pricing {
 }
 
 /// Compute USD cost for a turn given prompt, completion, and cached tokens.
-export fn estimate_cost_usd(model: text, prompt: int, completion: int, cached: int): float {
+fn estimate_cost_usd(model: text, prompt: int, completion: int, cached: int): float {
     let p = model_pricing(model)
     let uncached = max([0, prompt - cached])
     let c1 = float(uncached) * p.prompt_per_1m / 1000000.0
@@ -135,7 +135,7 @@ fn find_matching_assistant(messages: any[], tool_idx: int, tid: text): bool {
 }
 
 /// Verify that every `tool` message immediately follows an `assistant` message with matching `tool_calls`.
-export fn has_valid_tool_pairing(messages: any[]): bool {
+fn has_valid_tool_pairing(messages: any[]): bool {
     for i in 0..len(messages) {
         if msg_role(messages[i]) == `tool` {
             let tid = `{map.get(messages[i], `tool_call_id`) or ``}`
@@ -146,7 +146,7 @@ export fn has_valid_tool_pairing(messages: any[]): bool {
 }
 
 /// Fuzzy subsequence match for `@file` and `@symbol` completion.
-export fn fuzzy_match(query: text, candidate: text): bool {
+fn fuzzy_match(query: text, candidate: text): bool {
     let q = text.lower(query).chars()
     if len(q) == 0 { return true }
     let c = text.lower(candidate).chars()
@@ -158,7 +158,7 @@ export fn fuzzy_match(query: text, candidate: text): bool {
 }
 
 /// Return up to `limit` fuzzy-matched candidates for an `@prefix` token.
-export fn complete_mention(query: text, candidates: text[], limit: int): text[] {
+fn complete_mention(query: text, candidates: text[], limit: int): text[] {
     let clean = query.starts_with(`@`)? query.slice(1, len(query)): query
     let mut hits: text[] = []
     for item in candidates {
@@ -184,7 +184,7 @@ export fn block(kind: text, words: text): Block {
     return { kind: kind, words: words, name: ``, side: ``, mark: ``, from: time.utc_now_ms(), took: 0, detail: ``, collapsed: true }
 }
 
-export fn toggle_last_card(s: State): State {
+fn toggle_last_card(s: State): State {
     let n = len(s.talk) - 1
     if n < 0 { return s }
     let b = s.talk[n]

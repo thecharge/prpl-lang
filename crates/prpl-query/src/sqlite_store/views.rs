@@ -1,0 +1,565 @@
+//! Read-only `SQLite` hypergraph policy views (`v_*`) and safe HQL query execution.
+//!
+//! Exposes every area of the 3-table `UUIDv7` hypergraph (`nodes`, `edges`, `incidence`,
+//! `node_vectors`) as clean, documented read-only SQL views for off-codebase `hql` and
+//! `prpl` policy rules without mutating the store or allowing runaway queries.
+
+use rusqlite::types::ValueRef;
+use rusqlite::{Connection, OpenFlags};
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicI32, Ordering};
+
+/// Default maximum rows returned by a single read-only HQL policy query.
+pub const DEFAULT_HQL_MAX_ROWS: usize = 500;
+
+/// Default maximum `SQLite` progress-handler ticks (`1 tick = 1000 VM ops`).
+pub const DEFAULT_HQL_MAX_STEPS: i32 = 50_000;
+
+const PROGRESS_HANDLER_INTERVAL: i32 = 1_000;
+
+const FORBIDDEN_SQL_KEYWORDS: &[&str] = &[
+    "INSERT",
+    "UPDATE",
+    "DELETE",
+    "DROP",
+    "ALTER",
+    "ATTACH",
+    "DETACH",
+    "PRAGMA",
+    "VACUUM",
+    "REPLACE",
+    "CREATE",
+    "REINDEX",
+    "SAVEPOINT",
+    "RELEASE",
+    "BEGIN",
+    "COMMIT",
+    "ROLLBACK",
+    "LOAD_EXTENSION",
+];
+
+/// DDL creating all 12 read-only hypergraph policy views (`CREATE VIEW IF NOT EXISTS`).
+pub const SQL_CREATE_POLICY_VIEWS: &str = r#"
+CREATE VIEW IF NOT EXISTS v_files AS
+SELECT
+    i1.node_id AS node_id,
+    CASE WHEN substr(CAST(n1.key AS TEXT), 1, 5) = 'file:' THEN substr(CAST(n1.key AS TEXT), 6) ELSE CAST(n1.key AS TEXT) END AS path,
+    CASE WHEN substr(CAST(n2.key AS TEXT), 1, 5) = 'lang:' THEN substr(CAST(n2.key AS TEXT), 6) ELSE CAST(n2.key AS TEXT) END AS language,
+    e.samples AS lines,
+    CASE WHEN EXISTS (
+        SELECT 1
+        FROM nodes np0
+        CROSS JOIN incidence ip0 ON ip0.node_id = np0.id AND ip0.position = 0
+        CROSS JOIN incidence ip1 ON ip1.edge_id = ip0.edge_id AND ip1.position = 1
+        WHERE np0.key = X'6964783a70617273655f6661696c' AND ip1.node_id = i1.node_id
+    ) THEN 1 ELSE 0 END AS parse_failed
+FROM nodes n0
+CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+CROSS JOIN edges e ON e.id = i0.edge_id
+CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
+CROSS JOIN nodes n1 ON n1.id = i1.node_id
+CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
+CROSS JOIN nodes n2 ON n2.id = i2.node_id
+WHERE n0.key = X'6964783a66696c65';
+
+CREATE VIEW IF NOT EXISTS v_functions AS
+SELECT
+    i2.node_id AS node_id,
+    CASE WHEN substr(CAST(n1.key AS TEXT), 1, 5) = 'file:' THEN substr(CAST(n1.key AS TEXT), 6) ELSE CAST(n1.key AS TEXT) END AS file,
+    CASE WHEN substr(CAST(n2.key AS TEXT), 1, 3) = 'fn:' THEN substr(CAST(n2.key AS TEXT), 4) ELSE CAST(n2.key AS TEXT) END AS name,
+    COALESCE((
+        SELECT CASE WHEN substr(CAST(nl.key AS TEXT), 1, 5) = 'lang:' THEN substr(CAST(nl.key AS TEXT), 6) ELSE CAST(nl.key AS TEXT) END
+        FROM nodes nf0
+        CROSS JOIN incidence if0 ON if0.node_id = nf0.id AND if0.position = 0
+        CROSS JOIN incidence if1 ON if1.edge_id = if0.edge_id AND if1.position = 1 AND if1.node_id = i1.node_id
+        CROSS JOIN incidence if2 ON if2.edge_id = if0.edge_id AND if2.position = 2
+        CROSS JOIN nodes nl ON nl.id = if2.node_id
+        WHERE nf0.key = X'6964783a66696c65'
+        LIMIT 1
+    ), 'unknown') AS language,
+    0 AS line_start,
+    e.total_ns AS line_end,
+    e.total_ns AS lines,
+    e.samples AS cyclomatic,
+    e.samples AS cognitive
+FROM nodes n0
+CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+CROSS JOIN edges e ON e.id = i0.edge_id
+CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
+CROSS JOIN nodes n1 ON n1.id = i1.node_id
+CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
+CROSS JOIN nodes n2 ON n2.id = i2.node_id
+WHERE n0.key = X'6964783a666e'
+UNION ALL
+SELECT
+    i2.node_id AS node_id,
+    CASE WHEN substr(CAST(n1.key AS TEXT), 1, 9) = 'file_ast:' THEN substr(CAST(n1.key AS TEXT), 10) ELSE CAST(n1.key AS TEXT) END AS file,
+    CASE WHEN substr(CAST(n2.key AS TEXT), 1, 9) = 'decl_raw:' THEN substr(CAST(n2.key AS TEXT), 10) ELSE CAST(n2.key AS TEXT) END AS name,
+    'prpl' AS language,
+    0 AS line_start,
+    e.total_ns AS line_end,
+    e.total_ns AS lines,
+    e.samples AS cyclomatic,
+    e.samples AS cognitive
+FROM nodes n0
+CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+CROSS JOIN edges e ON e.id = i0.edge_id
+CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
+CROSS JOIN nodes n1 ON n1.id = i1.node_id
+CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
+CROSS JOIN nodes n2 ON n2.id = i2.node_id
+WHERE n0.key = X'6964783a6465636c5f726177';
+
+CREATE VIEW IF NOT EXISTS v_edges AS
+SELECT
+    e.id AS edge_id,
+    CAST(n0.key AS TEXT) AS kind,
+    COALESCE(CAST(n1.key AS TEXT), '') AS label,
+    '{"samples":' || e.samples || ',"total_ns":' || e.total_ns || '}' AS meta_json
+FROM edges e
+CROSS JOIN incidence i0 ON i0.edge_id = e.id AND i0.position = 0
+CROSS JOIN nodes n0 ON n0.id = i0.node_id
+LEFT JOIN incidence i1 ON i1.edge_id = e.id AND i1.position = 1
+LEFT JOIN nodes n1 ON n1.id = i1.node_id;
+
+CREATE VIEW IF NOT EXISTS v_calls AS
+SELECT
+    i2.node_id AS caller_id,
+    CASE WHEN substr(CAST(n2.key AS TEXT), 1, 3) = 'fn:' THEN substr(CAST(n2.key AS TEXT), 4) ELSE CAST(n2.key AS TEXT) END AS caller_name,
+    i3.node_id AS callee_id,
+    CASE WHEN substr(CAST(n3.key AS TEXT), 1, 7) = 'fn_sym:' THEN substr(CAST(n3.key AS TEXT), 8) ELSE CAST(n3.key AS TEXT) END AS callee_name,
+    CASE WHEN substr(CAST(n1.key AS TEXT), 1, 5) = 'file:' THEN substr(CAST(n1.key AS TEXT), 6) ELSE CAST(n1.key AS TEXT) END AS file
+FROM nodes n0
+CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
+CROSS JOIN nodes n1 ON n1.id = i1.node_id
+CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
+CROSS JOIN nodes n2 ON n2.id = i2.node_id
+CROSS JOIN incidence i3 ON i3.edge_id = i0.edge_id AND i3.position = 3
+CROSS JOIN nodes n3 ON n3.id = i3.node_id
+WHERE n0.key = X'6964783a666e5f63616c6c'
+UNION ALL
+SELECT
+    i1.node_id AS caller_id,
+    CASE WHEN substr(CAST(n1.key AS TEXT), 1, 9) = 'decl_raw:' THEN substr(CAST(n1.key AS TEXT), 10) ELSE CAST(n1.key AS TEXT) END AS caller_name,
+    i2.node_id AS callee_id,
+    CASE WHEN substr(CAST(n2.key AS TEXT), 1, 7) = 'callee:' THEN substr(CAST(n2.key AS TEXT), 8) ELSE CAST(n2.key AS TEXT) END AS callee_name,
+    '' AS file
+FROM nodes n0
+CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
+CROSS JOIN nodes n1 ON n1.id = i1.node_id
+CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
+CROSS JOIN nodes n2 ON n2.id = i2.node_id
+WHERE n0.key = X'6964783a63616c6c';
+
+CREATE VIEW IF NOT EXISTS v_imports AS
+SELECT
+    CASE WHEN substr(CAST(n1.key AS TEXT), 1, 9) = 'file_ast:' THEN substr(CAST(n1.key AS TEXT), 10) ELSE CAST(n1.key AS TEXT) END AS source_file,
+    CASE WHEN substr(CAST(n2.key AS TEXT), 1, 4) = 'use:' THEN substr(CAST(n2.key AS TEXT), 5) ELSE CAST(n2.key AS TEXT) END AS target_module
+FROM nodes n0
+CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
+CROSS JOIN nodes n1 ON n1.id = i1.node_id
+CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
+CROSS JOIN nodes n2 ON n2.id = i2.node_id
+WHERE n0.key = X'6964783a757365'
+UNION ALL
+SELECT
+    CAST(n1.key AS TEXT) AS source_file,
+    CAST(n2.key AS TEXT) AS target_module
+FROM nodes n0
+CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
+CROSS JOIN nodes n1 ON n1.id = i1.node_id
+CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
+CROSS JOIN nodes n2 ON n2.id = i2.node_id
+WHERE n0.key IN (X'6964783a646570', X'6964783a6578745f646570');
+
+CREATE VIEW IF NOT EXISTS v_receipts AS
+SELECT
+    e.id AS receipt_id,
+    'gate' AS kind,
+    CASE WHEN substr(CAST(n1.key AS TEXT), 1, 5) = 'gate:' THEN substr(CAST(n1.key AS TEXT), 6) ELSE CAST(n1.key AS TEXT) END AS subject,
+    CASE WHEN substr(CAST(n4.key AS TEXT), 1, 7) = 'status:' THEN substr(CAST(n4.key AS TEXT), 8) ELSE CAST(n4.key AS TEXT) END AS status,
+    CASE WHEN substr(CAST(n2.key AS TEXT), 1, 6) = 'input:' THEN substr(CAST(n2.key AS TEXT), 7) ELSE CAST(n2.key AS TEXT) END AS digest,
+    e.samples AS score_pct,
+    e.total_ns / 1000000 AS elapsed_ms,
+    e.id AS recorded_at
+FROM nodes n0
+CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+CROSS JOIN edges e ON e.id = i0.edge_id
+CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
+CROSS JOIN nodes n1 ON n1.id = i1.node_id
+CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
+CROSS JOIN nodes n2 ON n2.id = i2.node_id
+CROSS JOIN incidence i4 ON i4.edge_id = i0.edge_id AND i4.position = 4
+CROSS JOIN nodes n4 ON n4.id = i4.node_id
+WHERE n0.key = X'72756e3a67617465';
+
+CREATE VIEW IF NOT EXISTS v_mutants AS
+WITH crates AS (
+    SELECT substr(CAST(key AS TEXT), 7) AS crate_name
+    FROM nodes
+    WHERE key >= X'63726174653a' AND key < X'63726174653b'
+),
+latest_gate AS (
+    SELECT
+        substr(subject, 12) AS crate_name,
+        digest AS closure_digest,
+        status,
+        recorded_at
+    FROM v_receipts
+    WHERE subject LIKE 'mut_bundle:%'
+),
+counts AS (
+    SELECT
+        c.crate_name,
+        COALESCE((SELECT lg.closure_digest FROM latest_gate lg WHERE lg.crate_name = c.crate_name ORDER BY lg.recorded_at DESC LIMIT 1), '') AS closure_digest,
+        COALESCE((SELECT lg.status FROM latest_gate lg WHERE lg.crate_name = c.crate_name ORDER BY lg.recorded_at DESC LIMIT 1), 'stale') AS status,
+        (
+            SELECT COUNT(*)
+            FROM nodes n0
+            CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+            CROSS JOIN incidence i4 ON i4.edge_id = i0.edge_id AND i4.position = 4
+            CROSS JOIN nodes n4 ON n4.id = i4.node_id AND n4.key = X'7374617475733a6b696c6c6564'
+            CROSS JOIN incidence i6 ON i6.edge_id = i0.edge_id AND i6.position = 6
+            CROSS JOIN nodes n6 ON n6.id = i6.node_id AND n6.key = CAST('unit:' || c.crate_name AS BLOB)
+            WHERE n0.key = X'72756e3a6d7574616e74'
+        ) AS killed,
+        (
+            SELECT COUNT(*)
+            FROM nodes n0
+            CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+            CROSS JOIN incidence i4 ON i4.edge_id = i0.edge_id AND i4.position = 4
+            CROSS JOIN nodes n4 ON n4.id = i4.node_id AND n4.key = X'7374617475733a7375727669766564'
+            CROSS JOIN incidence i6 ON i6.edge_id = i0.edge_id AND i6.position = 6
+            CROSS JOIN nodes n6 ON n6.id = i6.node_id AND n6.key = CAST('unit:' || c.crate_name AS BLOB)
+            WHERE n0.key = X'72756e3a6d7574616e74'
+        ) AS survived
+    FROM crates c
+)
+SELECT
+    crate_name,
+    closure_digest,
+    status,
+    killed,
+    survived,
+    CASE
+        WHEN (killed + survived) > 0 THEN (killed * 100) / (killed + survived)
+        WHEN status = 'ok' THEN 100
+        ELSE 0
+    END AS kill_pct,
+    CASE WHEN status = 'ok' THEN 1 ELSE 0 END AS is_fresh
+FROM counts;
+
+CREATE VIEW IF NOT EXISTS v_unit_tests AS
+WITH crates AS (
+    SELECT substr(CAST(key AS TEXT), 7) AS crate_name
+    FROM nodes
+    WHERE key >= X'63726174653a' AND key < X'63726174653b'
+),
+latest_gate AS (
+    SELECT
+        substr(subject, 11) AS crate_name,
+        digest AS closure_digest,
+        status,
+        recorded_at
+    FROM v_receipts
+    WHERE subject LIKE 'unit_test:%'
+)
+SELECT
+    c.crate_name,
+    COALESCE((SELECT lg.closure_digest FROM latest_gate lg WHERE lg.crate_name = c.crate_name ORDER BY lg.recorded_at DESC LIMIT 1), '') AS closure_digest,
+    COALESCE((SELECT lg.status FROM latest_gate lg WHERE lg.crate_name = c.crate_name ORDER BY lg.recorded_at DESC LIMIT 1), 'stale') AS status,
+    CASE WHEN COALESCE((SELECT lg.status FROM latest_gate lg WHERE lg.crate_name = c.crate_name ORDER BY lg.recorded_at DESC LIMIT 1), 'stale') = 'ok' THEN 1 ELSE 0 END AS is_fresh
+FROM crates c;
+
+CREATE VIEW IF NOT EXISTS v_stride AS
+SELECT
+    CASE WHEN substr(CAST(n2.key AS TEXT), 1, 7) = 'stride:' THEN substr(CAST(n2.key AS TEXT), 8) ELSE CAST(n2.key AS TEXT) END AS control_id,
+    CASE WHEN substr(CAST(n1.key AS TEXT), 1, 5) = 'file:' THEN substr(CAST(n1.key AS TEXT), 6) ELSE CAST(n1.key AS TEXT) END AS file,
+    CASE WHEN substr(CAST(n2.key AS TEXT), 1, 7) = 'stride:' THEN substr(CAST(n2.key AS TEXT), 8) ELSE CAST(n2.key AS TEXT) END AS title
+FROM nodes n0
+CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
+CROSS JOIN nodes n1 ON n1.id = i1.node_id
+CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
+CROSS JOIN nodes n2 ON n2.id = i2.node_id
+WHERE n0.key = X'6964783a737472696465';
+
+CREATE VIEW IF NOT EXISTS v_formal AS
+SELECT
+    i0.edge_id AS artifact_id,
+    CASE WHEN substr(CAST(n1.key AS TEXT), 1, 5) = 'file:' THEN substr(CAST(n1.key AS TEXT), 6) ELSE CAST(n1.key AS TEXT) END AS path,
+    CASE WHEN substr(CAST(n2.key AS TEXT), 1, 6) = 'proof:' THEN substr(CAST(n2.key AS TEXT), 7) ELSE CAST(n2.key AS TEXT) END AS kind
+FROM nodes n0
+CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
+CROSS JOIN nodes n1 ON n1.id = i1.node_id
+CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
+CROSS JOIN nodes n2 ON n2.id = i2.node_id
+WHERE n0.key = X'6964783a666f726d616c';
+
+CREATE VIEW IF NOT EXISTS v_clones AS
+SELECT
+    MIN(node_id) AS edge_id,
+    body_t2_hash AS signature,
+    COUNT(*) AS member_count
+FROM node_vectors
+WHERE body_t2_hash != ''
+GROUP BY body_t2_hash
+HAVING COUNT(*) > 1;
+
+CREATE VIEW IF NOT EXISTS v_parse_failures AS
+SELECT
+    CASE WHEN substr(CAST(n1.key AS TEXT), 1, 5) = 'file:' THEN substr(CAST(n1.key AS TEXT), 6) ELSE CAST(n1.key AS TEXT) END AS path,
+    CASE WHEN substr(CAST(n2.key AS TEXT), 1, 5) = 'lang:' THEN substr(CAST(n2.key AS TEXT), 6) ELSE CAST(n2.key AS TEXT) END AS language,
+    'errors=' || e.samples AS detail
+FROM nodes n0
+CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+CROSS JOIN edges e ON e.id = i0.edge_id
+CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
+CROSS JOIN nodes n1 ON n1.id = i1.node_id
+CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
+CROSS JOIN nodes n2 ON n2.id = i2.node_id
+WHERE n0.key = X'6964783a70617273655f6661696c';
+"#;
+
+/// Ensure all 12 read-only policy views exist on `conn`.
+pub(super) fn ensure_policy_views(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(SQL_CREATE_POLICY_VIEWS)
+}
+
+/// Validate that `sql` is a single read-only `SELECT` or `WITH` query.
+pub fn validate_readonly_hql(sql: &str) -> Result<String, String> {
+    let trimmed = sql.trim();
+    if trimmed.is_empty() {
+        let msg = "HQL query is empty".to_owned();
+        return Err(msg);
+    }
+    let stripped = strip_sql_comments_and_literals(trimmed)?;
+    let without_trailing_semi = stripped.trim_end().trim_end_matches(';').trim();
+    if without_trailing_semi.contains(';') {
+        let msg = "HQL rejects multi-statement SQL containing ';'".to_owned();
+        return Err(msg);
+    }
+    let first_word = without_trailing_semi
+        .split_whitespace()
+        .next()
+        .unwrap_or("")
+        .to_ascii_uppercase();
+    if first_word != "SELECT" && first_word != "WITH" {
+        let msg = format!("HQL must start with SELECT or WITH (got '{first_word}')");
+        return Err(msg);
+    }
+    for token in tokenize_upper_identifiers(without_trailing_semi) {
+        if FORBIDDEN_SQL_KEYWORDS.contains(&token.as_str()) {
+            let msg = format!("HQL forbids non-read-only keyword '{token}'");
+            return Err(msg);
+        }
+    }
+    Ok(trimmed.trim_end_matches(';').trim().to_owned())
+}
+
+fn strip_sql_comments_and_literals(sql: &str) -> Result<String, String> {
+    let bytes = sql.as_bytes();
+    let mut out = String::with_capacity(sql.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'\'' {
+            i = skip_quoted(bytes, i, b'\'')?;
+            out.push(' ');
+        } else if bytes[i] == b'"' {
+            i = skip_quoted(bytes, i, b'"')?;
+            out.push(' ');
+        } else if bytes[i] == b'-' && bytes.get(i + 1) == Some(&b'-') {
+            i += 2;
+            while i < bytes.len() && bytes[i] != b'\n' {
+                i += 1;
+            }
+            out.push(' ');
+        } else if bytes[i] == b'/' && bytes.get(i + 1) == Some(&b'*') {
+            i = skip_block_comment(bytes, i)?;
+            out.push(' ');
+        } else {
+            out.push(bytes[i] as char);
+            i += 1;
+        }
+    }
+    Ok(out)
+}
+
+fn skip_quoted(bytes: &[u8], start: usize, quote: u8) -> Result<usize, String> {
+    let mut i = start + 1;
+    while i < bytes.len() {
+        if bytes[i] == quote {
+            if bytes.get(i + 1) == Some(&quote) {
+                i += 2;
+                continue;
+            }
+            return Ok(i + 1);
+        }
+        i += 1;
+    }
+    let msg = "unterminated SQL string literal".to_owned();
+    Err(msg)
+}
+
+fn skip_block_comment(bytes: &[u8], start: usize) -> Result<usize, String> {
+    let mut i = start + 2;
+    while i + 1 < bytes.len() {
+        if bytes[i] == b'*' && bytes[i + 1] == b'/' {
+            return Ok(i + 2);
+        }
+        i += 1;
+    }
+    let msg = "unterminated SQL block comment".to_owned();
+    Err(msg)
+}
+
+fn tokenize_upper_identifiers(sql: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut cur = String::new();
+    for ch in sql.chars() {
+        if ch.is_ascii_alphanumeric() || ch == '_' {
+            cur.push(ch.to_ascii_uppercase());
+        } else if !cur.is_empty() {
+            tokens.push(std::mem::take(&mut cur));
+        }
+    }
+    if !cur.is_empty() {
+        tokens.push(cur);
+    }
+    tokens
+}
+
+struct QueryOnlyGuard<'a> {
+    conn: &'a Connection,
+}
+
+impl Drop for QueryOnlyGuard<'_> {
+    fn drop(&mut self) {
+        let _ = self.conn.execute_batch("PRAGMA query_only = OFF;");
+    }
+}
+
+fn hql_io_err(context: &str, err: impl std::fmt::Display) -> String {
+    format!("{context}: {err}")
+}
+
+/// Execute a validated read-only HQL query over a dedicated `SQLITE_OPEN_READ_ONLY`
+/// connection with a `progress_handler` step budget.
+pub(super) fn execute_readonly_hql_on_file(
+    db_path: &Path,
+    sql: &str,
+    max_rows: usize,
+    max_steps: i32,
+) -> Result<Vec<BTreeMap<String, serde_json::Value>>, String> {
+    let clean_sql = validate_readonly_hql(sql)?;
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let mut ro_conn = match Connection::open_with_flags(db_path, flags) {
+        Ok(c) => c,
+        Err(e) => {
+            let msg = hql_io_err("failed to open read-only hypergraph", e);
+            return Err(msg);
+        }
+    };
+    let _ = ro_conn.execute_batch("PRAGMA query_only = ON;");
+    let step_budget = max_steps.max(1);
+    let ticks = Arc::new(AtomicI32::new(0));
+    let ticks_cb = Arc::clone(&ticks);
+    if let Err(e) = ro_conn.progress_handler(
+        PROGRESS_HANDLER_INTERVAL,
+        Some(move || ticks_cb.fetch_add(1, Ordering::Relaxed) >= step_budget),
+    ) {
+        let msg = hql_io_err("failed to install HQL progress handler", e);
+        return Err(msg);
+    }
+    fetch_rows(&ro_conn, &clean_sql, max_rows)
+}
+
+/// Execute a validated read-only HQL query on an existing (in-memory) connection
+/// with `PRAGMA query_only = ON`.
+pub(super) fn execute_readonly_hql_on_conn(
+    conn: &Connection,
+    sql: &str,
+    max_rows: usize,
+) -> Result<Vec<BTreeMap<String, serde_json::Value>>, String> {
+    let clean_sql = validate_readonly_hql(sql)?;
+    let _ = ensure_policy_views(conn);
+    if let Err(e) = conn.execute_batch("PRAGMA query_only = ON;") {
+        let msg = hql_io_err("failed to enable SQLite query_only mode", e);
+        return Err(msg);
+    }
+    let _guard = QueryOnlyGuard { conn };
+    fetch_rows(conn, &clean_sql, max_rows)
+}
+
+fn fetch_rows(
+    conn: &Connection,
+    clean_sql: &str,
+    max_rows: usize,
+) -> Result<Vec<BTreeMap<String, serde_json::Value>>, String> {
+    let mut stmt = match conn.prepare(clean_sql) {
+        Ok(s) => s,
+        Err(e) => {
+            let msg = hql_io_err("HQL prepare failed", e);
+            return Err(msg);
+        }
+    };
+    if !stmt.readonly() {
+        let msg = "HQL statement rejected by SQLite stmt.readonly() check".to_owned();
+        return Err(msg);
+    }
+    let col_names: Vec<String> = stmt.column_names().map(str::to_owned).collect();
+    let mut rows_cursor = match stmt.query([]) {
+        Ok(c) => c,
+        Err(e) => {
+            let msg = hql_io_err("HQL query failed", e);
+            return Err(msg);
+        }
+    };
+
+    let mut out = Vec::new();
+    let row_cap = max_rows.max(1);
+    while out.len() < row_cap {
+        let next_row = match rows_cursor.next() {
+            Ok(r) => r,
+            Err(e) => {
+                let msg = hql_io_err("HQL row fetch failed", e);
+                return Err(msg);
+            }
+        };
+        let Some(row) = next_row else {
+            break;
+        };
+        let mut map = BTreeMap::new();
+        for (idx, name) in col_names.iter().enumerate() {
+            let val = match row.get_ref(idx) {
+                Ok(v) => sqlite_value_to_json(v),
+                Err(e) => {
+                    let msg = hql_io_err("HQL column read failed", e);
+                    return Err(msg);
+                }
+            };
+            map.insert(name.clone(), val);
+        }
+        out.push(map);
+    }
+    Ok(out)
+}
+
+fn sqlite_value_to_json(val: ValueRef<'_>) -> serde_json::Value {
+    match val {
+        ValueRef::Null => serde_json::Value::Null,
+        ValueRef::Integer(i) => serde_json::Value::from(i),
+        ValueRef::Real(f) => serde_json::Number::from_f64(f)
+            .map_or(serde_json::Value::Null, serde_json::Value::Number),
+        ValueRef::Text(bytes) | ValueRef::Blob(bytes) => {
+            serde_json::Value::String(String::from_utf8_lossy(bytes).into_owned())
+        }
+    }
+}

@@ -31,7 +31,7 @@ export fn builtin_lsp_registry(): LspSpec[] {
 }
 
 /// Merge custom `[lsp.<lang>]` specs on top of the built-in registry.
-export fn merge_lsp_registry(custom: LspSpec[]): LspSpec[] {
+fn merge_lsp_registry(custom: LspSpec[]): LspSpec[] {
     let base = builtin_lsp_registry()
     let custom_langs = for c in custom { yield c.lang }
     let kept = for b in base {
@@ -61,13 +61,13 @@ export fn detect_lsp_for_root(root: text, registry: LspSpec[]): LspSpec? {
 }
 
 /// Encode a JSON-RPC 2.0 message with LSP `Content-Length` framing.
-export fn lsp_frame(payload: record): text {
+fn lsp_frame(payload: record): text {
     let body = json.format(payload)
     return `Content-Length: {byte_len(body)}\r\n\r\n{body}`
 }
 
 /// Extract JSON-RPC bodies from LSP `Content-Length` framed output.
-export fn lsp_unframe(raw: text): text[] {
+fn lsp_unframe(raw: text): text[] {
     let parts = raw.split(`\r\n\r\n`)
     if len(parts) < 2 {
         return for line in raw.split(`\n`) {
@@ -82,7 +82,7 @@ export fn lsp_unframe(raw: text): text[] {
 }
 
 /// Record a crash and compute exponential backoff (500ms * 2^crashes, capped at 30s).
-export fn lsp_record_crash(st: LspServerState, now_ms: int): LspServerState {
+fn lsp_record_crash(st: LspServerState, now_ms: int): LspServerState {
     let next_crashes = st.crashes + 1
     let shift = next_crashes > 6? 6: next_crashes
     let mut delay = 500
@@ -91,7 +91,7 @@ export fn lsp_record_crash(st: LspServerState, now_ms: int): LspServerState {
     return { ...st, started: false, crashes: next_crashes, next_retry_ms: now_ms + delay }
 }
 
-export fn lsp_can_start(st: LspServerState, now_ms: int): bool {
+fn lsp_can_start(st: LspServerState, now_ms: int): bool {
     return st.crashes < 5 && now_ms >= st.next_retry_ms
 }
 
@@ -104,12 +104,11 @@ fn lsp_method_for_tool(tool: text): text {
     return `textDocument/diagnostic`
 }
 
-/// Execute a lazy root-jailed one-shot LSP JSON-RPC stdio exchange against a server spec.
-export fn lsp_request(spec: LspSpec, root: text, rel_path: text, tool: text, line: int, col: int, timeout_ms: int): LspResult {
-    let method = lsp_method_for_tool(tool)
-    let canon_root = fs.canonicalize(root) or return { ok: false, lang: spec.lang, method: method, data: ``, error: `invalid root` }
-    let safe = fs.safe_path(canon_root, rel_path) or return { ok: false, lang: spec.lang, method: method, data: ``, error: `path outside root jail` }
-    let uri = `file://{safe}`
+fn lsp_err(lang: text, method: text, msg: text): LspResult {
+    return { ok: false, lang: lang, method: method, data: ``, error: msg }
+}
+
+fn build_lsp_payload(canon_root: text, uri: text, method: text, line: int, col: int): text {
     let init_req = lsp_frame({ jsonrpc: `2.0`, id: 1, method: `initialize`, params: { rootUri: `file://{canon_root}`, capabilities: {} } })
     let query_req = lsp_frame({
             jsonrpc: `2.0`,
@@ -118,23 +117,35 @@ export fn lsp_request(spec: LspSpec, root: text, rel_path: text, tool: text, lin
             params: { textDocument: { uri: uri }, position: { line: line, character: col } },
         })
     let shut_req = lsp_frame({ jsonrpc: `2.0`, id: 3, method: `shutdown`, params: null })
-    let res = os.run_opts(spec.command, spec.args, { cwd: canon_root, stdin: `{init_req}{query_req}{shut_req}`, timeout_ms: timeout_ms })
-    let bodies = lsp_unframe(res.stdout)
-    for raw in bodies {
+    return `{init_req}{query_req}{shut_req}`
+}
+
+fn decode_lsp_reply(lang: text, method: text, stdout: text, stderr: text, exit_code: int): LspResult {
+    for raw in lsp_unframe(stdout) {
         let doc = json.decode(raw) or skip
         if `{map.get(doc, `id`) or ``}` == `2` {
             let err = map.get(doc, `error`)
-            if err != null { return { ok: false, lang: spec.lang, method: method, data: ``, error: json.format(err) } }
+            if err != null { return lsp_err(lang, method, json.format(err)) }
             let result = map.get(doc, `result`)
-            return { ok: true, lang: spec.lang, method: method, data: result == null? `null`: json.format(result), error: `` }
+            return { ok: true, lang: lang, method: method, data: result == null? `null`: json.format(result), error: `` }
         }
     }
-    let err_msg = res.stderr.trim() != ``? res.stderr.trim(): `no LSP response (exit {res.exit})`
-    return { ok: false, lang: spec.lang, method: method, data: ``, error: err_msg }
+    let err_msg = stderr.trim() != ``? stderr.trim(): `no LSP response (exit {exit_code})`
+    return lsp_err(lang, method, err_msg)
+}
+
+/// Execute a lazy root-jailed one-shot LSP JSON-RPC stdio exchange against a server spec.
+export fn lsp_request(spec: LspSpec, root: text, rel_path: text, tool: text, line: int, col: int, timeout_ms: int): LspResult {
+    let method = lsp_method_for_tool(tool)
+    let canon_root = fs.canonicalize(root) or return lsp_err(spec.lang, method, `invalid root`)
+    let safe = fs.safe_path(canon_root, rel_path) or return lsp_err(spec.lang, method, `path outside root jail`)
+    let payload = build_lsp_payload(canon_root, `file://{safe}`, method, line, col)
+    let res = os.run_opts(spec.command, spec.args, { cwd: canon_root, stdin: payload, timeout_ms: timeout_ms })
+    return decode_lsp_reply(spec.lang, method, res.stdout, res.stderr, res.exit)
 }
 
 /// Extract diagnostic summary lines from an LSP `textDocument/diagnostic` response for `verify.prpl`.
-export fn lsp_extract_diagnostics(lsp_res: LspResult): text[] {
+fn lsp_extract_diagnostics(lsp_res: LspResult): text[] {
     if !lsp_res.ok { return [lsp_res.error] }
     let doc = json.decode(lsp_res.data) or return []
     let items = map.get(doc, `items`) or []

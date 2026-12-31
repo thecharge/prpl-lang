@@ -1,0 +1,25 @@
+// Example user-authored PRPL policy script for local experiment overlays.
+
+use `std/json`
+
+fn main(args: list < text >): int {
+    if args.len == 0 {
+        print(json.format({ verdict: `error`, summary: `missing JSON input`, findings: [] }))
+        return 0
+    }
+    let payload = args[0]
+    if payload.contains(`FORBID_TOKEN`) {
+        print(json.format({
+            verdict: `fail`,
+            summary: `overlay PRPL rule flagged FORBID_TOKEN`,
+            findings: [`FORBID_TOKEN`]
+        }))
+        return 0
+    }
+    print(json.format({
+        verdict: `pass`,
+        summary: `custom overlay PRPL rule passed`,
+        findings: []
+    }))
+    return 0
+}

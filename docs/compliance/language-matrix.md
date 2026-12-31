@@ -73,6 +73,7 @@ All eight backends (`vm-tree`, `vm-slab`, `c11-o0`, `c11-o3`, `llvm`, `cranelift
 | `about` | `prpl about` | Package & Tooling |
 | `version` | `prpl version [--explain] [--auto] [--pre <channel>] [--set <bump>] [--json]` | Package & Tooling |
 | `publish` | `prpl publish [--registry dir] [--branch b]` | Package & Tooling |
+| `update` | `prpl update [--verify <manifest.json>] [--host <host.json>] [--json]` | Package & Tooling |
 | `completions` | `prpl completions <bash\|zsh\|fish\|powershell>` | Package & Tooling |
 | `help` | `prpl help [--man]` | Package & Tooling |
 

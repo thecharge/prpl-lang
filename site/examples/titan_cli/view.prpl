@@ -7,7 +7,7 @@ let WORDS: text[] = [`fn`, `let`, `mut`, `for`, `in`, `return`, `if`, `else`, `u
 
 fn spin(beat: int): text { return SPIN.chars()[div(beat, 5) % 10] }
 
-export fn seconds(ms: int): text {
+fn seconds(ms: int): text {
     if ms < 1000 { return `{ms} ms` }
     if ms < 60000 { return `{div(ms, 1000)}.{div(ms % 1000, 100)} s` }
     return `{div(ms, 60000)} min {div(ms % 60000, 1000)} s`
@@ -71,7 +71,7 @@ fn part(word: text, th: Theme): Span {
 }
 
 /// Syntax-highlighted code line.
-export fn shine(line: text, th: Theme): Span[] {
+fn shine(line: text, th: Theme): Span[] {
     if line.trim().starts_with(`//`) { return [plain(line, th.quiet)] }
     let mut out: Span[] = []
     let mut word = ``

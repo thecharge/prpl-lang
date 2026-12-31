@@ -1,0 +1,120 @@
+# Off-codebase optimization soundness, C11 portability, HDL SVA, and formal proof pack.
+
+[pack]
+pack_id = "prpl.optimization.soundness"
+version = "1.0.0"
+schema_version = 1
+languages = ["c11", "sv", "rust", "prpl", "*"]
+description = "C11 portability guards, non-vacuous HDL SVA, formal proof artifacts, and optimizer soundness."
+
+[[policy]]
+id = "OPT-001"
+domain = "optimization"
+threat_ids = ["D-03", "T-01"]
+languages = ["c11"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates/prpl-backend-c11/c_src"], extensions = ["c", "h"], ignore_comments = true, forbid_any = ["(__int128)", "__int128 "], require_guard = "__SIZEOF_INT128__" }
+
+[[policy]]
+id = "OPT-002"
+domain = "optimization"
+threat_ids = ["D-03"]
+languages = ["c11"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates/prpl-backend-c11/c_src"], extensions = ["c", "h"], ignore_comments = true, forbid = "vmaxvq_u8", require_guard = "__aarch64__" }
+
+[[policy]]
+id = "OPT-003"
+domain = "formal"
+threat_ids = ["T-01", "T-02"]
+languages = ["sv", "rust"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates/prpl-backend-hdl/src"], extensions = ["rs"], ignore_comments = true, forbid_any = ["unwrap_or_else(|| \"1'b1\"", "unwrap_or(\"1'b1\")"] }
+
+[[policy]]
+id = "OPT-004"
+domain = "formal"
+threat_ids = ["R-04"]
+languages = ["*"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["formal/smt/policy_engine_proofs.smt2"], require_exists = true, require = "check-sat" }
+
+[[policy]]
+id = "OPT-005"
+domain = "formal"
+threat_ids = ["R-04"]
+languages = ["*"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["formal/quint/policy_engine.qnt"], require_exists = true, require = "inv_all" }
+
+[[policy]]
+id = "OPT-006"
+domain = "formal"
+threat_ids = ["R-01"]
+languages = ["*"]
+evaluator = "hql"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { sql = "SELECT artifact_id, path, kind FROM v_formal", min_rows = 1, finding_template = "formal artifact {path} ({kind})" }
+
+[[policy]]
+id = "OPT-007"
+domain = "optimization"
+threat_ids = []
+languages = ["rust"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates/prpl-opt/src"], require_exists = true, extensions = ["rs"], require_scope = "any_file", require = "pub fn" }
+
+[[test]]
+name = "opt001_blocks_unguarded_int128"
+policy_id = "OPT-001"
+fixture_files = { "crates/prpl-backend-c11/c_src/bad.c" = "long x = (long)((__int128)1 * 2);\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "opt001_allows_guarded_int128"
+policy_id = "OPT-001"
+fixture_files = { "crates/prpl-backend-c11/c_src/ok.c" = "#if defined(__SIZEOF_INT128__)\nlong x = (long)((__int128)1 * 2);\n#endif\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "opt003_blocks_vacuous_sva"
+policy_id = "OPT-003"
+fixture_files = { "crates/prpl-backend-hdl/src/prove.rs" = "let s = expr.unwrap_or(\"1'b1\");\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "opt006_requires_formal_artifacts"
+policy_id = "OPT-006"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('n0', X'6964783a666f726d616c'), ('n1', CAST('file:formal/smt/a.smt2' AS BLOB)), ('n2', CAST('proof:smt2' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 1, 0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','n0',0),('e1','n1',1),('e1','n2',2);"
+expect_verdict = "pass"
+expect_decision = "allow"

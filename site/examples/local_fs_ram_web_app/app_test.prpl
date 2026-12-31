@@ -1,0 +1,107 @@
+// Unit tests for Local FS + RAM + Web API Full-Stack App.
+use `std/fs`
+
+@unit
+test `RAM pool layout, alignment, checksum, and KV hit/miss tracking` {
+    ram_reset()
+    let pool = ram_pool_info()
+    assert(pool.stride == 256 && pool.total_bytes == 16384, `32-byte aligned pool layout holds`)
+
+    let csum = ram_payload_checksum(`7072706c`)
+    assert(csum > 0, `CRC-32 DMA checksum returns non-zero digest`)
+
+    assert(ram_get(`missing`) == null, `missing key returns null`)
+    let put_res = ram_put(`session`, `active-42`)
+    assert(put_res.aligned_bytes == 32, `payload aligned to 32 bytes`)
+    assert((ram_get(`session`) or ``) == `active-42`, `stored key hits RAM cache`)
+
+    let stats = ram_stats()
+    assert(stats.hits == 1 && stats.misses == 1 && stats.entries == 1, `tracks hits and misses accurately`)
+}
+
+@integration
+test `Local FS atomic JSON persistence, reload, and SHA-256 integrity` {
+    let base = fs.temp_dir()
+    let data_dir = fs.safe_path(base, `prpl_local_fs_ram_store_test`) or exit `temp path failed`
+    if fs.exists(data_dir) {
+        fs.remove_all(data_dir) or exit `cleanup failed`
+    }
+    ram_reset()
+
+    let _ = ram_put(`alpha`, `100`)
+    let _ = ram_put(`beta`, `200`)
+    let flushed = store_flush(data_dir)
+    assert(flushed.ok && flushed.count == 2 && flushed.sha256.len == 64, `atomic flush writes valid SHA-256`)
+
+    ram_reset()
+    assert(ram_get(`alpha`) == null, `RAM cleared before reload`)
+
+    let reloaded = store_reload(data_dir)
+    assert(reloaded.ok && reloaded.loaded == 2, `reloads both items from local FS`)
+    assert(reloaded.sha256 == flushed.sha256, `reloaded disk digest matches flush digest`)
+    assert((ram_get(`alpha`) or ``) == `100` && (ram_get(`beta`) or ``) == `200`, `reloaded values match`)
+    if fs.exists(data_dir) {
+        fs.remove_all(data_dir) or exit `cleanup failed`
+    }
+}
+
+@integration
+test `HTTP router handles /health, /items, /sync, 400, and 404` {
+    let base = fs.temp_dir()
+    let data_dir = fs.safe_path(base, `prpl_local_fs_ram_api_test`) or exit `temp path failed`
+    if fs.exists(data_dir) {
+        fs.remove_all(data_dir) or exit `cleanup failed`
+    }
+    ram_reset()
+
+    let created = handle_request({
+            method: `POST`,
+            path: `/items`,
+            query: ``,
+            body: `\{"key":"node","value":"tv-10ft"}`,
+        }, data_dir)
+    assert(created.status == 201 && created.body.contains(`tv-10ft`), `POST /items persists and returns 201`)
+
+    let got = handle_request({ method: `GET`, path: `/items`, query: `key=node`, body: `` }, data_dir)
+    assert(got.status == 200 && got.body.contains(`tv-10ft`), `GET /items?key=node hits RAM`)
+
+    let list = handle_request({ method: `GET`, path: `/items`, query: ``, body: `` }, data_dir)
+    assert(list.status == 200 && list.body.contains(`node`), `GET /items lists keys`)
+
+    let sync_reload = handle_request({
+            method: `POST`,
+            path: `/sync`,
+            query: ``,
+            body: `\{"mode":"reload"}`,
+        }, data_dir)
+    assert(sync_reload.status == 200 && sync_reload.body.contains(`"loaded":1`), `POST /sync reloads from FS`)
+
+    let health = handle_request({ method: `GET`, path: `/health`, query: ``, body: `` }, data_dir)
+    assert(health.status == 200 && health.body.contains(`local-fs-ram-web-app`), `GET /health returns 200`)
+
+    let bad = handle_request({ method: `POST`, path: `/items`, query: ``, body: `\{bad` }, data_dir)
+    assert(bad.status == 400, `invalid JSON returns 400`)
+
+    let miss = handle_request({ method: `GET`, path: `/unknown`, query: ``, body: `` }, data_dir)
+    assert(miss.status == 404, `unknown route returns 404`)
+    if fs.exists(data_dir) {
+        fs.remove_all(data_dir) or exit `cleanup failed`
+    }
+}
+
+@unit
+test `Web API fetch client validates URLs and recovers from errors` {
+    let bad_url = fetch_remote_json(`not a url`)
+    assert(!bad_url.ok && bad_url.error == `invalid_url`, `rejects malformed URLs`)
+
+    let bad_scheme = fetch_remote_json(`ftp://example.invalid/data`)
+    assert(!bad_scheme.ok && bad_scheme.error == `unsupported_scheme`, `rejects non-HTTP schemes`)
+
+    let sync_bad = handle_request({
+            method: `POST`,
+            path: `/sync`,
+            query: ``,
+            body: `\{"mode":"remote","url":"ftp://example.invalid/data"}`,
+        }, `/tmp`)
+    assert(sync_bad.status == 502 && sync_bad.body.contains(`unsupported_scheme`), `remote sync recovers with 502`)
+}

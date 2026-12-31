@@ -20,34 +20,42 @@ fn as_text_list(v: any): text[] {
     return for x in v { yield `{x}` }
 }
 
+fn manifest_int(pkg: any, key: text, fallback: int): int {
+    return int(`{map.get(pkg, key) or fallback}`) or fallback
+}
+
+fn manifest_text(pkg: any, key: text, fallback: text): text {
+    return `{map.get(pkg, key) or fallback}`
+}
+
 /// Parse a `plugin.toml` manifest file into a typed `PluginManifest`.
-export fn parse_plugin_manifest(dir: text, toml_path: text): PluginManifest? {
+fn parse_plugin_manifest(dir: text, toml_path: text): PluginManifest? {
     if !fs.is_file(toml_path) { return null }
     let raw = text(fs.read(toml_path) or return null)
     let parsed = parse_toml_text(raw)
     if !parsed.ok { return null }
     let pkg = map.get(parsed.rec, `plugin`) or parsed.rec
-    let name = `{map.get(pkg, `name`) or ``}`
-    let entry = `{map.get(pkg, `entry`) or ``}`
+    let name = manifest_text(pkg, `name`, ``)
+    let entry = manifest_text(pkg, `entry`, ``)
     if name == `` || entry == `` { return null }
     return {
         name: name,
-        version: `{map.get(pkg, `version`) or `0.1.0`}`,
-        runtime: `{map.get(pkg, `runtime`) or `stdio`}`,
+        version: manifest_text(pkg, `version`, `0.1.0`),
+        runtime: manifest_text(pkg, `runtime`, `stdio`),
         entry: entry,
         args: as_text_list(map.get(pkg, `args`)),
         capabilities: as_text_list(map.get(pkg, `capabilities`)),
         tools: as_text_list(map.get(pkg, `tools`)),
         commands: as_text_list(map.get(pkg, `commands`)),
-        timeout_ms: int(`{map.get(pkg, `timeout_ms`) or 10000}`) or 10000,
-        max_payload_bytes: int(`{map.get(pkg, `max_payload_bytes`) or 131072}`) or 131072,
-        mem_limit_mb: int(`{map.get(pkg, `mem_limit_mb`) or 64}`) or 64,
+        timeout_ms: manifest_int(pkg, `timeout_ms`, 10000),
+        max_payload_bytes: manifest_int(pkg, `max_payload_bytes`, 131072),
+        mem_limit_mb: manifest_int(pkg, `mem_limit_mb`, 64),
         dir: dir,
     }
 }
 
 /// Discover all `plugin.toml` manifests under `<root>/.titan/plugins/*/plugin.toml`.
-export fn discover_plugins(root: text): PluginManifest[] {
+fn discover_plugins(root: text): PluginManifest[] {
     let base = `{root}/.titan/plugins`
     if !fs.is_dir(base) { return [] }
     let mut out: PluginManifest[] = []
@@ -61,7 +69,7 @@ export fn discover_plugins(root: text): PluginManifest[] {
 }
 
 /// Check workspace trust status stored in `<root>/.titan/trust.json`.
-export fn is_workspace_trusted(root: text): bool {
+fn is_workspace_trusted(root: text): bool {
     let p = `{root}/.titan/trust.json`
     if !fs.is_file(p) { return false }
     let raw = text(fs.read(p) or return false)
@@ -70,13 +78,13 @@ export fn is_workspace_trusted(root: text): bool {
 }
 
 /// Record explicit workspace trust decision.
-export fn set_workspace_trusted(root: text, trusted: bool): bool {
+fn set_workspace_trusted(root: text, trusted: bool): bool {
     let _ = fs.mkdir_all(`{root}/.titan`)
     return !is_err(fs.write(`{root}/.titan/trust.json`, json.format({ trusted: trusted })))
 }
 
 /// Validate that every requested plugin capability is in the granted allowlist.
-export fn check_plugin_caps(manifest: PluginManifest, granted: text[]): text {
+fn check_plugin_caps(manifest: PluginManifest, granted: text[]): text {
     for c in manifest.capabilities {
         if !ALLOWED_CAPS.contains(c) { return `unknown capability '{c}'` }
         if !granted.contains(c) { return `capability '{c}' not granted` }
@@ -84,38 +92,40 @@ export fn check_plugin_caps(manifest: PluginManifest, granted: text[]): text {
     return ``
 }
 
+fn plugin_err(name: text, error: text): PluginCallResult {
+    return { ok: false, plugin: name, output: ``, error: error }
+}
+
+fn gate_plugin_call(root: text, manifest: PluginManifest, granted_caps: text[], safe_mode: bool, disable_plugins: bool): text {
+    if safe_mode || disable_plugins { return `plugins disabled by safe-mode/flag` }
+    if !is_workspace_trusted(root) { return `workspace untrusted: plugin execution blocked` }
+    return check_plugin_caps(manifest, granted_caps)
+}
+
+fn decode_plugin_stdout(manifest: PluginManifest, method: text, stdout: text): PluginCallResult {
+    let out = stdout.trim()
+    if byte_len(out) > manifest.max_payload_bytes { return plugin_err(manifest.name, `plugin response exceeded cap`) }
+    let parsed = mcp_parse_response(method, out)
+    let text_out = parsed.ok? parsed.output: out
+    return { ok: true, plugin: manifest.name, output: text_out, error: `` }
+}
+
 /// Execute a PRPL-native (`prpl run`) or external stdio JSON-RPC plugin with trust, safe-mode, cap, and payload gates.
-export fn invoke_plugin(
+fn invoke_plugin(
     root: text, manifest: PluginManifest, method: text, params: record,
     granted_caps: text[], safe_mode: bool, disable_plugins: bool
 ): PluginCallResult {
-    if safe_mode || disable_plugins {
-        return { ok: false, plugin: manifest.name, output: ``, error: `plugins disabled by safe-mode/flag` }
-    }
-    if !is_workspace_trusted(root) {
-        return { ok: false, plugin: manifest.name, output: ``, error: `workspace untrusted: plugin execution blocked` }
-    }
-    let cap_err = check_plugin_caps(manifest, granted_caps)
-    if cap_err != `` {
-        return { ok: false, plugin: manifest.name, output: ``, error: cap_err }
-    }
+    let gate_err = gate_plugin_call(root, manifest, granted_caps, safe_mode, disable_plugins)
+    if gate_err != `` { return plugin_err(manifest.name, gate_err) }
     let req = json.format({ jsonrpc: `2.0`, id: 1, method: method, params: params })
-    if byte_len(req) > manifest.max_payload_bytes {
-        return { ok: false, plugin: manifest.name, output: ``, error: `plugin payload exceeded cap` }
-    }
+    if byte_len(req) > manifest.max_payload_bytes { return plugin_err(manifest.name, `plugin payload exceeded cap`) }
     let is_prpl = manifest.runtime == `prpl`
     let cmd = is_prpl? resolve_prpl_bin(): manifest.entry
     let argv = is_prpl?[`run`, `{manifest.dir}/{manifest.entry}`, ...manifest.args]: manifest.args
     let res = os.run_opts(cmd, argv, { cwd: root, stdin: `{req}\n`, timeout_ms: manifest.timeout_ms })
     if res.exit != 0 {
         let msg = res.stderr.trim() != ``? res.stderr.trim(): `plugin exit {res.exit}`
-        return { ok: false, plugin: manifest.name, output: ``, error: msg }
+        return plugin_err(manifest.name, msg)
     }
-    let out = res.stdout.trim()
-    if byte_len(out) > manifest.max_payload_bytes {
-        return { ok: false, plugin: manifest.name, output: ``, error: `plugin response exceeded cap` }
-    }
-    let parsed = mcp_parse_response(method, out)
-    if parsed.ok { return { ok: true, plugin: manifest.name, output: parsed.output, error: `` } }
-    return { ok: true, plugin: manifest.name, output: out, error: `` }
+    return decode_plugin_stdout(manifest, method, res.stdout)
 }

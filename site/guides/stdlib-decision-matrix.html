@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>Standard Library Decision Matrix (66 Modules) — PRPL Docs</title>
+  <link rel="canonical" href="https://prpl.sndv.xyz/guides/stdlib-decision-matrix.html">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-prefix="../" data-section="Guides">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="top">
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.8.8</span></a>
+    <nav aria-label="Sections">
+      <a href="../README.html">Start</a><a href="../language/index.html">Learn</a><a href="../PRPL-Syntax.html">Reference</a><a href="../docs.html" aria-current="location">Guides</a><a href="../examples/README.html">Examples</a><a href="../benchmarks.html">Performance</a>
+      <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
+      <a class="cta" href="../ide/index.html">Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+      <details class="nav-drawer" open>
+        <summary>Browse documentation</summary>
+<div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
+<details class="nav-group">
+<summary class="nav-group-title">Start</summary>
+<ul class="nav-list">
+<li><a href="../README.html">Install and run</a></li>
+<li><a href="../index.html">Home</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Learn</summary>
+<ul class="nav-list">
+<li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/00-levels-and-grammar.html">Language Levels (--level 0/1/2/3) and Core Grammar</a></li>
+<li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
+<li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
+<li><a href="../language/02a-permission-flags.html">Check file permissions</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="../language/04a-repair-readings.html">Repair one bad reading</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="../language/05a-counter-keys.html">Choose keys for a report</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/07a-import-names.html">Give imports local names</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Run independent work with cap</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
+<li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
+<li><a href="../language/13-gpu-kernels.html">Chapter 13: GPU Compute Kernels (CUDA, ROCm, SPIR-V, WGSL)</a></li>
+<li><a href="../language/14-embedded-mcus.html">Chapter 14: Bare-Metal Embedded MCUs and Static Arenas</a></li>
+<li><a href="../language/15-distributed-stages.html">Chapter 15: Distributed @stage, @checkpoint, and Multi-Node Recovery</a></li>
+<li><a href="../language/16-native-algorithms.html">Chapter 16: Native std/sort and std/search Algorithms</a></li>
+<li><a href="../language/book.html">Complete Single-Page Book</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Reference</summary>
+<ul class="nav-list">
+<li><a href="../PRPL-Syntax.html">Syntax and operators</a></li>
+<li><a href="../DESIGN.html">Human–Agent Co-Design</a></li>
+<li><a href="../guides/types-and-conversions.html">Types, units and conversions</a></li>
+<li><a href="../guides/stdlib-reference.html">Standard library</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics</a></li>
+<li><a href="../guides/cli-reference.html">Command line</a></li>
+<li><a href="../guides/config-manifest.html">Compiler configuration</a></li>
+<li><a href="../dev/ARCHITECTURE_AND_DELIVERY.html">PRPL Architecture and Standard Delivery Guide</a></li>
+<li><a href="../dev/CROSS_COMPILATION_VISION.html">PRPL Multi-Architecture and Multi-OS Cross-Compilation Vision</a></li>
+<li><a href="../dev/EMBEDDED_ECOSYSTEM_VISION.html">PRPL Production Embedded Ecosystem and Chip-Assurance Vision</a></li>
+<li><a href="../dev/LOCAL_SETUP.html">Local Development Setup</a></li>
+<li><a href="../dev/REGEX_ENGINE_RESEARCH.html">Regular expressions in PRPL</a></li>
+<li><a href="../dev/VISIBILITY_AND_ECOSYSTEM_TRACKER.html">PRPL Visibility and Ecosystem Tracker</a></li>
+<li><a href="../dev/WORKFLOW.html">Local Development Workflow</a></li>
+<li><a href="../dev/feature-tests.html">Language feature tests</a></li>
+<li><a href="../dev/formal-checks.html">What the formal checks cover</a></li>
+<li><a href="../guidelines/CODING_GUIDELINES.html">PRPL Coding Guidelines</a></li>
+<li><a href="../guidelines/THREAT_MODEL.html">PRPL STRIDE Threat Model</a></li>
+<li><a href="../std/index.html">Standard Library Index</a></li>
+<li><a href="../std/array.html">std/array</a></li>
+<li><a href="../std/bits.html">std/bits</a></li>
+<li><a href="../std/ble.html">std/ble</a></li>
+<li><a href="../std/board.html">std/board</a></li>
+<li><a href="../std/bpe.html">std/bpe</a></li>
+<li><a href="../std/buf.html">std/buf</a></li>
+<li><a href="../std/bytes.html">std/bytes</a></li>
+<li><a href="../std/cert.html">std/cert</a></li>
+<li><a href="../std/coap.html">std/coap</a></li>
+<li><a href="../std/compress.html">std/compress</a></li>
+<li><a href="../std/crypto.html">std/crypto</a></li>
+<li><a href="../std/csv.html">std/csv</a></li>
+<li><a href="../std/data.html">std/data</a></li>
+<li><a href="../std/db.html">std/db</a></li>
+<li><a href="../std/decimal.html">std/decimal</a></li>
+<li><a href="../std/encoding.html">std/encoding</a></li>
+<li><a href="../std/fft.html">std/fft</a></li>
+<li><a href="../std/frame.html">std/frame</a></li>
+<li><a href="../std/fs.html">std/fs</a></li>
+<li><a href="../std/gpu.html">std/gpu</a></li>
+<li><a href="../std/graph.html">std/graph</a></li>
+<li><a href="../std/grpc.html">std/grpc</a></li>
+<li><a href="../std/hid.html">std/hid</a></li>
+<li><a href="../std/html.html">std/html</a></li>
+<li><a href="../std/http.html">std/http</a></li>
+<li><a href="../std/integrate.html">std/integrate</a></li>
+<li><a href="../std/interpolate.html">std/interpolate</a></li>
+<li><a href="../std/iso.html">std/iso</a></li>
+<li><a href="../std/json.html">std/json</a></li>
+<li><a href="../std/linalg.html">std/linalg</a></li>
+<li><a href="../std/log.html">std/log</a></li>
+<li><a href="../std/map.html">std/map</a></li>
+<li><a href="../std/math.html">std/math</a></li>
+<li><a href="../std/mem.html">std/mem</a></li>
+<li><a href="../std/meta.html">std/meta</a></li>
+<li><a href="../std/mqtt.html">std/mqtt</a></li>
+<li><a href="../std/ndimage.html">std/ndimage</a></li>
+<li><a href="../std/net.html">std/net</a></li>
+<li><a href="../std/once.html">std/once</a></li>
+<li><a href="../std/optimize.html">std/optimize</a></li>
+<li><a href="../std/os.html">std/os</a></li>
+<li><a href="../std/path.html">std/path</a></li>
+<li><a href="../std/plot.html">std/plot</a></li>
+<li><a href="../std/pool.html">std/pool</a></li>
+<li><a href="../std/pqc.html">std/pqc</a></li>
+<li><a href="../std/probe.html">std/probe</a></li>
+<li><a href="../std/queue.html">std/queue</a></li>
+<li><a href="../std/quic.html">std/quic</a></li>
+<li><a href="../std/ram.html">std/ram</a></li>
+<li><a href="../std/regex.html">std/regex</a></li>
+<li><a href="../std/rpc.html">std/rpc</a></li>
+<li><a href="../std/sdio.html">std/sdio</a></li>
+<li><a href="../std/search.html">std/search</a></li>
+<li><a href="../std/set.html">std/set</a></li>
+<li><a href="../std/signal.html">std/signal</a></li>
+<li><a href="../std/sort.html">std/sort</a></li>
+<li><a href="../std/sparse.html">std/sparse</a></li>
+<li><a href="../std/spatial.html">std/spatial</a></li>
+<li><a href="../std/stats.html">std/stats</a></li>
+<li><a href="../std/testing.html">std/testing</a></li>
+<li><a href="../std/text.html">std/text</a></li>
+<li><a href="../std/time.html">std/time</a></li>
+<li><a href="../std/ui.html">std/ui</a></li>
+<li><a href="../std/usb.html">std/usb</a></li>
+<li><a href="../std/wifi.html">std/wifi</a></li>
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">What the compiler checks</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Follow a value through optimization</a></li>
+<li><a href="../internals/03-c11-runtime.html">Follow cleanup through a loop</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Separate test cases from proofs</a></li>
+</ul></details>
+<details class="nav-group" open>
+<summary class="nav-group-title">Guides</summary>
+<ul class="nav-list">
+<li><a href="../docs.html">Guides by task</a></li>
+<li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
+<li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
+<li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
+<li><a href="../guides/design-system-and-tui.html">Design System and TUI Guide</a></li>
+<li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
+<li><a href="../guides/editor-and-ide-setup.html">Editor, IDE, Browser IDE, and AI Agent Setup</a></li>
+<li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
+<li><a href="../guides/embedded-and-boards.html">Embedded Microcontrollers and Board Definitions Guide</a></li>
+<li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
+<li><a href="../guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
+<li><a href="../guides/gpu-programming.html">Production GPU Programming Guide</a></li>
+<li><a href="../guides/http-services.html">Web · browser and HTTP server</a></li>
+<li><a href="../guides/hypergraph-architecture.html">How the PRPL Hypergraph Works</a></li>
+<li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
+<li><a href="../guides/logging-and-observability.html">Logging &amp; Observability (OTel)</a></li>
+<li><a href="../guides/mcu-ch32v003.html">CH32V003 · Calculate a duty cycle</a></li>
+<li><a href="../guides/mcu-ch32v307.html">CH32V307 · Keep four samples</a></li>
+<li><a href="../guides/mcu-esp32c3.html">ESP32-C3 · Encode a sensor packet</a></li>
+<li><a href="../guides/mcu-esp32c6.html">ESP32-C6 · Count missing packets</a></li>
+<li><a href="../guides/mcu-esp32c61.html">ESP32-C61 · Read CAN and USB packets</a></li>
+<li><a href="../guides/mcu-rp2040.html">RP2040 · Adjust a simulated motor</a></li>
+<li><a href="../guides/mcu-stm32f4.html">STM32F4 · Limit a noisy reading</a></li>
+<li><a href="../guides/mcu-stm32h7.html">STM32H7 · Smooth three consecutive readings</a></li>
+<li><a href="../guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
+<li><a href="../guides/observability-otel.html">Trace a build and its executable</a></li>
+<li><a href="../guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
+<li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
+<li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
+<li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/policy-engine.html">Hypergraph Policy Engine Guide</a></li>
+<li><a href="../guides/pqc-and-cnsa2.html">Post-Quantum Cryptography and CNSA 2.0 Guide</a></li>
+<li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
+<li><a href="../guides/release-pipeline.html">How the Hypergraph Release Pipeline Works</a></li>
+<li><a href="../guides/safety-manual.html">PRPL Tool Safety Manual</a></li>
+<li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
+<li><a href="../guides/stdlib-cookbook.html">Standard Library Cookbook</a></li>
+<li><a href="../guides/stdlib-decision-matrix.html" class="active" aria-current="page">Standard Library Decision Matrix (66 Modules)</a></li>
+<li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
+<li><a href="../guides/taskfile-runner.html">Taskfile v3 Runner (prpl-task)</a></li>
+<li><a href="../guides/turing-completeness.html">Turing-Completeness Gate</a></li>
+<li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Examples</summary>
+<ul class="nav-list">
+<li><a href="../examples/README.html">Runnable Examples</a></li>
+<li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
+<li><a href="../guides/conformance-cases.html">Conformance Cases</a></li>
+<li class="lab-heading"><a href="../examples/README.html#lab">Interactive lab</a></li>
+<li><a href="../demos.html">Interactive Demos</a></li>
+<li><a href="../design-system.html">Thermostat and terminal</a></li>
+<li><a href="../pulse.html">PRPL Pulse</a></li>
+<li><a href="../opentui-rune.html">OpenTUI and Rune</a></li>
+<li><a href="../hopf-loom.html">Hopf Loom</a></li>
+<li><a href="../yesterday.html">Yesterday</a></li>
+<li><a href="../bloody-good.html">Bloody Good</a></li>
+<li><a href="../event-horizon.html">Event Horizon</a></li>
+<li><a href="../echo-vault.html">Echo Vault</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Performance</summary>
+<ul class="nav-list">
+<li><a href="../benchmarks.html">Workloads and results</a></li>
+</ul></details>
+      </details>
+    </aside>
+    <main class="content" id="main-content" tabindex="-1">
+      <div class="breadcrumbs"><a href="../index.html">PRPL</a> / <a href="../docs.html">Guides</a> / <strong>Standard Library Decision Matrix (66 Modules)</strong></div>
+<h1 id="standard-library-decision-matrix-66-modules">Standard Library Decision Matrix (66 Modules)</h1>
+<p>This guide helps you pick the right PRPL standard library module for each task.</p>
+<p>It complements the auto-generated API examples in <a href="stdlib-reference.html">stdlib-reference.md</a>.</p>
+<p>Every module listed below matches <code>crates/prpl-stdlib/src/effect_modules.rs</code>.</p>
+<h2 id="quick-when-to-use-guide">Quick &quot;When to Use&quot; Guide</h2>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Goal</th><th>Recommended Modules</th></tr></thead><tbody><tr><td>Parse or emit structured text</td><td><code>std/json</code>, <code>std/csv</code>, <code>std/data</code>, <code>std/html</code>, <code>std/text</code>, <code>std/regex</code>, <code>std/encoding</code></td></tr><tr><td>Store or transform collections</td><td><code>std/array</code>, <code>std/buf</code>, <code>std/bytes</code>, <code>std/frame</code>, <code>std/graph</code>, <code>std/map</code>, <code>std/set</code>, <code>std/sort</code>, <code>std/search</code></td></tr><tr><td>Coordinate concurrent state</td><td><code>std/board</code>, <code>std/once</code>, <code>std/pool</code>, <code>std/queue</code>, <code>std/mem</code></td></tr><tr><td>Call OS, disk, or databases</td><td><code>std/fs</code>, <code>std/path</code>, <code>std/os</code>, <code>std/db</code>, <code>std/time</code>, <code>std/log</code></td></tr><tr><td>Build network or RPC services</td><td><code>std/http</code>, <code>std/net</code>, <code>std/grpc</code>, <code>std/rpc</code>, <code>std/quic</code>, <code>std/mqtt</code>, <code>std/coap</code></td></tr><tr><td>Encrypt, sign, or verify trust</td><td><code>std/crypto</code>, <code>std/pqc</code>, <code>std/cert</code>, <code>std/iso</code></td></tr><tr><td>Run numeric or scientific math</td><td><code>std/math</code>, <code>std/decimal</code>, <code>std/fixed</code>, <code>std/linalg</code>, <code>std/fft</code>, <code>std/stats</code>, <code>std/signal</code>, <code>std/sparse</code>, <code>std/spatial</code>, <code>std/integrate</code>, <code>std/interpolate</code>, <code>std/optimize</code>, <code>std/ndimage</code>, <code>std/plot</code></td></tr><tr><td>Target MCUs, buses, or GPUs</td><td><code>std/bits</code>, <code>std/ram</code>, <code>std/gpu</code>, <code>std/ble</code>, <code>std/hid</code>, <code>std/sdio</code>, <code>std/usb</code>, <code>std/wifi</code></td></tr><tr><td>Build UI, tokenizers, or tests</td><td><code>std/ui</code>, <code>std/bpe</code>, <code>std/compress</code>, <code>std/meta</code>, <code>std/probe</code>, <code>std/testing</code></td></tr></tbody></table></div>
+<h2 id="8-backend-support-legend">8-Backend Support Legend</h2>
+<ul>
+<li><code>Y</code>: Supported with parity verification on that backend.</li>
+<li><code>-</code>: Fails closed at compile time because the target lacks host OS or heap primitives.</li>
+<li>Backends: <code>vm-tree</code>, <code>vm-slab</code>, <code>c11-o0</code>, <code>c11-o3</code>, <code>llvm</code>, <code>cranelift</code>, <code>wasm</code>, <code>embedded-rv32</code>.</li>
+</ul>
+<h2 id="complete-66-module-matrix">Complete 66-Module Matrix</h2>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Module</th><th>When to Use</th><th>Capability</th><th>Complexity</th><th><code>vm-tree</code></th><th><code>vm-slab</code></th><th><code>c11-o0</code></th><th><code>c11-o3</code></th><th><code>llvm</code></th><th><code>cranelift</code></th><th><code>wasm</code></th><th><code>embedded-rv32</code></th></tr></thead><tbody><tr><td><code>std/array</code></td><td>Dense N-D numeric tensors and SIMD matmul</td><td><code>None</code></td><td><code>O(n)</code> to <code>O(n^3)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>-</td></tr><tr><td><code>std/bits</code></td><td>Bitmasks, popcount, clz, ctz, Bloom filters</td><td><code>None</code></td><td><code>O(1)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/ble</code></td><td>BLE advertising packet encode and decode</td><td><code>None</code></td><td><code>O(n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/board</code></td><td>Snapshot-isolated MVCC shared key-value state</td><td><code>None</code></td><td><code>O(log n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>-</td></tr><tr><td><code>std/bpe</code></td><td>LLM Byte-Pair Encoding tokenization</td><td><code>None</code></td><td><code>O(n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>-</td></tr><tr><td><code>std/buf</code></td><td>Mutable list and text accumulation builders</td><td><code>None</code></td><td><code>O(1)</code> amortized</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/bytes</code></td><td>Raw byte buffers, hex, slicing, CRC-32</td><td><code>None</code></td><td><code>O(n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/cert</code></td><td>X.509 PEM parsing and chain verification</td><td><code>None</code></td><td><code>O(n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>-</td></tr><tr><td><code>std/coap</code></td><td>RFC 7252 CoAP constrained IoT packets</td><td><code>None</code></td><td><code>O(n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/compress</code></td><td>Pure-PRPL deflate, gzip, and zstd codecs</td><td><code>None</code></td><td><code>O(n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/crypto</code></td><td>SHA-256/512, BLAKE3, AES-GCM, Ed25519, JWT</td><td><code>None</code></td><td><code>O(n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/csv</code></td><td>RFC 4180 CSV parsing and serialization</td><td><code>None</code></td><td><code>O(n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/data</code></td><td>Multi-format JSON, YAML, TOML, CSV, TSV codec</td><td><code>None</code></td><td><code>O(n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>-</td></tr><tr><td><code>std/db</code></td><td>PostgreSQL SQL queries, COPY, and Redis</td><td><code>fs:write</code></td><td><code>O(rows)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>-</td><td>-</td></tr><tr><td><code>std/decimal</code></td><td>Exact base-10 currency and decimal math</td><td><code>None</code></td><td><code>O(1)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/encoding</code></td><td>Base64, Base64URL, Base32, Hex, Basic Auth</td><td><code>None</code></td><td><code>O(n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/fft</code></td><td>Complex and real Fast Fourier Transforms</td><td><code>None</code></td><td><code>O(n log n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>-</td></tr><tr><td><code>std/fixed</code></td><td>Deterministic Q16.16 fixed-point and ReLU-Norm</td><td><code>None</code></td><td><code>O(1)</code> / <code>O(n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/frame</code></td><td>Columnar DataFrames, joins, groupby, Parquet</td><td><code>None</code></td><td><code>O(n log n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>-</td></tr><tr><td><code>std/fs</code></td><td>Async-first filesystem IO, walks, SHA-256</td><td><code>fs:read</code></td><td><code>O(bytes)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>-</td></tr><tr><td><code>std/gpu</code></td><td>Portable <code>@gpu</code> kernel dispatch and buffers</td><td><code>gpu</code></td><td><code>O(n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>-</td><td>-</td></tr><tr><td><code>std/graph</code></td><td>Directed graphs, SCC, bidirectional shortest path</td><td><code>None</code></td><td><code>O(V + E)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/grpc</code></td><td>Length-prefixed gRPC wire framing</td><td><code>None</code></td><td><code>O(n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/hid</code></td><td>USB HID report framing and descriptors</td><td><code>None</code></td><td><code>O(n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/html</code></td><td>Context-safe HTML entity escaping</td><td><code>None</code></td><td><code>O(n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/http</code></td><td>HTTP/TLS server, router, OpenAPI, WebSocket, fetch</td><td><code>net</code></td><td><code>O(bytes)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>-</td></tr><tr><td><code>std/integrate</code></td><td>Adaptive quadrature and ODE solvers</td><td><code>None</code></td><td><code>O(steps)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>-</td></tr><tr><td><code>std/interpolate</code></td><td>1D linear and cubic Hermite interpolation</td><td><code>None</code></td><td><code>O(log n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>-</td></tr><tr><td><code>std/iso</code></td><td>ISO codes, IBAN, UUID, ULID, CIDR, SemVer</td><td><code>None</code></td><td><code>O(n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/json</code></td><td>Strict RFC 8259 JSON parse and stringify</td><td><code>None</code></td><td><code>O(n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/linalg</code></td><td>Dense solve, det, QR, SVD, Cholesky, eigh</td><td><code>None</code></td><td><code>O(n^3)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>-</td></tr><tr><td><code>std/log</code></td><td>Structured leveled logging with child scopes</td><td><code>None</code></td><td><code>O(1)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>-</td></tr><tr><td><code>std/map</code></td><td>Immutable key-value dictionary operations</td><td><code>None</code></td><td><code>O(log n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/math</code></td><td>IEEE-754 scalar math, trig, constants, gcd</td><td><code>None</code></td><td><code>O(1)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/mem</code></td><td>Scoped <code>mem.limit</code> budgets and heap telemetry</td><td><code>None</code></td><td><code>O(1)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/meta</code></td><td>Compiler version, license, and lock digest</td><td><code>None</code></td><td><code>O(1)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/mqtt</code></td><td>MQTT v3.1.1 CONNECT and PUBLISH codecs</td><td><code>None</code></td><td><code>O(n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/ndimage</code></td><td>2D Gaussian filtering and connected labels</td><td><code>None</code></td><td><code>O(w * h)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>-</td></tr><tr><td><code>std/net</code></td><td>Async TCP, UDP, Unix sockets, DNS, TLS</td><td><code>net</code></td><td><code>O(bytes)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>-</td><td>-</td></tr><tr><td><code>std/once</code></td><td>Write-once lazy initialization cells</td><td><code>None</code></td><td><code>O(1)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/optimize</code></td><td>Root finding, minimization, curve fitting</td><td><code>None</code></td><td><code>O(iters)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>-</td></tr><tr><td><code>std/os</code></td><td>Env vars, CLI args, process exec, stdio</td><td><code>exec</code></td><td><code>O(1)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>-</td><td>-</td></tr><tr><td><code>std/path</code></td><td>Cross-platform path join, normalize, relative</td><td><code>None</code></td><td><code>O(n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/plot</code></td><td>Declarative 2D charts with SVG/PNG output</td><td><code>None</code></td><td><code>O(n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>-</td></tr><tr><td><code>std/pool</code></td><td>Bounded reusable fixed-capacity object pool</td><td><code>None</code></td><td><code>O(1)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/pqc</code></td><td>CNSA 2.0 ML-KEM, ML-DSA, SLH-DSA, LMS</td><td><code>None</code></td><td><code>O(n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/probe</code></td><td>Deterministic step and allocation counters</td><td><code>None</code></td><td><code>O(1)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/queue</code></td><td>Fixed-capacity <code>Ring&lt;T&gt;</code> circular buffers</td><td><code>None</code></td><td><code>O(1)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/quic</code></td><td>RFC 9000 QUIC varint and header codecs</td><td><code>None</code></td><td><code>O(n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/ram</code></td><td>Alignment, static slab layout, DMA checksums</td><td><code>None</code></td><td><code>O(1)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/regex</code></td><td>Linear-time NFA regex match and replace</td><td><code>fs:read</code></td><td><code>O(n * m)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>-</td></tr><tr><td><code>std/rpc</code></td><td>Binary RPC framing and W3C <code>traceparent</code></td><td><code>None</code></td><td><code>O(n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/sdio</code></td><td>SDIO command frames with CRC-7 and CRC-16</td><td><code>None</code></td><td><code>O(n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/search</code></td><td>Binary, Eytzinger, MinHeap, TopK search</td><td><code>None</code></td><td><code>O(log n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/set</code></td><td>Immutable mathematical sets and set algebra</td><td><code>None</code></td><td><code>O(log n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/signal</code></td><td>1D convolution, IIR filters, peak finding</td><td><code>None</code></td><td><code>O(n log n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>-</td></tr><tr><td><code>std/sort</code></td><td>Parallel radix sort, argsort, nth, topk</td><td><code>None</code></td><td><code>O(n log n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/sparse</code></td><td>CSR sparse matrices, matvec, Conjugate Gradient</td><td><code>None</code></td><td><code>O(nnz)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>-</td></tr><tr><td><code>std/spatial</code></td><td>Pairwise <code>cdist</code> and KD-tree nearest search</td><td><code>None</code></td><td><code>O(n log n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>-</td></tr><tr><td><code>std/stats</code></td><td>Welford stats, Mahalanobis, regression, tests</td><td><code>None</code></td><td><code>O(n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/testing</code></td><td>Snapshots, temp dirs, subprocesses, mocks</td><td><code>None</code></td><td><code>O(1)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>-</td></tr><tr><td><code>std/text</code></td><td>UTF-8 case folding, splitting, URL encode</td><td><code>None</code></td><td><code>O(n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/time</code></td><td>RFC 3339 timestamps, time zones, sleep</td><td><code>None</code></td><td><code>O(1)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/ui</code></td><td>W3C DTCG design tokens and ANSI styling</td><td><code>None</code></td><td><code>O(n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/usb</code></td><td>USB control setup packets with CRC-5/16</td><td><code>None</code></td><td><code>O(n)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr><tr><td><code>std/wifi</code></td><td>IEEE 802.11 SSID checks and WPA2 PMK</td><td><code>None</code></td><td><code>O(iters)</code></td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr></tbody></table></div>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/stdlib-cookbook.html"><span class="dir">← Previous</span><span class="title">Standard Library Cookbook</span></a><a class="next" href="../guides/targets-and-os.html"><span class="dir">Next →</span><span class="title">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</span></a></nav>
+      <footer class="site-footer">
+        <div>PRPL v1.0.0-alpha.8.8 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.8" target="_blank" rel="noopener">Releases</a> · MIT License</div>
+        <p class="site-disclaimer"><strong>Alpha Software Notice:</strong> PRPL is active alpha software under development; syntax, APIs, and binary formats may evolve before v1.0.0. Provided &ldquo;as is&rdquo; under the MIT License without warranty. <strong>Independent Project &amp; Trademark Disclaimer:</strong> PRPL is an independent open-source programming language by Radoslav Sandov and is not affiliated with, endorsed by, or sponsored by the prpl Foundation, Purple Innovation, or any other third-party organization, product, or brand using &ldquo;PRPL&rdquo; or &ldquo;prpl&rdquo;. All third-party trademarks belong to their respective owners.</p>
+      </footer>
+    </main>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#quick-when-to-use-guide">Quick &quot;When to Use&quot; Guide</a></li><li class="lvl2"><a href="#8-backend-support-legend">8-Backend Support Legend</a></li><li class="lvl2"><a href="#complete-66-module-matrix">Complete 66-Module Matrix</a></li></ul></aside>
+  </div>
+  <script src="../assets/site.js" defer></script>
+  <script src="../assets/explore.js" defer></script>
+</body>
+</html>

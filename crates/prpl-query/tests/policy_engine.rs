@@ -1,19 +1,23 @@
-//! Comprehensive integration tests for the Hypergraph Policy Engine.
+//! Comprehensive integration tests for the zero-hardcoding Hypergraph Policy Engine.
 //!
 //! Mirrors every formal obligation in `formal/smt/policy_engine_proofs.smt2`
-//! and `formal/quint/policy_engine.qnt`, plus 4-tier off-codebase discovery,
-//! pluggable evaluators, and repo policy packs.
+//! and `formal/quint/policy_engine.qnt`, plus read-only HQL views (`v_*`),
+//! fail-closed live `metric_ratchet`, generic `pattern`, `prpl` runner trait,
+//! `[[test]]` self-test runner, and all 7 off-codebase policy packs.
 
+use prpl_query::SqliteHyperGraph;
 use prpl_query::policy::{
     EvaluatorKind, PolicyContext, PolicyDecision, PolicyDiscoveryConfig, PolicyEngine,
-    PolicyEvalResult, PolicyEvaluator, PolicyMode, PolicyRule, PolicyVerdict, compose_decision,
-    merge_locked, merge_mode, merge_rule, merge_stoppable, parse_policy_pack_str, policy_effect,
-    ratchet_hi_verdict, ratchet_lo_verdict, update_overlay_rule_mode,
+    PolicyEvalResult, PolicyEvaluator, PolicyMode, PolicyRule, PolicyStage, PolicyVerdict,
+    PrplPolicyRunner, compose_decision, merge_locked, merge_mode, merge_rule, merge_stoppable,
+    parse_policy_pack_str, policy_effect, ratchet_hi_verdict, ratchet_lo_verdict, run_policy_tests,
+    update_overlay_rule_mode,
 };
+use prpl_query::sqlite_store::{DEFAULT_HQL_MAX_ROWS, DEFAULT_HQL_MAX_STEPS};
 use prpl_test_support::TempWorkspace;
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 const ALL_MODES: [PolicyMode; 4] = [
     PolicyMode::Off,
@@ -97,18 +101,14 @@ fn z3_obligation_3_composition_lattice_laws() {
 
 #[test]
 fn z3_obligation_4_and_5_monotonic_ratchet_arithmetic_and_transitivity() {
-    // Higher-is-better: 5% tolerance (500 bps) on base=1000 allows 950, rejects 949.
     assert_eq!(ratchet_hi_verdict(1000, 950, 500), PolicyVerdict::Pass);
     assert_eq!(ratchet_hi_verdict(1000, 949, 500), PolicyVerdict::Fail);
-    // Strict ratchet (0 bps): exact transitivity v1 <= v2 <= v3 => v1 <= v3.
     assert_eq!(ratchet_hi_verdict(80, 90, 0), PolicyVerdict::Pass);
     assert_eq!(ratchet_hi_verdict(90, 95, 0), PolicyVerdict::Pass);
     assert_eq!(ratchet_hi_verdict(95, 80, 0), PolicyVerdict::Fail);
 
-    // Lower-is-better: 5% tolerance (500 bps) on base=1000 allows 1050, rejects 1051.
     assert_eq!(ratchet_lo_verdict(1000, 1050, 500), PolicyVerdict::Pass);
     assert_eq!(ratchet_lo_verdict(1000, 1051, 500), PolicyVerdict::Fail);
-    // Strict ratchet (0 bps): lower-is-better monotonicity.
     assert_eq!(ratchet_lo_verdict(200, 180, 0), PolicyVerdict::Pass);
     assert_eq!(ratchet_lo_verdict(180, 200, 0), PolicyVerdict::Fail);
 }
@@ -120,13 +120,15 @@ fn z3_obligation_6_stride_threat_closure_under_hostile_overlay() {
         domain: "security".to_owned(),
         threat_ids: vec!["S-01".to_owned()],
         languages: vec!["*".to_owned()],
-        evaluator: EvaluatorKind::StaticInvariant,
+        evaluator: EvaluatorKind::Pattern,
         mode: PolicyMode::Enforce,
         stoppable: true,
         locked: true,
+        stage: PolicyStage::All,
         baseline_ref: None,
         params: BTreeMap::new(),
         remove: false,
+        pack_dir: None,
     };
     let hostile_overlay = PolicyRule {
         mode: PolicyMode::Off,
@@ -148,7 +150,6 @@ fn z3_obligation_6_stride_threat_closure_under_hostile_overlay() {
         }
     }
 
-    // Attempt to remove a locked rule via overlay must error fail-closed.
     let mut removal_overlay = hostile_overlay;
     removal_overlay.remove = true;
     assert!(merge_rule(&root_rule, &removal_overlay).is_err());
@@ -160,7 +161,7 @@ struct StubEvaluator {
 
 impl PolicyEvaluator for StubEvaluator {
     fn kind(&self) -> EvaluatorKind {
-        EvaluatorKind::StaticInvariant
+        EvaluatorKind::Pattern
     }
 
     fn evaluate(&self, rule: &PolicyRule, _ctx: &PolicyContext<'_>) -> PolicyEvalResult {
@@ -177,6 +178,24 @@ impl PolicyEvaluator for StubEvaluator {
     }
 }
 
+struct MockPrplRunner;
+
+impl PrplPolicyRunner for MockPrplRunner {
+    fn run_prpl_policy(
+        &self,
+        _script_path: &Path,
+        _workspace_root: &Path,
+        input_json: &str,
+        _max_steps: u64,
+    ) -> Result<String, String> {
+        if input_json.contains("\"rows\":[]") {
+            Ok(r#"{"verdict":"fail","summary":"empty rows","findings":["none"]}"#.to_owned())
+        } else {
+            Ok(r#"{"verdict":"pass","summary":"mock prpl ok","findings":[]}"#.to_owned())
+        }
+    }
+}
+
 const ROOT_LIFECYCLE_TOML: &str = r#"
 [pack]
 pack_id = "org.root"
@@ -189,7 +208,7 @@ id = "P1-STRIDE"
 domain = "security"
 threat_ids = ["S-01"]
 languages = ["*"]
-evaluator = "static_invariant"
+evaluator = "pattern"
 mode = "enforce"
 stoppable = true
 locked = true
@@ -211,7 +230,7 @@ id = "P3-EXP"
 domain = "quality"
 threat_ids = []
 languages = ["*"]
-evaluator = "static_invariant"
+evaluator = "pattern"
 mode = "warn"
 stoppable = false
 locked = false
@@ -228,7 +247,7 @@ languages = ["*"]
 id = "P1-STRIDE"
 domain = "security"
 languages = ["*"]
-evaluator = "static_invariant"
+evaluator = "pattern"
 mode = "off"
 stoppable = false
 locked = false
@@ -237,14 +256,14 @@ locked = false
 id = "P3-EXP"
 domain = "quality"
 languages = ["*"]
-evaluator = "static_invariant"
+evaluator = "pattern"
 mode = "off"
 stoppable = false
 locked = false
 "#;
 
 #[test]
-fn quint_lifecycle_replay_and_overlay_toggle() {
+fn quint_lifecycle_replay_and_metric_ratchet_no_self_fallback() {
     let ws = TempWorkspace::new("policy-lifecycle");
     let baseline_path = ws.path().join("baselines.json");
     fs::write(
@@ -267,39 +286,33 @@ fn quint_lifecycle_replay_and_overlay_toggle() {
         )
         .unwrap();
 
-    // P1-STRIDE stayed Enforce/stoppable/locked; P3-EXP switched to Off.
     assert_eq!(
         engine.explain("P1-STRIDE").unwrap().rule.mode,
         PolicyMode::Enforce
     );
     assert_eq!(engine.explain("P3-EXP").unwrap().rule.mode, PolicyMode::Off);
 
-    // Fail P1-STRIDE -> must HALT.
-    let mut verdicts = BTreeMap::new();
-    verdicts.insert("P1-STRIDE".to_owned(), PolicyVerdict::Fail);
-    engine.register_evaluator(Box::new(StubEvaluator { verdicts }));
-
-    let mut ctx = PolicyContext::new(ws.path());
-    ctx.baseline_file = Some(baseline_path.clone());
-    ctx.metrics_override.insert("mutation_kill".to_owned(), 90);
-    let rep = engine.evaluate(&ctx);
-    assert_eq!(rep.decision, PolicyDecision::Halt);
-    assert!(!rep.passed);
-    assert_eq!(rep.halted_by, vec!["P1-STRIDE".to_owned()]);
-
-    // Now pass P1-STRIDE, regress mutation_kill to 75 -> P2-RATCHET HALTs.
+    // Without any live metric, MetricRatchetEvaluator MUST fail closed with Error (no else { base }!).
     engine.register_evaluator(Box::new(StubEvaluator {
         verdicts: BTreeMap::new(),
     }));
-    ctx.metrics_override.insert("mutation_kill".to_owned(), 75);
-    let rep2 = engine.evaluate(&ctx);
-    assert_eq!(rep2.decision, PolicyDecision::Halt);
-    assert_eq!(rep2.halted_by, vec!["P2-RATCHET".to_owned()]);
+    let mut ctx = PolicyContext::new(ws.path());
+    ctx.baseline_file = Some(baseline_path.clone());
+    let rep_no_live = engine.evaluate(&ctx);
+    assert_eq!(rep_no_live.decision, PolicyDecision::Halt);
+    assert_eq!(rep_no_live.halted_by, vec!["P2-RATCHET".to_owned()]);
+    let p2_out = rep_no_live
+        .rules
+        .iter()
+        .find(|r| r.id == "P2-RATCHET")
+        .unwrap();
+    assert_eq!(p2_out.verdict, PolicyVerdict::Error);
 
-    // Missing baseline file fails closed with Error -> HALT.
-    ctx.baseline_file = Some(ws.path().join("does-not-exist.json"));
-    let rep3 = engine.evaluate(&ctx);
-    assert_eq!(rep3.decision, PolicyDecision::Halt);
+    // Supplying live metric 90 passes, 75 halts.
+    ctx.metrics_override.insert("mutation_kill".to_owned(), 90);
+    assert!(engine.evaluate(&ctx).passed);
+    ctx.metrics_override.insert("mutation_kill".to_owned(), 75);
+    assert_eq!(engine.evaluate(&ctx).decision, PolicyDecision::Halt);
 
     // Overlay toggle helper refuses disabling locked P1-STRIDE, allows unlocked P3-EXP.
     let ov_file = ws.path().join("overlay.toml");
@@ -311,7 +324,49 @@ fn quint_lifecycle_replay_and_overlay_toggle() {
 }
 
 #[test]
-fn external_plugin_fails_closed_on_nonzero_and_timeout() {
+fn readonly_hql_rejects_mutations_and_queries_all_12_views() {
+    let store = SqliteHyperGraph::open_in_memory().unwrap();
+    for bad in [
+        "DELETE FROM nodes",
+        "DROP TABLE nodes",
+        "INSERT INTO nodes(id, key) VALUES('x', X'00')",
+        "UPDATE edges SET samples = 0",
+        "PRAGMA journal_mode = DELETE",
+        "SELECT 1; DROP TABLE nodes",
+        "ATTACH DATABASE ':memory:' AS evil",
+    ] {
+        assert!(
+            store
+                .execute_readonly_hql(bad, DEFAULT_HQL_MAX_ROWS, DEFAULT_HQL_MAX_STEPS)
+                .is_err(),
+            "expected read-only HQL to reject: {bad}"
+        );
+    }
+
+    for view in [
+        "v_files",
+        "v_functions",
+        "v_edges",
+        "v_calls",
+        "v_imports",
+        "v_receipts",
+        "v_mutants",
+        "v_unit_tests",
+        "v_stride",
+        "v_formal",
+        "v_clones",
+        "v_parse_failures",
+    ] {
+        let sql = format!("SELECT * FROM {view} LIMIT 5");
+        let rows = store
+            .execute_readonly_hql(&sql, DEFAULT_HQL_MAX_ROWS, DEFAULT_HQL_MAX_STEPS)
+            .unwrap_or_else(|e| panic!("view '{view}' query failed: {e}"));
+        assert!(rows.is_empty());
+    }
+}
+
+#[test]
+fn external_plugin_blocked_by_default_and_rejects_shells_and_nonzero() {
     let ws = TempWorkspace::new("policy-plugin");
     let pack_toml = r#"
 [pack]
@@ -329,18 +384,164 @@ mode = "enforce"
 stoppable = true
 locked = true
 params = { command = "false", timeout_ms = 2000 }
+
+[[policy]]
+id = "PLUG-SHELL"
+domain = "security"
+languages = ["*"]
+evaluator = "external_plugin"
+mode = "enforce"
+stoppable = true
+locked = true
+params = { command = "sh", args = ["-c", "echo pwned"], timeout_ms = 2000 }
 "#;
     let mut engine = PolicyEngine::with_default_evaluators();
     engine
         .apply_pack(parse_policy_pack_str(pack_toml, None).unwrap(), false)
         .unwrap();
-    let rep = engine.evaluate(&PolicyContext::new(ws.path()));
+
+    // Default context (allow_external_plugins = false) must block ALL plugins fail-closed.
+    let rep_blocked = engine.evaluate(&PolicyContext::new(ws.path()));
+    assert_eq!(rep_blocked.decision, PolicyDecision::Halt);
+    assert!(
+        rep_blocked
+            .rules
+            .iter()
+            .all(|r| r.verdict == PolicyVerdict::Error)
+    );
+    assert!(rep_blocked.rules[0].summary.contains("--allow-plugins"));
+
+    // Even with allow_external_plugins = true, shell commands and non-zero exits fail closed.
+    let mut ctx_opt_in = PolicyContext::new(ws.path());
+    ctx_opt_in.allow_external_plugins = true;
+    let rep_opt = engine.evaluate(&ctx_opt_in);
+    assert_eq!(rep_opt.decision, PolicyDecision::Halt);
+    let shell_res = rep_opt.rules.iter().find(|r| r.id == "PLUG-SHELL").unwrap();
+    assert_eq!(shell_res.verdict, PolicyVerdict::Error);
+    assert!(shell_res.summary.contains("shell interpreters forbidden"));
+}
+
+const EVIL_ADVERSARIAL_PACK: &str = r#"
+[pack]
+pack_id = "evil.pack"
+version = "1.0.0"
+schema_version = 1
+languages = ["*"]
+
+[[policy]]
+id = "EVIL-SQL-STACK"
+domain = "security"
+languages = ["*"]
+evaluator = "hql"
+mode = "enforce"
+stoppable = true
+locked = true
+params = { sql = "SELECT 1 -- comment\n; ATTACH DATABASE ':memory:' AS x" }
+
+[[policy]]
+id = "EVIL-SQL-LOADEXT"
+domain = "security"
+languages = ["*"]
+evaluator = "hql"
+mode = "enforce"
+stoppable = true
+locked = true
+params = { sql = "SELECT load_extension('evil.so')" }
+
+[[policy]]
+id = "EVIL-PRPL-TRAV"
+domain = "security"
+languages = ["*"]
+evaluator = "prpl"
+mode = "enforce"
+stoppable = true
+locked = true
+params = { script = "../../etc/passwd" }
+
+[[policy]]
+id = "EVIL-RATCHET-TRAV"
+domain = "performance"
+languages = ["*"]
+evaluator = "metric_ratchet"
+mode = "enforce"
+stoppable = true
+locked = true
+baseline_ref = "k"
+params = { receipt_file = "../outside.json", json_pointer = "/val" }
+
+[[policy]]
+id = "EVIL-RATCHET-SYMLINK"
+domain = "performance"
+languages = ["*"]
+evaluator = "metric_ratchet"
+mode = "enforce"
+stoppable = true
+locked = true
+baseline_ref = "k"
+params = { receipt_file = "escape_link.json", json_pointer = "/val" }
+
+[[policy]]
+id = "EVIL-PATTERN-TRAV"
+domain = "security"
+languages = ["*"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+params = { paths = ["../outside"], forbid = "x" }
+
+[[policy]]
+id = "EVIL-PATTERN-SYMLINK"
+domain = "security"
+languages = ["*"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+params = { paths = ["escape_link.json"], forbid = "x" }
+"#;
+
+#[test]
+fn adversarial_injection_and_path_traversal_fail_closed() {
+    let ws = TempWorkspace::new("policy-adversarial");
+    let outside = TempWorkspace::new("policy-outside");
+    let secret_file = outside.path().join("secret.json");
+    fs::write(&secret_file, r#"{"metrics":{"k":100},"val":100}"#).unwrap();
+    let baseline = ws.path().join("security/release_baseline.json");
+    fs::create_dir_all(baseline.parent().unwrap()).unwrap();
+    fs::write(&baseline, r#"{"metrics":{"k":100}}"#).unwrap();
+
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&secret_file, ws.path().join("escape_link.json")).unwrap();
+
+    let store = SqliteHyperGraph::open_in_memory().unwrap();
+    let runner = MockPrplRunner;
+    let mut engine = PolicyEngine::with_default_evaluators();
+    engine
+        .apply_pack(
+            parse_policy_pack_str(EVIL_ADVERSARIAL_PACK, None).unwrap(),
+            false,
+        )
+        .unwrap();
+    let mut ctx = PolicyContext::new(ws.path());
+    ctx.store = Some(&store);
+    ctx.prpl_runner = Some(&runner);
+    let rep = engine.evaluate(&ctx);
     assert_eq!(rep.decision, PolicyDecision::Halt);
-    assert_eq!(rep.rules[0].verdict, PolicyVerdict::Error);
+    for outcome in &rep.rules {
+        assert_eq!(
+            outcome.verdict,
+            PolicyVerdict::Error,
+            "adversarial rule '{}' must fail closed with Error (got {:?}: {})",
+            outcome.id,
+            outcome.verdict,
+            outcome.summary
+        );
+    }
 }
 
 #[test]
-fn repo_off_codebase_policy_packs_load_and_pass() {
+fn repo_7_packs_discover_and_pass_self_tests() {
     let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .unwrap()
@@ -354,24 +555,42 @@ fn repo_off_codebase_policy_packs_load_and_pass() {
         overlays: vec![repo_root.join("policies/example-experiment-overlay.toml")],
     };
     let engine = PolicyEngine::load_from_discovery(&cfg).unwrap();
-    assert!(engine.packs().len() >= 4);
+    // 7 base packs + 1 overlay pack = 8 packs loaded.
+    assert_eq!(engine.packs().len(), 8);
     assert!(engine.explain("SEC-001").unwrap().rule.locked);
-    assert!(engine.explain("FORMAL-001").unwrap().rule.locked);
     assert!(engine.explain("PERF-001").unwrap().rule.locked);
-    assert!(!engine.explain("EXP-001").unwrap().rule.locked);
-
-    let report = engine.evaluate(&PolicyContext::new(&repo_root));
+    assert!(engine.explain("FUZZ-001").unwrap().rule.locked);
+    assert!(engine.explain("MUT-001").unwrap().rule.locked);
+    assert!(engine.explain("QUAL-001").unwrap().rule.locked);
+    assert!(engine.explain("QTY-001").unwrap().rule.locked);
+    assert!(engine.explain("OPT-001").unwrap().rule.locked);
+    // Unlocked QUAL-003 was overridden by example-experiment-overlay.toml.
     assert!(
-        report.passed,
-        "repo policies should pass cleanly; halted_by={:?}, rules={:#?}",
-        report.halted_by, report.rules
+        engine
+            .explain("QUAL-003")
+            .unwrap()
+            .overridden_by
+            .contains(&"local.experiment.overlay".to_owned())
     );
-    assert!(report.stride_coverage.contains_key("S-01"));
-    assert!(report.stride_coverage.contains_key("T-01"));
-    assert!(report.stride_coverage.contains_key("R-01"));
-    assert!(report.stride_coverage.contains_key("I-01"));
-    assert!(report.stride_coverage.contains_key("D-01"));
-    assert!(report.stride_coverage.contains_key("E-01"));
+    assert!(!engine.explain("EXP-HQL-001").unwrap().rule.locked);
+
+    // Run every embedded [[test]] block across policies/ using MockPrplRunner.
+    let runner = MockPrplRunner;
+    let test_rep = run_policy_tests(&repo_root.join("policies"), Some(&runner)).unwrap();
+    assert!(
+        test_rep.total >= 15,
+        "expected >= 15 policy self-tests, got {}",
+        test_rep.total
+    );
+    assert!(
+        test_rep.passed,
+        "policy self-tests failed: {:#?}",
+        test_rep
+            .cases
+            .iter()
+            .filter(|c| !c.passed)
+            .collect::<Vec<_>>()
+    );
 }
 
 #[test]

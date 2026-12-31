@@ -131,7 +131,7 @@ fn is_private_ipv4(host: text): bool {
 }
 
 /// Block SSRF targets (loopback, link-local, RFC1918, IPv6 ULA, cloud metadata).
-export fn is_ssrf_blocked_host(raw_host: text): bool {
+fn is_ssrf_blocked_host(raw_host: text): bool {
     let h = text.lower(raw_host.trim()).replace(`[`, ``).replace(`]`, ``)
     if h == `` || h == `localhost` || h == `::1` || h == `::` || h == `0.0.0.0` { return true }
     if h.ends_with(`.localhost`) || h.ends_with(`.local`) || h == `metadata.google.internal` { return true }
@@ -147,7 +147,7 @@ fn strip_tags(page: text): text {
     return parts.join(` `)
 }
 
-export fn read_page_tool(root: text, url: text): Done {
+fn read_page_tool(root: text, url: text): Done {
     let parts = http.url_parse(url) or return bad(`not an address`)
     if parts.scheme != `http` && parts.scheme != `https` { return bad(`unsupported scheme`) }
     let path = parts.path == `/` || parts.path == ``? `/index.html`: parts.path
@@ -174,7 +174,7 @@ fn looks_binary(path: text): bool {
 }
 
 /// Paginated `read_file` with symlink jail and binary file guard.
-export fn read_file_tool(root: text, path: text, offset: int, limit: int): Done {
+fn read_file_tool(root: text, path: text, offset: int, limit: int): Done {
     let whole = jail_path(root, path) or return bad(`outside the open folder`)
     if !fs.is_file(whole) { return bad(`no such file`) }
     if looks_binary(whole) { return bad(`binary file refused`) }
@@ -187,7 +187,7 @@ export fn read_file_tool(root: text, path: text, offset: int, limit: int): Done 
     return { ok: true, note: `lines {start + 1}-{end} of {len(lines)}`, words: slice }
 }
 
-export fn list_files_tool(root: text, path: text): Done {
+fn list_files_tool(root: text, path: text): Done {
     let whole = jail_path(root, path) or return bad(`outside the open folder`)
     if !fs.is_dir(whole) { return bad(`not a folder`) }
     let names = fs.walk(whole)
@@ -195,7 +195,7 @@ export fn list_files_tool(root: text, path: text): Done {
 }
 
 /// Linear-time regex and glob file search inside the root jail.
-export fn search_tool(root: text, pattern: text, path: text, glob: text): Done {
+fn search_tool(root: text, pattern: text, path: text, glob: text): Done {
     let whole = jail_path(root, path) or return bad(`outside the open folder`)
     let files = glob != ``? fs.walk_opts(whole, { glob: glob }): fs.walk(whole)
     let mut hits: text[] = []
@@ -214,7 +214,7 @@ export fn search_tool(root: text, pattern: text, path: text, glob: text): Done {
     return { ok: true, note: `{len(hits)} lines in {matched_files} files`, words: hits.join(`\n`) }
 }
 
-export fn write_file_tool(root: text, path: text, content: text): Done {
+fn write_file_tool(root: text, path: text, content: text): Done {
     let whole = jail_path(root, path) or return bad(`outside the open folder`)
     let parts = path.split(`/`)
     if len(parts) > 1 {
@@ -225,7 +225,7 @@ export fn write_file_tool(root: text, path: text, content: text): Done {
     return { ok: true, note: `{len(content.trim().split(`\n`))} lines`, words: `written` }
 }
 
-export fn change_tool(root: text, path: text, old: text, new_s: text): Done {
+fn change_tool(root: text, path: text, old: text, new_s: text): Done {
     let whole = jail_path(root, path) or return bad(`outside the open folder`)
     let words = text(fs.read(whole) or return bad(`no such file`))
     let parts = words.split(old)
@@ -280,4 +280,4 @@ export fn use_tool_in(root: text, name: text, args: any): Done {
     return bad(`there is no tool called {name}`)
 }
 
-export fn use_tool(name: text, args: any): Done { return use_tool_in(`.`, name, args) }
+fn use_tool(name: text, args: any): Done { return use_tool_in(`.`, name, args) }

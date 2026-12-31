@@ -58,12 +58,14 @@
   <url><loc>https://prpl.sndv.xyz/guides/package-spelling.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/packages-and-deps.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/packaging-install.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/guides/policy-engine.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/pqc-and-cnsa2.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/production-readiness.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/release-pipeline.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/safety-manual.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/security-regression-tests.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/stdlib-cookbook.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/guides/stdlib-decision-matrix.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/stdlib-reference.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/targets-and-os.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/taskfile-runner.html</loc></url>

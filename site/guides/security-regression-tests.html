@@ -183,12 +183,14 @@
 <li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
 <li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
 <li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/policy-engine.html">Hypergraph Policy Engine Guide</a></li>
 <li><a href="../guides/pqc-and-cnsa2.html">Post-Quantum Cryptography and CNSA 2.0 Guide</a></li>
 <li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
 <li><a href="../guides/release-pipeline.html">How the Hypergraph Release Pipeline Works</a></li>
 <li><a href="../guides/safety-manual.html">PRPL Tool Safety Manual</a></li>
 <li><a href="../guides/security-regression-tests.html" class="active" aria-current="page">Security regression tests</a></li>
 <li><a href="../guides/stdlib-cookbook.html">Standard Library Cookbook</a></li>
+<li><a href="../guides/stdlib-decision-matrix.html">Standard Library Decision Matrix (66 Modules)</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
 <li><a href="../guides/taskfile-runner.html">Taskfile v3 Runner (prpl-task)</a></li>
 <li><a href="../guides/turing-completeness.html">Turing-Completeness Gate</a></li>
@@ -234,6 +236,7 @@ PRPL_BIN=target/debug/prpl python3 <span class="tok-op">-B</span> tests/security
 <li>Release entry points reject compiler overrides before building. Test <code>test_s5_release_compiler_selection</code>.</li>
 <li>Native builds reject project-local compiler paths and recover with an installed driver. Test <code>test_s6_native_compiler_selection</code>.</li>
 <li>Stage TCP RPC authenticates requests with HMAC-SHA256 and rejects malformed framing flags. Test <code>test_s7_stage_tcp_hmac_and_frame_validation</code>.</li>
+<li>Package signatures reject trust-root downgrades and JWT checks reject spoofed claims. Test <code>test_s8_pqc_trust_root_and_jwt_claim_spoofing_blocked</code>.</li>
 </ul>
 <h2 id="tampering">Tampering</h2>
 <ul>
@@ -242,11 +245,13 @@ PRPL_BIN=target/debug/prpl python3 <span class="tok-op">-B</span> tests/security
 <li>Package checks enforce the license policy. Test <code>test_t3_copyleft_license_rejected</code>.</li>
 <li>The packaged compiler must match the independent build digest. Test <code>test_t4_packaged_compiler_identity</code>.</li>
 <li>OpenAPI generation scopes auth security requirements strictly to @group-protected routes. Test <code>test_t5_openapi_auth_scoped_per_route</code>.</li>
+<li>Optimizer LICM preserves impure bounds and HDL lowers nested control and proofs. Test <code>test_t6_licm_impure_bounds_and_hdl_proofs_sound</code>.</li>
 </ul>
 <h2 id="repudiation">Repudiation</h2>
 <ul>
 <li>The security checker reports embedded secrets. Test <code>test_r1_hardcoded_secret_e035_cannot_be_bypassed</code>.</li>
 <li>The security checker reports weak cryptography. Test <code>test_r2_weak_crypto_e036_cannot_be_bypassed</code>.</li>
+<li>MCP proof checks fail closed on Unknown and CLI emits CycloneDX 1.6 CBOM. Test <code>test_r3_mcp_prove_fails_closed_and_cbom_emitted</code>.</li>
 </ul>
 <h2 id="information-disclosure">Information disclosure</h2>
 <ul>
@@ -254,6 +259,7 @@ PRPL_BIN=target/debug/prpl python3 <span class="tok-op">-B</span> tests/security
 <li>Documentation output stays inside its target directory. Test <code>test_i2_doc_target_path_traversal_rejected_e039</code>.</li>
 <li>Registry downloads block credentials on HTTP hosts that only resemble loopback addresses. Test <code>test_i3_registry_token_transport</code>.</li>
 <li>Stage TCP server zeroizes and shrinks receive buffers on client disconnect. Test <code>test_i4_stage_disconnect_zeroizes_scratch</code>.</li>
+<li>MCP manifest reads reject symlinked pkg.toml escapes outside the workspace root. Test <code>test_i5_mcp_manifest_symlink_jail_enforced</code>.</li>
 </ul>
 <h2 id="denial-of-service">Denial of service</h2>
 <ul>
@@ -262,12 +268,15 @@ PRPL_BIN=target/debug/prpl python3 <span class="tok-op">-B</span> tests/security
 <li>The VM and native runtime report memory exhaustion at a declared limit. Test <code>test_d3_mem_limit_enforced_with_memory_error_vm_and_native</code>.</li>
 <li>Both VM and C11 runtimes bound deeply nested JSON without crashing. Test <code>test_d4_deeply_nested_json_bounded_on_c11</code>.</li>
 <li>Accepted stage TCP sockets enforce SO_RCVTIMEO and SO_SNDTIMEO against Slowloris stalls. Test <code>test_d5_stage_and_http_socket_timeouts_enforced</code>.</li>
+<li>Snapshot decoding and VM read builtins reject unbounded allocation sizes. Test <code>test_d6_snapshot_codec_and_vm_read_oom_bounded</code>.</li>
 </ul>
 <h2 id="elevation-of-privilege">Elevation of privilege</h2>
 <ul>
 <li>Package checking rejects capabilities outside the parent package limit. Test <code>test_e1_native_sandbox_and_capability_enforcement</code>.</li>
 <li>The toolchain container declares an unprivileged user. Test <code>test_e2_toolchain_dockerfile_is_rootless</code>.</li>
 <li>Dependency checks cover all configured features and enforce the advisory policy. Test <code>test_e3_deny_toml_enforces_all_features_and_zero_advisories</code>.</li>
+<li>Taint analysis blocks untrusted os.run commands, variable shells, pipes, and fs paths. Test <code>test_e4_taint_sinks_os_run_and_fs_paths_blocked_e016</code>.</li>
+<li>VM sandbox_fs blocks host filesystem or OS access and rejects temp_file traversal. Test <code>test_e5_vm_sandbox_fs_and_temp_file_traversal_blocked</code>.</li>
 </ul>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/safety-manual.html"><span class="dir">← Previous</span><span class="title">PRPL Tool Safety Manual</span></a><a class="next" href="../guides/stdlib-cookbook.html"><span class="dir">Next →</span><span class="title">Standard Library Cookbook</span></a></nav>
       <footer class="site-footer">

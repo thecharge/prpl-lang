@@ -2,6 +2,8 @@
 name = "titan"
 version = "0.1.0"
 level = 2
+license = "MIT"
+owner = "prpl-maintainers"
 description = "A coding assistant for the terminal"
 
 [capabilities]

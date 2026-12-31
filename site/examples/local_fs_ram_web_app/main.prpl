@@ -1,0 +1,63 @@
+// Runnable Local FS + RAM + Web API Full-Stack App (`examples/local_fs_ram_web_app/`).
+use `std/fs`
+use `std/http`
+
+fn run_demo() {
+    let base = fs.temp_dir()
+    let data_dir = fs.safe_path(base, `prpl_local_fs_ram_web_demo`) or exit `invalid temp dir`
+    ram_reset()
+
+    let post_resp = handle_request({
+            method: `POST`,
+            path: `/items`,
+            query: ``,
+            body: `\{"key":"theme","value":"dtcg-dark"}`,
+        }, data_dir)
+    let hit_resp = handle_request({
+            method: `GET`,
+            path: `/items`,
+            query: `key=theme`,
+            body: ``,
+        }, data_dir)
+    let reload_resp = handle_request({
+            method: `POST`,
+            path: `/sync`,
+            query: ``,
+            body: `\{"mode":"reload"}`,
+        }, data_dir)
+    let health_resp = handle_request({
+            method: `GET`,
+            path: `/health`,
+            query: ``,
+            body: ``,
+        }, data_dir)
+    let remote = fetch_remote_json(`ftp://invalid.example/sync`)
+
+    print(`POST /items -> {post_resp.status} {post_resp.body}`)
+    print(`GET  /items -> {hit_resp.status} {hit_resp.body}`)
+    print(`POST /sync  -> {reload_resp.status} {reload_resp.body}`)
+    print(`GET  /health -> {health_resp.status} {health_resp.body}`)
+    print(`FETCH guard -> ok={remote.ok} error={remote.error}`)
+    fs.remove_all(data_dir) or return
+}
+
+fn serve_handler(req: record): record {
+    let base = fs.temp_dir()
+    let data_dir = fs.safe_path(base, `prpl_local_fs_ram_web_server`) or base
+    return handle_request(req, data_dir)
+}
+
+@mutate_skip(`Live TCP server bind; router and persistence covered by unit tests`)
+export fn main(args: text[]) {
+    let cmd = args.get(0) or `--demo`
+    if cmd == `--serve` {
+        let addr = args.get(1) or `127.0.0.1:18082`
+        let max_req = int(args.get(2) or `0`)
+        let base = fs.temp_dir()
+        let data_dir = fs.safe_path(base, `prpl_local_fs_ram_web_server`) or exit `invalid temp dir`
+        let _ = store_reload(data_dir)
+        let _ = http.serve(addr, serve_handler, max_req) or exit `http.serve failed`
+        return
+    }
+    run_demo()
+}

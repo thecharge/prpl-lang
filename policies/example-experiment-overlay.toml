@@ -1,34 +1,65 @@
-# Example off-codebase experiment overlay pack.
+# Example off-codebase user experiment overlay pack.
 # Pass via `--overlay policies/example-experiment-overlay.toml` or `PRPL_POLICY_OVERLAY`.
-# Demonstrates adding custom language-agnostic rules without recompiling prpl.
-# Locked root rules (SEC-001..SEC-006, FORMAL-001..FORMAL-004, PERF-001..PERF-005)
-# cannot be weakened, unlocked, or removed by this overlay.
+# Demonstrates:
+#   1. Overriding an unlocked built-in rule's SQL threshold (`QUAL-003`)
+#   2. Adding a custom HQL rule over hypergraph views (`EXP-HQL-001`)
+#   3. Adding a custom sandboxed PRPL script rule (`EXP-PRPL-001`)
+#   4. Testing all custom overlay rules with `prpl graph policy test policies/example-experiment-overlay.toml`
+# Locked root rules cannot be weakened, unlocked, or removed by any overlay.
 
 [pack]
 pack_id = "local.experiment.overlay"
-version = "0.1.0"
+version = "0.2.0"
 schema_version = 1
 languages = ["prpl", "rust", "python", "*"]
-description = "Example off-codebase overlay adding unlocked experimental checks."
+description = "User overlay replacing unlocked thresholds and adding custom HQL and PRPL rules."
 
 [[policy]]
-id = "EXP-001"
+id = "QUAL-003"
 domain = "quality"
 threat_ids = []
-languages = ["*"]
-evaluator = "static_invariant"
+languages = ["rust", "prpl"]
+evaluator = "hql"
 mode = "warn"
 stoppable = false
 locked = false
-params = { check = "release_baseline_present" }
+stage = "all"
+params = { sql = "SELECT file, name, cyclomatic, lines FROM v_functions WHERE (cyclomatic > 12 OR lines > 60) AND file NOT LIKE 'tests/%' LIMIT 25", expect = "empty", finding_template = "{file}::{name} (cc={cyclomatic}, lines={lines})" }
 
 [[policy]]
-id = "EXP-002"
+id = "EXP-HQL-001"
 domain = "quality"
 threat_ids = []
-languages = ["python"]
-evaluator = "static_invariant"
+languages = ["*"]
+evaluator = "hql"
 mode = "audit"
 stoppable = false
 locked = false
-params = { check = "forbid_pattern", paths = ["scripts"], extensions = ["py"], forbid = "eval(" }
+stage = "all"
+params = { sql = "SELECT path, lines FROM v_files WHERE lines > 1000 ORDER BY lines DESC LIMIT 20", expect = "empty", finding_template = "{path}: {lines} lines" }
+
+[[policy]]
+id = "EXP-PRPL-001"
+domain = "quality"
+threat_ids = []
+languages = ["prpl", "*"]
+evaluator = "prpl"
+mode = "warn"
+stoppable = false
+locked = false
+stage = "all"
+params = { script = "rules/check_example_overlay.prpl", hql = "SELECT path FROM v_files LIMIT 10" }
+
+[[test]]
+name = "exp_hql_001_flags_file_over_1000_lines"
+policy_id = "EXP-HQL-001"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('n0', X'6964783a66696c65'), ('n1', CAST('file:src/huge.rs' AS BLOB)), ('n2', CAST('lang:rust' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 1200, 0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','n0',0),('e1','n1',1),('e1','n2',2);"
+expect_verdict = "fail"
+expect_decision = "allow"
+
+[[test]]
+name = "exp_prpl_001_passes_clean_rows"
+policy_id = "EXP-PRPL-001"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('n0', X'6964783a66696c65'), ('n1', CAST('file:src/ok.prpl' AS BLOB)), ('n2', CAST('lang:prpl' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 42, 0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','n0',0),('e1','n1',1),('e1','n2',2);"
+expect_verdict = "pass"
+expect_decision = "allow"

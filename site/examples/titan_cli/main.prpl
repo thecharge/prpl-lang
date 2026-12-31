@@ -162,7 +162,7 @@ fn draw(s: State, now: Size, glow: float, before: text[]): Row[] { return show(w
 
 fn near(a: float, b: float): float { return max([a - b, b - a]) < 0.02? b: a + (b - a) * 0.2 }
 
-fn run_app(size: Size, cfg_res: ConfigResult, session_id: text) {
+fn init_app_state(cfg_res: ConfigResult, session_id: text): State {
     let place = (os.cwd() or `.`).split(`/`)
     let mut s = start(cfg_res.config.model, place[len(place) - 1])
     s.mode = cfg_res.config.mode
@@ -170,6 +170,35 @@ fn run_app(size: Size, cfg_res: ConfigResult, session_id: text) {
     s.session_id = session_id
     s.context_window = cfg_res.config.context_window
     s.auto_compact_pct = cfg_res.config.auto_compact_pct
+    return s
+}
+
+fn render_app_frame(s: State, now: Size, before: text[]): text[] {
+    let mut buf = now.tall != len(before)? fill(now.tall, ``): before
+    let changed = mem.limit(24<MB>) { return draw(s, now, smooth(float(s.beat) / 24.0), buf) } or exit `frame exceeded 24 MB`
+    for c in changed { buf[c.row] = c.line }
+    return buf
+}
+
+type AppPost = { s: State, size: int, lines: int }
+
+fn poll_app_events(s: State, post_size: int, post_lines: int): AppPost {
+    let size_now = s.busy? fs.file_size(`.titan/events.ndjson`): -1
+    if size_now <= post_size { return { s: s, size: post_size, lines: post_lines } }
+    let heard = on_post(s, { size: post_size, lines: post_lines })
+    return { s: heard.s, size: size_now, lines: heard.lines }
+}
+
+fn handle_app_keys(s: State, keys: text, cfg_res: ConfigResult, post_size: int, post_lines: int): AppPost {
+    if keys == `` { return { s: s, size: post_size, lines: post_lines } }
+    let idle = !s.busy
+    let next = on_keys(s, keys, cfg_res)
+    if idle && next.busy { return { s: next, size: 0, lines: 0 } }
+    return { s: next, size: post_size, lines: post_lines }
+}
+
+fn run_app(size: Size, cfg_res: ConfigResult, session_id: text) {
+    let mut s = init_app_state(cfg_res, session_id)
     let mut now = size
     let mut post_size = 0
     let mut post_lines = 0
@@ -177,40 +206,56 @@ fn run_app(size: Size, cfg_res: ConfigResult, session_id: text) {
     for true {
         let keys = typed()
         if keys.contains(`\u0003`) { stop }
-        if keys != `` {
-            let idle = !s.busy
-            s = on_keys(s, keys, cfg_res)
-            if idle && s.busy {
-                post_size = 0
-                post_lines = 0
-            }
-        }
-        let size_now = s.busy? fs.file_size(`.titan/events.ndjson`): -1
-        if size_now > post_size {
-            let heard = on_post(s, { size: post_size, lines: post_lines })
-            s = heard.s
-            post_size = size_now
-            post_lines = heard.lines
-        }
+        let k = handle_app_keys(s, keys, cfg_res, post_size, post_lines)
+        let ev = poll_app_events(k.s, k.size, k.lines)
+        s = ev.s
+        post_size = ev.size
+        post_lines = ev.lines
         s.beat += 1
         s.slide = near(s.slide, s.open? 1.0: 0.0)
         if s.beat % 60 == 0 { now = screen_size() }
-        if now.tall != len(before) { before = fill(now.tall, ``) }
-        let changed = mem.limit(24<MB>) { return draw(s, now, smooth(float(s.beat) / 24.0), before) } or exit `frame exceeded 24 MB`
-        for c in changed { before[c.row] = c.line }
+        before = render_app_frame(s, now, before)
         sleep(16)
     }
     if s.busy { let _ = stop_work(s) }
 }
 
+fn run_worker_subcommand(args: text[]) {
+    let wa = json.decode(text(fs.read(`.titan/worker_args.json`) or `\{}`)) or {}
+    let url = `{map.get(wa, `url`) or args.get(1) or ``}`
+    let model = `{map.get(wa, `model`) or args.get(2) or ``}`
+    let win = args.get(3) or args.get(1) or `0`
+    work(url, model, win)
+}
+
+fn run_headless_mode(opts: CliOpts, cfg: Config) {
+    let prompt = opts.prompt != ``? opts.prompt: os.stdin_read_all().trim()
+    let stream = opts.output_format == `stream-json`
+    let res = run_headless_agent(`.`, prompt, cfg, stream)
+    if opts.output_format == `json` {
+        let out = json.format({
+                exit_code: res.exit_code, turns: res.turns, cost_usd: res.cost_usd,
+                answer: res.answer, reason: res.reason,
+            })
+        os.stdout_write(`{out}\n`)
+    } else if !stream {
+        os.stdout_write(`{res.answer}\n`)
+    }
+    os.exit (res.exit_code)
+}
+
+fn resolve_session_id(resume_id: text): text {
+    if resume_id == `latest` {
+        let latest = session_latest_id(`.`)
+        return latest != ``? latest: session_create(`.`, ``, `default`, ``, ``).meta.id
+    }
+    if resume_id != `` { return resume_id }
+    return session_create(`.`, ``, `default`, ``, ``).meta.id
+}
+
 fn main(args: text[]) {
-    let first = args.get(0) or ``
-    if first == `work` {
-        let wa = json.decode(text(fs.read(`.titan/worker_args.json`) or `\{}`)) or {}
-        let url = `{map.get(wa, `url`) or args.get(1) or ``}`
-        let model = `{map.get(wa, `model`) or args.get(2) or ``}`
-        let win = args.get(3) or args.get(1) or `0`
-        work(url, model, win)
+    if (args.get(0) or ``) == `work` {
+        run_worker_subcommand(args)
         return
     }
     let opts = parse_cli_args(args)
@@ -222,17 +267,10 @@ fn main(args: text[]) {
         os.exit (1)
     }
     if opts.headless || !is_interactive_tty() {
-        let prompt = opts.prompt != ``? opts.prompt: os.stdin_read_all().trim()
-        let stream = opts.output_format == `stream-json`
-        let res = run_headless_agent(`.`, prompt, cfg_res.config, stream)
-        if opts.output_format == `json` {
-            os.stdout_write(`{json.format({ exit_code: res.exit_code, turns: res.turns, cost_usd: res.cost_usd, answer: res.answer, reason: res.reason })}\n`)
-        } else if !stream {
-            os.stdout_write(`{res.answer}\n`)
-        }
-        os.exit (res.exit_code)
+        run_headless_mode(opts, cfg_res.config)
+        return
     }
-    let sid = opts.resume_id == `latest`? (session_latest_id(`.`) != ``? session_latest_id(`.`): session_create(`.`, ``, `default`, ``, ``).meta.id): opts.resume_id != ``? opts.resume_id: session_create(`.`, ``, `default`, ``, ``).meta.id
+    let sid = resolve_session_id(opts.resume_id)
     let size = screen_size()
     enter()
     defer leave()

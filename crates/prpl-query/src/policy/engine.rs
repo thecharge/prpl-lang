@@ -1,10 +1,10 @@
 //! Deterministic Hypergraph Policy Engine orchestrator and overlay mutation helper.
 
 use super::discovery::{discover_policy_packs, parse_policy_pack_file};
-use super::evaluator::{
-    GraphQueryEvaluator, MetricRatchetEvaluator, PolicyContext, PolicyEvalResult, PolicyEvaluator,
-};
-use super::evaluator_builtin::{ExternalPluginEvaluator, StaticInvariantEvaluator};
+use super::evaluator::{MetricRatchetEvaluator, PolicyContext, PolicyEvalResult, PolicyEvaluator};
+use super::evaluator_builtin::{ExternalPluginEvaluator, PatternEvaluator};
+use super::evaluator_hql::HqlEvaluator;
+use super::evaluator_prpl::PrplScriptEvaluator;
 use super::schema::{
     EvaluatorKind, POLICY_SCHEMA_VERSION, PolicyDecision, PolicyDiscoveryConfig, PolicyMode,
     PolicyPack, PolicyPackHeader, PolicyRule, PolicyVerdict, compose_decision, merge_rule,
@@ -111,7 +111,7 @@ impl Default for PolicyEngine {
 }
 
 impl PolicyEngine {
-    /// Construct a new engine pre-registered with all 4 built-in evaluators.
+    /// Construct a new engine pre-registered with all 5 generic evaluators.
     #[must_use]
     pub fn with_default_evaluators() -> Self {
         let mut engine = Self {
@@ -121,9 +121,10 @@ impl PolicyEngine {
             baseline_file: None,
             strict_ratchet: false,
         };
-        engine.register_evaluator(Box::new(GraphQueryEvaluator));
+        engine.register_evaluator(Box::new(HqlEvaluator));
+        engine.register_evaluator(Box::new(PrplScriptEvaluator));
         engine.register_evaluator(Box::new(MetricRatchetEvaluator));
-        engine.register_evaluator(Box::new(StaticInvariantEvaluator));
+        engine.register_evaluator(Box::new(PatternEvaluator));
         engine.register_evaluator(Box::new(ExternalPluginEvaluator));
         engine
     }
@@ -150,6 +151,11 @@ impl PolicyEngine {
 
     /// Apply a parsed policy pack (`is_overlay = false` for base packs, `true` for overlays).
     pub fn apply_pack(&mut self, pack: PolicyPack, is_overlay: bool) -> Result<(), String> {
+        let pack_dir = pack
+            .source_path
+            .as_deref()
+            .and_then(Path::parent)
+            .map(Path::to_path_buf);
         let digest = PolicyPackDigest {
             pack_id: pack.pack.pack_id.clone(),
             version: pack.pack.version.clone(),
@@ -162,7 +168,10 @@ impl PolicyEngine {
         };
         self.packs.push(digest);
 
-        for rule in pack.policy {
+        for mut rule in pack.policy {
+            if rule.pack_dir.is_none() {
+                rule.pack_dir.clone_from(&pack_dir);
+            }
             if let Some(existing) = self.rules.get_mut(&rule.id) {
                 let merged = merge_rule(&existing.rule, &rule)?;
                 let removed = is_overlay && merged.remove && !existing.rule.locked;
@@ -217,21 +226,22 @@ impl PolicyEngine {
         self.strict_ratchet
     }
 
+    /// Evaluate a single rule by ID (used by `prpl graph policy test`).
+    #[must_use]
+    pub fn evaluate_rule_by_id(
+        &self,
+        rule_id: &str,
+        ctx: &PolicyContext<'_>,
+    ) -> Option<PolicyRuleOutcome> {
+        let eff = self.rules.get(rule_id)?;
+        let effective_ctx = self.effective_context(ctx);
+        Some(self.evaluate_one(eff, &effective_ctx))
+    }
+
     /// Evaluate all active matching policies deterministically and compose the global decision.
     #[must_use]
     pub fn evaluate(&self, ctx: &PolicyContext<'_>) -> PolicyReport {
-        let effective_ctx = PolicyContext {
-            workspace_root: ctx.workspace_root,
-            store: ctx.store,
-            language_filter: ctx.language_filter,
-            baseline_file: ctx
-                .baseline_file
-                .clone()
-                .or_else(|| self.baseline_file.clone()),
-            strict_ratchet: ctx.strict_ratchet || self.strict_ratchet,
-            metrics_override: ctx.metrics_override.clone(),
-        };
-
+        let effective_ctx = self.effective_context(ctx);
         let mut decision = PolicyDecision::Allow;
         let mut outcomes = Vec::new();
         let mut stride_sets: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -239,7 +249,10 @@ impl PolicyEngine {
         let mut warnings = Vec::new();
 
         for eff in self.rules.values() {
-            if !eff.active || !eff.rule.matches_language(effective_ctx.language_filter) {
+            if !eff.active
+                || !eff.rule.matches_language(effective_ctx.language_filter)
+                || !eff.rule.matches_stage(effective_ctx.stage_filter)
+            {
                 continue;
             }
             for tid in &eff.rule.threat_ids {
@@ -248,38 +261,14 @@ impl PolicyEngine {
                     .or_default()
                     .insert(eff.rule.id.clone());
             }
-            let eval_res = if eff.rule.mode == PolicyMode::Off {
-                PolicyEvalResult::pass("mode=off; skipped")
-            } else if let Some(eval) = self.evaluators.get(&eff.rule.evaluator) {
-                eval.evaluate(&eff.rule, &effective_ctx)
-            } else {
-                PolicyEvalResult::error(format!(
-                    "no evaluator registered for '{}'",
-                    eff.rule.evaluator.as_str()
-                ))
-            };
-            let local = policy_effect(eff.rule.mode, eff.rule.stoppable, eval_res.verdict);
-            decision = compose_decision(decision, local);
-            if local == PolicyDecision::Halt {
-                halted_by.push(eff.rule.id.clone());
-            } else if local == PolicyDecision::Warn {
-                warnings.push(eff.rule.id.clone());
+            let outcome = self.evaluate_one(eff, &effective_ctx);
+            decision = compose_decision(decision, outcome.decision);
+            if outcome.decision == PolicyDecision::Halt {
+                halted_by.push(outcome.id.clone());
+            } else if outcome.decision == PolicyDecision::Warn {
+                warnings.push(outcome.id.clone());
             }
-            outcomes.push(PolicyRuleOutcome {
-                id: eff.rule.id.clone(),
-                domain: eff.rule.domain.clone(),
-                pack_id: eff.source_pack_id.clone(),
-                evaluator: eff.rule.evaluator,
-                mode: eff.rule.mode,
-                stoppable: eff.rule.stoppable,
-                locked: eff.rule.locked,
-                threat_ids: eff.rule.threat_ids.clone(),
-                languages: eff.rule.languages.clone(),
-                verdict: eval_res.verdict,
-                decision: local,
-                summary: eval_res.summary,
-                findings: eval_res.findings,
-            });
+            outcomes.push(outcome);
         }
 
         let stride_coverage = stride_sets
@@ -296,6 +285,52 @@ impl PolicyEngine {
             stride_coverage,
             halted_by,
             warnings,
+        }
+    }
+
+    fn effective_context<'a>(&self, ctx: &PolicyContext<'a>) -> PolicyContext<'a> {
+        PolicyContext {
+            workspace_root: ctx.workspace_root,
+            store: ctx.store,
+            language_filter: ctx.language_filter,
+            stage_filter: ctx.stage_filter,
+            baseline_file: ctx
+                .baseline_file
+                .clone()
+                .or_else(|| self.baseline_file.clone()),
+            strict_ratchet: ctx.strict_ratchet || self.strict_ratchet,
+            metrics_override: ctx.metrics_override.clone(),
+            prpl_runner: ctx.prpl_runner,
+            allow_external_plugins: ctx.allow_external_plugins,
+        }
+    }
+
+    fn evaluate_one(&self, eff: &EffectivePolicy, ctx: &PolicyContext<'_>) -> PolicyRuleOutcome {
+        let eval_res = if eff.rule.mode == PolicyMode::Off {
+            PolicyEvalResult::pass("mode=off; skipped")
+        } else if let Some(eval) = self.evaluators.get(&eff.rule.evaluator) {
+            eval.evaluate(&eff.rule, ctx)
+        } else {
+            PolicyEvalResult::error(format!(
+                "no evaluator registered for '{}'",
+                eff.rule.evaluator.as_str()
+            ))
+        };
+        let local = policy_effect(eff.rule.mode, eff.rule.stoppable, eval_res.verdict);
+        PolicyRuleOutcome {
+            id: eff.rule.id.clone(),
+            domain: eff.rule.domain.clone(),
+            pack_id: eff.source_pack_id.clone(),
+            evaluator: eff.rule.evaluator,
+            mode: eff.rule.mode,
+            stoppable: eff.rule.stoppable,
+            locked: eff.rule.locked,
+            threat_ids: eff.rule.threat_ids.clone(),
+            languages: eff.rule.languages.clone(),
+            verdict: eval_res.verdict,
+            decision: local,
+            summary: eval_res.summary,
+            findings: eval_res.findings,
         }
     }
 }
@@ -329,6 +364,7 @@ pub fn update_overlay_rule_mode(
                 sha256: None,
             },
             policy: Vec::new(),
+            test: Vec::new(),
             source_path: Some(overlay_path.to_path_buf()),
             content_sha256: String::new(),
         }

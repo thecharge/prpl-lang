@@ -12,7 +12,7 @@ export type WireUsage = { prompt: int, completion: int, cached: int }
 
 export type Answer = { words: text, thinking: text, calls: Call[], usage: WireUsage, fault: text }
 
-export fn empty_answer(): Answer {
+fn empty_answer(): Answer {
     return { words: ``, thinking: ``, calls: [], usage: { prompt: 0, completion: 0, cached: 0 }, fault: `` }
 }
 
@@ -28,7 +28,7 @@ export fn stopped(window: text): bool {
     return !fs.is_dir(`/proc/{window}`)
 }
 
-export fn field(x: any, key: text): text {
+fn field(x: any, key: text): text {
     let v = map.get(x, key)
     return v == null? ``: `{v}`
 }
@@ -40,7 +40,7 @@ fn first(x: any, key: text): any {
 }
 
 /// Detect provider from explicit config or URL pattern.
-export fn detect_provider(url: text, explicit: text): text {
+fn detect_provider(url: text, explicit: text): text {
     if explicit != `` && explicit != `auto` { return explicit }
     if url.contains(`anthropic.com`) || url.contains(`/v1/messages`) { return `anthropic` }
     if url.contains(`generativelanguage.googleapis.com`) || url.contains(`:streamGenerateContent`) { return `gemini` }
@@ -50,9 +50,9 @@ export fn detect_provider(url: text, explicit: text): text {
 }
 
 /// Exponential backoff in milliseconds for retryable HTTP statuses (429 / 5xx).
-export fn should_retry_status(status: int): bool { return status == 429 || (status >= 500 && status <= 599) }
+fn should_retry_status(status: int): bool { return status == 429 || (status >= 500 && status <= 599) }
 
-export fn backoff_ms(attempt: int): int {
+fn backoff_ms(attempt: int): int {
     let capped = attempt > 5? 5: attempt
     let mut ms = 250
     for _ in 0..capped { ms = ms * 2 }
@@ -60,7 +60,7 @@ export fn backoff_ms(attempt: int): int {
 }
 
 /// Build provider-specific HTTP headers with secret key injection.
-export fn provider_headers(provider: text, api_key: text): record {
+fn provider_headers(provider: text, api_key: text): record {
     if provider == `anthropic` {
         return { `content-type`: `application/json`, `x-api-key`: api_key, `anthropic-version`: `2023-06-01` }
     }
@@ -72,7 +72,7 @@ export fn provider_headers(provider: text, api_key: text): record {
 }
 
 /// Redact secrets before logging any wire error or diagnostic.
-export fn redact_wire_error(msg: text, api_key: text): text { return redact_secrets(msg, api_key) }
+fn redact_wire_error(msg: text, api_key: text): text { return redact_secrets(msg, api_key) }
 
 fn merge_call(calls: Call[], x: any): Call[] {
     let at = int(field(x, `index`) or `0`) or 0
@@ -107,7 +107,7 @@ fn emit_openai_tool_delta(c: any, emit: bool) {
 }
 
 /// Parse one OpenAI Chat Completions SSE `data:` line.
-export fn parse_openai_line(raw: text, so_far: Answer, emit: bool): Answer {
+fn parse_openai_line(raw: text, so_far: Answer, emit: bool): Answer {
     if !raw.starts_with(`data: \{`) { return so_far }
     let doc = json.decode(raw.slice(6, len(raw))) or return so_far
     let usage = parse_openai_usage(doc, so_far.usage)
@@ -127,7 +127,7 @@ export fn parse_openai_line(raw: text, so_far: Answer, emit: bool): Answer {
 }
 
 /// Parse one OpenAI Responses API SSE `data:` line.
-export fn parse_responses_line(raw: text, so_far: Answer, emit: bool): Answer {
+fn parse_responses_line(raw: text, so_far: Answer, emit: bool): Answer {
     if !raw.starts_with(`data: \{`) { return so_far }
     let doc = json.decode(raw.slice(6, len(raw))) or return so_far
     let kind = field(doc, `type`)
@@ -189,7 +189,7 @@ fn parse_anthropic_usage(doc: any, prev: WireUsage): WireUsage {
 }
 
 /// Parse one Anthropic Messages API SSE `data:` line (text, thinking, tool_use, usage).
-export fn parse_anthropic_line(raw: text, so_far: Answer, emit: bool): Answer {
+fn parse_anthropic_line(raw: text, so_far: Answer, emit: bool): Answer {
     if !raw.starts_with(`data: \{`) { return so_far }
     let doc = json.decode(raw.slice(6, len(raw))) or return so_far
     let kind = field(doc, `type`)
@@ -205,39 +205,46 @@ export fn parse_anthropic_line(raw: text, so_far: Answer, emit: bool): Answer {
     return so_far
 }
 
+fn apply_gemini_usage(doc: any, current: WireUsage): WireUsage {
+    let um = map.get(doc, `usageMetadata`)
+    if um == null { return current }
+    return {
+        prompt: field_int_or(um, `promptTokenCount`, current.prompt),
+        completion: field_int_or(um, `candidatesTokenCount`, current.completion),
+        cached: field_int_or(um, `cachedContentTokenCount`, current.cached),
+    }
+}
+
+fn apply_gemini_part(so_far: Answer, part: any, emit: bool): Answer {
+    let mut out = so_far
+    let fc = map.get(part, `functionCall`)
+    if fc != null {
+        let args_json = json.format(map.get(fc, `args`) or {})
+        out.calls = out.calls.push({ id: `gem_{len(out.calls)}`, name: field(fc, `name`), args: args_json })
+        return out
+    }
+    let txt = field(part, `text`)
+    if field(part, `thought`) == `true` {
+        out.thinking = out.thinking + txt
+    } else if txt != `` {
+        if emit { let _ = send(`say`, ``, txt) }
+        out.words = out.words + txt
+    }
+    return out
+}
+
 /// Parse one Google Gemini SSE `data:` line (text, thought, functionCall, usageMetadata).
-export fn parse_gemini_line(raw: text, so_far: Answer, emit: bool): Answer {
+fn parse_gemini_line(raw: text, so_far: Answer, emit: bool): Answer {
     let payload = raw.starts_with(`data: `)? raw.slice(6, len(raw)): raw
     if !payload.starts_with(`\{`) { return so_far }
     let doc = json.decode(payload) or return so_far
     let mut out = so_far
-    let um = map.get(doc, `usageMetadata`)
-    if um != null {
-        out.usage = {
-            prompt: field_int_or(um, `promptTokenCount`, out.usage.prompt),
-            completion: field_int_or(um, `candidatesTokenCount`, out.usage.completion),
-            cached: field_int_or(um, `cachedContentTokenCount`, out.usage.cached),
-        }
-    }
+    out.usage = apply_gemini_usage(doc, out.usage)
     let cand = first(doc, `candidates`)
     if cand == null { return out }
     let content = map.get(cand, `content`)
     if content == null { return out }
-    for part in map.get(content, `parts`) or [] {
-        let fc = map.get(part, `functionCall`)
-        if fc != null {
-            let args_json = json.format(map.get(fc, `args`) or {})
-            out.calls = out.calls.push({ id: `gem_{len(out.calls)}`, name: field(fc, `name`), args: args_json })
-            skip
-        }
-        let txt = field(part, `text`)
-        if field(part, `thought`) == `true` {
-            out.thinking = out.thinking + txt
-        } else if txt != `` {
-            if emit { let _ = send(`say`, ``, txt) }
-            out.words = out.words + txt
-        }
-    }
+    for part in map.get(content, `parts`) or [] { out = apply_gemini_part(out, part, emit) }
     return out
 }
 
@@ -255,7 +262,7 @@ fn parse_ollama_calls(msg: any, calls: Call[]): Call[] {
 }
 
 /// Parse one Ollama NDJSON or OpenAI-compatible SSE line.
-export fn parse_ollama_line(raw: text, so_far: Answer, emit: bool): Answer {
+fn parse_ollama_line(raw: text, so_far: Answer, emit: bool): Answer {
     if raw.starts_with(`data: \{`) { return parse_openai_line(raw, so_far, emit) }
     if !raw.starts_with(`\{`) { return so_far }
     let doc = json.decode(raw) or return so_far
@@ -275,7 +282,7 @@ export fn parse_ollama_line(raw: text, so_far: Answer, emit: bool): Answer {
 }
 
 /// Dispatch one streamed line to the appropriate provider parser.
-export fn parse_provider_line(provider: text, raw: text, so_far: Answer, emit: bool): Answer {
+fn parse_provider_line(provider: text, raw: text, so_far: Answer, emit: bool): Answer {
     let trimmed = raw.trim()
     if trimmed == `` || trimmed == `data: [DONE]` { return so_far }
     if provider == `anthropic` { return parse_anthropic_line(trimmed, so_far, emit) }
@@ -286,18 +293,28 @@ export fn parse_provider_line(provider: text, raw: text, so_far: Answer, emit: b
 }
 
 /// Replay a list of recorded SSE/NDJSON lines for any provider.
-export fn parse_stream_lines(provider: text, lines: text[], emit: bool): Answer {
+fn parse_stream_lines(provider: text, lines: text[], emit: bool): Answer {
     let mut out = empty_answer()
     for l in lines { out = parse_provider_line(provider, l, out, emit) }
     return out
 }
 
+fn build_http_sse_request(host: text, path: text, body: text, api_key: text): text {
+    let auth = api_key != ``? `Authorization: Bearer {api_key}\r\n`: ``
+    return `POST {path} HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nAccept: text/event-stream\r\n{auth}Connection: close\r\nContent-Length: {byte_len(body)}\r\n\r\n{body}`
+}
+
+fn drain_sse_chunk(rest: text, more: text, provider: text, so_far: Answer): record {
+    let mut out = so_far
+    let parts = (rest + more).split(`\n`)
+    for i in 0..len(parts) - 1 { out = parse_provider_line(provider, parts[i], out, true) }
+    return { out: out, rest: parts[len(parts) - 1] }
+}
+
 fn ask_live(host: text, path: text, body: text, provider: text, window: text, api_key: text): Answer {
     let mut out = empty_answer()
     let c = net.tcp_connect(host, 4000) or return { ...out, fault: redact_wire_error(`Nothing answers at {host}.`, api_key) }
-    let auth = api_key != ``? `Authorization: Bearer {api_key}\r\n`: ``
-    let req = `POST {path} HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nAccept: text/event-stream\r\n{auth}Connection: close\r\nContent-Length: {byte_len(body)}\r\n\r\n{body}`
-    let _ = net.tcp_write(c, req)
+    let _ = net.tcp_write(c, build_http_sse_request(host, path, body, api_key))
     let mut rest = ``
     let mut quiet = 0
     for quiet < 30000 {
@@ -311,9 +328,9 @@ fn ask_live(host: text, path: text, body: text, provider: text, window: text, ap
         let more = `{got}`
         if more == `` { stop }
         quiet = 0
-        let parts = (rest + more).split(`\n`)
-        for i in 0..len(parts) - 1 { out = parse_provider_line(provider, parts[i], out, true) }
-        rest = parts[len(parts) - 1]
+        let step = drain_sse_chunk(rest, more, provider, out)
+        out = step.out
+        rest = step.rest
     }
     net.tcp_close(c)
     return out

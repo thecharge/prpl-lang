@@ -1,5 +1,5 @@
 # Off-codebase locked STRIDE security policy pack for PRPL.
-# Every rule maps to threat IDs in security/THREAT_MODEL.md and fails closed.
+# Zero hardcoded Rust checks: every rule is pure TOML (pattern, hql, prpl).
 
 [pack]
 pack_id = "prpl.security.stride"
@@ -12,64 +12,122 @@ description = "Locked STRIDE security controls mapped to security/THREAT_MODEL.m
 id = "SEC-001"
 domain = "security"
 threat_ids = ["S-01", "S-02", "S-03", "S-04", "S-05"]
-languages = ["rust", "c11", "prpl"]
-evaluator = "static_invariant"
+languages = ["rust"]
+evaluator = "pattern"
 mode = "enforce"
 stoppable = true
 locked = true
-params = { check = "pkg_trust_root_pinning" }
+stage = "all"
+params = { paths = ["crates/prpl-pkg/src/fetch/signature.rs"], require_exists = true, require_all = ["\"ed25519+mldsa87\"", "\"mldsa87\"", "trusted_pubkeys"] }
 
 [[policy]]
 id = "SEC-002"
 domain = "security"
-threat_ids = ["T-01", "T-02", "T-03", "T-05"]
-languages = ["sv", "rust", "prpl"]
-evaluator = "static_invariant"
+threat_ids = ["T-01", "T-02", "T-03", "E-02"]
+languages = ["c11"]
+evaluator = "pattern"
 mode = "enforce"
 stoppable = true
 locked = true
-params = { check = "hdl_non_vacuous_sva" }
+stage = "all"
+params = { paths = ["crates/prpl-backend-c11/c_src"], extensions = ["c", "h"], ignore_comments = true, word_boundary = true, forbid_any = ["strcpy(", "sprintf(", "strcat(", "gets(", "execlp(", "system(", "popen("] }
 
 [[policy]]
 id = "SEC-003"
 domain = "security"
 threat_ids = ["T-04", "R-01", "R-02", "R-03", "R-04", "R-05"]
-languages = ["python", "rust", "*"]
-evaluator = "static_invariant"
+languages = ["rust"]
+evaluator = "pattern"
 mode = "enforce"
 stoppable = true
 locked = true
-params = { check = "release_baseline_present" }
+stage = "all"
+params = { paths = ["Cargo.toml"], require_exists = true, require_all = ["unsafe_code = \"forbid\""] }
 
 [[policy]]
 id = "SEC-004"
 domain = "security"
 threat_ids = ["I-01", "I-02", "I-03", "I-04", "I-05"]
-languages = ["c11", "rust", "prpl"]
-evaluator = "static_invariant"
+languages = ["*"]
+evaluator = "pattern"
 mode = "enforce"
 stoppable = true
 locked = true
-params = { check = "threat_model_present", path = "security/THREAT_MODEL.md" }
+stage = "all"
+params = { paths = ["security/THREAT_MODEL.md"], require_exists = true, require_all = ["S-01", "T-01", "R-01", "I-01", "D-01", "E-01"] }
 
 [[policy]]
 id = "SEC-005"
 domain = "security"
 threat_ids = ["D-01", "D-02", "D-03", "D-04", "D-05", "D-06"]
-languages = ["c11", "rust", "prpl"]
-evaluator = "static_invariant"
+languages = ["*"]
+evaluator = "pattern"
 mode = "enforce"
 stoppable = true
 locked = true
-params = { check = "c11_portable_guards" }
+stage = "all"
+params = { paths = ["security/release_baseline.json"], require_exists = true, require_all = ["\"baseline_version\"", "\"tolerances\"", "\"metrics\""] }
 
 [[policy]]
 id = "SEC-006"
 domain = "security"
 threat_ids = ["E-01", "E-02", "E-03", "E-04"]
-languages = ["prpl", "rust", "c11", "*"]
-evaluator = "graph_query"
+languages = ["*"]
+evaluator = "hql"
 mode = "enforce"
 stoppable = true
 locked = true
-params = { query = "stride_controls_present", min_controls = 1 }
+stage = "all"
+params = { sql = "SELECT control_id, file FROM v_stride", expect = "non_empty", finding_template = "stride control {control_id} in {file}" }
+
+[[policy]]
+id = "SEC-007"
+domain = "security"
+threat_ids = ["I-02", "I-04"]
+languages = ["prpl", "rust", "c11"]
+evaluator = "prpl"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { script = "rules/check_crypto_zeroize.prpl", hql = "SELECT control_id, file FROM v_stride LIMIT 20" }
+
+[[test]]
+name = "sec002_blocks_unsafe_c11_strcpy"
+policy_id = "SEC-002"
+fixture_files = { "crates/prpl-backend-c11/c_src/bad.c" = "void f(char *a, char *b) { strcpy(a, b); }\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "sec002_passes_safe_c11"
+policy_id = "SEC-002"
+fixture_files = { "crates/prpl-backend-c11/c_src/ok.c" = "void f(char *a, const char *b) { /* strcpy(a,b) in comment */ (void)a; (void)b; }\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "sec006_requires_stride_controls_in_hypergraph"
+policy_id = "SEC-006"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('n0', X'6964783a737472696465'), ('n1', CAST('file:security/stride.toml' AS BLOB)), ('n2', CAST('stride:S-01' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 1, 0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','n0',0),('e1','n1',1),('e1','n2',2);"
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "sec006_fails_when_stride_controls_empty"
+policy_id = "SEC-006"
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "sec007_prpl_script_passes_with_stride_rows"
+policy_id = "SEC-007"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('n0', X'6964783a737472696465'), ('n1', CAST('file:security/stride.toml' AS BLOB)), ('n2', CAST('stride:I-02' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 1, 0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','n0',0),('e1','n1',1),('e1','n2',2);"
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "sec007_prpl_script_fails_when_rows_empty"
+policy_id = "SEC-007"
+expect_verdict = "fail"
+expect_decision = "halt"

@@ -16,7 +16,7 @@ export fn resolve_prpl_bin(): text {
 }
 
 /// Build an NDJSON JSON-RPC 2.0 `tools/call` request line.
-export fn mcp_build_request(id: int, tool_name: text, arguments: record): text {
+fn mcp_build_request(id: int, tool_name: text, arguments: record): text {
     return json.format({
             jsonrpc: `2.0`,
             id: id,
@@ -46,7 +46,7 @@ export fn mcp_parse_response(tool_name: text, stdout: text): McpResult {
 }
 
 /// Invoke a tool on `prpl mcp --root <dir>` over NDJSON stdio.
-export fn mcp_call(prpl_bin: text, root: text, tool_name: text, arguments: record, timeout_ms: int): McpResult {
+fn mcp_call(prpl_bin: text, root: text, tool_name: text, arguments: record, timeout_ms: int): McpResult {
     let req = `{mcp_build_request(1, tool_name, arguments)}\n`
     let bin = prpl_bin == ``? resolve_prpl_bin(): prpl_bin
     let res = os.run_opts(bin, [`mcp`, `--root`, root], { stdin: req, timeout_ms: timeout_ms })

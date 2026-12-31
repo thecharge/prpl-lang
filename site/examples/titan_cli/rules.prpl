@@ -62,7 +62,7 @@ fn parse_frontmatter_field(raw: text, key: text): text {
 }
 
 /// Discover `agentskills.io` `SKILL.md` files under `.agents/skills/` and `.titan/skills/`.
-export fn discover_skills(root: text): SkillEntry[] {
+fn discover_skills(root: text): SkillEntry[] {
     let mut out: SkillEntry[] = []
     for base in [`{root}/.agents/skills`, `{root}/.titan/skills`] {
         if !fs.is_dir(base) { skip }

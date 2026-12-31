@@ -1,0 +1,78 @@
+# Off-codebase quality and architecture policy pack.
+# Covers function complexity/length, clone budgets, QueryFactory SQL hygiene, and fail-closed scripts.
+
+[pack]
+pack_id = "prpl.quality.architecture"
+version = "1.0.0"
+schema_version = 1
+languages = ["rust", "prpl", "python", "*"]
+description = "Function complexity/length bounds, clone hygiene, QueryFactory discipline, and fail-closed scripts."
+
+[[policy]]
+id = "QUAL-001"
+domain = "quality"
+threat_ids = []
+languages = ["python"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["scripts/build_pages.py"], require_exists = true, ignore_comments = true, forbid = "except ValueError:" }
+
+[[policy]]
+id = "QUAL-002"
+domain = "quality"
+threat_ids = []
+languages = ["rust"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates/prpl-query/src/sqlite_store/query_factory.rs"], require_exists = true, require_all = ["pub struct QueryFactory", "prepare_cached"] }
+
+[[policy]]
+id = "QUAL-003"
+domain = "quality"
+threat_ids = []
+languages = ["rust", "prpl"]
+evaluator = "hql"
+mode = "warn"
+stoppable = false
+locked = false
+stage = "all"
+params = { sql = "SELECT file, name, cyclomatic, lines FROM v_functions WHERE (cyclomatic > 15 OR lines > 80) AND file NOT LIKE 'tests/%' AND file NOT LIKE 'benchmarks/%' AND file NOT LIKE 'examples/%' LIMIT 50", expect = "empty", finding_template = "{file}::{name} (cc={cyclomatic}, lines={lines})" }
+
+[[policy]]
+id = "QUAL-004"
+domain = "quality"
+threat_ids = []
+languages = ["*"]
+evaluator = "hql"
+mode = "warn"
+stoppable = false
+locked = false
+stage = "all"
+params = { sql = "SELECT signature, member_count FROM v_clones WHERE member_count > 4 ORDER BY member_count DESC LIMIT 25", expect = "empty", finding_template = "clone cluster {signature} ({member_count} members)" }
+
+[[test]]
+name = "qual001_blocks_silent_value_error"
+policy_id = "QUAL-001"
+fixture_files = { "scripts/build_pages.py" = "try:\n  x = int('a')\nexcept ValueError:\n  pass\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "qual001_passes_clean_build_pages"
+policy_id = "QUAL-001"
+fixture_files = { "scripts/build_pages.py" = "def main():\n  return 0\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "qual003_flags_complex_function_in_v_functions"
+policy_id = "QUAL-003"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('n0', X'6964783a666e'), ('n1', CAST('file:crates/demo/src/lib.rs' AS BLOB)), ('n2', CAST('fn:crates/demo/src/lib.rs::huge' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 22, 120); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','n0',0),('e1','n1',1),('e1','n2',2);"
+expect_verdict = "fail"
+expect_decision = "warn"
