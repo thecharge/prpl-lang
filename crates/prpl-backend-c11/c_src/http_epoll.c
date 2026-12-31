@@ -74,56 +74,29 @@ static int prpl_http_next(prpl_http_server *server, int fd, prpl_http_input *in)
     return keep ? PRPL_REUSE : PRPL_CLOSE;
 }
 
-static PRPL_TLS prpl_http_input g_prpl_http_scratch_in;
-static PRPL_TLS bool g_prpl_http_scratch_busy = false;
-
-static prpl_http_input *prpl_http_acquire_input(prpl_http_input *parked, bool *use_scratch,
-                                                prpl_http_input **heap_tmp) {
-    if (parked)
-        return parked;
-    if (!g_prpl_http_scratch_busy) {
-        g_prpl_http_scratch_busy = true;
-        *use_scratch = true;
-        prpl_http_input *in = &g_prpl_http_scratch_in;
-        in->tail = (prpl_http_tail){0};
-        in->header = in->body = in->size = in->scan = in->extra = in->consumed = 0;
-        in->deadline = 0;
-        in->upload[0] = '\0';
-        in->trace = (prpl_trace_context){0};
-        in->reuse = false;
-        in->bytes[0] = '\0';
-        return in;
-    }
-    *heap_tmp = calloc(1, sizeof(**heap_tmp));
-    return *heap_tmp;
-}
-
 static int prpl_http_handle_async(prpl_http_server *server, int fd, prpl_http_input **parked) {
-    bool use_scratch = false;
-    prpl_http_input *heap_tmp = NULL;
-    prpl_http_input *in = prpl_http_acquire_input(*parked, &use_scratch, &heap_tmp);
-    if (!in)
-        return PRPL_CLOSE;
-    int result = PRPL_CLOSE;
+    prpl_http_input stack_in;
+    if (!*parked) {
+        stack_in.tail = (prpl_http_tail){0};
+        stack_in.header = stack_in.body = stack_in.size = stack_in.scan = stack_in.extra =
+            stack_in.consumed = 0;
+        stack_in.deadline = 0;
+        stack_in.upload[0] = '\0';
+        stack_in.trace = (prpl_trace_context){0};
+        stack_in.reuse = false;
+        stack_in.bytes[0] = '\0';
+    }
+    prpl_http_input *in = *parked ? *parked : &stack_in;
     for (;;) {
         int action = in->tail.bytes ? prpl_http_flush(fd, in) : prpl_http_next(server, fd, in);
-        if (action >= PRPL_READ_MORE) {
-            if (heap_tmp) {
-                *parked = heap_tmp;
-                heap_tmp = NULL;
-                result = action;
-            } else {
-                result = prpl_http_park(parked, in, action);
-            }
-            break;
-        }
+        if (action >= PRPL_READ_MORE)
+            return prpl_http_park(parked, in, action);
         if (atomic_load(&server->drain_until))
             action = PRPL_CLOSE;
         if (action == PRPL_CLOSE || !in->extra) {
             prpl_http_forget(*parked);
             *parked = NULL;
-            result = action;
-            break;
+            return action;
         }
         // Never start the next pipelined response until the previous one has drained.
         memmove(in->bytes, in->bytes + in->size, in->extra);
@@ -132,13 +105,6 @@ static int prpl_http_handle_async(prpl_http_server *server, int fd, prpl_http_in
         in->upload[0] = 0;
         in->deadline = prpl_idle_deadline();
     }
-    if (heap_tmp) {
-        prpl_http_release_tail(&heap_tmp->tail);
-        free(heap_tmp);
-    }
-    if (use_scratch)
-        g_prpl_http_scratch_busy = false;
-    return result;
 }
 
 static void prpl_http_accept(prpl_http_worker_slot *slot, prpl_http_clients *set) {
