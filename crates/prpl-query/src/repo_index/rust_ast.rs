@@ -4,38 +4,11 @@
 //! `idx:c11_lock_io` (Gate #7b) hyperedges with zero external parser dependencies.
 
 use crate::graph::HyperGraph;
-use prpl_constants::graph::{EDGE_IDX_C11_LOCK_IO, EDGE_IDX_IR_MATCH, EDGE_IDX_TEST_SPAWN};
+use prpl_constants::graph::{
+    C11_BLOCKING_IO_CALLS, EDGE_IDX_C11_LOCK_IO, EDGE_IDX_IR_MATCH, EDGE_IDX_TEST_SPAWN,
+    IR_MATCH_ENUMS as IR_ENUMS,
+};
 use std::path::Path;
-
-const IR_ENUMS: &[&str] = &["PirStmt", "PirExpr", "TypeExpr", "Stmt", "Expr", "SsaOp"];
-
-const C11_BLOCKING_IO_CALLS: &[&str] = &[
-    "recv",
-    "recvfrom",
-    "recvmsg",
-    "send",
-    "sendto",
-    "sendmsg",
-    "accept",
-    "accept4",
-    "connect",
-    "poll",
-    "epoll_wait",
-    "select",
-    "read",
-    "write",
-    "pread",
-    "pwrite",
-    "fsync",
-    "fdatasync",
-    "sleep",
-    "usleep",
-    "nanosleep",
-    "SSL_read",
-    "SSL_write",
-    "SSL_connect",
-    "SSL_accept",
-];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum TokKind {

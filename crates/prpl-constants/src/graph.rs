@@ -125,6 +125,36 @@ pub const EDGE_IDX_CI_WORKFLOW: &str = "idx:ci_workflow";
 pub const EDGE_IDX_TEST_SPAWN: &str = "idx:test_spawn";
 /// Edge kind for C11 blocking I/O calls under `pthread_mutex_lock` (`idx:c11_lock_io`).
 pub const EDGE_IDX_C11_LOCK_IO: &str = "idx:c11_lock_io";
+/// Rust IR enum types checked for exhaustive `match` handling (`Gate #1`).
+pub const IR_MATCH_ENUMS: &[&str] = &["PirStmt", "PirExpr", "TypeExpr", "Stmt", "Expr", "SsaOp"];
+/// C11 blocking I/O functions forbidden while holding a `pthread_mutex_lock` (`Gate #7b`).
+pub const C11_BLOCKING_IO_CALLS: &[&str] = &[
+    "recv",
+    "recvfrom",
+    "recvmsg",
+    "send",
+    "sendto",
+    "sendmsg",
+    "accept",
+    "accept4",
+    "connect",
+    "poll",
+    "epoll_wait",
+    "select",
+    "read",
+    "write",
+    "pread",
+    "pwrite",
+    "fsync",
+    "fdatasync",
+    "sleep",
+    "usleep",
+    "nanosleep",
+    "SSL_read",
+    "SSL_write",
+    "SSL_connect",
+    "SSL_accept",
+];
 /// Vector kind identifier for 64-dim function structural embeddings.
 pub const VEC_KIND_FN_STRUCT: &str = "fn_struct_v1";
 /// Vector kind identifier for 64-dim mutation-site embeddings.
