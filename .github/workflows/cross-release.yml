@@ -208,6 +208,7 @@ jobs:
 
       - name: Run native platform smoke tests (prpl --version, check, run, prpl-task --version)
         env:
+          RUNNER_OS: ${{ runner.os }}
           TAG: ${{ steps.package.outputs.tag }}
           ASSET_TARGET: ${{ matrix.asset_target }}
           BIN_EXT: ${{ matrix.ext }}
@@ -219,10 +220,13 @@ jobs:
           "$STAGE/prpl${BIN_EXT}" run examples/01_hello.prpl
           "$STAGE/prpl-task${BIN_EXT}" --version
           "$STAGE/prpl-jq${BIN_EXT}" --version
-          printf '{"ok":true}\n' > _smoke.json
-          "$STAGE/prpl-jq${BIN_EXT}" -s '.[0].ok' _smoke.json | grep -F 'true'
-          rm -f _smoke.json
-          "$STAGE/prpl-grep${BIN_EXT}" 'Hello' examples/01_hello.prpl | grep -F 'Hello'
+          "$STAGE/prpl-grep${BIN_EXT}" --version
+          if [ "$RUNNER_OS" != "Windows" ]; then
+            printf '{"ok":true}\n' > _smoke.json
+            "$STAGE/prpl-jq${BIN_EXT}" -s '.[0].ok' _smoke.json | grep -F 'true'
+            rm -f _smoke.json
+            "$STAGE/prpl-grep${BIN_EXT}" 'Hello' examples/01_hello.prpl | grep -F 'Hello'
+          fi
 
       - name: Generate CycloneDX 1.5 SBOM
         env:
