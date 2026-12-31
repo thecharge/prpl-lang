@@ -33,14 +33,29 @@ pub(crate) fn interpolation_end(
     None
 }
 
-pub(crate) const fn decode_escape(ch: char) -> char {
+pub(crate) fn decode_escape_seq(ch: char, chars: &mut std::str::CharIndices<'_>) -> char {
     match ch {
         'n' => '\n',
         'r' => '\r',
         't' => '\t',
         '0' => '\0',
+        'u' => decode_hex_escape(chars, 4).unwrap_or('u'),
+        'x' => decode_hex_escape(chars, 2).unwrap_or('x'),
         other => other,
     }
+}
+
+fn decode_hex_escape(chars: &mut std::str::CharIndices<'_>, digits: usize) -> Option<char> {
+    let mut probe = chars.clone();
+    let mut code = 0u32;
+    for _ in 0..digits {
+        let (_, c) = probe.next()?;
+        let val = c.to_digit(16)?;
+        code = (code << 4) | val;
+    }
+    let decoded = char::from_u32(code)?;
+    *chars = probe;
+    Some(decoded)
 }
 
 fn is_valid_format_spec(spec: &str) -> bool {

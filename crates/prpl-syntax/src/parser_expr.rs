@@ -4,7 +4,7 @@ use crate::ast::{
     BinOp, CapSpec, Expr, ForKind, IndexItem, IsTarget, LambdaBody, ListPatItem, Pattern,
     RecPatField, RecordFieldInit, StrPart, UnaryOp,
 };
-use crate::interp_fmt::{decode_escape, interpolation_end, split_interp_format_spec};
+use crate::interp_fmt::{decode_escape_seq, interpolation_end, split_interp_format_spec};
 use crate::parser::{Parser, parse_source};
 use crate::token::SyntaxKind;
 
@@ -750,7 +750,7 @@ impl Parser<'_> {
                 '\\' => {
                     let escaped = chars.next().map_or('\\', |(_, next)| next);
                     line += usize::from(escaped == '\n');
-                    literal.push(decode_escape(escaped));
+                    literal.push(decode_escape_seq(escaped, &mut chars));
                 }
                 '{' => {
                     if !literal.is_empty() {

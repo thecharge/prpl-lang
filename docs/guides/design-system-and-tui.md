@@ -88,9 +88,9 @@ These animated WebP recordings show real PRPL execution across Linux desktop, An
 
 ### Titan CLI TUI (`tui-titan-cli.webp`)
 
-![Real Linux gnome-terminal running PRPL 8.9 Titan CLI test suite in both native C11 memory backends](../assets/design-system/tui-titan-cli.webp)
+![Real Linux gnome-terminal running the interactive PRPL Titan CLI TUI with slash commands and side panel](../assets/design-system/tui-titan-cli.webp)
 
-*Real `gnome-terminal` on `DISPLAY=:0` runs `prpl --version` and all 14 `examples/titan_cli/` tests live.*
+*Real `gnome-terminal` on `DISPLAY=:0` runs the compiled `examples/titan_cli/` TUI with live `/help`, `Tab`, `/config`, and `/mode` commands.*
 
 ## Unified TUI components across showcase apps
 
