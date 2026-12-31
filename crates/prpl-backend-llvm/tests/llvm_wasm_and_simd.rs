@@ -480,10 +480,11 @@ fn llvm_tier2_o3_lto_simd_matches_vm_bit_for_bit() {
     let rep = compile_native_o3_simd(&pir, &bin_path, &LlvmOptConfig::default())
         .expect("compile tier2 -O3 -flto");
     assert!(rep.flags.iter().any(|f| f == "-O3"));
-    // Task 5.3: single-TU builds skip monolithic -flto; multi-TU uses -flto=thin.
+    // LTO (-flto on single-TU, -flto=thin on multi-TU) is required on Linux LLVM
+    // to preserve IEEE-754 subnormal accuracy (e.g. math.log(5e-324) == -744.4400719213812).
     assert!(
-        !rep.flags.iter().any(|f| f == "-flto"),
-        "monolithic -flto must not be used: {:?}",
+        rep.flags.iter().any(|f| f == "-flto" || f == "-flto=thin"),
+        "expected -flto or -flto=thin: {:?}",
         rep.flags
     );
     assert!(rep.flags.iter().any(|f| f == "-fvectorize"));
