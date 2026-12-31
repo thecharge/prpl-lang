@@ -265,20 +265,20 @@
 <div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> test examples/prpl_design/
 <span class="tok-kw">prpl</span> prove examples/prpl_design/
 <span class="tok-kw">prpl</span> run <span class="tok-op">--vm</span> examples/prpl_design/main.prpl</code></pre></div>
-<h2 id="rendered-screenshots-across-four-form-factors">Rendered screenshots across four form factors</h2>
-<p>Regenerate all four views from <code>assets/ui/tokens.json</code> and <code>examples/prpl_design/main.prpl</code> with <code>python3 -B scripts/render_design_screenshots.py</code>.</p>
-<h3 id="desktop-os-1440-900">Desktop OS (1440×900)</h3>
-<p>!<a href="../assets/design-system/desktop-os.png">PRPL Desktop OS dashboard showing DTCG tokens, WCAG AAA badges, 24px safe insets, and Z3 proofs</a></p>
-<p><em>Desktop OS dashboard rendered at 1440×900 with 24px safe insets (<code>1392px</code> content width) and WCAG AAA text.</em></p>
-<h3 id="mobile-ios-and-android-390-844">Mobile iOS and Android (390×844)</h3>
-<p>!<a href="../assets/design-system/mobile-ios-android.png">PRPL Mobile viewport at 390x844 showing 16px safe-area guides, DTCG cards, and bottom tabs</a></p>
-<p><em>Mobile viewport rendered at 390×844 with 16px safe-area guides (<code>358px</code> content width) and bottom tabs.</em></p>
-<h3 id="tui-terminal-1280-760">TUI Terminal (1280×760)</h3>
-<p>!<a href="../assets/design-system/tui-terminal.png">PRPL TUI terminal at 1280x760 rendering prpl-task DAG output and titan_cli diffs with DTCG ANSI</a></p>
-<p><em>Terminal UI rendered at 1280×760 with <code>std/ui</code> DTCG ANSI roles for <code>prpl-task</code> and <code>titan_cli</code>.</em></p>
-<h3 id="tv-10-foot-interface-1920-1080">TV 10-Foot Interface (1920×1080)</h3>
-<p>!<a href="../assets/design-system/tv-10ft-focus.png">PRPL 10-foot TV UI at 1920x1080 showing 48px overscan safe frame and highlighted D-pad focus ring</a></p>
-<p><em>10-foot TV UI rendered at 1920×1080 with a 48px overscan frame (<code>1824px</code> width) and D-pad focus ring.</em></p>
+<h2 id="live-animated-captures-across-four-targets">Live animated captures across four targets</h2>
+<p>These animated WebP recordings show real PRPL execution across Linux desktop, Android 15, Browser WASM, and Linux TUI.</p>
+<h3 id="native-linux-desktop-desktop-native-linux-webp">Native Linux Desktop (<code>desktop-native-linux.webp</code>)</h3>
+<p>!<a href="../assets/design-system/desktop-native-linux.webp">PRPL-native Linux desktop app compiled with prpl build --shared running std/ui tokens and Z3-proved layout</a></p>
+<p><em>Compiled <code>libprpl_app_desktop.so</code> runs on Linux X11 (<code>DISPLAY=:0</code>) using <code>std/ui</code> tokens, Z3 proofs, and checked C-ABI calls.</em></p>
+<h3 id="native-android-15-apk-mobile-native-android-webp">Native Android 15 APK (<code>mobile-native-android.webp</code>)</h3>
+<p>!<a href="../assets/design-system/mobile-native-android.webp">PRPL-native Android 15 APK running x86_64-linux-android35 NativeActivity on Pixel 6 emulator with live taps</a></p>
+<p><em>Signed Android 15 APK (<code>dev.prpl.design</code>) runs PRPL-compiled <code>libprpl_android.so</code> on <code>Pixel_6_API_35</code> with live touch input.</em></p>
+<h3 id="browser-webassembly-ide-web-wasm-app-webp">Browser WebAssembly IDE (<code>web-wasm-app.webp</code>)</h3>
+<p>!<a href="../assets/design-system/web-wasm-app.webp">PRPL Browser IDE running Rust Tier-0 WASM VM and interactive Tour of PRPL live in Chrome</a></p>
+<p><em>Browser IDE (<code>site/ide/</code>) executes PRPL programs and Tour chapters live inside the compiled Rust WebAssembly runtime.</em></p>
+<h3 id="titan-cli-tui-tui-titan-cli-webp">Titan CLI TUI (<code>tui-titan-cli.webp</code>)</h3>
+<p>!<a href="../assets/design-system/tui-titan-cli.webp">Real Linux gnome-terminal running PRPL 8.9 Titan CLI test suite in both native C11 memory backends</a></p>
+<p><em>Real <code>gnome-terminal</code> on <code>DISPLAY=:0</code> runs <code>prpl --version</code> and all 14 <code>examples/titan_cli/</code> tests live.</em></p>
 <h2 id="unified-tui-components-across-showcase-apps">Unified TUI components across showcase apps</h2>
 <p>Three production PRPL CLI tools share <code>assets/ui/</code> DTCG tokens and <code>std/ui</code> primitives:</p>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Showcase app</th><th>Shared UI components</th><th>Verification command</th></tr></thead><tbody><tr><td><code>examples/prpl_task/</code></td><td>Embedded <code>--ui FILE</code> DTCG HTML dashboard, live parallel <code>[task]</code> log prefixes, pass/fail badges</td><td><code>prpl test examples/prpl_task/</code></td></tr><tr><td><code>examples/prpl_lsd/</code></td><td>Semantic file-type color roles, aligned permission/size columns, tree connectors</td><td><code>prpl test examples/prpl_lsd/</code></td></tr><tr><td><code>examples/titan_cli/</code></td><td>T3-Code-inspired TUI with unified diffs, collapsible tool cards, status bar, bracketed paste</td><td><code>prpl test examples/titan_cli/</code></td></tr></tbody></table></div>
@@ -313,7 +313,7 @@
         <p class="site-disclaimer"><strong>Alpha Software Notice:</strong> PRPL is active alpha software under development; syntax, APIs, and binary formats may evolve before v1.0.0. Provided &ldquo;as is&rdquo; under the MIT License without warranty. <strong>Independent Project &amp; Trademark Disclaimer:</strong> PRPL is an independent open-source programming language by Radoslav Sandov and is not affiliated with, endorsed by, or sponsored by the prpl Foundation, Purple Innovation, or any other third-party organization, product, or brand using &ldquo;PRPL&rdquo; or &ldquo;prpl&rdquo;. All third-party trademarks belong to their respective owners.</p>
       </footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#shared-w3c-dtcg-token-assets">Shared W3C DTCG token assets</a></li><li class="lvl2"><a href="#core-std-ui-apis">Core std/ui APIs</a></li><li class="lvl2"><a href="#quick-runnable-tui-styling-example">Quick runnable TUI styling example</a></li><li class="lvl2"><a href="#formally-verified-design-system-examples-prpl-design">Formally verified design system (examples/prpl_design/)</a></li><li class="lvl2"><a href="#rendered-screenshots-across-four-form-factors">Rendered screenshots across four form factors</a></li><li class="lvl3"><a href="#desktop-os-1440-900">Desktop OS (1440×900)</a></li><li class="lvl3"><a href="#mobile-ios-and-android-390-844">Mobile iOS and Android (390×844)</a></li><li class="lvl3"><a href="#tui-terminal-1280-760">TUI Terminal (1280×760)</a></li><li class="lvl3"><a href="#tv-10-foot-interface-1920-1080">TV 10-Foot Interface (1920×1080)</a></li><li class="lvl2"><a href="#unified-tui-components-across-showcase-apps">Unified TUI components across showcase apps</a></li><li class="lvl2"><a href="#build-a-thermostat-with-two-views">Build a thermostat with two views</a></li><li class="lvl2"><a href="#themes-contrast-locales-and-token-sync">Themes, contrast, locales, and token sync</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#shared-w3c-dtcg-token-assets">Shared W3C DTCG token assets</a></li><li class="lvl2"><a href="#core-std-ui-apis">Core std/ui APIs</a></li><li class="lvl2"><a href="#quick-runnable-tui-styling-example">Quick runnable TUI styling example</a></li><li class="lvl2"><a href="#formally-verified-design-system-examples-prpl-design">Formally verified design system (examples/prpl_design/)</a></li><li class="lvl2"><a href="#live-animated-captures-across-four-targets">Live animated captures across four targets</a></li><li class="lvl3"><a href="#native-linux-desktop-desktop-native-linux-webp">Native Linux Desktop (desktop-native-linux.webp)</a></li><li class="lvl3"><a href="#native-android-15-apk-mobile-native-android-webp">Native Android 15 APK (mobile-native-android.webp)</a></li><li class="lvl3"><a href="#browser-webassembly-ide-web-wasm-app-webp">Browser WebAssembly IDE (web-wasm-app.webp)</a></li><li class="lvl3"><a href="#titan-cli-tui-tui-titan-cli-webp">Titan CLI TUI (tui-titan-cli.webp)</a></li><li class="lvl2"><a href="#unified-tui-components-across-showcase-apps">Unified TUI components across showcase apps</a></li><li class="lvl2"><a href="#build-a-thermostat-with-two-views">Build a thermostat with two views</a></li><li class="lvl2"><a href="#themes-contrast-locales-and-token-sync">Themes, contrast, locales, and token sync</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
   <script src="../assets/explore.js" defer></script>

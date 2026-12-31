@@ -250,6 +250,9 @@
 <p>Remove that declaration to use the built-in policy. Pair <code>@retry(N)</code> with <code>@idempotent</code>.</p>
 <p>The checker follows calls between named functions when validating <code>@pure</code>.</p>
 <p>A helper calling <code>print</code> makes its callers impure.</p>
+<p><code>@pure</code> functions run no I/O, mutate no globals, and allow CSE and loop hoisting.</p>
+<p><code>@hot</code> marks performance-critical functions for <code>.text.hot</code> placement and keeps them inlined in <code>entry.c</code>.</p>
+<p><code>@cold</code> moves rare error or fallback paths into <code>.text.cold</code> to preserve instruction-cache locality.</p>
 <p>Exported functions receive the same marker checks as private functions.</p>
 <p>Use <code>@verify(post)</code> or <code>@verify(pre, post)</code>. An empty contract fails checking.</p>
 <p>Run <code>prpl prove</code> separately to check the contract.</p>
