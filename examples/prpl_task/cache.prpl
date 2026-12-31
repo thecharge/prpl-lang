@@ -381,20 +381,28 @@ fn save_checksum(task_name: text, sum: text) {
 }
 
 fn receipt_canonical_digest(r: record): text {
-    let inv = json.format(rec_get(r, `closure_inventory`))
-    return crypto.sha256(json.format([
-                str_or(rec_get(r, `task`), ``),
-                str_or(rec_get(r, `method`), ``),
-                str_or(rec_get(r, `evidence`), ``),
-                str_or(rec_get(r, `closure_digest`), ``),
-                str_or(rec_get(r, `verifier_digest`), ``),
-                str_or(rec_get(r, `env_digest`), ``),
-                str_or(rec_get(r, `toolchain_digest`), ``),
-                inv,
-            ]))
+    let prpl_bin = resolve_prpl_bin()
+    let payload = json.format(r)
+    let res = os.run(prpl_bin, [`graph`, `receipt`, `compute-key`, payload])
+    if res.exit == 0 {
+        let out = text.trim(res.stdout)
+        if out.len == 64 {
+            return out
+        }
+    }
+    return ``
 }
 
-fn receipt_matches_meta(r: record, task_name: text, meta: TaskMeta): bool {
+fn verify_receipt_authority(path: text, expected_digest: text): bool {
+    if expected_digest.len != 64 {
+        return false
+    }
+    let prpl_bin = resolve_prpl_bin()
+    let res = os.run(prpl_bin, [`graph`, `receipt`, `verify`, path, expected_digest])
+    return res.exit == 0
+}
+
+fn receipt_matches_meta(r: record, path: text, task_name: text, meta: TaskMeta): bool {
     let ev = str_or(rec_get(r, `evidence`), ``)
     if ev != `tested` && ev != `proved` {
         return false
@@ -414,7 +422,8 @@ fn receipt_matches_meta(r: record, task_name: text, meta: TaskMeta): bool {
     if str_or(rec_get(r, `toolchain_digest`), ``) != meta.toolchain_digest {
         return false
     }
-    return receipt_canonical_digest(r) == str_or(rec_get(r, `receipt_digest`), ``)
+    let digest = str_or(rec_get(r, `receipt_digest`), ``)
+    return verify_receipt_authority(path, digest)
 }
 
 fn verify_stored_receipt(task_name: text, meta: TaskMeta): text {
@@ -427,7 +436,7 @@ fn verify_stored_receipt(task_name: text, meta: TaskMeta): text {
     if !is_rec(r) {
         return `tampered`
     }
-    return receipt_matches_meta(r, task_name, meta)? `valid`: `tampered`
+    return receipt_matches_meta(r, p, task_name, meta)? `valid`: `tampered`
 }
 
 fn save_task_receipt(state: record, final_sum: text) {
@@ -446,6 +455,9 @@ fn save_task_receipt(state: record, final_sum: text) {
         closure_inventory: state.inventory,
     }
     let digest = receipt_canonical_digest(base)
+    if digest.len != 64 {
+        return
+    }
     let full: EvidenceReceipt = {
         task: base.task,
         method: base.method,

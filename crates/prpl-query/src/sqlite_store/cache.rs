@@ -2,8 +2,8 @@
 
 use super::{QueryFactory, SqliteHyperGraph};
 use prpl_constants::graph::{EDGE_RUN_GATE, EDGE_RUN_MUTANT};
-use rusqlite::{OptionalExtension, params};
-use std::collections::BTreeMap;
+use rusqlite::{OptionalExtension, TransactionBehavior, params};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Parameters for recording a single mutant run (`run:mutant`) in the hypergraph.
 pub struct MutantRunRecord<'a> {
@@ -24,16 +24,37 @@ pub struct MutantRunRecord<'a> {
 }
 
 impl SqliteHyperGraph {
+    /// Batch multiple hyperedge writes inside one `BEGIN IMMEDIATE` transaction.
+    pub fn record_edges_batch(
+        &mut self,
+        edges: &[(&[&str], u64, u64)],
+    ) -> rusqlite::Result<Vec<String>> {
+        if edges.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut writer = self.batch_writer()?;
+        let mut ids = Vec::with_capacity(edges.len());
+        for &(keys, samples, total_ns) in edges {
+            ids.push(writer.queue_edge(keys, samples, total_ns));
+        }
+        writer.flush()?;
+        Ok(ids)
+    }
+
     /// Delete all static `idx:*` hyperedges incident to `file_key` for incremental re-indexing.
     pub fn delete_static_file_edges(&mut self, file_key: &str) -> rusqlite::Result<usize> {
         let (idx_lo, idx_hi) = QueryFactory::prefix_bounds(b"idx:");
-        let tx = self.conn.transaction()?;
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let edge_ids: Vec<String> = {
             let mut stmt = QueryFactory::prepare(&tx, QueryFactory::SQL_STATIC_FILE_EDGES)?;
             let rows = stmt.query_map(params![file_key.as_bytes(), idx_lo, idx_hi], |r| {
                 r.get::<_, String>(0)
             })?;
-            rows.collect::<rusqlite::Result<Vec<_>>>()?
+            rows.collect::<rusqlite::Result<BTreeSet<_>>>()?
+                .into_iter()
+                .collect()
         };
         delete_edge_batch(&tx, &edge_ids)?;
         if let Some(rel) = file_key.strip_prefix("file:") {
@@ -50,13 +71,11 @@ impl SqliteHyperGraph {
 
     /// Delete all edges whose slot-0 kind equals `kind_key` (e.g. `idx:dep` before re-indexing deps).
     pub fn delete_edges_by_kind(&mut self, kind_key: &str) -> rusqlite::Result<usize> {
-        let tx = self.conn.transaction()?;
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let edge_ids: Vec<String> = {
-            let mut stmt = tx.prepare_cached(
-                "SELECT i.edge_id FROM incidence i
-                 JOIN nodes n ON n.id = i.node_id
-                 WHERE i.position = 0 AND n.key = ?1",
-            )?;
+            let mut stmt = QueryFactory::prepare(&tx, QueryFactory::SQL_EDGES_BY_KIND)?;
             let rows = stmt.query_map(params![kind_key.as_bytes()], |r| r.get::<_, String>(0))?;
             rows.collect::<rusqlite::Result<Vec<_>>>()?
         };
@@ -75,26 +94,11 @@ impl SqliteHyperGraph {
         let g = format!("gate:{gate}");
         let d = format!("input:{input_digest}");
         let c = format!("compiler:{compiler_digest}");
-        self.conn
-            .query_row(
-                "SELECT e.total_ns
-                 FROM edges e
-                 JOIN incidence i0 ON i0.edge_id = e.id AND i0.position = 0
-                 JOIN nodes n0 ON n0.id = i0.node_id AND n0.key = X'72756e3a67617465'
-                 JOIN incidence i1 ON i1.edge_id = e.id AND i1.position = 1
-                 JOIN nodes n1 ON n1.id = i1.node_id AND n1.key = ?1
-                 JOIN incidence i2 ON i2.edge_id = e.id AND i2.position = 2
-                 JOIN nodes n2 ON n2.id = i2.node_id AND n2.key = ?2
-                 JOIN incidence i3 ON i3.edge_id = e.id AND i3.position = 3
-                 JOIN nodes n3 ON n3.id = i3.node_id AND n3.key = ?3
-                 JOIN incidence i4 ON i4.edge_id = e.id AND i4.position = 4
-                 JOIN nodes n4 ON n4.id = i4.node_id AND n4.key = X'7374617475733a6f6b'
-                 ORDER BY e.id DESC
-                 LIMIT 1",
-                params![g.as_bytes(), d.as_bytes(), c.as_bytes()],
-                |row| row.get::<_, i64>(0).map(|v| u64::try_from(v).unwrap_or(0)),
-            )
-            .optional()
+        let mut stmt = QueryFactory::prepare(&self.conn, QueryFactory::SQL_CHECK_GATE_CACHED)?;
+        stmt.query_row(params![g.as_bytes(), d.as_bytes(), c.as_bytes()], |row| {
+            row.get::<_, i64>(0).map(|v| u64::try_from(v).unwrap_or(0))
+        })
+        .optional()
     }
 
     /// Record a gate execution receipt edge (`run:gate`) in the hypergraph (`Task 6.9`).
@@ -114,23 +118,9 @@ impl SqliteHyperGraph {
         let d = format!("input:{input_digest}");
         let c = format!("compiler:{compiler_digest}");
         let s = format!("status:{status}");
-        if let Some(existing_id) = self
-            .conn
+        let mut stmt = QueryFactory::prepare(&self.conn, QueryFactory::SQL_FIND_GATE_RUN)?;
+        if let Some(existing_id) = stmt
             .query_row(
-                "SELECT e.id
-                 FROM edges e
-                 JOIN incidence i0 ON i0.edge_id = e.id AND i0.position = 0
-                 JOIN nodes n0 ON n0.id = i0.node_id AND n0.key = X'72756e3a67617465'
-                 JOIN incidence i1 ON i1.edge_id = e.id AND i1.position = 1
-                 JOIN nodes n1 ON n1.id = i1.node_id AND n1.key = ?1
-                 JOIN incidence i2 ON i2.edge_id = e.id AND i2.position = 2
-                 JOIN nodes n2 ON n2.id = i2.node_id AND n2.key = ?2
-                 JOIN incidence i3 ON i3.edge_id = e.id AND i3.position = 3
-                 JOIN nodes n3 ON n3.id = i3.node_id AND n3.key = ?3
-                 JOIN incidence i4 ON i4.edge_id = e.id AND i4.position = 4
-                 JOIN nodes n4 ON n4.id = i4.node_id AND n4.key = ?4
-                 ORDER BY e.id DESC
-                 LIMIT 1",
                 params![g.as_bytes(), d.as_bytes(), c.as_bytes(), s.as_bytes()],
                 |row| row.get::<_, String>(0),
             )
@@ -164,19 +154,9 @@ impl SqliteHyperGraph {
             format!("obs:{obs_kind}")
         };
         let prov_key = format!("prov:{provenance}");
-        if let Some(existing_id) = self
-            .conn
+        let mut stmt = QueryFactory::prepare(&self.conn, QueryFactory::SQL_FIND_OBSERVATION)?;
+        if let Some(existing_id) = stmt
             .query_row(
-                "SELECT e.id
-                 FROM edges e
-                 JOIN incidence i0 ON i0.edge_id = e.id AND i0.position = 0
-                 JOIN nodes n0 ON n0.id = i0.node_id AND n0.key = ?1
-                 JOIN incidence i1 ON i1.edge_id = e.id AND i1.position = 1
-                 JOIN nodes n1 ON n1.id = i1.node_id AND n1.key = ?2
-                 JOIN incidence i2 ON i2.edge_id = e.id AND i2.position = 2
-                 JOIN nodes n2 ON n2.id = i2.node_id AND n2.key = ?3
-                 ORDER BY e.id DESC
-                 LIMIT 1",
                 params![kind_key.as_bytes(), subject.as_bytes(), prov_key.as_bytes()],
                 |row| row.get::<_, String>(0),
             )
@@ -215,28 +195,11 @@ impl SqliteHyperGraph {
         let m = format!("mut_id:{mut_id}");
         let cl = format!("closure:{closure_digest}");
         let c = format!("compiler:{compiler_digest}");
-        self.conn
-            .query_row(
-                "SELECT CAST(n5.key AS TEXT)
-                 FROM edges e
-                 JOIN incidence i0 ON i0.edge_id = e.id AND i0.position = 0
-                 JOIN nodes n0 ON n0.id = i0.node_id AND n0.key = X'72756e3a6d7574616e74'
-                 JOIN incidence i1 ON i1.edge_id = e.id AND i1.position = 1
-                 JOIN nodes n1 ON n1.id = i1.node_id AND n1.key = ?1
-                 JOIN incidence i2 ON i2.edge_id = e.id AND i2.position = 2
-                 JOIN nodes n2 ON n2.id = i2.node_id AND n2.key = ?2
-                 JOIN incidence i3 ON i3.edge_id = e.id AND i3.position = 3
-                 JOIN nodes n3 ON n3.id = i3.node_id AND n3.key = ?3
-                 JOIN incidence i4 ON i4.edge_id = e.id AND i4.position = 4
-                 JOIN nodes n4 ON n4.id = i4.node_id AND n4.key = X'7374617475733a6b696c6c6564'
-                 JOIN incidence i5 ON i5.edge_id = e.id AND i5.position = 5
-                 JOIN nodes n5 ON n5.id = i5.node_id
-                 ORDER BY e.id DESC
-                 LIMIT 1",
-                params![m.as_bytes(), cl.as_bytes(), c.as_bytes()],
-                |row| row.get::<_, String>(0),
-            )
-            .optional()
+        let mut stmt = QueryFactory::prepare(&self.conn, QueryFactory::SQL_CHECK_MUTANT_KILLED)?;
+        stmt.query_row(params![m.as_bytes(), cl.as_bytes(), c.as_bytes()], |row| {
+            row.get::<_, String>(0)
+        })
+        .optional()
     }
 
     /// Record or aggregate a mutant execution result edge (`run:mutant`) in the hypergraph (`Task 6.9`).
@@ -247,23 +210,9 @@ impl SqliteHyperGraph {
         let status_key = format!("status:{}", rec.status);
         let killer_key = format!("killer:{}", rec.killer);
         let unit_key = format!("unit:{}", rec.unit);
-        if let Some(existing_id) = self
-            .conn
+        let mut stmt = QueryFactory::prepare(&self.conn, QueryFactory::SQL_FIND_MUTANT_RUN)?;
+        if let Some(existing_id) = stmt
             .query_row(
-                "SELECT e.id
-                 FROM edges e
-                 JOIN incidence i0 ON i0.edge_id = e.id AND i0.position = 0
-                 JOIN nodes n0 ON n0.id = i0.node_id AND n0.key = X'72756e3a6d7574616e74'
-                 JOIN incidence i1 ON i1.edge_id = e.id AND i1.position = 1
-                 JOIN nodes n1 ON n1.id = i1.node_id AND n1.key = ?1
-                 JOIN incidence i2 ON i2.edge_id = e.id AND i2.position = 2
-                 JOIN nodes n2 ON n2.id = i2.node_id AND n2.key = ?2
-                 JOIN incidence i3 ON i3.edge_id = e.id AND i3.position = 3
-                 JOIN nodes n3 ON n3.id = i3.node_id AND n3.key = ?3
-                 JOIN incidence i4 ON i4.edge_id = e.id AND i4.position = 4
-                 JOIN nodes n4 ON n4.id = i4.node_id AND n4.key = ?4
-                 ORDER BY e.id DESC
-                 LIMIT 1",
                 params![
                     mut_key.as_bytes(),
                     closure_key.as_bytes(),
@@ -299,13 +248,17 @@ impl SqliteHyperGraph {
     pub fn gc_stale_edges(&mut self, active_compiler: &str) -> rusqlite::Result<(usize, usize)> {
         let (comp_lo, comp_hi) = QueryFactory::prefix_bounds(b"compiler:");
         let active_key = format!("compiler:{active_compiler}");
-        let tx = self.conn.transaction()?;
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let edge_ids: Vec<String> = {
             let mut stmt = QueryFactory::prepare(&tx, QueryFactory::SQL_GC_STALE_EDGES)?;
             let rows = stmt.query_map(params![comp_lo, comp_hi, active_key.as_bytes()], |r| {
                 r.get::<_, String>(0)
             })?;
-            rows.collect::<rusqlite::Result<Vec<_>>>()?
+            rows.collect::<rusqlite::Result<BTreeSet<_>>>()?
+                .into_iter()
+                .collect()
         };
         delete_edge_batch(&tx, &edge_ids)?;
         let nodes_removed = tx.execute(

@@ -3,11 +3,16 @@
 //! Replaces external Python indexers and CSV ledgers (`hypergraph_db.py`, `complexity.py`,
 //! `readers.csv`) with native Rust delta indexing directly into the 3-table `UUIDv7` hypergraph.
 
+mod ci_workflow;
 mod gates;
 mod metrics;
+mod rust_ast;
 mod walker;
 
-pub use gates::{collect_heuristic_fn_advisories, run_quality_gates};
+pub use gates::{
+    collect_heuristic_fn_advisories, gate_c11_lock_blocking_io, gate_ci_workflow_contracts,
+    gate_ir_wildcard_exhaustiveness, gate_test_spawn_raii, run_quality_gates,
+};
 
 use crate::graph::HyperGraph;
 use crate::red_green::QueryDb;
@@ -83,6 +88,7 @@ struct IndexPass<'a> {
     summary: IndexSummary,
     batch: HyperGraph,
     vectors: Vec<NodeVectorRecord>,
+    ci_policy: ci_workflow::CiPolicy,
 }
 
 /// Incrementally index the repository into `store`, unloading deleted/changed files.
@@ -107,6 +113,7 @@ pub fn index_repo_with_options(
         summary: IndexSummary::default(),
         batch: HyperGraph::new(),
         vectors: Vec::new(),
+        ci_policy: ci_workflow::CiPolicy::load(root),
     };
 
     for path in &disk_files {
@@ -182,6 +189,8 @@ fn process_disk_file(pass: &mut IndexPass<'_>, path: &Path) -> io::Result<()> {
         &sha_node,
         &bytes,
     );
+    rust_ast::index_file(&mut pass.batch, &rel, &file_key, &bytes);
+    ci_workflow::index_file(&mut pass.batch, &pass.ci_policy, &rel, &file_key, &bytes);
     pass.summary.updated += 1;
     Ok(())
 }

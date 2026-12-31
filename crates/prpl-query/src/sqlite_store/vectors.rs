@@ -1,8 +1,8 @@
 //! SQ8 vector sidecar persistence, Type-1/2/3 clone search, supply-chain summary,
 //! and fail-closed triage queries (`HyperVec`, Alpha 8.7 Section 18).
 
-use super::{QueryFactory, SqliteHyperGraph, sqlite_to_io};
-use crate::vector_embed::{NodeVectorRecord, bytes_to_sq8, sq8_to_bytes};
+use super::{KeysetCursor, QueryFactory, SqliteHyperGraph, sqlite_to_io};
+use crate::vector_embed::{NodeVectorRecord, sq8_to_bytes};
 use prpl_constants::graph::{
     EDGE_IDX_C11_SINK, EDGE_IDX_DECL_RAW, EDGE_IDX_EXT_DEP, EDGE_IDX_FN, HYPERVEC_DIM,
     VEC_KIND_FN_STRUCT,
@@ -90,6 +90,7 @@ impl SqliteHyperGraph {
         if vectors.is_empty() {
             return Ok(());
         }
+        self.ensure_hot_indexes().map_err(sqlite_to_io)?;
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -158,41 +159,38 @@ impl SqliteHyperGraph {
         Ok(u64::try_from(n).unwrap_or(0))
     }
 
-    /// Find Type-2 (exact alpha-normalized token hash) clone clusters.
+    /// Find Type-2 (exact alpha-normalized token hash) clone clusters via `KeysetCursor` pagination.
     pub fn query_type2_clones(&self, limit: usize) -> io::Result<Vec<CloneCluster>> {
-        let mut stmt = self
-            .conn
-            .prepare(
-                "SELECT v.body_t2_hash, CAST(n.key AS TEXT) \
-                 FROM node_vectors v \
-                 JOIN nodes n ON n.id = v.node_id \
-                 WHERE v.vec_kind = ?1 AND v.body_t2_hash != '' \
-                 ORDER BY v.body_t2_hash, n.key",
-            )
-            .map_err(sqlite_to_io)?;
         let mut groups: BTreeMap<String, Vec<String>> = BTreeMap::new();
         let mut total_functions = 0usize;
-        let rows = stmt
-            .query_map(params![VEC_KIND_FN_STRUCT], |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-            })
-            .map_err(sqlite_to_io)?;
-        for row in rows {
-            let (hash, key) = row.map_err(sqlite_to_io)?;
-            total_functions += 1;
-            groups.entry(hash).or_default().push(key);
+        let mut cursor = KeysetCursor::default();
+        loop {
+            let page = self
+                .query_type2_vectors_page(VEC_KIND_FN_STRUCT, &cursor)
+                .map_err(sqlite_to_io)?;
+            for (hash, _, key) in page.items {
+                total_functions += 1;
+                groups.entry(hash).or_default().push(key);
+            }
+            if !page.has_more {
+                break;
+            }
+            cursor.after_id = page.next_cursor;
         }
         let mut out: Vec<CloneCluster> = groups
             .into_iter()
             .filter(|(_, members)| members.len() >= 2)
-            .map(|(sig, members)| CloneCluster {
-                kind: "type2".to_string(),
-                similarity: 1.0,
-                signature: sig[..sig.len().min(16)].to_string(),
-                members,
-                scanned_functions: total_functions,
-                total_functions,
-                truncated: false,
+            .map(|(sig, mut members)| {
+                members.sort();
+                CloneCluster {
+                    kind: "type2".to_string(),
+                    similarity: 1.0,
+                    signature: sig[..sig.len().min(16)].to_string(),
+                    members,
+                    scanned_functions: total_functions,
+                    total_functions,
+                    truncated: false,
+                }
             })
             .collect();
         out.sort_by(|a, b| {
@@ -263,61 +261,48 @@ impl SqliteHyperGraph {
     }
 
     fn load_fn_vector_items(&self) -> io::Result<Vec<(String, [i8; HYPERVEC_DIM], String)>> {
-        let mut stmt = self
-            .conn
-            .prepare(
-                "SELECT CAST(n.key AS TEXT), v.qvec, v.body_t2_hash \
-                 FROM node_vectors v \
-                 JOIN nodes n ON n.id = v.node_id \
-                 WHERE v.vec_kind = ?1 \
-                 ORDER BY n.key",
-            )
-            .map_err(sqlite_to_io)?;
-        let rows = stmt
-            .query_map(params![VEC_KIND_FN_STRUCT], |r| {
-                Ok((
-                    r.get::<_, String>(0)?,
-                    r.get::<_, Vec<u8>>(1)?,
-                    r.get::<_, String>(2)?,
-                ))
-            })
-            .map_err(sqlite_to_io)?;
         let mut items = Vec::new();
-        for row in rows {
-            let (key, blob, hash) = row.map_err(sqlite_to_io)?;
-            if let Some(q) = bytes_to_sq8(&blob) {
-                items.push((key, q, hash));
+        let mut cursor = KeysetCursor::default();
+        loop {
+            let page = self
+                .query_vectors_page(VEC_KIND_FN_STRUCT, &cursor)
+                .map_err(sqlite_to_io)?;
+            for row in page.items {
+                items.push((row.node_key, row.qvec, row.body_t2_hash));
             }
+            if !page.has_more {
+                break;
+            }
+            cursor.after_id = page.next_cursor;
         }
+        items.sort_by(|a, b| a.0.cmp(&b.0));
         Ok(items)
     }
 
     /// Summarize external `Cargo.lock` dependencies and C11 boundary sinks (`18.3`).
     pub fn query_supply_chain(&self) -> io::Result<SupplyChainReport> {
-        let ext_count: i64 = self
-            .conn
-            .query_row(
-                "SELECT COUNT(*) FROM incidence i JOIN nodes n ON n.id = i.node_id \
-                 WHERE i.position = 0 AND n.key = ?1",
-                params![EDGE_IDX_EXT_DEP.as_bytes()],
-                |r| r.get(0),
-            )
+        let mut ext_stmt = QueryFactory::prepare(&self.conn, QueryFactory::SQL_COUNT_EDGES_BY_KIND)
+            .map_err(sqlite_to_io)?;
+        let ext_count: i64 = ext_stmt
+            .query_row(params![EDGE_IDX_EXT_DEP.as_bytes()], |r| r.get(0))
             .map_err(sqlite_to_io)?;
         let mut stmt = QueryFactory::prepare(&self.conn, QueryFactory::SQL_SUPPLY_CHAIN_C11_SINKS)
             .map_err(sqlite_to_io)?;
         let rows = stmt
             .query_map(params![EDGE_IDX_C11_SINK.as_bytes()], |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+                r.get::<_, String>(0)
             })
             .map_err(sqlite_to_io)?;
-        let mut by_file = Vec::new();
+        let mut counts: BTreeMap<String, usize> = BTreeMap::new();
         let mut total_sinks = 0usize;
         for row in rows {
-            let (fkey, cnt) = row.map_err(sqlite_to_io)?;
-            let c = usize::try_from(cnt).unwrap_or(0);
-            total_sinks += c;
-            by_file.push((fkey.strip_prefix("file:").unwrap_or(&fkey).to_string(), c));
+            let fkey = row.map_err(sqlite_to_io)?;
+            let file = fkey.strip_prefix("file:").unwrap_or(&fkey).to_string();
+            *counts.entry(file).or_insert(0) += 1;
+            total_sinks += 1;
         }
+        let mut by_file: Vec<(String, usize)> = counts.into_iter().collect();
+        by_file.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
         let sink_files = by_file.len();
         by_file.truncate(15);
         Ok(SupplyChainReport {
@@ -410,21 +395,7 @@ impl SqliteHyperGraph {
 
     /// Return all confirmed `run:fuzz_trace` crash `(target, branch)` pairs (`18.7`).
     pub fn query_fuzz_crashes(&self) -> io::Result<Vec<(String, String)>> {
-        let mut stmt = self
-            .conn
-            .prepare(
-                "SELECT CAST(n1.key AS TEXT), CAST(n3.key AS TEXT) \
-                 FROM edges e \
-                 JOIN incidence i0 ON i0.edge_id = e.id AND i0.position = 0 \
-                 JOIN nodes n0 ON n0.id = i0.node_id AND n0.key = ?1 \
-                 JOIN incidence i1 ON i1.edge_id = e.id AND i1.position = 1 \
-                 JOIN nodes n1 ON n1.id = i1.node_id \
-                 JOIN incidence i2 ON i2.edge_id = e.id AND i2.position = 2 \
-                 JOIN nodes n2 ON n2.id = i2.node_id AND n2.key = X'7374617475733a6372617368' \
-                 JOIN incidence i3 ON i3.edge_id = e.id AND i3.position = 3 \
-                 JOIN nodes n3 ON n3.id = i3.node_id \
-                 ORDER BY e.id DESC",
-            )
+        let mut stmt = QueryFactory::prepare(&self.conn, QueryFactory::SQL_FUZZ_CRASHES)
             .map_err(sqlite_to_io)?;
         let rows = stmt
             .query_map(
@@ -453,17 +424,7 @@ impl SqliteHyperGraph {
     }
 
     fn load_function_triage_stats(&self) -> io::Result<BTreeMap<String, (usize, usize)>> {
-        let mut stmt = self
-            .conn
-            .prepare(
-                "SELECT CAST(n0.key AS TEXT), CAST(n2.key AS TEXT), e.samples, e.total_ns \
-                 FROM edges e \
-                 JOIN incidence i0 ON i0.edge_id = e.id AND i0.position = 0 \
-                 JOIN nodes n0 ON n0.id = i0.node_id \
-                 JOIN incidence i2 ON i2.edge_id = e.id AND i2.position = 2 \
-                 JOIN nodes n2 ON n2.id = i2.node_id \
-                 WHERE n0.key IN (?1, ?2) AND e.total_ns > 0",
-            )
+        let mut stmt = QueryFactory::prepare(&self.conn, QueryFactory::SQL_FN_TRIAGE_STATS)
             .map_err(sqlite_to_io)?;
         let rows = stmt
             .query_map(

@@ -116,6 +116,35 @@ pub fn blob_prefix_bounds(prefix: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
     Some((lo, hi))
 }
 
+/// Drop redundant legacy `incidence_by_node` index (subsumed by `incidence_by_node_pos`).
+pub const SQL_DROP_LEGACY_INCIDENCE_INDEX: &str = "DROP INDEX IF EXISTS incidence_by_node;";
+
+/// Covering index for Type-2 clone keyset pagination without `TEMP B-TREE`.
+pub const SQL_CREATE_IDX_NV_KIND_T2: &str =
+    "CREATE INDEX IF NOT EXISTS idx_nv_kind_t2 ON node_vectors(vec_kind, body_t2_hash, node_id);";
+
+/// Ensure hot-path covering indexes exist and legacy redundant indexes are dropped.
+pub(super) fn ensure_hot_indexes(conn: &Connection) -> rusqlite::Result<()> {
+    let has_vectors: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'node_vectors'",
+        [],
+        |r| r.get(0),
+    )?;
+    if has_vectors > 0 {
+        conn.execute_batch(&format!(
+            "{SQL_DROP_LEGACY_INCIDENCE_INDEX}\n{SQL_CREATE_IDX_NV_KIND_T2}"
+        ))?;
+    }
+    Ok(())
+}
+
+impl super::SqliteHyperGraph {
+    /// Ensure hot-path covering indexes (`idx_nv_kind_t2`) exist and legacy `incidence_by_node` is dropped.
+    pub fn ensure_hot_indexes(&self) -> rusqlite::Result<()> {
+        ensure_hot_indexes(&self.conn)
+    }
+}
+
 /// Configure WAL, memory, and checkpoint PRAGMAs on an open `SQLite` connection from `config`.
 pub(super) fn apply_optimal_pragmas(
     conn: &Connection,
@@ -134,5 +163,6 @@ pub(super) fn apply_optimal_pragmas(
         config.wal_autocheckpoint_pages,
         config.journal_size_limit_bytes,
     );
-    conn.execute_batch(&sql)
+    conn.execute_batch(&sql)?;
+    ensure_hot_indexes(conn)
 }

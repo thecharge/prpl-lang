@@ -3,9 +3,9 @@
 //! Eliminates unbounded `SELECT` materialization and `OFFSET` scans by streaming pages
 //! strictly ordered by indexed primary/covering keys in `O(page_size)` memory.
 
-use super::{QueryFactory, SqliteHyperGraph};
+use super::{GateReadoutRow, QueryFactory, SqliteHyperGraph};
 use crate::vector_embed::bytes_to_sq8;
-use prpl_constants::graph::{EDGE_IDX_MUT_SITE, HYPERVEC_DIM};
+use prpl_constants::graph::{EDGE_IDX_MUT_SITE, EDGE_RUN_GATE, HYPERVEC_DIM};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 
@@ -120,6 +120,12 @@ pub struct VectorPageRow {
     pub body_t2_hash: String,
 }
 
+/// Sentinel separating composite `(body_t2_hash, node_id)` keyset cursor tokens.
+const TYPE2_CURSOR_SEP: char = '\0';
+
+/// Upper sentinel for initial Type-2 cursor so empty `body_t2_hash == ''` rows are skipped by B-tree seek.
+const TYPE2_INITIAL_NODE_SENTINEL: &str = "\u{10FFFF}";
+
 impl SqliteHyperGraph {
     /// Stream one keyset-paginated page of `idx:mut_site` rows ordered by `edge_id ASC`.
     pub fn query_mut_sites_page(
@@ -129,13 +135,10 @@ impl SqliteHyperGraph {
         let limit = cursor.effective_limit();
         let fetch_limit =
             i64::try_from(limit.saturating_add(LOOKAHEAD_ROW_COUNT)).unwrap_or(i64::MAX);
+        let after = cursor.after_id.as_deref().unwrap_or("");
         let mut stmt = QueryFactory::prepare(&self.conn, QueryFactory::SQL_MUT_SITES_PAGE)?;
         let rows = stmt.query_map(
-            params![
-                EDGE_IDX_MUT_SITE.as_bytes(),
-                cursor.after_id.as_deref(),
-                fetch_limit
-            ],
+            params![EDGE_IDX_MUT_SITE.as_bytes(), after, fetch_limit],
             |r| {
                 Ok(MutSitePageRow {
                     edge_id: r.get(MUT_COL_EDGE_ID)?,
@@ -159,19 +162,17 @@ impl SqliteHyperGraph {
         let limit = cursor.effective_limit();
         let fetch_limit =
             i64::try_from(limit.saturating_add(LOOKAHEAD_ROW_COUNT)).unwrap_or(i64::MAX);
+        let after = cursor.after_id.as_deref().unwrap_or("");
         let mut stmt = QueryFactory::prepare(&self.conn, QueryFactory::SQL_VECTORS_PAGE)?;
-        let rows = stmt.query_map(
-            params![vec_kind, cursor.after_id.as_deref(), fetch_limit],
-            |r| {
-                Ok((
-                    r.get::<_, String>(VEC_COL_NODE_ID)?,
-                    r.get::<_, String>(VEC_COL_NODE_KEY)?,
-                    r.get::<_, String>(VEC_COL_KIND)?,
-                    r.get::<_, Vec<u8>>(VEC_COL_QVEC)?,
-                    r.get::<_, String>(VEC_COL_T2_HASH)?,
-                ))
-            },
-        )?;
+        let rows = stmt.query_map(params![vec_kind, after, fetch_limit], |r| {
+            Ok((
+                r.get::<_, String>(VEC_COL_NODE_ID)?,
+                r.get::<_, String>(VEC_COL_NODE_KEY)?,
+                r.get::<_, String>(VEC_COL_KIND)?,
+                r.get::<_, Vec<u8>>(VEC_COL_QVEC)?,
+                r.get::<_, String>(VEC_COL_T2_HASH)?,
+            ))
+        })?;
         let mut items = Vec::with_capacity(limit.saturating_add(LOOKAHEAD_ROW_COUNT));
         for row in rows {
             let (node_id, node_key, kind, blob, body_t2_hash) = row?;
@@ -186,6 +187,72 @@ impl SqliteHyperGraph {
             }
         }
         Ok(build_keyset_page(items, limit, |row| row.node_id.clone()))
+    }
+
+    /// Stream one keyset-paginated page of non-empty Type-2 hashes `(body_t2_hash, node_id, node_key)`
+    /// ordered by `(body_t2_hash ASC, node_id ASC)` via covering `idx_nv_kind_t2`.
+    pub fn query_type2_vectors_page(
+        &self,
+        vec_kind: &str,
+        cursor: &KeysetCursor,
+    ) -> rusqlite::Result<KeysetPage<(String, String, String)>> {
+        self.ensure_hot_indexes()?;
+        let limit = cursor.effective_limit();
+        let fetch_limit =
+            i64::try_from(limit.saturating_add(LOOKAHEAD_ROW_COUNT)).unwrap_or(i64::MAX);
+        let (after_hash, after_node) = match cursor.after_id.as_deref() {
+            Some(tok) => tok
+                .split_once(TYPE2_CURSOR_SEP)
+                .unwrap_or((tok, TYPE2_INITIAL_NODE_SENTINEL)),
+            None => ("", TYPE2_INITIAL_NODE_SENTINEL),
+        };
+        let mut stmt = QueryFactory::prepare(&self.conn, QueryFactory::SQL_TYPE2_VECTORS_PAGE)?;
+        let rows = stmt.query_map(
+            params![vec_kind, after_hash, after_node, fetch_limit],
+            |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                ))
+            },
+        )?;
+        let items = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(build_keyset_page(items, limit, |(hash, nid, _)| {
+            format!("{hash}{TYPE2_CURSOR_SEP}{nid}")
+        }))
+    }
+
+    /// Stream one keyset-paginated page of `run:gate` rows ordered by `edge_id ASC`.
+    pub fn query_gate_runs_page(
+        &self,
+        cursor: &KeysetCursor,
+    ) -> rusqlite::Result<KeysetPage<(String, GateReadoutRow)>> {
+        let limit = cursor.effective_limit();
+        let fetch_limit =
+            i64::try_from(limit.saturating_add(LOOKAHEAD_ROW_COUNT)).unwrap_or(i64::MAX);
+        let after = cursor.after_id.as_deref().unwrap_or("");
+        let mut stmt = QueryFactory::prepare(&self.conn, QueryFactory::SQL_GATE_RUNS_PAGE)?;
+        let rows = stmt.query_map(params![EDGE_RUN_GATE.as_bytes(), after, fetch_limit], |r| {
+            let edge_id: String = r.get(0)?;
+            let gkey: String = r.get(1)?;
+            let skey: String = r.get(2)?;
+            let samples: i64 = r.get(3)?;
+            let ns: i64 = r.get(4)?;
+            Ok((
+                edge_id,
+                GateReadoutRow {
+                    gate: gkey.strip_prefix("gate:").unwrap_or(&gkey).to_string(),
+                    status: skey.strip_prefix("status:").unwrap_or(&skey).to_string(),
+                    samples: u64::try_from(samples).unwrap_or(0),
+                    elapsed_ms: u64::try_from(ns).unwrap_or(0) / 1_000_000,
+                },
+            ))
+        })?;
+        let items = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(build_keyset_page(items, limit, |(edge_id, _)| {
+            edge_id.clone()
+        }))
     }
 }
 

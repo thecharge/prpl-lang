@@ -35,6 +35,20 @@ tasks:
     cmds:
       - target/debug/prpl graph status
 
+  graph-affected:
+    desc: Compute transitive hypergraph-affected files for changes since origin/main
+    method: none
+    cmds:
+      - |
+        set -eu
+        mapfile -t changed < <(git diff --name-only origin/main..HEAD 2>/dev/null || true)
+        if [ "${#changed[@]}" -eq 0 ]; then
+          exit 0
+        fi
+        prpl_bin="${PRPL_BIN:-target/release/prpl}"
+        [ -x "$prpl_bin" ] || prpl_bin="target/debug/prpl"
+        "$prpl_bin" graph affected "${changed[@]}"
+
   preflight:
     desc: Build prpl + prpl-task, index hypergraph, enforce SQL quality gates, and check spelling once
     method: none
@@ -266,6 +280,13 @@ tasks:
             Path(tmp).unlink(missing_ok=True)
             raise
         PY
+
+  gate-mutations-schemata:
+    desc: Function-scoped single-build schemata mutations keyed by rustc_version_digest()
+    sources:
+      - crates
+    cmds:
+      - PATH="$PWD/target/release:$PATH" target/release/prpl graph mutate --schemata --fail-fast
 
   gate-docs-site:
     desc: E2E README, language/internals books, language book verifier, prose, and operator tables
@@ -615,7 +636,13 @@ tasks:
       - test "${PRPL_ALLOW_PAGES_WORKTREE:-0}" = 1 || exit 2
       - |
         set -eu
-        affected="$(target/release/prpl graph affected --base origin/main)"
+        mapfile -t changed < <(git diff --name-only origin/main..HEAD 2>/dev/null || true)
+        if [ "${#changed[@]}" -gt 0 ]; then
+          affected="$(target/release/prpl graph affected "${changed[@]}")"
+          affected="$(printf '%s\n%s\n' "$(printf '%s\n' "${changed[@]}")" "$affected" | sort -u)"
+        else
+          affected=""
+        fi
         if echo "$affected" | grep -Eq '^(crates/|runtime/|scripts/|packaging/|examples/prpl_task/|web/|\.github/|Cargo\.toml|Cargo\.lock|Taskfile\.yml)'; then
           echo "ERROR: release-site cannot run when compiler, runtime, packaging, or delivery inputs changed; use release-hotfix or release-publish." >&2
           exit 2

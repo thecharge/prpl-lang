@@ -40,6 +40,31 @@ struct MigrateCliOpts {
     json: bool,
 }
 
+/// Entry point for `prpl graph receipt <compute-key|verify> <input> [expected]`.
+pub(crate) fn cmd_graph_receipt(args: &[String]) -> u8 {
+    let arg_slices: Vec<&str> = args.iter().map(String::as_str).collect();
+    let outcome = match arg_slices.as_slice() {
+        ["compute-key", input] => prpl_query::evidence::compute_receipt_key_from_input(input),
+        ["verify", input, rest @ ..] => {
+            prpl_query::evidence::verify_receipt_input(input, rest.first().copied())
+        }
+        _ => {
+            eprintln!(cli_message!(graph_usage));
+            return EXIT_COMPILE;
+        }
+    };
+    match outcome {
+        Ok(key) => {
+            println!("{key}");
+            EXIT_OK
+        }
+        Err(err) => {
+            eprintln!(cli_message!(graph_failed), "receipt", err);
+            EXIT_FAIL
+        }
+    }
+}
+
 /// Entry point for `prpl graph <migrate|export|import|inspect-snapshot|test-crates> [args...]`.
 pub(crate) fn cmd_graph_migrate(sub: &str, root: &Path, args: &[String]) -> u8 {
     let opts = match parse_opts(root, args) {

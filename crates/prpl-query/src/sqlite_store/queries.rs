@@ -1,6 +1,8 @@
 //! Recursive CTE dependency queries, Packed CSR affected traversal, closure digests, and stats.
 
-use super::{GateReadoutRow, GraphStats, LangParserCoverage, QueryFactory, SqliteHyperGraph};
+use super::{
+    GateReadoutRow, GraphStats, KeysetCursor, LangParserCoverage, QueryFactory, SqliteHyperGraph,
+};
 use crate::packed_csr::{PackedCsrGraph, edge_kind};
 use crate::red_green::QueryDb;
 use prpl_constants::graph::{
@@ -26,15 +28,7 @@ impl SqliteHyperGraph {
 
     /// Return all currently indexed `file:<rel> -> file_sha:<sha>` pairs in one query.
     pub fn indexed_file_shas(&self) -> rusqlite::Result<BTreeMap<String, String>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT CAST(n1.key AS TEXT), CAST(n4.key AS TEXT)
-             FROM incidence i0
-             JOIN nodes n0 ON n0.id = i0.node_id AND i0.position = 0 AND n0.key = X'6964783a66696c65'
-             JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
-             JOIN nodes n1 ON n1.id = i1.node_id
-             JOIN incidence i4 ON i4.edge_id = i0.edge_id AND i4.position = 4
-             JOIN nodes n4 ON n4.id = i4.node_id",
-        )?;
+        let mut stmt = QueryFactory::prepare(&self.conn, QueryFactory::SQL_INDEXED_FILE_SHAS)?;
         let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
         let mut out = BTreeMap::new();
         for item in rows {
@@ -80,22 +74,8 @@ impl SqliteHyperGraph {
     ) -> rusqlite::Result<Vec<String>> {
         let seed_units = self.collect_seed_units(changed_keys)?;
         let mut affected = BTreeSet::new();
+        let mut stmt = QueryFactory::prepare(&self.conn, QueryFactory::SQL_QUERY_AFFECTED_REF)?;
         for seed in seed_units {
-            let mut stmt = self.conn.prepare(
-                "WITH RECURSIVE rdeps(k) AS MATERIALIZED (
-                    SELECT ?1
-                    UNION
-                    SELECT CAST(n_src.key AS TEXT)
-                    FROM rdeps
-                    JOIN nodes n_dst ON n_dst.key = CAST(rdeps.k AS BLOB)
-                    JOIN incidence i_dst ON i_dst.node_id = n_dst.id AND i_dst.position = 2
-                    JOIN incidence i_kind ON i_kind.edge_id = i_dst.edge_id AND i_kind.position = 0
-                    JOIN nodes n_kind ON n_kind.id = i_kind.node_id AND n_kind.key = X'6964783a646570'
-                    JOIN incidence i_src ON i_src.edge_id = i_dst.edge_id AND i_src.position = 1
-                    JOIN nodes n_src ON n_src.id = i_src.node_id
-                )
-                SELECT k FROM rdeps ORDER BY k",
-            )?;
             for row in stmt.query_map(params![seed], |r| r.get::<_, String>(0))? {
                 affected.insert(row?);
             }
@@ -151,15 +131,18 @@ impl SqliteHyperGraph {
         }
         let mut stmt = QueryFactory::prepare(&self.conn, QueryFactory::SQL_CRATE_CLOSURE_DIGEST)
             .map_err(super::sqlite_to_io)?;
-        let mut hasher = Sha256::new();
-        hasher.update(seed.as_bytes());
+        let mut entries = BTreeSet::new();
         let rows = stmt
             .query_map(params![seed, sha_lo, sha_hi], |r| {
                 Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
             })
             .map_err(super::sqlite_to_io)?;
         for row in rows {
-            let (file, sha) = row.map_err(super::sqlite_to_io)?;
+            entries.insert(row.map_err(super::sqlite_to_io)?);
+        }
+        let mut hasher = Sha256::new();
+        hasher.update(seed.as_bytes());
+        for (file, sha) in entries {
             hasher.update(b"\n");
             hasher.update(file.as_bytes());
             hasher.update(b"=");
@@ -199,110 +182,58 @@ impl SqliteHyperGraph {
 
     /// Compute summary hypergraph statistics.
     pub fn stats(&self) -> rusqlite::Result<GraphStats> {
-        let count_tbl = |sql: &str| -> rusqlite::Result<u64> {
-            self.conn
-                .query_row(sql, [], |r| r.get::<_, i64>(0))
-                .map(|v| u64::try_from(v).unwrap_or(0))
-        };
-        let count_kind = |kind: &str| -> rusqlite::Result<u64> {
-            self.conn
-                .query_row(
-                    "SELECT COUNT(*) FROM incidence i \
-                     JOIN nodes n ON n.id = i.node_id \
-                     WHERE i.position = 0 AND n.key = ?1",
-                    params![kind.as_bytes()],
-                    |r| r.get::<_, i64>(0),
-                )
-                .map(|v| u64::try_from(v).unwrap_or(0))
-        };
-        let count_mutant_status = |status_key: &str| -> rusqlite::Result<u64> {
-            self.conn
-                .query_row(
-                    "SELECT COUNT(*) FROM incidence i0 \
-                     JOIN nodes n0 ON n0.id = i0.node_id AND i0.position = 0 AND n0.key = X'72756e3a6d7574616e74' \
-                     JOIN incidence i4 ON i4.edge_id = i0.edge_id AND i4.position = 4 \
-                     JOIN nodes n4 ON n4.id = i4.node_id AND n4.key = ?1",
-                    params![status_key.as_bytes()],
-                    |r| r.get::<_, i64>(0),
-                )
-                .map(|v| u64::try_from(v).unwrap_or(0))
-        };
         let gates = self.latest_gate_readout()?;
         let parser_coverage = self.parser_coverage()?;
         Ok(GraphStats {
-            nodes: count_tbl("SELECT COUNT(*) FROM nodes")?,
-            edges: count_tbl("SELECT COUNT(*) FROM edges")?,
-            incidence: count_tbl("SELECT COUNT(*) FROM incidence")?,
-            indexed_files: count_kind(EDGE_IDX_FILE)?,
-            stride_controls: count_kind(EDGE_IDX_STRIDE)?,
-            formal_artifacts: count_kind(EDGE_IDX_FORMAL)?,
-            mutable_sites: count_kind(EDGE_IDX_MUT_SITE)?,
-            mutant_runs: count_kind(EDGE_RUN_MUTANT)?,
-            mutants_killed: count_mutant_status("status:killed")?,
-            mutants_survived: count_mutant_status("status:survived")?,
-            gate_runs: count_kind(EDGE_RUN_GATE)?,
+            nodes: self.count_table_rows("SELECT COUNT(*) FROM nodes")?,
+            edges: self.count_table_rows("SELECT COUNT(*) FROM edges")?,
+            incidence: self.count_table_rows("SELECT COUNT(*) FROM incidence")?,
+            indexed_files: self.count_edges_by_kind(EDGE_IDX_FILE)?,
+            stride_controls: self.count_edges_by_kind(EDGE_IDX_STRIDE)?,
+            formal_artifacts: self.count_edges_by_kind(EDGE_IDX_FORMAL)?,
+            mutable_sites: self.count_edges_by_kind(EDGE_IDX_MUT_SITE)?,
+            mutant_runs: self.count_edges_by_kind(EDGE_RUN_MUTANT)?,
+            mutants_killed: self.count_mutant_status("status:killed")?,
+            mutants_survived: self.count_mutant_status("status:survived")?,
+            gate_runs: self.count_edges_by_kind(EDGE_RUN_GATE)?,
             gates,
             parser_coverage,
         })
     }
 
+    fn count_table_rows(&self, sql: &str) -> rusqlite::Result<u64> {
+        self.conn
+            .query_row(sql, [], |r| r.get::<_, i64>(0))
+            .map(|v| u64::try_from(v).unwrap_or(0))
+    }
+
+    fn count_edges_by_kind(&self, kind: &str) -> rusqlite::Result<u64> {
+        let mut stmt = QueryFactory::prepare(&self.conn, QueryFactory::SQL_COUNT_EDGES_BY_KIND)?;
+        stmt.query_row(params![kind.as_bytes()], |r| r.get::<_, i64>(0))
+            .map(|v| u64::try_from(v).unwrap_or(0))
+    }
+
+    fn count_mutant_status(&self, status_key: &str) -> rusqlite::Result<u64> {
+        let mut stmt = QueryFactory::prepare(&self.conn, QueryFactory::SQL_COUNT_MUTANT_STATUS)?;
+        stmt.query_row(params![status_key.as_bytes()], |r| r.get::<_, i64>(0))
+            .map(|v| u64::try_from(v).unwrap_or(0))
+    }
+
     /// Compute per-language parser coverage (`files`, `functions`, `parse_failures`, `parser_kind`) (`Task 4.7`).
     pub fn parser_coverage(&self) -> rusqlite::Result<BTreeMap<String, LangParserCoverage>> {
         let mut cov = BTreeMap::<String, LangParserCoverage>::new();
-        self.accumulate_lang_counts(
-            "SELECT CAST(n2.key AS TEXT), COUNT(*)
-             FROM incidence i0
-             JOIN nodes n0 ON n0.id = i0.node_id AND i0.position = 0 AND n0.key = X'6964783a66696c65'
-             JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
-             JOIN nodes n2 ON n2.id = i2.node_id
-             GROUP BY n2.key",
-            &mut cov,
-            |entry, cnt| entry.files += cnt,
-        )?;
-        self.accumulate_lang_counts(
-            "WITH file_langs(file_nid, lang_nid) AS MATERIALIZED (
-                 SELECT i1.node_id, i2.node_id
-                 FROM nodes n0
-                 CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
-                 CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
-                 CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
-                 WHERE n0.key = X'6964783a66696c65'
-             ),
-             fn_counts(file_nid, cnt) AS MATERIALIZED (
-                 SELECT i1.node_id, COUNT(*)
-                 FROM nodes n0
-                 CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
-                 CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
-                 WHERE n0.key = X'6964783a666e'
-                 GROUP BY i1.node_id
-             )
-             SELECT CAST(n_lang.key AS TEXT), SUM(fc.cnt)
-             FROM fn_counts fc
-             JOIN file_langs fl ON fl.file_nid = fc.file_nid
-             JOIN nodes n_lang ON n_lang.id = fl.lang_nid
-             GROUP BY n_lang.key",
-            &mut cov,
-            |entry, cnt| entry.functions += cnt,
-        )?;
-        self.accumulate_lang_counts(
-            "SELECT 'lang:prpl', COUNT(*)
-             FROM incidence i0
-             JOIN nodes n0 ON n0.id = i0.node_id AND i0.position = 0
-               AND n0.key = X'6964783a6465636c5f726177'",
-            &mut cov,
-            |entry, cnt| entry.functions += cnt,
-        )?;
-        self.accumulate_lang_counts(
-            "SELECT CAST(n2.key AS TEXT), COUNT(*)
-             FROM incidence i0
-             JOIN nodes n0 ON n0.id = i0.node_id AND i0.position = 0
-               AND n0.key = X'6964783a70617273655f6661696c'
-             JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
-             JOIN nodes n2 ON n2.id = i2.node_id
-             GROUP BY n2.key",
-            &mut cov,
-            |entry, cnt| entry.parse_failures += cnt,
-        )?;
+        self.accumulate_lang_counts(QueryFactory::SQL_PARSER_COV_FILES, &mut cov, |e, cnt| {
+            e.files += cnt;
+        })?;
+        self.accumulate_lang_counts(QueryFactory::SQL_PARSER_COV_FNS, &mut cov, |e, cnt| {
+            e.functions += cnt;
+        })?;
+        self.accumulate_lang_counts(QueryFactory::SQL_PARSER_COV_PRPL, &mut cov, |e, cnt| {
+            e.functions += cnt;
+        })?;
+        self.accumulate_lang_counts(QueryFactory::SQL_PARSER_COV_FAILS, &mut cov, |e, cnt| {
+            e.parse_failures += cnt;
+        })?;
         Ok(cov)
     }
 
@@ -315,7 +246,7 @@ impl SqliteHyperGraph {
     where
         F: FnMut(&mut LangParserCoverage, u64),
     {
-        let mut stmt = self.conn.prepare(sql)?;
+        let mut stmt = QueryFactory::prepare(&self.conn, sql)?;
         let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
         for row in rows {
             let (raw_lang, cnt) = row?;
@@ -338,38 +269,17 @@ impl SqliteHyperGraph {
     }
 
     fn latest_gate_readout(&self) -> rusqlite::Result<Vec<GateReadoutRow>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT CAST(n1.key AS TEXT), CAST(n4.key AS TEXT), e.samples, e.total_ns
-             FROM edges e
-             JOIN incidence i0 ON i0.edge_id = e.id AND i0.position = 0
-             JOIN nodes n0 ON n0.id = i0.node_id AND n0.key = X'72756e3a67617465'
-             JOIN incidence i1 ON i1.edge_id = e.id AND i1.position = 1
-             JOIN nodes n1 ON n1.id = i1.node_id
-             JOIN incidence i4 ON i4.edge_id = e.id AND i4.position = 4
-             JOIN nodes n4 ON n4.id = i4.node_id
-             ORDER BY e.id ASC",
-        )?;
         let mut latest = BTreeMap::new();
-        for row in stmt.query_map([], |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, i64>(2)?,
-                r.get::<_, i64>(3)?,
-            ))
-        })? {
-            let (gkey, skey, samples, ns) = row?;
-            let gate = gkey.strip_prefix("gate:").unwrap_or(&gkey).to_string();
-            let status = skey.strip_prefix("status:").unwrap_or(&skey).to_string();
-            latest.insert(
-                gate.clone(),
-                GateReadoutRow {
-                    gate,
-                    status,
-                    samples: u64::try_from(samples).unwrap_or(0),
-                    elapsed_ms: u64::try_from(ns).unwrap_or(0) / 1_000_000,
-                },
-            );
+        let mut cursor = KeysetCursor::default();
+        loop {
+            let page = self.query_gate_runs_page(&cursor)?;
+            for (_, row) in page.items {
+                latest.insert(row.gate.clone(), row);
+            }
+            if !page.has_more {
+                break;
+            }
+            cursor.after_id = page.next_cursor;
         }
         Ok(latest.into_values().collect())
     }

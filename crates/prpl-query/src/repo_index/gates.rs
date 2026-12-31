@@ -5,9 +5,10 @@ use crate::loop_leak::check_loop_memory_leaks;
 use crate::red_green::QueryDb;
 use crate::sqlite_store::{QueryFactory, SqliteHyperGraph};
 use prpl_constants::graph::{
-    EDGE_IDX_ENV_READ, EDGE_IDX_FILE, EDGE_IDX_FN, EDGE_IDX_FORMAL, EDGE_IDX_MUT_SITE,
-    EDGE_IDX_STRIDE, MAX_CYCLOMATIC_COMPLEXITY, MAX_FILE_LINES, MAX_FN_LINES, MAX_NESTING_DEPTH,
-    OWNERSHIP_TOML_REL, STRIDE_TOML_REL,
+    EDGE_IDX_C11_LOCK_IO, EDGE_IDX_CI_WORKFLOW, EDGE_IDX_ENV_READ, EDGE_IDX_FILE, EDGE_IDX_FN,
+    EDGE_IDX_FORMAL, EDGE_IDX_IR_MATCH, EDGE_IDX_MUT_SITE, EDGE_IDX_STRIDE, EDGE_IDX_TEST_SPAWN,
+    MAX_CYCLOMATIC_COMPLEXITY, MAX_FILE_LINES, MAX_FN_LINES, MAX_NESTING_DEPTH, OWNERSHIP_TOML_REL,
+    STRIDE_TOML_REL,
 };
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -31,6 +32,7 @@ pub fn run_quality_gates(
     check_unreviewed_env_reads(store, &vendor_paths, &mut violations)?;
     check_forbid_unsafe(root, &mut violations)?;
     check_production_loop_leaks(store, &vendor_paths, &mut violations)?;
+    run_regression_gates(store, &mut violations)?;
     check_version_consistency(root, &mut violations);
 
     let indexed_files = count_edge_kind(store, EDGE_IDX_FILE)?;
@@ -330,6 +332,130 @@ fn check_production_loop_leaks(
         if unbounded && !is_test_or_example_path(rel) {
             violations.push(v);
         }
+    }
+    Ok(())
+}
+
+fn run_regression_gates(
+    store: &SqliteHyperGraph,
+    violations: &mut Vec<GateViolation>,
+) -> io::Result<()> {
+    gate_ir_wildcard_exhaustiveness(store, violations)?;
+    gate_ci_workflow_contracts(store, violations)?;
+    gate_test_spawn_raii(store, violations)?;
+    gate_c11_lock_blocking_io(store, violations)
+}
+
+/// Gate #1: fail closed on silent `_ => {}` / `false` / `Ok(())` IR enum match fallthroughs.
+pub fn gate_ir_wildcard_exhaustiveness(
+    store: &SqliteHyperGraph,
+    violations: &mut Vec<GateViolation>,
+) -> io::Result<()> {
+    let mut stmt = QueryFactory::prepare(store.conn(), QueryFactory::SQL_TWO_SLOT_EDGES_BY_KIND)
+        .map_err(err_io)?;
+    let rows = stmt
+        .query_map(rusqlite::params![EDGE_IDX_IR_MATCH.as_bytes()], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })
+        .map_err(err_io)?;
+    for row in rows {
+        let (fkey, tag) = row.map_err(err_io)?;
+        let rel = fkey.strip_prefix("file:").unwrap_or(&fkey);
+        if is_test_or_example_path(rel) {
+            continue;
+        }
+        if tag.ends_with(":silent_empty")
+            || tag.ends_with(":silent_false")
+            || tag.ends_with(":silent_ok_unit")
+        {
+            violations.push(GateViolation {
+                rule: "ir_wildcard_exhaustiveness".to_string(),
+                subject: rel.to_string(),
+                detail: format!("silent IR enum wildcard fallthrough ({tag})"),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Gate #6: fail closed on GitHub Actions workflow contract violations (`ci_policy.toml`).
+pub fn gate_ci_workflow_contracts(
+    store: &SqliteHyperGraph,
+    violations: &mut Vec<GateViolation>,
+) -> io::Result<()> {
+    let mut stmt = QueryFactory::prepare(store.conn(), QueryFactory::SQL_TWO_SLOT_EDGES_BY_KIND)
+        .map_err(err_io)?;
+    let rows = stmt
+        .query_map(rusqlite::params![EDGE_IDX_CI_WORKFLOW.as_bytes()], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })
+        .map_err(err_io)?;
+    for row in rows {
+        let (fkey, tag) = row.map_err(err_io)?;
+        let Some(rest) = tag.strip_prefix("ci_violation:") else {
+            continue;
+        };
+        let rel = fkey.strip_prefix("file:").unwrap_or(&fkey);
+        let mut parts = rest.splitn(4, ':');
+        let rule = parts.next().unwrap_or("ci_workflow_contract");
+        let _line_lbl = parts.next();
+        let line_no = parts.next().unwrap_or("0");
+        let detail = parts.next().unwrap_or(rest);
+        violations.push(GateViolation {
+            rule: rule.to_string(),
+            subject: format!("{rel}:{line_no}"),
+            detail: detail.to_string(),
+        });
+    }
+    Ok(())
+}
+
+/// Gate #7a: fail closed on bare `.spawn()` subprocess calls in `tests/` lacking `ChildGuard`.
+pub fn gate_test_spawn_raii(
+    store: &SqliteHyperGraph,
+    violations: &mut Vec<GateViolation>,
+) -> io::Result<()> {
+    let mut stmt = QueryFactory::prepare(store.conn(), QueryFactory::SQL_TWO_SLOT_EDGES_BY_KIND)
+        .map_err(err_io)?;
+    let rows = stmt
+        .query_map(rusqlite::params![EDGE_IDX_TEST_SPAWN.as_bytes()], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })
+        .map_err(err_io)?;
+    for row in rows {
+        let (fkey, tag) = row.map_err(err_io)?;
+        if tag.ends_with(":unguarded") {
+            let rel = fkey.strip_prefix("file:").unwrap_or(&fkey);
+            violations.push(GateViolation {
+                rule: "test_spawn_raii".to_string(),
+                subject: rel.to_string(),
+                detail: format!("bare Command::spawn() without ChildGuard ({tag})"),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Gate #7b: fail closed on blocking I/O calls invoked while holding `pthread_mutex_lock`.
+pub fn gate_c11_lock_blocking_io(
+    store: &SqliteHyperGraph,
+    violations: &mut Vec<GateViolation>,
+) -> io::Result<()> {
+    let mut stmt = QueryFactory::prepare(store.conn(), QueryFactory::SQL_TWO_SLOT_EDGES_BY_KIND)
+        .map_err(err_io)?;
+    let rows = stmt
+        .query_map(rusqlite::params![EDGE_IDX_C11_LOCK_IO.as_bytes()], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })
+        .map_err(err_io)?;
+    for row in rows {
+        let (fkey, tag) = row.map_err(err_io)?;
+        let rel = fkey.strip_prefix("file:").unwrap_or(&fkey);
+        violations.push(GateViolation {
+            rule: "c11_lock_blocking_io".to_string(),
+            subject: rel.to_string(),
+            detail: format!("blocking I/O call under pthread_mutex_lock ({tag})"),
+        });
     }
     Ok(())
 }

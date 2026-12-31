@@ -1,6 +1,8 @@
 """Build the locked vendored Z3 once and expose only a verified static archive."""
 
 from collections.abc import Mapping
+import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -216,6 +218,89 @@ def recipe_inputs(
     }
 
 
+def _existing_prpl_bin() -> str | None:
+    env_bin = os.environ.get("PRPL_BIN", "").strip()
+    if env_bin and Path(env_bin).is_file():
+        return env_bin
+    for rel in ("target/release/prpl", "target/debug/prpl"):
+        cand = ROOT / rel
+        if cand.is_file():
+            return str(cand)
+    return None
+
+
+def _evidence_receipt_payload(inputs_digest: str, archive_digest: str) -> dict:
+    return {
+        "kind": PURPOSE,
+        "evidence": "tested",
+        "input_digest": inputs_digest,
+        "verifier_digest": archive_digest,
+        "policy_digest": PURPOSE,
+        "compiler_digest": inputs_digest,
+        "target_triple": "",
+        "toolchain_digest": inputs_digest,
+        "env_digest": inputs_digest,
+    }
+
+
+def _canonical_receipt_digest_v2(receipt: Mapping[str, str]) -> str:
+    h = hashlib.sha256()
+    h.update(b"receipt:v2:")
+    for key in (
+        "kind",
+        "evidence",
+        "input_digest",
+        "verifier_digest",
+        "policy_digest",
+        "compiler_digest",
+        "target_triple",
+        "toolchain_digest",
+        "env_digest",
+    ):
+        raw = str(receipt.get(key, "")).encode("utf-8")
+        h.update(len(raw).to_bytes(8, "little"))
+        h.update(raw)
+    return h.hexdigest()
+
+
+def _run_prpl_receipt(cli: str, args: list[str]) -> tuple[int, str, str]:
+    with subprocess.Popen(
+        [cli, "graph", "receipt", *args],
+        cwd=ROOT,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    ) as proc:
+        out, err = proc.communicate()
+        return proc.returncode, out.strip(), err
+
+
+def compute_canonical_receipt_key(receipt: Mapping[str, str]) -> str:
+    cli = _existing_prpl_bin()
+    if cli:
+        payload = json.dumps(dict(receipt), sort_keys=True, separators=(",", ":"))
+        rc, out, _ = _run_prpl_receipt(cli, ["compute-key", payload])
+        if rc == 0 and len(out) == 64:
+            return out
+    return _canonical_receipt_digest_v2(receipt)
+
+
+def verify_canonical_receipt(receipt: Mapping[str, str], expected_digest: str) -> bool:
+    if not isinstance(expected_digest, str) or len(expected_digest) != 64:
+        return False
+    cli = _existing_prpl_bin()
+    if cli:
+        doc = dict(receipt)
+        doc["receipt_digest"] = expected_digest
+        payload = json.dumps(doc, sort_keys=True, separators=(",", ":"))
+        rc, _, err = _run_prpl_receipt(cli, ["verify", payload, expected_digest])
+        if rc == 0:
+            return True
+        if "unknown graph subcommand" not in err.lower():
+            return False
+    return _canonical_receipt_digest_v2(receipt) == expected_digest
+
+
 def identity(
     root: Path | None = None,
     env: Mapping[str, str] | None = None,
@@ -230,8 +315,18 @@ def verify(folder, expected_identity: str | None = None):
     if folder.is_symlink() or archive.stat().st_mode & 0o222:
         raise ValueError("Expected read-only vendored Z3")
     expected = identity() if expected_identity is None else expected_identity
-    if receipt != {"inputs": expected, "archive": digest(archive)}:
+    archive_digest = digest(archive)
+    if (
+        not isinstance(receipt, dict)
+        or receipt.get("inputs") != expected
+        or receipt.get("archive") != archive_digest
+        or not set(receipt).issubset({"inputs", "archive", "receipt_digest"})
+    ):
         raise ValueError("Changed vendored Z3 inputs or bytes")
+    if "receipt_digest" in receipt:
+        ev = _evidence_receipt_payload(expected, archive_digest)
+        if not verify_canonical_receipt(ev, receipt["receipt_digest"]):
+            raise ValueError("Invalid canonical EvidenceReceipt digest for vendored Z3")
     return folder
 
 
@@ -264,7 +359,15 @@ def prepare(folder):
                 raise ValueError("Native archive copy mismatch")
             staged.chmod(0o444)
             staged.replace(folder / "libz3.a")
-        seal(folder / "result.json", PURPOSE, {"inputs": folder.name, "archive": digest(folder / "libz3.a")})
+        archive_digest = digest(folder / "libz3.a")
+        receipt_digest = compute_canonical_receipt_key(
+            _evidence_receipt_payload(folder.name, archive_digest)
+        )
+        seal(
+            folder / "result.json",
+            PURPOSE,
+            {"inputs": folder.name, "archive": archive_digest, "receipt_digest": receipt_digest},
+        )
     print(f"Prepared vendored Z3 in {time.monotonic() - start:.2f}s", file=sys.stderr)
 
 

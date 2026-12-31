@@ -80,6 +80,11 @@ if [[ -n "$RUST_FILES" ]] && [[ -f "$ROOT/Cargo.toml" ]]; then
     cargo clippy --workspace --all-targets -- -D warnings
 fi
 
+# 4. Fast SQLite hypergraph query_plan_guard (only when prpl-query changes are staged)
+if echo "$STAGED" | grep -qE '^crates/prpl-query/' && [[ -f "$ROOT/Cargo.toml" ]]; then
+    cargo test --locked -p prpl-query --test query_plan_guard
+fi
+
 tooling/standards/run.sh tooling/standards/native_format.py --staged
 
 # 5. Prose check (Vale ASD-STE100 + ISO 24495-1 + <= 20 words) on staged Markdown docs

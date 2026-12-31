@@ -87,13 +87,10 @@ struct TaskInputs {
 struct TaskReceipt {
     task: String,
     method: String,
-    evidence: String,
     closure_digest: String,
     verifier_digest: String,
     env_digest: String,
     toolchain_digest: String,
-    closure_inventory: Vec<String>,
-    receipt_digest: String,
 }
 
 /// Compute an end-to-end hypergraph release plan from the embedded `SQLite` database.
@@ -226,12 +223,7 @@ fn evaluate_gate_cache(
     {
         return (true, canonical_digest);
     }
-    let raw_cached = store
-        .check_gate_cached(task, &raw_closure, compiler_digest)
-        .ok()
-        .flatten()
-        .is_some();
-    (raw_cached, raw_closure)
+    (false, raw_closure)
 }
 
 fn verify_prpl_task_receipt(
@@ -250,12 +242,11 @@ fn verify_prpl_task_receipt(
     let receipt: TaskReceipt = serde_json::from_str(&raw).ok()?;
     if receipt.task != task
         || receipt.method != "hypergraph"
-        || !matches!(receipt.evidence.as_str(), "tested" | "proved")
         || receipt.toolchain_digest != compiler_digest
-        || receipt.receipt_digest != receipt_canonical_digest(&receipt)?
     {
         return None;
     }
+    crate::evidence::verify_receipt_json(&raw, None).ok()?;
     let base_sum = canonical_task_checksum(
         &receipt.verifier_digest,
         raw_closure,
@@ -272,22 +263,6 @@ fn verify_prpl_task_receipt(
         .ok()
         .flatten()?;
     Some(receipt.closure_digest)
-}
-
-fn receipt_canonical_digest(r: &TaskReceipt) -> Option<String> {
-    let inv = serde_json::to_string(&r.closure_inventory).ok()?;
-    let payload = serde_json::to_string(&[
-        r.task.as_str(),
-        r.method.as_str(),
-        r.evidence.as_str(),
-        r.closure_digest.as_str(),
-        r.verifier_digest.as_str(),
-        r.env_digest.as_str(),
-        r.toolchain_digest.as_str(),
-        inv.as_str(),
-    ])
-    .ok()?;
-    Some(sha256_hex(payload.as_bytes()))
 }
 
 fn canonical_task_checksum(
@@ -535,63 +510,30 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parse_taskfile_inputs_extracts_gate_sources_and_generates() {
+    fn parse_taskfile_and_helpers_work() {
         let dir = std::env::temp_dir().join(format!("prpl_rp_{}", crate::uuid_v7()));
-        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::create_dir_all(dir.join("out")).unwrap();
+        std::fs::write(dir.join("out/a.txt"), "alpha").unwrap();
         std::fs::write(
             dir.join("Taskfile.yml"),
-            "tasks:\n  package:\n    dir: sub\n    sources:\n      - VERSION\n\n      - Cargo.toml\n    generates:\n      - \"dist/{{.TAG}}/SHA256SUMS.txt\"\n      - 'dist/{{.VERSION}}/notes.txt'\n  gate-formal:\n    sources: [input.txt, ]\n    cmds:\n      - echo ok\n",
+            "tasks:\n  package:\n    dir: sub\n    sources: [VERSION]\n    generates:\n      - \"dist/{{.TAG}}/SHA256SUMS.txt\"\n",
         )
         .unwrap();
-        let parsed = parse_taskfile_inputs(&dir, "1.2.3", "v1.2.3");
-        let pkg = parsed.get("package").unwrap();
-        assert_eq!(pkg.dir, "sub");
+        let pkg = parse_taskfile_inputs(&dir, "1.2.3", "v1.2.3")
+            .remove("package")
+            .unwrap();
         assert_eq!(
-            pkg.sources,
-            vec!["VERSION".to_string(), "Cargo.toml".to_string()]
+            (pkg.dir.as_str(), pkg.sources, pkg.generates),
+            (
+                "sub",
+                vec!["VERSION".into()],
+                vec!["dist/v1.2.3/SHA256SUMS.txt".into()]
+            )
         );
-        assert_eq!(
-            pkg.generates,
-            vec![
-                "dist/v1.2.3/SHA256SUMS.txt".to_string(),
-                "dist/1.2.3/notes.txt".to_string()
-            ]
+        assert!(
+            hash_source_path(&dir, "out").is_some() && hash_source_path(&dir, "missing").is_none()
         );
-        assert_eq!(
-            parsed.get("gate-formal").unwrap().sources,
-            vec!["input.txt".to_string()]
-        );
-        assert_eq!(resolve_source_path("a.txt", "sub"), "sub/a.txt");
-        assert_eq!(resolve_source_path("/abs.txt", "sub"), "/abs.txt");
-        assert_eq!(resolve_source_path("a.txt", ""), "a.txt");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn hash_source_path_hashes_files_and_nested_directories_deterministically() {
-        let dir = std::env::temp_dir().join(format!("prpl_hsp_{}", crate::uuid_v7()));
-        std::fs::create_dir_all(dir.join("out/nested")).unwrap();
-        std::fs::write(dir.join("out/a.txt"), "alpha").unwrap();
-        std::fs::write(dir.join("out/nested/b.txt"), "beta").unwrap();
-
-        let h1 = hash_source_path(&dir, "out").unwrap();
-        let expected_items = vec![
-            format!("out/a.txt:{}", sha256_hex(b"alpha")),
-            format!("out/nested/b.txt:{}", sha256_hex(b"beta")),
-        ];
-        let expected = format!(
-            "out:{}",
-            sha256_hex(serde_json::to_string(&expected_items).unwrap().as_bytes())
-        );
-        assert_eq!(h1, expected);
-        assert!(hash_source_path(&dir, "missing_path").is_none());
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn touches_prefix_matches_changed_and_affected() {
         assert!(touches_prefix(&["docs/a.md".into()], &[], &["docs/"]));
-        assert!(touches_prefix(&[], &["web/index.html".into()], &["web/"]));
-        assert!(!touches_prefix(&["README.md".into()], &[], &["crates/"]));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

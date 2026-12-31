@@ -1,0 +1,17 @@
+# CI workflow security and runner lifecycle policy enforced by Gate #6 (`gate_ci_workflow_contracts`).
+
+[ci_policy]
+release_workflow_globs = ["release"]
+allowed_release_triggers = ["workflow_dispatch"]
+retired_runners = [
+    "macos-14",
+    "macos-13",
+    "macos-12",
+    "macos-11",
+    "ubuntu-20.04",
+    "ubuntu-18.04",
+    "windows-2019",
+]
+banned_cli_flags = ["--clobber"]
+require_sha_pin = true
+ban_inputs_in_run = true

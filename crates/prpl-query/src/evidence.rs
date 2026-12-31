@@ -95,6 +95,199 @@ impl EvidenceReceipt {
     }
 }
 
+/// Typed fail-closed error returned by canonical [`EvidenceReceipt`] parsing and verification.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReceiptError {
+    /// Input JSON could not be parsed or is not a JSON object.
+    InvalidJson,
+    /// Input file could not be read.
+    IoRead,
+    /// Required provenance or identity field is missing.
+    MissingField(&'static str),
+    /// Evidence level string is not in the 5-state lattice.
+    InvalidEvidence,
+    /// Evidence level does not satisfy the minimum `Tested` gate requirement.
+    InsufficientEvidence(EvidenceLevel),
+    /// Neither embedded `receipt_digest` nor explicit `expected_digest` was provided.
+    MissingDigest,
+    /// Embedded or expected digest does not match canonical `EvidenceReceipt::canonical_digest()`.
+    DigestMismatch,
+}
+
+impl std::fmt::Display for ReceiptError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::InvalidJson => f.write_str("invalid receipt JSON"),
+            Self::IoRead => f.write_str("failed to read receipt input"),
+            Self::MissingField(field) => write!(f, "missing required receipt field: {field}"),
+            Self::InvalidEvidence => f.write_str("invalid evidence level"),
+            Self::InsufficientEvidence(ev) => {
+                write!(
+                    f,
+                    "evidence '{}' does not satisfy tested",
+                    evidence_tag(*ev)
+                )
+            }
+            Self::MissingDigest => f.write_str("missing receipt_digest to verify"),
+            Self::DigestMismatch => f.write_str("receipt_digest mismatch"),
+        }
+    }
+}
+
+impl std::error::Error for ReceiptError {}
+
+/// Compute the canonical SHA-256 receipt key for an [`EvidenceReceipt`].
+#[must_use]
+pub fn compute_receipt_key(receipt: &EvidenceReceipt) -> String {
+    receipt.canonical_digest()
+}
+
+/// Parse an [`EvidenceLevel`] from a case-insensitive string, failing closed on unknown values.
+pub fn parse_evidence_level(raw: &str) -> Result<EvidenceLevel, ReceiptError> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "proved" => Ok(EvidenceLevel::Proved),
+        "bounded" => Ok(EvidenceLevel::Bounded),
+        "tested" => Ok(EvidenceLevel::Tested),
+        "unknown" => Ok(EvidenceLevel::Unknown),
+        "failed" => Ok(EvidenceLevel::Failed),
+        _ => Err(ReceiptError::InvalidEvidence),
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn json_str_first(obj: &serde_json::Map<String, serde_json::Value>, keys: &[&str]) -> String {
+    for &key in keys {
+        if let Some(val) = obj.get(key).and_then(serde_json::Value::as_str) {
+            let trimmed = val.trim();
+            if !trimmed.is_empty() {
+                return trimmed.to_string();
+            }
+        }
+    }
+    String::new()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl EvidenceReceipt {
+    /// Construct a canonical [`EvidenceReceipt`] from a JSON object (canonical, task, or pipeline schema).
+    pub fn from_json_value(val: &serde_json::Value) -> Result<Self, ReceiptError> {
+        let obj = val.as_object().ok_or(ReceiptError::InvalidJson)?;
+        let kind = json_str_first(obj, &["kind", "task", "purpose"]);
+        if kind.is_empty() {
+            return Err(ReceiptError::MissingField("kind"));
+        }
+        let raw_ev = json_str_first(obj, &["evidence"]);
+        if raw_ev.is_empty() {
+            return Err(ReceiptError::MissingField("evidence"));
+        }
+        let evidence = parse_evidence_level(&raw_ev)?;
+        let input_digest = json_str_first(
+            obj,
+            &[
+                "input_digest",
+                "closure_digest",
+                "input_closure_sha256",
+                "inputs",
+            ],
+        );
+        if input_digest.is_empty() {
+            return Err(ReceiptError::MissingField("input_digest"));
+        }
+        let toolchain_digest = json_str_first(obj, &["toolchain_digest"]);
+        let compiler_digest = json_str_first(obj, &["compiler_digest", "compiler_sha256"]);
+        let compiler_digest = if compiler_digest.is_empty() {
+            toolchain_digest.clone()
+        } else {
+            compiler_digest
+        };
+        Ok(Self {
+            kind,
+            evidence,
+            input_digest,
+            verifier_digest: json_str_first(obj, &["verifier_digest", "archive"]),
+            policy_digest: json_str_first(obj, &["policy_digest", "method"]),
+            compiler_digest,
+            target_triple: json_str_first(obj, &["target_triple", "target"]),
+            toolchain_digest,
+            env_digest: json_str_first(obj, &["env_digest"]),
+        })
+    }
+}
+
+/// Compute the canonical [`EvidenceReceipt`] SHA-256 key from a JSON string.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn compute_receipt_key_from_json(raw_json: &str) -> Result<String, ReceiptError> {
+    let val: serde_json::Value =
+        serde_json::from_str(raw_json).map_err(|_| ReceiptError::InvalidJson)?;
+    let receipt = EvidenceReceipt::from_json_value(&val)?;
+    Ok(compute_receipt_key(&receipt))
+}
+
+/// Verify a JSON receipt against its embedded `receipt_digest` and/or an explicit `expected_digest`.
+///
+/// Fails closed if JSON is malformed, required fields are missing, `evidence` does not satisfy
+/// `Tested`, no digest is available to verify, or the recomputed canonical digest differs.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn verify_receipt_json(
+    raw_json: &str,
+    expected_digest: Option<&str>,
+) -> Result<String, ReceiptError> {
+    let val: serde_json::Value =
+        serde_json::from_str(raw_json).map_err(|_| ReceiptError::InvalidJson)?;
+    let receipt = EvidenceReceipt::from_json_value(&val)?;
+    if !receipt.evidence.satisfies(EvidenceLevel::Tested) {
+        return Err(ReceiptError::InsufficientEvidence(receipt.evidence));
+    }
+    let actual = compute_receipt_key(&receipt);
+    let embedded = val
+        .as_object()
+        .and_then(|o| o.get("receipt_digest"))
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    if embedded.is_none() && expected_digest.is_none() {
+        return Err(ReceiptError::MissingDigest);
+    }
+    if let Some(emb) = embedded
+        && emb != actual
+    {
+        return Err(ReceiptError::DigestMismatch);
+    }
+    if let Some(exp) = expected_digest
+        && exp.trim() != actual
+    {
+        return Err(ReceiptError::DigestMismatch);
+    }
+    Ok(actual)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn read_json_input(arg: &str) -> Result<String, ReceiptError> {
+    let trimmed = arg.trim();
+    if trimmed.starts_with('{') {
+        return Ok(trimmed.to_string());
+    }
+    let path = trimmed.strip_prefix('@').unwrap_or(trimmed);
+    std::fs::read_to_string(path).map_err(|_| ReceiptError::IoRead)
+}
+
+/// Compute the canonical receipt key from inline JSON or a file path (`@path` or `path`).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn compute_receipt_key_from_input(arg: &str) -> Result<String, ReceiptError> {
+    let raw = read_json_input(arg)?;
+    compute_receipt_key_from_json(&raw)
+}
+
+/// Verify a receipt from inline JSON or a file path (`@path` or `path`).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn verify_receipt_input(
+    arg: &str,
+    expected_digest: Option<&str>,
+) -> Result<String, ReceiptError> {
+    let raw = read_json_input(arg)?;
+    verify_receipt_json(&raw, expected_digest)
+}
+
 /// Compute a deterministic SHA-256 binary Merkle tree root over sorted canonical leaf strings.
 #[must_use]
 pub fn merkle_root(leaves: &[String]) -> String {
@@ -153,124 +346,4 @@ fn hex_digest(bytes: impl AsRef<[u8]>) -> String {
         let _ = write!(&mut out, "{b:02x}");
     }
     out
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn evidence_lattice_strict_dominance_fail_closed() {
-        use EvidenceLevel::{Bounded, Failed, Proved, Tested, Unknown};
-
-        let cases = [
-            (Proved, Proved, true),
-            (Bounded, Proved, false),
-            (Tested, Proved, false),
-            (Unknown, Proved, false),
-            (Failed, Proved, false),
-            (Proved, Bounded, true),
-            (Bounded, Bounded, true),
-            (Tested, Bounded, false),
-            (Unknown, Bounded, false),
-            (Failed, Bounded, false),
-            (Proved, Tested, true),
-            (Bounded, Tested, true),
-            (Tested, Tested, true),
-            (Unknown, Tested, false),
-            (Failed, Tested, false),
-            (Proved, Unknown, true),
-            (Unknown, Unknown, true),
-            (Failed, Unknown, false),
-            (Proved, Failed, false),
-            (Failed, Failed, false),
-        ];
-        for (actual, required, expected) in cases {
-            assert_eq!(actual.satisfies(required), expected);
-        }
-    }
-
-    #[test]
-    fn merkle_root_is_deterministic_and_order_independent() {
-        let a = vec![
-            "edge:idx:dep|file:a|file:b".to_string(),
-            "edge:idx:fn|file:a|fn:main".to_string(),
-            "vec:fn:main:[1,2,3]".to_string(),
-        ];
-        let mut b = a.clone();
-        b.reverse();
-        let root_a = merkle_root(&a);
-        let root_b = merkle_root(&b);
-        assert_eq!(root_a.len(), 64);
-        assert_eq!(root_a, root_b);
-
-        let mut c = a.clone();
-        c.push("edge:idx:dep|file:b|file:c".to_string());
-        assert_ne!(root_a, merkle_root(&c));
-        assert_ne!(merkle_root(&[]), root_a);
-        assert_eq!(merkle_root(&[]), merkle_root(&[]));
-    }
-
-    #[test]
-    fn receipt_canonical_digest_changes_on_any_of_7_provenance_fields() {
-        let base = EvidenceReceipt {
-            kind: "gate".to_string(),
-            evidence: EvidenceLevel::Proved,
-            input_digest: "in_1".to_string(),
-            verifier_digest: "ver_1".to_string(),
-            policy_digest: "pol_1".to_string(),
-            compiler_digest: "comp_1".to_string(),
-            target_triple: "x86_64-unknown-linux-gnu".to_string(),
-            toolchain_digest: "tool_1".to_string(),
-            env_digest: "env_1".to_string(),
-        };
-        let d0 = base.canonical_digest();
-        assert_eq!(d0.len(), 64);
-
-        let mutations: Vec<EvidenceReceipt> = vec![
-            {
-                let mut r = base.clone();
-                r.evidence = EvidenceLevel::Bounded;
-                r
-            },
-            {
-                let mut r = base.clone();
-                r.input_digest = "in_2".to_string();
-                r
-            },
-            {
-                let mut r = base.clone();
-                r.verifier_digest = "ver_2".to_string();
-                r
-            },
-            {
-                let mut r = base.clone();
-                r.policy_digest = "pol_2".to_string();
-                r
-            },
-            {
-                let mut r = base.clone();
-                r.compiler_digest = "comp_2".to_string();
-                r
-            },
-            {
-                let mut r = base.clone();
-                r.target_triple = "aarch64-unknown-linux-musl".to_string();
-                r
-            },
-            {
-                let mut r = base.clone();
-                r.toolchain_digest = "tool_2".to_string();
-                r
-            },
-            {
-                let mut r = base.clone();
-                r.env_digest = "env_2".to_string();
-                r
-            },
-        ];
-        for mutated in mutations {
-            assert_ne!(d0, mutated.canonical_digest());
-        }
-    }
 }

@@ -177,6 +177,85 @@ def _validate_evidence_level(
     return errors
 
 
+def _existing_prpl_bin() -> str | None:
+    env_bin = os.environ.get("PRPL_BIN", "").strip()
+    if env_bin and Path(env_bin).is_file():
+        return env_bin
+    for rel in ("target/release/prpl", "target/debug/prpl"):
+        cand = ROOT / rel
+        if cand.is_file():
+            return str(cand)
+    return None
+
+
+def _canonical_receipt_digest_v2(receipt: dict) -> str:
+    """Mirror prpl_query::evidence::EvidenceReceipt::canonical_digest() (receipt:v2:)."""
+    kind = _receipt_str(receipt, "kind", "task", "purpose")
+    evidence = _receipt_str(receipt, "evidence").lower()
+    input_digest = _receipt_str(receipt, "input_digest", "closure_digest", "input_closure_sha256", "inputs")
+    verifier_digest = _receipt_str(receipt, "verifier_digest", "archive")
+    policy_digest = _receipt_str(receipt, "policy_digest", "method")
+    toolchain_digest = _receipt_str(receipt, "toolchain_digest")
+    compiler_digest = _receipt_str(receipt, "compiler_digest", "compiler_sha256") or toolchain_digest
+    target_triple = _receipt_str(receipt, "target_triple", "target")
+    env_digest = _receipt_str(receipt, "env_digest")
+    h = hashlib.sha256()
+    h.update(b"receipt:v2:")
+    for part in (
+        kind,
+        evidence,
+        input_digest,
+        verifier_digest,
+        policy_digest,
+        compiler_digest,
+        target_triple,
+        toolchain_digest,
+        env_digest,
+    ):
+        raw = part.encode("utf-8")
+        h.update(len(raw).to_bytes(8, "little"))
+        h.update(raw)
+    return h.hexdigest()
+
+
+def compute_canonical_receipt_key(receipt: dict, prpl_bin: str | None = None) -> str:
+    """Compute canonical EvidenceReceipt key via `prpl graph receipt compute-key`."""
+    cli = prpl_bin or _existing_prpl_bin()
+    if cli:
+        payload = json.dumps(receipt, sort_keys=True, separators=(",", ":"))
+        proc = subprocess.run(
+            [cli, "graph", "receipt", "compute-key", payload],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+        )
+        out = proc.stdout.strip()
+        if proc.returncode == 0 and _is_valid_sha256(out):
+            return out
+    return _canonical_receipt_digest_v2(receipt)
+
+
+def verify_canonical_receipt(receipt: dict, prpl_bin: str | None = None) -> bool:
+    """Verify a receipt's `receipt_digest` via `prpl graph receipt verify`."""
+    claimed = _receipt_str(receipt, "receipt_digest")
+    if not _is_valid_sha256(claimed):
+        return False
+    cli = prpl_bin or _existing_prpl_bin()
+    if cli:
+        payload = json.dumps(receipt, sort_keys=True, separators=(",", ":"))
+        proc = subprocess.run(
+            [cli, "graph", "receipt", "verify", payload, claimed],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+        )
+        if proc.returncode == 0:
+            return True
+        if "unknown graph subcommand" not in proc.stderr.lower():
+            return False
+    return _canonical_receipt_digest_v2(receipt) == claimed
+
+
 def validate_single_receipt(
     receipt: dict,
     required_proved: frozenset[str] = REQUIRED_PROVED_GATES,
@@ -193,6 +272,8 @@ def validate_single_receipt(
     errors.extend(_validate_execution_status(receipt, task, cold))
     errors.extend(_validate_cold_mode(receipt, task, cold))
     errors.extend(_validate_evidence_level(receipt, task, required_proved))
+    if "receipt_digest" in receipt and not verify_canonical_receipt(receipt):
+        errors.append(f"{task}: receipt_digest failed canonical EvidenceReceipt verification")
     return errors
 
 

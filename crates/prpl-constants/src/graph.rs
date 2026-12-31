@@ -9,6 +9,9 @@ pub const OWNERSHIP_TOML_REL: &str = "tooling/standards/ownership.toml";
 /// Relative path to the STRIDE security control catalog.
 pub const STRIDE_TOML_REL: &str = "security/stride.toml";
 
+/// Relative path to the CI workflow security and runner lifecycle policy.
+pub const CI_POLICY_TOML_REL: &str = "tooling/standards/ci_policy.toml";
+
 /// Relative path to the persisted Mutastic mutation reports directory.
 pub const MUTASTIC_REPORTS_REL: &str = "target/qualification/mutastic";
 
@@ -75,6 +78,7 @@ pub const INDEX_ROOTS: &[&str] = &[
     "python",
     "benchmarks",
     ".githooks",
+    ".github",
 ];
 
 /// Edge kind for indexed files (`idx:file`).
@@ -113,6 +117,14 @@ pub const EDGE_RUN_GATE: &str = "run:gate";
 pub const EDGE_IDX_EXT_DEP: &str = "idx:ext_dep";
 /// Edge kind for C11 native boundary/memory sinks (`idx:c11_sink`).
 pub const EDGE_IDX_C11_SINK: &str = "idx:c11_sink";
+/// Edge kind for Rust IR enum `match` exhaustiveness records (`idx:ir_match`).
+pub const EDGE_IDX_IR_MATCH: &str = "idx:ir_match";
+/// Edge kind for GitHub Actions workflow contract checks (`idx:ci_workflow`).
+pub const EDGE_IDX_CI_WORKFLOW: &str = "idx:ci_workflow";
+/// Edge kind for test subprocess `.spawn()` RAII guard checks (`idx:test_spawn`).
+pub const EDGE_IDX_TEST_SPAWN: &str = "idx:test_spawn";
+/// Edge kind for C11 blocking I/O calls under `pthread_mutex_lock` (`idx:c11_lock_io`).
+pub const EDGE_IDX_C11_LOCK_IO: &str = "idx:c11_lock_io";
 /// Vector kind identifier for 64-dim function structural embeddings.
 pub const VEC_KIND_FN_STRUCT: &str = "fn_struct_v1";
 /// Vector kind identifier for 64-dim mutation-site embeddings.

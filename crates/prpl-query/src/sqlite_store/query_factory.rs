@@ -13,12 +13,12 @@ pub struct QueryFactory;
 impl QueryFactory {
     /// Select static `idx:*` edge IDs incident to a file node using BLOB prefix range seek.
     pub const SQL_STATIC_FILE_EDGES: &str = "
-        SELECT DISTINCT i_file.edge_id
-        FROM incidence i_file
-        JOIN nodes n_file ON n_file.id = i_file.node_id AND n_file.key = ?1
-        JOIN incidence i_kind ON i_kind.edge_id = i_file.edge_id AND i_kind.position = 0
-        JOIN nodes n_kind ON n_kind.id = i_kind.node_id
-        WHERE n_kind.key >= ?2 AND n_kind.key < ?3";
+        SELECT i_file.edge_id
+        FROM nodes n_file
+        CROSS JOIN incidence i_file ON i_file.node_id = n_file.id
+        CROSS JOIN incidence i_kind ON i_kind.edge_id = i_file.edge_id AND i_kind.position = 0
+        CROSS JOIN nodes n_kind ON n_kind.id = i_kind.node_id
+        WHERE n_file.key = ?1 AND n_kind.key >= ?2 AND n_kind.key < ?3";
 
     /// Delete `node_vectors` rows matching either of two BLOB key prefix ranges (`fn:` / `mut:`).
     pub const SQL_DELETE_FILE_VECTORS_DUAL_RANGE: &str = "
@@ -35,32 +35,31 @@ impl QueryFactory {
 
     /// Select stale compiler-scoped edge IDs via BLOB prefix seek on `compiler:`.
     pub const SQL_GC_STALE_EDGES: &str = "
-        SELECT DISTINCT i.edge_id
+        SELECT i.edge_id
         FROM nodes n
         CROSS JOIN incidence i ON i.node_id = n.id
         WHERE n.key >= ?1 AND n.key < ?2
           AND n.key != ?3";
 
-    /// Hydrate red-green query memos for a compiler digest using BLOB prefix bounds.
+    /// Hydrate red-green query memos for a compiler digest using BLOB prefix bounds without `edges` join.
     pub const SQL_HYDRATE_QUERY_MEMOS: &str = "
         SELECT CAST(n0.key AS TEXT), CAST(n1.key AS TEXT), CAST(n3.key AS TEXT),
                COALESCE(CAST(n5.key AS TEXT), '')
         FROM nodes n2
         CROSS JOIN incidence i2 ON i2.node_id = n2.id AND i2.position = 2
-        CROSS JOIN edges e ON e.id = i2.edge_id
-        CROSS JOIN incidence i0 ON i0.edge_id = e.id AND i0.position = 0
+        CROSS JOIN incidence i0 ON i0.edge_id = i2.edge_id AND i0.position = 0
         CROSS JOIN nodes n0 ON n0.id = i0.node_id
-        CROSS JOIN incidence i1 ON i1.edge_id = e.id AND i1.position = 1
+        CROSS JOIN incidence i1 ON i1.edge_id = i2.edge_id AND i1.position = 1
         CROSS JOIN nodes n1 ON n1.id = i1.node_id
-        CROSS JOIN incidence i3 ON i3.edge_id = e.id AND i3.position = 3
+        CROSS JOIN incidence i3 ON i3.edge_id = i2.edge_id AND i3.position = 3
         CROSS JOIN nodes n3 ON n3.id = i3.node_id
-        LEFT JOIN incidence i5 ON i5.edge_id = e.id AND i5.position = 5
+        LEFT JOIN incidence i5 ON i5.edge_id = i2.edge_id AND i5.position = 5
         LEFT JOIN nodes n5 ON n5.id = i5.node_id
         WHERE n2.key = ?1
           AND n0.key >= ?2 AND n0.key < ?3
           AND n1.key >= ?4 AND n1.key < ?5
           AND n3.key >= ?6 AND n3.key < ?7
-        ORDER BY e.id ASC";
+        ORDER BY i2.edge_id ASC";
 
     /// Look up `file_sha:<sha>` at slot 4 for an indexed file key via BLOB prefix range.
     pub const SQL_STORED_FILE_SHA: &str = "
@@ -76,7 +75,7 @@ impl QueryFactory {
 
     /// Collect owning `crate:*` seed units for a file key using BLOB prefix range seek.
     pub const SQL_COLLECT_SEED_UNITS: &str = "
-        SELECT DISTINCT CAST(n_u.key AS TEXT)
+        SELECT CAST(n_u.key AS TEXT)
         FROM nodes n_f
         CROSS JOIN incidence i_f ON i_f.node_id = n_f.id
         CROSS JOIN incidence i_u ON i_u.edge_id = i_f.edge_id
@@ -107,8 +106,7 @@ impl QueryFactory {
         CROSS JOIN nodes n_f ON n_f.id = i_f.node_id
         CROSS JOIN incidence i_sha ON i_sha.edge_id = i_u.edge_id AND i_sha.position = 4
         CROSS JOIN nodes n_sha ON n_sha.id = i_sha.node_id
-        WHERE n_sha.key >= ?2 AND n_sha.key < ?3
-        ORDER BY 1, 2";
+        WHERE n_sha.key >= ?2 AND n_sha.key < ?3";
 
     /// Query cross-module callee purity/readonly summaries (`idx:fn_summary`) without `edges` join.
     pub const SQL_CALLEE_SUMMARIES: &str = "
@@ -126,7 +124,7 @@ impl QueryFactory {
         CROSS JOIN nodes n4 ON n4.id = i4.node_id
         WHERE n0.key = CAST('idx:fn_summary' AS BLOB)";
 
-    /// Keyset-paginated `idx:mut_site` scan ordered by `edge_id ASC`.
+    /// Keyset-paginated `idx:mut_site` scan ordered by `edge_id ASC` via `incidence_by_node_pos`.
     pub const SQL_MUT_SITES_PAGE: &str = "
         SELECT i0.edge_id, CAST(n1.key AS TEXT), CAST(n2.key AS TEXT),
                CAST(n5.key AS TEXT), CAST(n6.key AS TEXT)
@@ -140,7 +138,7 @@ impl QueryFactory {
         CROSS JOIN nodes n5 ON n5.id = i5.node_id
         CROSS JOIN incidence i6 ON i6.edge_id = i0.edge_id AND i6.position = 6
         CROSS JOIN nodes n6 ON n6.id = i6.node_id
-        WHERE n0.key = ?1 AND (?2 IS NULL OR i0.edge_id > ?2)
+        WHERE n0.key = ?1 AND i0.edge_id > ?2
         ORDER BY i0.edge_id ASC
         LIMIT ?3";
 
@@ -148,9 +146,32 @@ impl QueryFactory {
     pub const SQL_VECTORS_PAGE: &str = "
         SELECT v.node_id, CAST(n.key AS TEXT), v.vec_kind, v.qvec, v.body_t2_hash
         FROM node_vectors v
-        JOIN nodes n ON n.id = v.node_id
-        WHERE v.vec_kind = ?1 AND (?2 IS NULL OR v.node_id > ?2)
+        CROSS JOIN nodes n ON n.id = v.node_id
+        WHERE v.vec_kind = ?1 AND v.node_id > ?2
         ORDER BY v.node_id ASC
+        LIMIT ?3";
+
+    /// Keyset-paginated Type-2 clone scan via covering `idx_nv_kind_t2(vec_kind, body_t2_hash, node_id)`.
+    pub const SQL_TYPE2_VECTORS_PAGE: &str = "
+        SELECT v.body_t2_hash, v.node_id, CAST(n.key AS TEXT)
+        FROM node_vectors v
+        CROSS JOIN nodes n ON n.id = v.node_id
+        WHERE v.vec_kind = ?1 AND (v.body_t2_hash, v.node_id) > (?2, ?3)
+        ORDER BY v.body_t2_hash ASC, v.node_id ASC
+        LIMIT ?4";
+
+    /// Keyset-paginated `run:gate` readout ordered by `edge_id ASC` via `incidence_by_node_pos`.
+    pub const SQL_GATE_RUNS_PAGE: &str = "
+        SELECT i0.edge_id, CAST(n1.key AS TEXT), CAST(n4.key AS TEXT), e.samples, e.total_ns
+        FROM nodes n0
+        CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+        CROSS JOIN edges e ON e.id = i0.edge_id
+        CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
+        CROSS JOIN nodes n1 ON n1.id = i1.node_id
+        CROSS JOIN incidence i4 ON i4.edge_id = i0.edge_id AND i4.position = 4
+        CROSS JOIN nodes n4 ON n4.id = i4.node_id
+        WHERE n0.key = ?1 AND i0.edge_id > ?2
+        ORDER BY i0.edge_id ASC
         LIMIT ?3";
 
     /// 3-way `UNION` bucket-node seek for violating `idx:fn` complexity/length/nesting edges.
@@ -196,15 +217,223 @@ impl QueryFactory {
         CROSS JOIN nodes n2 ON n2.id = i2.node_id
         WHERE n0.key = ?1";
 
-    /// Aggregate C11 boundary sink counts per file without joining `edges`.
+    /// Stream C11 boundary sink file keys without `edges` join or `TEMP B-TREE`.
     pub const SQL_SUPPLY_CHAIN_C11_SINKS: &str = "
-        SELECT CAST(n1.key AS TEXT), COUNT(*)
+        SELECT CAST(n1.key AS TEXT)
         FROM nodes n0
         CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
         CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
         CROSS JOIN nodes n1 ON n1.id = i1.node_id
+        WHERE n0.key = ?1";
+
+    /// Indexed `file:<rel> -> file_sha:<sha>` pairs driven from `idx:file` node.
+    pub const SQL_INDEXED_FILE_SHAS: &str = "
+        SELECT CAST(n1.key AS TEXT), CAST(n4.key AS TEXT)
+        FROM nodes n0
+        CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+        CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
+        CROSS JOIN nodes n1 ON n1.id = i1.node_id
+        CROSS JOIN incidence i4 ON i4.edge_id = i0.edge_id AND i4.position = 4
+        CROSS JOIN nodes n4 ON n4.id = i4.node_id
+        WHERE n0.key = X'6964783a66696c65'";
+
+    /// Reference reverse-dependency recursive CTE with `AS MATERIALIZED`.
+    pub const SQL_QUERY_AFFECTED_REF: &str = "
+        WITH RECURSIVE rdeps(k) AS MATERIALIZED (
+            SELECT ?1
+            UNION
+            SELECT CAST(n_src.key AS TEXT)
+            FROM rdeps
+            CROSS JOIN nodes n_dst ON n_dst.key = CAST(rdeps.k AS BLOB)
+            CROSS JOIN incidence i_dst ON i_dst.node_id = n_dst.id AND i_dst.position = 2
+            CROSS JOIN incidence i_kind ON i_kind.edge_id = i_dst.edge_id AND i_kind.position = 0
+            CROSS JOIN nodes n_kind ON n_kind.id = i_kind.node_id AND n_kind.key = X'6964783a646570'
+            CROSS JOIN incidence i_src ON i_src.edge_id = i_dst.edge_id AND i_src.position = 1
+            CROSS JOIN nodes n_src ON n_src.id = i_src.node_id
+        )
+        SELECT k FROM rdeps";
+
+    /// Count edges of a given slot-0 kind via covering `incidence_by_node_pos`.
+    pub const SQL_COUNT_EDGES_BY_KIND: &str = "
+        SELECT COUNT(*)
+        FROM nodes n0
+        CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+        WHERE n0.key = ?1";
+
+    /// Select edge IDs of a given slot-0 kind via covering `incidence_by_node_pos`.
+    pub const SQL_EDGES_BY_KIND: &str = "
+        SELECT i0.edge_id
+        FROM nodes n0
+        CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+        WHERE n0.key = ?1";
+
+    /// Count `run:mutant` edges matching a specific slot-4 status node.
+    pub const SQL_COUNT_MUTANT_STATUS: &str = "
+        SELECT COUNT(*)
+        FROM nodes n0
+        CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+        CROSS JOIN incidence i4 ON i4.edge_id = i0.edge_id AND i4.position = 4
+        CROSS JOIN nodes n4 ON n4.id = i4.node_id
+        WHERE n0.key = X'72756e3a6d7574616e74' AND n4.key = ?1";
+
+    /// Check cached passing `run:gate` edge driven by `input:<digest>` without `TEMP B-TREE`.
+    pub const SQL_CHECK_GATE_CACHED: &str = "
+        SELECT e.total_ns
+        FROM nodes n2
+        CROSS JOIN incidence i2 ON i2.node_id = n2.id AND i2.position = 2
+        CROSS JOIN edges e ON e.id = i2.edge_id
+        CROSS JOIN incidence i0 ON i0.edge_id = i2.edge_id AND i0.position = 0
+        CROSS JOIN nodes n0 ON n0.id = i0.node_id AND n0.key = X'72756e3a67617465'
+        CROSS JOIN incidence i1 ON i1.edge_id = i2.edge_id AND i1.position = 1
+        CROSS JOIN nodes n1 ON n1.id = i1.node_id AND n1.key = ?1
+        CROSS JOIN incidence i3 ON i3.edge_id = i2.edge_id AND i3.position = 3
+        CROSS JOIN nodes n3 ON n3.id = i3.node_id AND n3.key = ?3
+        CROSS JOIN incidence i4 ON i4.edge_id = i2.edge_id AND i4.position = 4
+        CROSS JOIN nodes n4 ON n4.id = i4.node_id AND n4.key = X'7374617475733a6f6b'
+        WHERE n2.key = ?2
+        ORDER BY i2.edge_id DESC
+        LIMIT 1";
+
+    /// Find existing `run:gate` edge ID for aggregation without `edges` join or `TEMP B-TREE`.
+    pub const SQL_FIND_GATE_RUN: &str = "
+        SELECT i2.edge_id
+        FROM nodes n2
+        CROSS JOIN incidence i2 ON i2.node_id = n2.id AND i2.position = 2
+        CROSS JOIN incidence i0 ON i0.edge_id = i2.edge_id AND i0.position = 0
+        CROSS JOIN nodes n0 ON n0.id = i0.node_id AND n0.key = X'72756e3a67617465'
+        CROSS JOIN incidence i1 ON i1.edge_id = i2.edge_id AND i1.position = 1
+        CROSS JOIN nodes n1 ON n1.id = i1.node_id AND n1.key = ?1
+        CROSS JOIN incidence i3 ON i3.edge_id = i2.edge_id AND i3.position = 3
+        CROSS JOIN nodes n3 ON n3.id = i3.node_id AND n3.key = ?3
+        CROSS JOIN incidence i4 ON i4.edge_id = i2.edge_id AND i4.position = 4
+        CROSS JOIN nodes n4 ON n4.id = i4.node_id AND n4.key = ?4
+        WHERE n2.key = ?2
+        ORDER BY i2.edge_id DESC
+        LIMIT 1";
+
+    /// Find existing `obs:*` edge ID for aggregation without `edges` join or `TEMP B-TREE`.
+    pub const SQL_FIND_OBSERVATION: &str = "
+        SELECT i1.edge_id
+        FROM nodes n1
+        CROSS JOIN incidence i1 ON i1.node_id = n1.id AND i1.position = 1
+        CROSS JOIN incidence i0 ON i0.edge_id = i1.edge_id AND i0.position = 0
+        CROSS JOIN nodes n0 ON n0.id = i0.node_id AND n0.key = ?1
+        CROSS JOIN incidence i2 ON i2.edge_id = i1.edge_id AND i2.position = 2
+        CROSS JOIN nodes n2 ON n2.id = i2.node_id AND n2.key = ?3
+        WHERE n1.key = ?2
+        ORDER BY i1.edge_id DESC
+        LIMIT 1";
+
+    /// Check cached killed `run:mutant` edge driven by `mut_id:<id>` without `edges` join or `TEMP B-TREE`.
+    pub const SQL_CHECK_MUTANT_KILLED: &str = "
+        SELECT CAST(n5.key AS TEXT)
+        FROM nodes n1
+        CROSS JOIN incidence i1 ON i1.node_id = n1.id AND i1.position = 1
+        CROSS JOIN incidence i0 ON i0.edge_id = i1.edge_id AND i0.position = 0
+        CROSS JOIN nodes n0 ON n0.id = i0.node_id AND n0.key = X'72756e3a6d7574616e74'
+        CROSS JOIN incidence i2 ON i2.edge_id = i1.edge_id AND i2.position = 2
+        CROSS JOIN nodes n2 ON n2.id = i2.node_id AND n2.key = ?2
+        CROSS JOIN incidence i3 ON i3.edge_id = i1.edge_id AND i3.position = 3
+        CROSS JOIN nodes n3 ON n3.id = i3.node_id AND n3.key = ?3
+        CROSS JOIN incidence i4 ON i4.edge_id = i1.edge_id AND i4.position = 4
+        CROSS JOIN nodes n4 ON n4.id = i4.node_id AND n4.key = X'7374617475733a6b696c6c6564'
+        CROSS JOIN incidence i5 ON i5.edge_id = i1.edge_id AND i5.position = 5
+        CROSS JOIN nodes n5 ON n5.id = i5.node_id
+        WHERE n1.key = ?1
+        ORDER BY i1.edge_id DESC
+        LIMIT 1";
+
+    /// Find existing `run:mutant` edge ID for aggregation without `edges` join or `TEMP B-TREE`.
+    pub const SQL_FIND_MUTANT_RUN: &str = "
+        SELECT i1.edge_id
+        FROM nodes n1
+        CROSS JOIN incidence i1 ON i1.node_id = n1.id AND i1.position = 1
+        CROSS JOIN incidence i0 ON i0.edge_id = i1.edge_id AND i0.position = 0
+        CROSS JOIN nodes n0 ON n0.id = i0.node_id AND n0.key = X'72756e3a6d7574616e74'
+        CROSS JOIN incidence i2 ON i2.edge_id = i1.edge_id AND i2.position = 2
+        CROSS JOIN nodes n2 ON n2.id = i2.node_id AND n2.key = ?2
+        CROSS JOIN incidence i3 ON i3.edge_id = i1.edge_id AND i3.position = 3
+        CROSS JOIN nodes n3 ON n3.id = i3.node_id AND n3.key = ?3
+        CROSS JOIN incidence i4 ON i4.edge_id = i1.edge_id AND i4.position = 4
+        CROSS JOIN nodes n4 ON n4.id = i4.node_id AND n4.key = ?4
+        WHERE n1.key = ?1
+        ORDER BY i1.edge_id DESC
+        LIMIT 1";
+
+    /// Confirmed `run:fuzz_trace` crash `(target, branch)` pairs without `edges` join or `TEMP B-TREE`.
+    pub const SQL_FUZZ_CRASHES: &str = "
+        SELECT CAST(n1.key AS TEXT), CAST(n3.key AS TEXT)
+        FROM nodes n0
+        CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+        CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
+        CROSS JOIN nodes n2 ON n2.id = i2.node_id AND n2.key = X'7374617475733a6372617368'
+        CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
+        CROSS JOIN nodes n1 ON n1.id = i1.node_id
+        CROSS JOIN incidence i3 ON i3.edge_id = i0.edge_id AND i3.position = 3
+        CROSS JOIN nodes n3 ON n3.id = i3.node_id
         WHERE n0.key = ?1
-        GROUP BY n1.key ORDER BY COUNT(*) DESC, n1.key ASC";
+        ORDER BY i0.edge_id DESC";
+
+    /// Load `(kind, fn_key, cc, lines)` stats for triage clone filtering driven from `nodes`.
+    pub const SQL_FN_TRIAGE_STATS: &str = "
+        SELECT CAST(n0.key AS TEXT), CAST(n2.key AS TEXT), e.samples, e.total_ns
+        FROM nodes n0
+        CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+        CROSS JOIN edges e ON e.id = i0.edge_id
+        CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
+        CROSS JOIN nodes n2 ON n2.id = i2.node_id
+        WHERE n0.key IN (?1, ?2) AND e.total_ns > 0";
+
+    /// Parser coverage: indexed files by language node key (driven from `idx:file`).
+    pub const SQL_PARSER_COV_FILES: &str = "
+        SELECT CAST(n2.key AS TEXT), COUNT(*)
+        FROM nodes n0
+        CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+        CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
+        CROSS JOIN nodes n2 ON n2.id = i2.node_id
+        WHERE n0.key = X'6964783a66696c65'
+        GROUP BY n2.key";
+
+    /// Parser coverage: indexed functions per language via materialized CTEs.
+    pub const SQL_PARSER_COV_FNS: &str = "
+        WITH file_langs(file_nid, lang_nid) AS MATERIALIZED (
+            SELECT i1.node_id, i2.node_id
+            FROM nodes n0
+            CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+            CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
+            CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
+            WHERE n0.key = X'6964783a66696c65'
+        ),
+        fn_counts(file_nid, cnt) AS MATERIALIZED (
+            SELECT i1.node_id, COUNT(*)
+            FROM nodes n0
+            CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+            CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
+            WHERE n0.key = X'6964783a666e'
+            GROUP BY i1.node_id
+        )
+        SELECT CAST(n_lang.key AS TEXT), SUM(fc.cnt)
+        FROM fn_counts fc
+        JOIN file_langs fl ON fl.file_nid = fc.file_nid
+        JOIN nodes n_lang ON n_lang.id = fl.lang_nid
+        GROUP BY n_lang.key";
+
+    /// Parser coverage: native PRPL declarations (`idx:decl_raw`).
+    pub const SQL_PARSER_COV_PRPL: &str = "
+        SELECT 'lang:prpl', COUNT(*)
+        FROM nodes n0
+        CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+        WHERE n0.key = X'6964783a6465636c5f726177'";
+
+    /// Parser coverage: parse failures per language (`idx:parse_fail`).
+    pub const SQL_PARSER_COV_FAILS: &str = "
+        SELECT CAST(n2.key AS TEXT), COUNT(*)
+        FROM nodes n0
+        CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+        CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
+        CROSS JOIN nodes n2 ON n2.id = i2.node_id
+        WHERE n0.key = X'6964783a70617273655f6661696c'
+        GROUP BY n2.key";
 
     /// Load property hypergraph edges for HGNN diffusion without joining `edges`.
     pub const SQL_PROPERTY_HYPERGRAPH: &str = "

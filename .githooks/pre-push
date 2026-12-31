@@ -1,21 +1,189 @@
 #!/usr/bin/env bash
-# Local pre-push assurance gate driven strictly by prpl-task + SQLite hypergraph (<= 20 min).
+# Hypergraph-scoped local pre-push gate (prpl graph affected + gh-pages aware).
 set -euo pipefail
 
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
-if [[ -f Cargo.toml ]]; then
-    source "$ROOT/scripts/release_toolchain.sh"
-    check_release_compiler_environment
+export INSTA_PENDING_DIR="$ROOT/target/insta-pending"
+
+ZERO_OID="0000000000000000000000000000000000000000"
+PUSH_LINES=()
+if [[ ! -t 0 ]]; then
+    while IFS= read -r line; do
+        [[ -n "$line" ]] && PUSH_LINES+=("$line")
+    done
 fi
 
-export INSTA_PENDING_DIR="$ROOT/target/insta-pending"
+resolve_prpl_bin() {
+    if [[ -n "${PRPL_BIN:-}" && -x "${PRPL_BIN}" ]]; then
+        printf '%s\n' "$PRPL_BIN"
+        return 0
+    fi
+    for cand in "$ROOT/target/release/prpl" "$ROOT/target/debug/prpl"; do
+        if [[ -x "$cand" ]]; then
+            printf '%s\n' "$cand"
+            return 0
+        fi
+    done
+    command -v prpl 2>/dev/null || true
+}
+
+is_gh_pages_only_push() {
+    local seen=0 line local_ref oid remote_ref _remote_oid
+    for line in "${PUSH_LINES[@]}"; do
+        read -r local_ref oid remote_ref _remote_oid <<<"$line"
+        [[ "$local_ref" == "(delete)" || "$oid" == "$ZERO_OID" ]] && continue
+        seen=1
+        if [[ "$remote_ref" != "refs/heads/gh-pages" && "$local_ref" != "refs/heads/gh-pages" ]]; then
+            return 1
+        fi
+    done
+    [[ "$seen" -eq 1 ]]
+}
+
+verify_tree_html_links() {
+    local target="$1"
+    python3 -B - "$ROOT" "$target" <<'PY'
+import html.parser, posixpath, subprocess, sys
+from pathlib import Path
+
+root, target = Path(sys.argv[1]), sys.argv[2]
+
+class LinkCollector(html.parser.HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.links = []
+    def handle_starttag(self, tag, attrs):
+        for k, v in attrs:
+            if k in ("href", "src") and v:
+                self.links.append(v.strip())
+
+def is_local(url: str) -> bool:
+    return not (
+        url.startswith(("http://", "https://", "mailto:", "tel:", "data:", "javascript:", "#", "//"))
+    )
+
+def normalize(base_rel: str, url: str) -> str:
+    clean = url.split("#", 1)[0].split("?", 1)[0]
+    if not clean:
+        return ""
+    if clean.startswith("/"):
+        rel = clean.lstrip("/")
+    else:
+        rel = posixpath.normpath(posixpath.join(posixpath.dirname(base_rel), clean))
+    return rel
+
+if target.startswith("dir:"):
+    base_dir = root / target[4:]
+    files = {p.relative_to(base_dir).as_posix() for p in base_dir.rglob("*") if p.is_file()}
+    read_text = lambda rel: (base_dir / rel).read_text(encoding="utf-8", errors="replace")
+else:
+    out = subprocess.check_output(["git", "ls-tree", "-r", "--name-only", target], cwd=root, text=True)
+    files = {line.strip() for line in out.splitlines() if line.strip()}
+    read_text = lambda rel: subprocess.check_output(["git", "show", f"{target}:{rel}"], cwd=root).decode("utf-8", errors="replace")
+
+if "index.html" not in files:
+    raise SystemExit(f"gh-pages/site verification failed: missing index.html in {target}")
+
+broken = []
+for rel in sorted(f for f in files if f.endswith(".html")):
+    parser = LinkCollector()
+    parser.feed(read_text(rel))
+    for url in parser.links:
+        if not is_local(url):
+            continue
+        resolved = normalize(rel, url)
+        if not resolved:
+            continue
+        candidates = [resolved, resolved.rstrip("/") + "/index.html"]
+        if not any(c in files for c in candidates):
+            broken.append(f"{rel} -> {url} (resolved: {resolved})")
+
+if broken:
+    raise SystemExit("Broken local site links:\n  - " + "\n  - ".join(broken))
+PY
+}
+
+write_scoped_receipt() {
+    local scope="$1" commit="$2" gates_csv="$3" affected_csv="$4"
+    local receipt_path="${PRPL_PREPUSH_RECEIPT:-$ROOT/target/delivery/pre-push-scoped-receipt.json}"
+    local cli
+    cli="$(resolve_prpl_bin)"
+    mkdir -p "$(dirname "$receipt_path")"
+    python3 -B - "$receipt_path" "$scope" "$commit" "$gates_csv" "$affected_csv" "$cli" <<'PY'
+import hashlib, json, subprocess, sys
+from pathlib import Path
+
+out_path, scope, commit, gates_csv, affected_csv, cli = sys.argv[1:7]
+gates = [g for g in gates_csv.split(",") if g]
+affected = [a for a in affected_csv.split("\n") if a]
+input_digest = hashlib.sha256(f"{commit}\n{affected_csv}".encode("utf-8")).hexdigest()
+verifier_digest = hashlib.sha256(gates_csv.encode("utf-8")).hexdigest()
+rec = {
+    "kind": f"pre-push:{scope}",
+    "evidence": "tested",
+    "input_digest": input_digest,
+    "verifier_digest": verifier_digest,
+    "policy_digest": scope,
+    "compiler_digest": commit,
+    "target_triple": "",
+    "toolchain_digest": commit,
+    "env_digest": verifier_digest,
+    "commit": commit,
+    "scope": scope,
+    "gates_run": gates,
+    "affected_files": affected,
+}
+digest = ""
+if cli:
+    proc = subprocess.run([cli, "graph", "receipt", "compute-key", json.dumps(rec, sort_keys=True)], capture_output=True, text=True)
+    if proc.returncode == 0 and len(proc.stdout.strip()) == 64:
+        digest = proc.stdout.strip()
+if not digest:
+    h = hashlib.sha256()
+    h.update(b"receipt:v2:")
+    for k in ("kind", "evidence", "input_digest", "verifier_digest", "policy_digest", "compiler_digest", "target_triple", "toolchain_digest", "env_digest"):
+        b = str(rec[k]).encode("utf-8")
+        h.update(len(b).to_bytes(8, "little"))
+        h.update(b)
+    digest = h.hexdigest()
+rec["receipt_digest"] = digest
+Path(out_path).write_text(json.dumps(rec, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+PY
+}
+
+run_gh_pages_verification() {
+    local line local_ref oid remote_ref _remote_oid last_oid=""
+    local site_tree=""
+    if git rev-parse -q --verify "HEAD:site" >/dev/null 2>&1; then
+        site_tree="$(git rev-parse "HEAD:site")"
+    fi
+    for line in "${PUSH_LINES[@]}"; do
+        read -r local_ref oid remote_ref _remote_oid <<<"$line"
+        [[ "$local_ref" == "(delete)" || "$oid" == "$ZERO_OID" ]] && continue
+        last_oid="$(git rev-parse "${oid}^{commit}")"
+        if [[ -n "$site_tree" ]]; then
+            local pushed_tree
+            pushed_tree="$(git rev-parse "${last_oid}^{tree}")"
+            if [[ "$pushed_tree" != "$site_tree" ]]; then
+                echo "pre-push: gh-pages tree ($pushed_tree) does not match HEAD:site ($site_tree)." >&2
+                exit 1
+            fi
+        fi
+        verify_tree_html_links "$last_oid"
+    done
+    write_scoped_receipt "gh-pages" "$last_oid" "gh-pages:subtree-parity,gh-pages:links" "site/"
+    echo "pre-push: gh-pages verified (subtree parity + local links OK) for $last_oid" >&2
+    exit 0
+}
 
 check_proposed_tree() {
     if [[ -f Cargo.toml && $# -gt 0 ]]; then
         proposed="$(git rev-parse HEAD)"
-        while read -r local_ref oid _remote_ref _remote_oid; do
+        local line local_ref oid _remote_ref _remote_oid
+        for line in "${PUSH_LINES[@]}"; do
+            read -r local_ref oid _remote_ref _remote_oid <<<"$line"
             if [[ "$local_ref" != "(delete)" ]]; then
                 [[ "$(git rev-parse "$oid^{commit}")" == "$proposed" ]] || {
                     echo "Check out the commit you intend to push before verification." >&2
@@ -29,6 +197,117 @@ check_proposed_tree() {
             exit 1
         }
     fi
+}
+
+collect_ref_changed_files() {
+    local oid="$1" remote_oid="$2"
+    if [[ "$remote_oid" != "$ZERO_OID" ]] && git cat-file -e "${remote_oid}^{commit}" 2>/dev/null; then
+        git diff --name-only "${remote_oid}..${oid}"
+        return 0
+    fi
+    if git rev-parse -q --verify "origin/main" >/dev/null 2>&1; then
+        local base
+        base="$(git merge-base "$oid" origin/main 2>/dev/null || true)"
+        if [[ -n "$base" && "$base" != "$oid" ]]; then
+            git diff --name-only "${base}..${oid}"
+            return 0
+        fi
+    fi
+    git diff-tree --no-commit-id --name-only -r --root "$oid"
+}
+
+collect_affected_closure() {
+    local -a changed=()
+    local line local_ref oid _remote_ref remote_oid f
+    for line in "${PUSH_LINES[@]}"; do
+        read -r local_ref oid _remote_ref remote_oid <<<"$line"
+        [[ "$local_ref" == "(delete)" || "$oid" == "$ZERO_OID" ]] && continue
+        while IFS= read -r f; do
+            [[ -n "$f" ]] && changed+=("$f")
+        done < <(collect_ref_changed_files "$oid" "$remote_oid")
+    done
+    [[ "${#changed[@]}" -gt 0 ]] || return 0
+    local cli
+    cli="$(resolve_prpl_bin)"
+    local -a expanded=("${changed[@]}")
+    if [[ -n "$cli" ]]; then
+        while IFS= read -r f; do
+            [[ -n "$f" ]] && expanded+=("$f")
+        done < <("$cli" graph affected "${changed[@]}" 2>/dev/null || true)
+    fi
+    printf '%s\n' "${expanded[@]}" | sort -u
+}
+
+is_docs_only_closure() {
+    local affected="$1" line
+    [[ -n "$affected" ]] || return 1
+    while IFS= read -r line; do
+        [[ -z "$line" ]] && continue
+        if [[ ! "$line" =~ ^(docs/|openspec/|site/|\.agents/|\.agent/|README\.md$|AGENTS\.md$|CONTRIBUTING\.md$|SECURITY\.md$|CHANGELOG\.md$|LICENSE$) ]]; then
+            return 1
+        fi
+    done <<<"$affected"
+    return 0
+}
+
+verify_skill_files() {
+    python3 -B - "$ROOT" "$@" <<'PY'
+import sys
+from pathlib import Path
+root = Path(sys.argv[1])
+for rel in sys.argv[2:]:
+    text = (root / rel).read_text(encoding="utf-8")
+    if not text.startswith("---") or "name:" not in text or "description:" not in text:
+        raise SystemExit(f"Invalid skill frontmatter in {rel}")
+PY
+}
+
+run_site_scoped_gate() {
+    if [[ -d "$ROOT/site" ]]; then
+        verify_tree_html_links "dir:site"
+    fi
+    if [[ -f "$ROOT/scripts/build_pages.py" ]]; then
+        python3 -B "$ROOT/scripts/build_pages.py" --check-drift
+    fi
+}
+
+run_docs_only_gates() {
+    local affected="$1"
+    local -a gates=() md_files=() skill_files=()
+    local has_openspec=0 has_site=0 line
+    while IFS= read -r line; do
+        case "$line" in
+            docs/*.md|docs/*/*.md|README.md|AGENTS.md|CONTRIBUTING.md|SECURITY.md)
+                [[ -f "$ROOT/$line" ]] && md_files+=("$line") ;;
+            openspec/*) has_openspec=1 ;;
+            site/*) has_site=1 ;;
+            .agents/*/SKILL.md|.agents/*/*/SKILL.md|.agent/*/SKILL.md|.agent/*/*/SKILL.md)
+                [[ -f "$ROOT/$line" ]] && skill_files+=("$line") ;;
+        esac
+    done <<<"$affected"
+
+    if [[ "${#md_files[@]}" -gt 0 && -f "$ROOT/scripts/check_prose.py" ]]; then
+        python3 -B "$ROOT/scripts/check_prose.py" "${md_files[@]}"
+        gates+=("prose")
+    fi
+    if [[ "$has_openspec" -eq 1 ]]; then
+        command -v openspec >/dev/null 2>&1 && openspec validate --all --strict
+        gates+=("openspec")
+    fi
+    if [[ "$has_site" -eq 1 ]]; then
+        run_site_scoped_gate
+        gates+=("site")
+    fi
+    if [[ "${#skill_files[@]}" -gt 0 ]]; then
+        verify_skill_files "${skill_files[@]}"
+        gates+=("skills")
+    fi
+    [[ "${#gates[@]}" -gt 0 ]] || gates+=("docs-closure")
+    local gates_csv
+    gates_csv="$(IFS=,; printf '%s' "${gates[*]}")"
+    write_scoped_receipt "docs-only" "${proposed:-$(git rev-parse HEAD)}" "$gates_csv" "$affected"
+    echo "pre-push: scoped docs/openspec/site/agents verification passed ($gates_csv) for ${proposed:-HEAD}" >&2
+    exit 0
 }
 
 verify_local_seal() {
@@ -54,28 +333,45 @@ record_local_seal() {
         --root "$ROOT" --commit "$proposed" --candidate "$candidate" >/dev/null 2>&1 || true
 }
 
-check_proposed_tree "$@"
-
-if [[ -x "$ROOT/scripts/clean.sh" ]]; then
-    "$ROOT/scripts/clean.sh" --verify
-fi
-
-sealed=0
-if [[ -f "$ROOT/Taskfile.yml" && -f "$ROOT/Cargo.toml" ]]; then
-    if verify_local_seal; then
-        echo "pre-push: authenticated local qualification seal verified for $proposed" >&2
-        sealed=1
-    else
-        run_task_verification
+main() {
+    if is_gh_pages_only_push; then
+        run_gh_pages_verification
     fi
-fi
+    if [[ -f Cargo.toml ]]; then
+        source "$ROOT/scripts/release_toolchain.sh"
+        check_release_compiler_environment
+    fi
+    check_proposed_tree "$@"
+    if [[ -f "$ROOT/Cargo.toml" && "${#PUSH_LINES[@]}" -gt 0 ]]; then
+        local affected_closure
+        affected_closure="$(collect_affected_closure)"
+        if is_docs_only_closure "$affected_closure"; then
+            run_docs_only_gates "$affected_closure"
+        fi
+    fi
+    [[ -x "$ROOT/scripts/clean.sh" ]] && "$ROOT/scripts/clean.sh" --verify
+    run_full_verification
+}
 
-if [[ -n "${proposed:-}" ]]; then
-    status="$(git status --porcelain)"
-    [[ "$(git rev-parse HEAD)" == "$proposed" && -z "$status" ]] || {
-        echo "Source changed during verification. Check the new candidate." >&2
-        exit 1
-    }
-    record_local_seal
-fi
+run_full_verification() {
+    sealed=0
+    if [[ -f "$ROOT/Taskfile.yml" && -f "$ROOT/Cargo.toml" ]]; then
+        if verify_local_seal; then
+            echo "pre-push: authenticated local qualification seal verified for $proposed" >&2
+            sealed=1
+        else
+            run_task_verification
+        fi
+    fi
+    if [[ -n "${proposed:-}" ]]; then
+        status="$(git status --porcelain)"
+        [[ "$(git rev-parse HEAD)" == "$proposed" && -z "$status" ]] || {
+            echo "Source changed during verification. Check the new candidate." >&2
+            exit 1
+        }
+        record_local_seal
+    fi
+}
+
+main "$@"
 exit 0

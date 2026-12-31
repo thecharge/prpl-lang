@@ -9,6 +9,7 @@ use prpl_constants::graph::{
     EXIT_OK,
 };
 use prpl_diag::cli_message;
+use prpl_query::evidence::EvidenceLevel;
 use prpl_query::hypervec_analysis::{
     FuzzTraceRecord, compute_cut_impact, compute_temporal_drift, diff_symbol_facets,
     ingest_fuzz_trace, propagate_risk, rank_fuzz_targets, record_snapshot_with_options,
@@ -18,7 +19,10 @@ use prpl_query::mutate_engine::{
 };
 use prpl_query::packed_csr::verify_csr_parity;
 use prpl_query::release_plan::compute_release_plan;
-use prpl_query::repo_index::{IndexOptions, index_repo_with_options, run_quality_gates};
+use prpl_query::repo_index::{
+    GateViolation, IndexOptions, index_repo_with_options, run_quality_gates,
+};
+use prpl_query::unified_analyzer::evaluate_unified_gates;
 use prpl_query::{
     SqliteHyperGraph, current_exe_sha256, default_repo_hypergraph_path, rustc_version_digest,
 };
@@ -43,6 +47,7 @@ struct GraphOpts {
     mutate_mode: MutateMode,
     force: bool,
     json: bool,
+    strict: bool,
     include_dirs: Vec<String>,
     exclude_dirs: Vec<String>,
     positional: Vec<String>,
@@ -57,6 +62,9 @@ pub fn cmd_graph(args: &[String]) -> u8 {
     let root = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     if sub == "analyze" {
         return crate::commands_graph_analyze::cmd_graph_analyze(&root, rest);
+    }
+    if sub == "receipt" {
+        return crate::commands_graph_migrate::cmd_graph_receipt(rest);
     }
     if matches!(
         sub.as_str(),
@@ -129,6 +137,7 @@ fn parse_opts(root: &Path, args: &[String]) -> Result<GraphOpts, String> {
         mutate_mode: MutateMode::Bundled { prioritize: false },
         force: false,
         json: false,
+        strict: false,
         include_dirs: Vec::new(),
         exclude_dirs: Vec::new(),
         positional: Vec::new(),
@@ -252,9 +261,24 @@ fn apply_list_or_toggle_opt(
             opts.json = true;
             1
         }
+        "--strict" => {
+            opts.strict = true;
+            1
+        }
         _ => return Ok(None),
     };
     Ok(Some(step))
+}
+
+macro_rules! print_json {
+    ($val:expr) => {
+        println!("{}", serde_json::to_string_pretty($val).unwrap_or_default());
+    };
+}
+
+fn fail_graph(sub: &str, err: impl std::fmt::Display) -> u8 {
+    eprintln!(cli_message!(graph_failed), sub, err);
+    EXIT_FAIL
 }
 
 fn open_store(db_path: &Path) -> Option<SqliteHyperGraph> {
@@ -278,10 +302,7 @@ fn run_index(root: &Path, opts: &GraphOpts) -> u8 {
     match index_repo_with_options(&mut store, root, &idx_opts) {
         Ok(summary) => {
             if opts.json {
-                println!(
-                    "{}",
-                    serde_json::to_string_pretty(&summary).unwrap_or_default()
-                );
+                print_json!(&summary);
             } else {
                 println!(
                     cli_message!(graph_index_summary),
@@ -294,10 +315,7 @@ fn run_index(root: &Path, opts: &GraphOpts) -> u8 {
             }
             EXIT_OK
         }
-        Err(err) => {
-            eprintln!(cli_message!(graph_failed), "index", err);
-            EXIT_FAIL
-        }
+        Err(err) => fail_graph("index", err),
     }
 }
 
@@ -306,41 +324,94 @@ fn run_gates(root: &Path, opts: &GraphOpts) -> u8 {
         return EXIT_INTERNAL;
     };
     let compiler = current_exe_sha256();
-    match run_quality_gates(&store, root, compiler) {
-        Ok(report) => {
-            if opts.json {
-                let mut val = serde_json::to_value(&report).unwrap_or_default();
-                if let Some(obj) = val.as_object_mut() {
-                    obj.insert(
-                        "evidence".to_string(),
-                        serde_json::Value::String(
-                            if report.passed { "PROVED" } else { "FAILED" }.to_string(),
-                        ),
-                    );
-                }
-                println!("{}", serde_json::to_string_pretty(&val).unwrap_or_default());
-            } else {
-                println!(
-                    cli_message!(graph_gates_summary),
-                    report.passed,
-                    report.files_checked,
-                    report.stride_controls,
-                    report.formal_artifacts,
-                    report.mutable_sites,
-                    report.violations.len(),
-                    report.elapsed_ms
-                );
-                for v in &report.violations {
-                    eprintln!(cli_message!(graph_violation), v.rule, v.subject, v.detail);
-                }
-            }
-            if report.passed { EXIT_OK } else { EXIT_FAIL }
-        }
+    let mut report = match run_quality_gates(&store, root, compiler) {
+        Ok(r) => r,
         Err(err) => {
             eprintln!(cli_message!(graph_failed), "gates", err);
-            EXIT_FAIL
+            return EXIT_FAIL;
+        }
+    };
+    let mut unified_advisories: Vec<GateViolation> = Vec::new();
+    if opts.strict {
+        match evaluate_unified_gates(&store, root) {
+            Ok(findings) => {
+                for f in findings {
+                    if is_blocking_prod_unified(&f) {
+                        report.violations.push(f);
+                    } else {
+                        unified_advisories.push(f);
+                    }
+                }
+                report.passed = report.violations.is_empty();
+            }
+            Err(err) => {
+                eprintln!(cli_message!(graph_failed), "gates", err);
+                return EXIT_FAIL;
+            }
         }
     }
+    let level = match (report.passed, opts.strict) {
+        (false, _) => EvidenceLevel::Failed,
+        (true, true) => EvidenceLevel::Bounded,
+        (true, false) => EvidenceLevel::Tested,
+    };
+    let label = match level {
+        EvidenceLevel::Bounded => "BOUNDED",
+        EvidenceLevel::Tested => "TESTED",
+        _ => "FAILED",
+    };
+    if opts.json {
+        let mut val = serde_json::to_value(&report).unwrap_or_default();
+        if let Some(obj) = val.as_object_mut() {
+            obj.insert("evidence".into(), serde_json::Value::String(label.into()));
+            obj.insert(
+                "evidence_level".into(),
+                serde_json::to_value(level).unwrap_or_default(),
+            );
+            obj.insert("strict".into(), serde_json::Value::Bool(opts.strict));
+            obj.insert(
+                "unified_advisories".into(),
+                serde_json::to_value(&unified_advisories).unwrap_or_default(),
+            );
+        }
+        println!("{}", serde_json::to_string_pretty(&val).unwrap_or_default());
+    } else {
+        println!(
+            cli_message!(graph_gates_summary),
+            report.passed,
+            report.files_checked,
+            report.stride_controls,
+            report.formal_artifacts,
+            report.mutable_sites,
+            report.violations.len(),
+            report.elapsed_ms
+        );
+        for v in &report.violations {
+            eprintln!(cli_message!(graph_violation), v.rule, v.subject, v.detail);
+        }
+    }
+    if report.passed { EXIT_OK } else { EXIT_FAIL }
+}
+
+fn is_blocking_prod_unified(v: &GateViolation) -> bool {
+    let s = v
+        .subject
+        .strip_prefix("fn:")
+        .or_else(|| v.subject.strip_prefix("file:"))
+        .unwrap_or(v.subject.as_str());
+    let non_prod = s.starts_with("tests/")
+        || s.contains("/tests/")
+        || s.starts_with("scripts/")
+        || s.starts_with("examples/")
+        || s.starts_with("benchmarks/")
+        || s.ends_with("_test.rs");
+    if non_prod || v.rule == "sast_source_to_sink_reachability" {
+        return false;
+    }
+    if v.rule == "loop_transitive_alloc_leak" {
+        return v.detail.contains("loop_kind:while") || v.detail.contains("loop_kind:forever");
+    }
+    true
 }
 
 fn run_mutate(root: &Path, opts: &GraphOpts) -> u8 {
@@ -369,10 +440,7 @@ fn run_mutate(root: &Path, opts: &GraphOpts) -> u8 {
     ) {
         Ok(report) => {
             if opts.json {
-                println!(
-                    "{}",
-                    serde_json::to_string_pretty(&report).unwrap_or_default()
-                );
+                print_json!(&report);
             } else {
                 println!(
                     cli_message!(graph_mutate_summary),
@@ -397,10 +465,7 @@ fn run_mutate(root: &Path, opts: &GraphOpts) -> u8 {
             }
             if report.passed { EXIT_OK } else { EXIT_FAIL }
         }
-        Err(err) => {
-            eprintln!(cli_message!(graph_failed), "mutate", err);
-            EXIT_FAIL
-        }
+        Err(err) => fail_graph("mutate", err),
     }
 }
 
@@ -415,10 +480,7 @@ fn run_mutate_schemata(
     match run_repo_schemata_campaign(store, root, base, compiler, fail_fast) {
         Ok(report) => {
             if opts.json {
-                println!(
-                    "{}",
-                    serde_json::to_string_pretty(&report).unwrap_or_default()
-                );
+                print_json!(&report);
             } else {
                 println!(
                     cli_message!(graph_mutate_schemata_summary),
@@ -436,10 +498,7 @@ fn run_mutate_schemata(
             }
             if report.passed { EXIT_OK } else { EXIT_FAIL }
         }
-        Err(err) => {
-            eprintln!(cli_message!(graph_failed), "mutate", err);
-            EXIT_FAIL
-        }
+        Err(err) => fail_graph("mutate", err),
     }
 }
 
@@ -454,10 +513,7 @@ fn run_affected(opts: &GraphOpts) -> u8 {
             }
             EXIT_OK
         }
-        Err(err) => {
-            eprintln!(cli_message!(graph_failed), "affected", err);
-            EXIT_FAIL
-        }
+        Err(err) => fail_graph("affected", err),
     }
 }
 
@@ -484,10 +540,7 @@ fn run_closure(root: &Path, opts: &GraphOpts) -> u8 {
             println!("{digest}");
             EXIT_OK
         }
-        Err(err) => {
-            eprintln!(cli_message!(graph_failed), "closure", err);
-            EXIT_FAIL
-        }
+        Err(err) => fail_graph("closure", err),
     }
 }
 
@@ -534,10 +587,7 @@ fn run_cache_record(opts: &GraphOpts) -> u8 {
         elapsed_ns,
     ) {
         Ok(_) => EXIT_OK,
-        Err(err) => {
-            eprintln!(cli_message!(graph_failed), "cache-record", err);
-            EXIT_FAIL
-        }
+        Err(err) => fail_graph("cache-record", err),
     }
 }
 
@@ -551,10 +601,7 @@ fn run_gc(opts: &GraphOpts) -> u8 {
             println!(cli_message!(graph_gc_summary), edges, nodes);
             EXIT_OK
         }
-        Err(err) => {
-            eprintln!(cli_message!(graph_failed), "gc", err);
-            EXIT_FAIL
-        }
+        Err(err) => fail_graph("gc", err),
     }
 }
 
@@ -565,10 +612,7 @@ fn run_status(opts: &GraphOpts) -> u8 {
     match store.stats() {
         Ok(stats) => {
             if opts.json {
-                println!(
-                    "{}",
-                    serde_json::to_string_pretty(&stats).unwrap_or_default()
-                );
+                print_json!(&stats);
             } else {
                 println!(
                     cli_message!(graph_status_summary),
@@ -596,10 +640,7 @@ fn run_status(opts: &GraphOpts) -> u8 {
             }
             EXIT_OK
         }
-        Err(err) => {
-            eprintln!(cli_message!(graph_failed), "status", err);
-            EXIT_FAIL
-        }
+        Err(err) => fail_graph("status", err),
     }
 }
 
@@ -629,10 +670,7 @@ fn run_clones(opts: &GraphOpts) -> u8 {
         }
     }
     if opts.json {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&clusters).unwrap_or_default()
-        );
+        print_json!(&clusters);
     } else {
         for c in &clusters {
             println!(
@@ -654,10 +692,7 @@ fn run_supply_chain(opts: &GraphOpts) -> u8 {
     match store.query_supply_chain() {
         Ok(report) => {
             if opts.json {
-                println!(
-                    "{}",
-                    serde_json::to_string_pretty(&report).unwrap_or_default()
-                );
+                print_json!(&report);
             } else {
                 println!(
                     cli_message!(graph_supply_chain_summary),
@@ -669,10 +704,7 @@ fn run_supply_chain(opts: &GraphOpts) -> u8 {
             }
             EXIT_OK
         }
-        Err(err) => {
-            eprintln!(cli_message!(graph_failed), "supply-chain", err);
-            EXIT_FAIL
-        }
+        Err(err) => fail_graph("supply-chain", err),
     }
 }
 
@@ -684,10 +716,7 @@ fn run_triage(root: &Path, opts: &GraphOpts) -> u8 {
     match store.query_fail_closed_triage(root, compiler, opts.limit) {
         Ok(entries) => {
             if opts.json {
-                println!(
-                    "{}",
-                    serde_json::to_string_pretty(&entries).unwrap_or_default()
-                );
+                print_json!(&entries);
             } else {
                 for e in &entries {
                     println!(
@@ -698,10 +727,7 @@ fn run_triage(root: &Path, opts: &GraphOpts) -> u8 {
             }
             EXIT_OK
         }
-        Err(err) => {
-            eprintln!(cli_message!(graph_failed), "triage", err);
-            EXIT_FAIL
-        }
+        Err(err) => fail_graph("triage", err),
     }
 }
 
@@ -712,10 +738,7 @@ fn run_propagate(opts: &GraphOpts) -> u8 {
     match propagate_risk(&store, opts.alpha, opts.steps, opts.limit) {
         Ok(rows) => {
             if opts.json {
-                println!(
-                    "{}",
-                    serde_json::to_string_pretty(&rows).unwrap_or_default()
-                );
+                print_json!(&rows);
             } else {
                 for r in &rows {
                     println!(
@@ -726,10 +749,7 @@ fn run_propagate(opts: &GraphOpts) -> u8 {
             }
             EXIT_OK
         }
-        Err(err) => {
-            eprintln!(cli_message!(graph_failed), "propagate", err);
-            EXIT_FAIL
-        }
+        Err(err) => fail_graph("propagate", err),
     }
 }
 
@@ -740,10 +760,7 @@ fn run_fuzz_targets(opts: &GraphOpts) -> u8 {
     match rank_fuzz_targets(&store, opts.alpha, opts.steps, opts.limit) {
         Ok(rows) => {
             if opts.json {
-                println!(
-                    "{}",
-                    serde_json::to_string_pretty(&rows).unwrap_or_default()
-                );
+                print_json!(&rows);
             } else {
                 for r in &rows {
                     println!(
@@ -754,10 +771,7 @@ fn run_fuzz_targets(opts: &GraphOpts) -> u8 {
             }
             EXIT_OK
         }
-        Err(err) => {
-            eprintln!(cli_message!(graph_failed), "fuzz-targets", err);
-            EXIT_FAIL
-        }
+        Err(err) => fail_graph("fuzz-targets", err),
     }
 }
 
@@ -788,10 +802,7 @@ fn run_fuzz_ingest(opts: &GraphOpts) -> u8 {
             println!(cli_message!(graph_fuzz_ingest_summary), n);
             EXIT_OK
         }
-        Err(err) => {
-            eprintln!(cli_message!(graph_failed), "fuzz-ingest", err);
-            EXIT_FAIL
-        }
+        Err(err) => fail_graph("fuzz-ingest", err),
     }
 }
 
@@ -815,10 +826,7 @@ fn run_snapshot(opts: &GraphOpts) -> u8 {
             }
             EXIT_OK
         }
-        Err(err) => {
-            eprintln!(cli_message!(graph_failed), "snapshot", err);
-            EXIT_FAIL
-        }
+        Err(err) => fail_graph("snapshot", err),
     }
 }
 
@@ -851,10 +859,7 @@ fn run_drift(opts: &GraphOpts) -> u8 {
             }
             EXIT_OK
         }
-        Err(err) => {
-            eprintln!(cli_message!(graph_failed), "drift", err);
-            EXIT_FAIL
-        }
+        Err(err) => fail_graph("drift", err),
     }
 }
 
@@ -883,10 +888,7 @@ fn run_impact(opts: &GraphOpts) -> u8 {
             }
             EXIT_OK
         }
-        Err(err) => {
-            eprintln!(cli_message!(graph_failed), "impact", err);
-            EXIT_FAIL
-        }
+        Err(err) => fail_graph("impact", err),
     }
 }
 
@@ -902,10 +904,7 @@ fn run_release_plan(root: &Path, opts: &GraphOpts) -> u8 {
     match compute_release_plan(&mut store, root, &base, compiler) {
         Ok(plan) => {
             if opts.json {
-                println!(
-                    "{}",
-                    serde_json::to_string_pretty(&plan).unwrap_or_default()
-                );
+                print_json!(&plan);
             } else {
                 println!(
                     cli_message!(graph_release_plan_summary),
@@ -925,10 +924,7 @@ fn run_release_plan(root: &Path, opts: &GraphOpts) -> u8 {
                 EXIT_FAIL
             }
         }
-        Err(err) => {
-            eprintln!(cli_message!(graph_failed), "release-plan", err);
-            EXIT_FAIL
-        }
+        Err(err) => fail_graph("release-plan", err),
     }
 }
 
@@ -954,10 +950,7 @@ fn run_verify_csr(opts: &GraphOpts) -> u8 {
             }
             if rep.passed { EXIT_OK } else { EXIT_FAIL }
         }
-        Err(err) => {
-            eprintln!(cli_message!(graph_failed), "verify-csr", err);
-            EXIT_FAIL
-        }
+        Err(err) => fail_graph("verify-csr", err),
     }
 }
 
@@ -984,9 +977,6 @@ fn run_diff_facets(root: &Path, opts: &GraphOpts) -> u8 {
             }
             EXIT_OK
         }
-        Err(err) => {
-            eprintln!(cli_message!(graph_failed), "diff-facets", err);
-            EXIT_FAIL
-        }
+        Err(err) => fail_graph("diff-facets", err),
     }
 }
