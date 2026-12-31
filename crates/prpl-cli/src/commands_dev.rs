@@ -402,8 +402,22 @@ fn run_supported_backend_tests(
     manifest: &Manifest,
     loaded: &prpl_pkg::LoadedPackage,
 ) -> Result<(), u8> {
-    for backend in &manifest.memory.supported {
-        let mem_budget = (backend == "fixed_slab").then_some(64 * 1024);
+    let concrete: Vec<Option<String>> = manifest
+        .memory
+        .supported
+        .iter()
+        .filter(|b| b.as_str() != "auto")
+        .cloned()
+        .map(Some)
+        .collect();
+    let targets: Vec<Option<String>> = if concrete.is_empty() {
+        vec![None]
+    } else {
+        concrete
+    };
+    for backend in &targets {
+        let label = backend.as_deref().unwrap_or("default");
+        let mem_budget = (backend.as_deref() == Some("fixed_slab")).then_some(64 * 1024);
         for tf in &loaded.test_files {
             let path = dir.join(&tf.file);
             let Ok(source) = fs::read_to_string(&path) else {
@@ -415,13 +429,13 @@ fn run_supported_backend_tests(
                 &source,
                 &TestRunConfig {
                     base_dir: dir.to_path_buf(),
-                    memory_backend: Some(backend.clone()),
+                    memory_backend: backend.clone(),
                     global_mem_budget: mem_budget,
                     ..TestRunConfig::default()
                 },
             );
             if !rep.is_ok() {
-                eprintln!(cli_message!(publish_test_failure), backend, tf.file);
+                eprintln!(cli_message!(publish_test_failure), label, tf.file);
                 return Err(1);
             }
         }

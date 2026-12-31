@@ -17,6 +17,7 @@ export PATH="$(release_tool_path)"
 
 VERSION="$(tr -d ' \t\r\n' < "$ROOT/VERSION")"
 GIT_REV="$(git rev-parse HEAD)"
+export PRPL_GIT_SHA="$GIT_REV"
 
 VERIFY_ONLY=0
 DESTINATION="${1:-$ROOT/dist}"
@@ -44,7 +45,17 @@ install_local_bin() {
   chmod 0755 "$2"
 }
 
+verify_packaged_version() {
+  local expected="prpl ${VERSION} (${GIT_REV:0:8})"
+  local actual="$("$1" --version)"
+  if [[ "$actual" != "$expected" ]]; then
+    echo "ERROR: packaged prpl --version mismatch: expected '$expected', got '$actual'" >&2
+    exit 1
+  fi
+}
+
 compare_release_pair "$BIN1" "$BIN2"
+verify_packaged_version "$BIN1"
 install_local_bin "$BIN1" "$ROOT/target/release/prpl"
 BIN_SHA1="$(sha256sum "$BIN1" | awk '{print $1}')"
 BIN_SHA2="$(sha256sum "$BIN2" | awk '{print $1}')"

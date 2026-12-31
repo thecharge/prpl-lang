@@ -39,6 +39,9 @@ serde_json.workspace = true
 sha2.workspace = true
 tempfile.workspace = true
 
+[build-dependencies]
+prpl-constants.workspace = true
+
 [dev-dependencies]
 prpl-opt.workspace = true
 prpl-test-support.workspace = true

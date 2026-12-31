@@ -6,6 +6,7 @@ pub(crate) mod fixture;
 mod gpu;
 mod llvm;
 mod policy;
+mod tls;
 use policy::resolve_mem_engine;
 pub(crate) use policy::{apply_manifest_c11_hardening, apply_vm_engine, check_engine_flag};
 
@@ -14,7 +15,7 @@ use crate::commands_core::{
     resolve_effective_level,
 };
 use prpl_backend::BackendAdapter;
-use prpl_backend_c11::{BuildOptions, C11Backend, compile_c11_to_binary};
+use prpl_backend_c11::{C11Backend, compile_c11_to_binary};
 use prpl_backend_llvm::{LlvmOptConfig, WasiCapabilities, WasmTarget, compile_wasm_via_llvm};
 use prpl_check::{check_program, parse_budget_bytes};
 use prpl_diag::cli_message;
@@ -279,22 +280,15 @@ fn finish_c11_build(
 ) -> u8 {
     if !emit_c {
         let bin = out_path.unwrap_or_else(|| path.with_extension(""));
-        let result = build_native_program(
+        let opts = match tls::resolve_build_options(
             pir,
-            work_dir,
+            prpl_backend_c11::CrossTarget::HostNative,
             args,
-            &bin,
-            &BuildOptions {
-                opt_level: if compiler_flag(args, "--no-optimize") {
-                    2
-                } else {
-                    3
-                },
-                small: compiler_flag(args, "--small"),
-                ..BuildOptions::default()
-            },
-            tracer,
-        );
+        ) {
+            Ok(opts) => opts,
+            Err(code) => return code,
+        };
+        let result = build_native_program(pir, work_dir, args, &bin, &opts, tracer);
         flush_build_otel_spans(tracer, otel_mode, otel_out);
         return result;
     }
@@ -345,7 +339,8 @@ fn build_native_program(
                 *body = apply_manifest_c11_hardening(std::mem::take(body), dir, args, false);
             }
             let start = std::time::Instant::now();
-            let result = prpl_backend_c11::compile_units(&units, bin, options, tracer);
+            let result = prpl_backend_c11::compile_units(&units, bin, options, tracer)
+                .and_then(|()| tls::ensure_capabilities_receipt(bin, options));
             tracer.record(
                 "compile_native",
                 u64::try_from(start.elapsed().as_micros()).unwrap_or(u64::MAX),
@@ -370,15 +365,9 @@ fn build_native_cross_target(
     tracer: &mut prpl_pir::PassTracer,
 ) -> u8 {
     let bin = out_path.unwrap_or_else(|| path.with_extension(target.zig_triple()));
-    let opts = prpl_backend_c11::BuildOptions {
-        target,
-        opt_level: if compiler_flag(args, "--no-optimize") {
-            2
-        } else {
-            3
-        },
-        small: compiler_flag(args, "--small"),
-        ..prpl_backend_c11::BuildOptions::default()
+    let opts = match tls::resolve_build_options(pir, target, args) {
+        Ok(opts) => opts,
+        Err(code) => return code,
     };
     let status = build_native_program(pir, work_dir, args, &bin, &opts, tracer);
     if status != 0 {
@@ -594,6 +583,10 @@ fn build_wasm_target(
         caps = caps.allow_net();
     }
     let out_wasm = out_path.unwrap_or_else(|| path.with_extension("wasm"));
+    if let Err(err) = llvm::ensure_zig_available(&format!("--target {triple}")) {
+        eprintln!("{err}");
+        return 3;
+    }
     match compile_wasm_via_llvm(pir, wasm_target, caps, &out_wasm) {
         Ok(rep) => {
             println!(
@@ -744,6 +737,7 @@ fn compile_for_run(
         .map_err(|e| format!(prpl_diag::error_text!(create_run_directory), e))?;
     let tmp_bin = tmp_dir.path().join("prog");
     if let Some(opts) = options {
+        llvm::ensure_zig_available("--backend llvm")?;
         prpl_backend_llvm::compile_native_source(c_src, &tmp_bin, opts)?;
     } else {
         compile_c11_to_binary(c_src, &tmp_bin)?;

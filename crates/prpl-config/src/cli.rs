@@ -50,6 +50,7 @@ fn requires_value(command: &str, flag: &str) -> bool {
                 "build",
                 "-o" | "--backend"
                     | "--target"
+                    | "--tls"
                     | "--mcu"
                     | "--arch"
                     | "--slab-bytes"

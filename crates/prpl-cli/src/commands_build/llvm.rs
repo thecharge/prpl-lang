@@ -4,6 +4,23 @@ use prpl_backend_llvm::{LlvmOptConfig, SimdIsa};
 use prpl_diag::cli_message;
 use std::path::Path;
 
+/// Verify `zig` is available on `PATH` before invoking LLVM/WASI compilation,
+/// returning an actionable prerequisite diagnostic instead of a raw OS error.
+pub(super) fn ensure_zig_available(context: &str) -> Result<(), String> {
+    if prpl_backend::toolchain::command("zig").is_ok() {
+        return Ok(());
+    }
+    let detail = [
+        "missing prerequisite `zig` for ",
+        context,
+        ": `zig` was not found in PATH. ",
+        "Install Zig (0.14+) from https://ziglang.org/download/ and ensure `zig` is on PATH, ",
+        "or use `--backend c11` or `--vm`.",
+    ]
+    .concat();
+    Err(format!(prpl_diag::error_text!(invoke_zig), detail))
+}
+
 /// Apply package policy before hashing the native source, just as the C11 driver does.
 ///
 /// Expects `pir` to have already been optimized by the caller (`commands_build.rs`),
@@ -16,6 +33,7 @@ pub(super) fn compile_package(
     args: &[String],
     opts: &LlvmOptConfig,
 ) -> Result<prpl_backend_llvm::NativeOptReport, String> {
+    ensure_zig_available("--backend llvm")?;
     let mut units = prpl_backend_c11::emit_native_units(pir)?;
     units.entry = super::apply_manifest_c11_hardening(units.entry, work_dir, args, true);
     prpl_backend_llvm::compile_native_units(&units, bin, opts)

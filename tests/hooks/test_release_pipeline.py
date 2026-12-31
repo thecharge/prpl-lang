@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -21,17 +22,26 @@ VALID_SHA = "a" * 64
 CANDIDATE_SHA = "b" * 64
 
 
-def make_valid_receipt(task: str, *, cold: bool = False, candidate_sha: str | None = None) -> dict:
+def make_valid_receipt(
+    task: str,
+    *,
+    cold: bool = False,
+    candidate_sha: str | None = None,
+    signed: bool = True,
+    auth_key: bytes | None = None,
+) -> dict:
     evidence = "proved" if task in release_pipeline.REQUIRED_PROVED_GATES else "tested"
+    verifier_sha = hashlib.sha256(f"verifier:{task}".encode("utf-8")).hexdigest()
+    output_sha = hashlib.sha256(f"output:{task}".encode("utf-8")).hexdigest()
     rec = {
         "task": task,
         "evidence": evidence,
         "required_evidence": evidence,
         "closure_digest": VALID_SHA,
-        "verifier_digest": "c" * 64,
+        "verifier_digest": verifier_sha,
         "env_digest": "d" * 64,
         "toolchain_digest": "e" * 64,
-        "output_sha256": "f" * 64,
+        "output_sha256": output_sha,
         "exit_code": 0,
         "status": "passed",
     }
@@ -39,12 +49,20 @@ def make_valid_receipt(task: str, *, cold: bool = False, candidate_sha: str | No
         rec["cache_reason"] = "cold_no_cache"
     if candidate_sha is not None:
         rec["compiler_sha256"] = candidate_sha
+    if signed:
+        rec = release_receipts.sign_gate_receipt(rec, auth_mode="local", key=auth_key)
     return rec
 
 
-def make_full_receipts(*, cold: bool = False, candidate_sha: str | None = None) -> list[dict]:
+def make_full_receipts(
+    *,
+    cold: bool = False,
+    candidate_sha: str | None = None,
+    signed: bool = True,
+    auth_key: bytes | None = None,
+) -> list[dict]:
     return [
-        make_valid_receipt(task, cold=cold, candidate_sha=candidate_sha)
+        make_valid_receipt(task, cold=cold, candidate_sha=candidate_sha, signed=signed, auth_key=auth_key)
         for task in sorted(release_pipeline.MANDATORY_GATES)
     ]
 
@@ -52,6 +70,9 @@ def make_full_receipts(*, cold: bool = False, candidate_sha: str | None = None) 
 class ReleasePipelineEvidenceTests(unittest.TestCase):
     def setUp(self):
         self.work = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.home = self.work / "home"
+        self.home.mkdir()
+        self.enterContext(patch.dict(os.environ, {"HOME": str(self.home)}))
 
     def test_audit_synthetic_attacks_all_rejected(self):
         base = {
@@ -245,9 +266,10 @@ class ReleasePipelineEvidenceTests(unittest.TestCase):
 
         def fake_prepare(_args, _prpl, _plan, _tag, cold=False):
             events.append(f"prepare:cold={cold}")
-            rows = make_full_receipts(cold=False, candidate_sha=CANDIDATE_SHA)
+            rows = make_full_receipts(cold=False, candidate_sha=CANDIDATE_SHA, signed=False)
             rows[0]["status"] = "up-to-date"
             rows[0]["cache_reason"] = "hypergraph_hit"
+            rows = [release_receipts.sign_gate_receipt(r, auth_mode="local") for r in rows]
             receipts_path.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
 
         with (
@@ -272,6 +294,7 @@ class ReleaseReceiptsSealBindingTests(unittest.TestCase):
         self.home = self.work / "home"
         self.home.mkdir()
         self.env = dict(os.environ, HOME=str(self.home))
+        self.enterContext(patch.dict(os.environ, {"HOME": str(self.home)}))
 
     def _init_repo(self) -> tuple[str, Path]:
         def git(*args: str) -> str:
@@ -395,6 +418,7 @@ class ReleaseControlPlaneAcceptanceTests(unittest.TestCase):
         self.home = self.work / "home"
         self.home.mkdir()
         self.env = dict(os.environ, HOME=str(self.home))
+        self.enterContext(patch.dict(os.environ, {"HOME": str(self.home)}))
 
     def _init_repo(self) -> tuple[str, Path, str]:
         def git(*args: str) -> str:
@@ -496,11 +520,12 @@ class ReleaseControlPlaneAcceptanceTests(unittest.TestCase):
         self.assertEqual(rebuilt, ["linux-x86_64"])
         self.assertEqual(set(collected), set(release_pipeline.RELEASE_TARGETS))
 
-        rows = make_full_receipts(cold=False, candidate_sha=cand_sha)
+        rows = make_full_receipts(cold=False, candidate_sha=cand_sha, signed=False)
         for row in rows:
             if row["task"] != "gate-standards":
                 row["status"] = "up-to-date"
                 row["cache_reason"] = "hypergraph_hit"
+        rows = [release_receipts.sign_gate_receipt(r, auth_mode="local") for r in rows]
         receipts_path.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
         release_pipeline.enforce_release_receipts(str(receipts_path), cold=False, candidate_sha256=cand_sha)
         seal_doc = self._seal_and_verify(head, candidate, receipts_path)
@@ -544,6 +569,174 @@ class ReleaseControlPlaneAcceptanceTests(unittest.TestCase):
         release_pipeline.enforce_release_receipts(str(receipts_path), cold=True, candidate_sha256=cand_sha)
         seal_doc = self._seal_and_verify(head, candidate, receipts_path)
         self.assertEqual(seal_doc["payload"]["evidence_gate_count"], len(release_pipeline.MANDATORY_GATES))
+
+    def test_1_8_1_9_authenticity_clones_unsigned_tampered_and_ed25519(self):
+        head, candidate, cand_sha = self._init_repo()
+
+        # 13 synthetic identical-SHA receipts without status/exit_code must fail closed.
+        clones = [
+            {
+                "task": task,
+                "evidence": "proved" if task in release_pipeline.REQUIRED_PROVED_GATES else "tested",
+                "closure_digest": VALID_SHA,
+                "verifier_digest": "c" * 64,
+                "env_digest": "d" * 64,
+                "toolchain_digest": "e" * 64,
+                "output_sha256": "f" * 64,
+                "compiler_sha256": cand_sha,
+            }
+            for task in sorted(release_pipeline.MANDATORY_GATES)
+        ]
+        clone_errs = release_pipeline.verify_evidence_receipts(clones, candidate_sha256=cand_sha)
+        self.assertTrue(any("duplicate verifier_digest" in e for e in clone_errs), clone_errs)
+        self.assertTrue(any("missing required receipt field 'exit_code'" in e for e in clone_errs), clone_errs)
+        self.assertTrue(any("missing required receipt field 'status'" in e for e in clone_errs), clone_errs)
+        self.assertTrue(any("cryptographic receipt authentication failed" in e for e in clone_errs), clone_errs)
+
+        # Unsigned receipts fail closed both in verify_evidence_receipts and in seal!
+        unsigned = make_full_receipts(cold=True, candidate_sha=cand_sha, signed=False)
+        unsigned_errs = release_pipeline.verify_evidence_receipts(unsigned, cold=True, candidate_sha256=cand_sha)
+        self.assertTrue(any("missing cryptographic auth envelope" in e for e in unsigned_errs), unsigned_errs)
+        unsigned_file = self.repo / "target" / "delivery" / "unsigned.jsonl"
+        unsigned_file.parent.mkdir(parents=True, exist_ok=True)
+        unsigned_file.write_text("\n".join(json.dumps(r) for r in unsigned) + "\n", encoding="utf-8")
+        res = subprocess.run(
+            [
+                "python3",
+                "-B",
+                str(ROOT / "scripts" / "release_receipts.py"),
+                "seal",
+                "--root",
+                str(self.repo),
+                "--commit",
+                head,
+                "--candidate",
+                str(candidate),
+                "--receipts",
+                str(unsigned_file),
+            ],
+            cwd=self.repo,
+            env=self.env,
+            text=True,
+            capture_output=True,
+        )
+        self.assertNotEqual(res.returncode, 0, "seal must reject unsigned receipts")
+
+        # Tampered local-hmac-sha256 MAC fails closed.
+        signed_local = make_full_receipts(cold=True, candidate_sha=cand_sha, signed=True)
+        self.assertEqual(
+            release_pipeline.verify_evidence_receipts(
+                signed_local, cold=True, candidate_sha256=cand_sha, auth_mode="local"
+            ),
+            [],
+        )
+        tampered = [dict(r) for r in signed_local]
+        tampered[0] = dict(tampered[0], output_sha256="1" * 64)
+        tamper_errs = release_pipeline.verify_evidence_receipts(
+            tampered, cold=True, candidate_sha256=cand_sha, auth_mode="local"
+        )
+        self.assertTrue(any("local-hmac-sha256 verification failed" in e for e in tamper_errs), tamper_errs)
+
+        # Portable Ed25519 signing passes with pinned pubkey and rejects tampered signatures.
+        priv_path = self.work / "ed25519.key.pem"
+        pub_path = self.work / "ed25519.pub.pem"
+        subprocess.run(["openssl", "genpkey", "-algorithm", "ED25519", "-out", str(priv_path)], check=True, capture_output=True)
+        subprocess.run(["openssl", "pkey", "-in", str(priv_path), "-pubout", "-out", str(pub_path)], check=True, capture_output=True)
+        priv_pem = priv_path.read_bytes()
+        pub_pem = pub_path.read_bytes()
+        portable = [
+            release_receipts.sign_gate_receipt(r, auth_mode="portable", private_key_pem=priv_pem, pubkey_pem=pub_pem)
+            for r in unsigned
+        ]
+        self.assertEqual(
+            release_pipeline.verify_evidence_receipts(
+                portable, cold=True, candidate_sha256=cand_sha, auth_mode="portable", pinned_pubkey_pem=pub_pem
+            ),
+            [],
+        )
+        bad_portable = [dict(r) for r in portable]
+        bad_portable[0] = dict(bad_portable[0], closure_digest="9" * 64)
+        bad_port_errs = release_pipeline.verify_evidence_receipts(
+            bad_portable, cold=True, candidate_sha256=cand_sha, auth_mode="portable", pinned_pubkey_pem=pub_pem
+        )
+        self.assertTrue(any("ed25519 signature verification failed" in e for e in bad_port_errs), bad_port_errs)
+
+    def test_1_38_zero_tests_rejected_in_receipts(self):
+        _, _, cand_sha = self._init_repo()
+        rows = make_full_receipts(cold=True, candidate_sha=cand_sha, signed=False)
+        rows[0]["tests_executed"] = 0
+        signed = [release_receipts.sign_gate_receipt(r, auth_mode="local") for r in rows]
+        errs = release_pipeline.verify_evidence_receipts(signed, cold=True, candidate_sha256=cand_sha)
+        self.assertTrue(any("zero tests executed" in e for e in errs), errs)
+        seal_errs = release_receipts.validate_receipts_for_seal(signed)
+        self.assertTrue(any("zero or invalid executed tests" in e for e in seal_errs), seal_errs)
+
+    def test_1_10_tag_identity_and_platform_evidence(self):
+        head, _, cand_sha = self._init_repo()
+        release_pipeline.ensure_tag("v0.9.9", root=self.repo)
+        # Idempotent on same commit.
+        release_pipeline.ensure_tag("v0.9.9", root=self.repo)
+
+        # Verify SLSA gitCommit == tag commit passes and mismatches fail closed.
+        slsa_path = self.repo / "prpl-v0.9.9.slsa.intoto.jsonl"
+        slsa_doc = {
+            "predicate": {
+                "buildDefinition": {"externalParameters": {"gitCommit": head}},
+            }
+        }
+        slsa_path.write_text(json.dumps(slsa_doc), encoding="utf-8")
+        self.assertEqual(release_pipeline.verify_tag_matches_slsa("v0.9.9", slsa_path, root=self.repo), head)
+
+        slsa_doc["predicate"]["buildDefinition"]["externalParameters"]["gitCommit"] = "0" * 40
+        slsa_path.write_text(json.dumps(slsa_doc), encoding="utf-8")
+        with self.assertRaises(SystemExit):
+            release_pipeline.verify_tag_matches_slsa("v0.9.9", slsa_path, root=self.repo)
+
+        # Moving HEAD must NOT silently re-tag v0.9.9 (fail closed!).
+        (self.repo / "note.txt").write_text("hotfix\n", encoding="utf-8")
+        subprocess.run(["git", "add", "note.txt"], cwd=self.repo, env=self.env, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "fix: post-tag"], cwd=self.repo, env=self.env, check=True)
+        with self.assertRaises(SystemExit) as ctx:
+            release_pipeline.ensure_tag("v0.9.9", root=self.repo)
+        self.assertIn("Immutable release tag", str(ctx.exception))
+
+        # Per-platform *.evidence.json validation in collect_target_artifacts.
+        store_path = self.repo / "target" / "delivery" / "targets_evidence.json"
+        ev_dir = self.repo / "target" / "delivery" / "evidence"
+        ev_dir.mkdir(parents=True, exist_ok=True)
+
+        def build_with_evidence(target: str) -> dict:
+            rec = self._ok_target(target)
+            ev_file = ev_dir / f"{target}.evidence.json"
+            ev_file.write_text(
+                json.dumps(
+                    {
+                        "target": target,
+                        "candidate_sha256": cand_sha,
+                        "status": "passed",
+                        "exit_code": 0,
+                        "unit_tests_passed": True,
+                        "unit_tests_executed": 12,
+                        "tool_smoke_passed": True,
+                        "vm_native_parity_passed": True,
+                        "tls_capability_probe_passed": True,
+                    }
+                ),
+                encoding="utf-8",
+            )
+            rec["evidence_path"] = str(ev_file)
+            return rec
+
+        collected = release_pipeline.collect_target_artifacts(
+            cand_sha, store_path, build_with_evidence, cold=True, require_evidence=True
+        )
+        self.assertEqual(set(collected), set(release_pipeline.RELEASE_TARGETS))
+
+        # Missing evidence fails closed when require_evidence=True.
+        with self.assertRaises(SystemExit):
+            release_pipeline.collect_target_artifacts(
+                cand_sha, store_path, self._ok_target, cold=True, require_evidence=True
+            )
 
 
 if __name__ == "__main__":

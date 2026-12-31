@@ -129,27 +129,34 @@ pub(super) fn module_needs_data_runtime(module: &PirModule) -> bool {
             .any(|f| f.is_generator || finder.block(&f.body).is_err())
 }
 
-fn is_suspending_method(receiver: &PirExpr, method: &str) -> bool {
-    let PirExpr::Var(name, _) = receiver else {
-        return false;
-    };
-    name == "db"
-        || (name == "http"
-            && matches!(
-                method,
-                "get" | "post" | "put" | "delete" | "patch" | "head" | "request"
-            ))
+struct AsyncIoFinder<'a> {
+    found: bool,
+    db_bindings: Vec<&'a str>,
+    http_bindings: Vec<&'a str>,
 }
 
-struct AsyncIoFinder(bool);
+impl AsyncIoFinder<'_> {
+    fn is_suspending_method(&self, receiver: &PirExpr, method: &str) -> bool {
+        let PirExpr::Var(name, _) = receiver else {
+            return false;
+        };
+        let n = name.as_str();
+        self.db_bindings.contains(&n)
+            || (self.http_bindings.contains(&n)
+                && matches!(
+                    method,
+                    "get" | "post" | "put" | "delete" | "patch" | "head" | "request"
+                ))
+    }
+}
 
-impl Visitor for AsyncIoFinder {
+impl Visitor for AsyncIoFinder<'_> {
     type Break = ();
     fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
         match expr {
             PirExpr::Call { callee, .. } => {
                 if callee == "sleep" {
-                    self.0 = true;
+                    self.found = true;
                     return Err(());
                 }
                 walk_expr(self, expr)
@@ -157,8 +164,8 @@ impl Visitor for AsyncIoFinder {
             PirExpr::MethodCall {
                 receiver, method, ..
             } => {
-                if is_suspending_method(receiver, method) {
-                    self.0 = true;
+                if self.is_suspending_method(receiver, method) {
+                    self.found = true;
                     return Err(());
                 }
                 walk_expr(self, expr)
@@ -199,15 +206,37 @@ impl Visitor for AsyncIoFinder {
 }
 
 pub(super) fn module_has_suspending_io(module: &PirModule) -> bool {
-    let mut finder = AsyncIoFinder(false);
+    let mut db_bindings: Vec<&str> = module
+        .imports
+        .iter()
+        .filter(|(p, _)| p == "std/db")
+        .map(|(_, alias)| alias.as_str())
+        .collect();
+    if !db_bindings.contains(&"db") {
+        db_bindings.push("db");
+    }
+    let mut http_bindings: Vec<&str> = module
+        .imports
+        .iter()
+        .filter(|(p, _)| p == "std/http")
+        .map(|(_, alias)| alias.as_str())
+        .collect();
+    if !http_bindings.contains(&"http") {
+        http_bindings.push("http");
+    }
+    let mut finder = AsyncIoFinder {
+        found: false,
+        db_bindings,
+        http_bindings,
+    };
     let _ = finder.block(&module.main_stmts);
     for f in &module.functions {
-        if finder.0 {
+        if finder.found {
             break;
         }
         let _ = finder.block(&f.body);
     }
-    finder.0
+    finder.found
 }
 
 fn needs_zone_data(module: &PirModule) -> bool {
@@ -304,9 +333,9 @@ pub(super) fn std_runtime_features(module: &PirModule) -> StdRuntimeFeatures {
     StdRuntimeFeatures::from_bits(bits)
 }
 
-fn str_requires_tls(s: &str, has_db: bool) -> bool {
+fn str_requires_tls(s: &str, has_http_or_net: bool, has_db: bool) -> bool {
     let lower = s.to_ascii_lowercase();
-    if lower.contains("https://") {
+    if has_http_or_net && lower.contains("https://") {
         return true;
     }
     has_db
@@ -344,16 +373,19 @@ impl Visitor for TlsFinder<'_> {
                 walk_expr(self, expr)
             }
             PirExpr::Text(s) => {
-                if str_requires_tls(s, self.has_db) {
+                let has_http_or_net =
+                    !self.http_bindings.is_empty() || !self.net_bindings.is_empty();
+                if str_requires_tls(s, has_http_or_net, self.has_db) {
                     return Err(());
                 }
                 Ok(())
             }
             PirExpr::Format(parts) => {
-                if parts
-                    .iter()
-                    .any(|p| matches!(p, PirPrintPart::Lit(s) if str_requires_tls(s, self.has_db)))
-                {
+                let has_http_or_net =
+                    !self.http_bindings.is_empty() || !self.net_bindings.is_empty();
+                if parts.iter().any(|p| {
+                    matches!(p, PirPrintPart::Lit(s) if str_requires_tls(s, has_http_or_net, self.has_db))
+                }) {
                     return Err(());
                 }
                 walk_expr(self, expr)

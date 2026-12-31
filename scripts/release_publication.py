@@ -53,8 +53,37 @@ def fetch_release(tag):
     return json.loads(response.stdout)
 
 
+def verify_tag_provenance(directory, tag, root=None):
+    slsa_files = sorted(directory.glob("*.slsa.intoto.jsonl"))
+    if not slsa_files:
+        return
+    repo_root = root or Path(__file__).resolve().parents[1]
+    tag_probe = subprocess.run(
+        ["git", "rev-parse", "-q", "--verify", f"refs/tags/{tag}^{{commit}}"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+    )
+    if tag_probe.returncode != 0:
+        raise ValueError(f"Release tag {tag} does not resolve to a commit")
+    tag_commit = tag_probe.stdout.strip()
+    for slsa_path in slsa_files:
+        statement = json.loads(slsa_path.read_text(encoding="utf-8"))
+        slsa_commit = (
+            statement.get("predicate", {})
+            .get("buildDefinition", {})
+            .get("externalParameters", {})
+            .get("gitCommit", "")
+        )
+        if slsa_commit != tag_commit:
+            raise ValueError(
+                f"Tag {tag} commit {tag_commit} does not match SLSA gitCommit {slsa_commit} in {slsa_path.name}"
+            )
+
+
 def publish(directory, tag, notes, fetch=fetch_release, execute=subprocess.check_call):
     local = inventory(directory)
+    verify_tag_provenance(directory, tag)
     existing = fetch(tag)
     if existing is None:
         args = ["gh", "release", "create", tag, "--verify-tag", "--title", f"PRPL {tag}", "--notes-file", notes]

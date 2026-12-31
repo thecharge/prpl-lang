@@ -1,0 +1,14 @@
+use `std/board`
+use `std/http`
+use `std/os`
+
+fn main() {
+    let bind_addr = os.env(`PRPL_HTTP_ADDR`) or exit `missing PRPL_HTTP_ADDR`
+    let store: Board<int> = board.open()
+    let handle = (req: record) => {
+        let cur = board.get(store, `n`) or 0
+        board.put(store, `n`, cur + 1)
+        return http.json(200, { count: cur + 1 })
+    }
+    let _ = http.serve(bind_addr, handle) or exit `serve failed`
+}

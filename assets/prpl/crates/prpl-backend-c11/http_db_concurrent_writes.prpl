@@ -1,0 +1,13 @@
+use `std/db`
+use `std/http`
+use `std/os`
+
+fn main() {
+    let bind_addr = os.env(`PRPL_HTTP_ADDR`) or exit `missing PRPL_HTTP_ADDR`
+    let dsn = os.env(`PRPL_DB_DSN`) or exit `missing PRPL_DB_DSN`
+    let handle = (req: record) => {
+        let rows = db.exec(dsn, `INSERT INTO writes (payload) VALUES ('ok')`) or return http.json(503, { error: `db` })
+        return http.json(200, { ok: true, rows: rows })
+    }
+    let _ = http.serve(bind_addr, handle) or exit `serve failed`
+}

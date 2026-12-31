@@ -56,6 +56,8 @@ environment! {
     STATIC_OPENSSL_DIR;
     /// Directory containing static mbedTLS libraries for static-musl TLS linking.
     STATIC_MBEDTLS_DIR;
+    /// Deterministic Git commit SHA override embedded by `prpl-cli` build script.
+    GIT_SHA;
     /// Run VM workloads inside the configured sandbox.
     VM_SANDBOX;
     /// Regenerate documentation from verified test outputs.
@@ -140,6 +142,7 @@ host_keys!(
     GITHUB_TOKEN,
     CARGO_TARGET_DIR,
     CARGO_BUILD_JOBS,
+    CARGO_MANIFEST_DIR,
     COLUMNS,
     LINES
 );

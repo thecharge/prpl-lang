@@ -6,6 +6,7 @@ import hmac
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import stat
 import subprocess
@@ -16,9 +17,18 @@ ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / "target" / "qualification"
 TRUST = Path.home() / ".local/state/prpl/qualification"
 PREPUSH_SEAL_PURPOSE = "local-qualification-seal"
+RECEIPT_AUTH_PURPOSE = "release-gate-receipt-v1"
 PREPUSH_SEAL_NAME = "prepush-seal.json"
 DEFAULT_RECEIPTS_REL = Path("target") / "delivery" / "release-receipts.jsonl"
 EMPTY_EVIDENCE_ROOT = hashlib.sha256(b"").hexdigest()
+PASSING_STATUSES = frozenset({"passed", "ok", "up-to-date"})
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+HEX128_RE = re.compile(r"^[0-9a-f]{128}$")
+ZERO_TEST_KEYS = ("tests_executed", "executed_tests", "test_count", "cases_executed")
+
+
+def _trust_dir() -> Path:
+    return Path.home() / ".local/state/prpl/qualification"
 
 
 def digest(path):
@@ -37,10 +47,11 @@ def fingerprint(value):
 
 
 def private_key(create):
-    path = TRUST / "local.key"
+    trust = _trust_dir()
+    path = trust / "local.key"
     if create:
-        TRUST.mkdir(mode=0o700, parents=True, exist_ok=True)
-    info = TRUST.lstat()
+        trust.mkdir(mode=0o700, parents=True, exist_ok=True)
+    info = trust.lstat()
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
         raise PermissionError("Unsafe release trust directory")
     if create and not path.exists():
@@ -50,6 +61,193 @@ def private_key(create):
     if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077 or info.st_size != 32:
         raise PermissionError("Unsafe release authentication key")
     return path.read_bytes()
+
+
+def _receipt_body_for_auth(receipt: dict) -> dict:
+    return {k: v for k, v in receipt.items() if k not in ("auth", "mac", "signature")}
+
+
+def _ed25519_sign(message: bytes, private_key_pem: bytes) -> str:
+    with tempfile.TemporaryDirectory() as tmp:
+        base = Path(tmp)
+        key_path = base / "ed25519.key.pem"
+        msg_path = base / "msg.bin"
+        sig_path = base / "msg.sig"
+        key_path.write_bytes(private_key_pem)
+        msg_path.write_bytes(message)
+        subprocess.run(
+            ["openssl", "pkeyutl", "-sign", "-inkey", str(key_path), "-rawin", "-in", str(msg_path), "-out", str(sig_path)],
+            check=True,
+            capture_output=True,
+        )
+        return sig_path.read_bytes().hex()
+
+
+def _ed25519_verify(message: bytes, signature_hex: str, pubkey_pem: bytes) -> bool:
+    if not HEX128_RE.match(signature_hex):
+        return False
+    with tempfile.TemporaryDirectory() as tmp:
+        base = Path(tmp)
+        pub_path = base / "ed25519.pub.pem"
+        msg_path = base / "msg.bin"
+        sig_path = base / "msg.sig"
+        pub_path.write_bytes(pubkey_pem)
+        msg_path.write_bytes(message)
+        sig_path.write_bytes(bytes.fromhex(signature_hex))
+        proc = subprocess.run(
+            ["openssl", "pkeyutl", "-verify", "-pubin", "-inkey", str(pub_path), "-rawin", "-in", str(msg_path), "-sigfile", str(sig_path)],
+            capture_output=True,
+        )
+        return proc.returncode == 0
+
+
+def _resolve_pinned_pubkey(pinned_pubkey_pem: bytes | None) -> bytes | None:
+    if pinned_pubkey_pem is not None:
+        return pinned_pubkey_pem
+    env_path = os.environ.get("PRPL_RELEASE_ED25519_PUBKEY_PATH", "").strip()
+    if env_path and Path(env_path).is_file():
+        return Path(env_path).read_bytes()
+    default_pub = _trust_dir() / "release-ed25519.pub.pem"
+    if default_pub.is_file():
+        return default_pub.read_bytes()
+    return None
+
+
+def sign_gate_receipt(
+    receipt: dict,
+    *,
+    auth_mode: str = "local",
+    key: bytes | None = None,
+    private_key_pem: bytes | None = None,
+    pubkey_pem: bytes | None = None,
+) -> dict:
+    body = _receipt_body_for_auth(receipt)
+    signed = dict(body)
+    if auth_mode == "local":
+        mac = authenticate(key if key is not None else private_key(True), RECEIPT_AUTH_PURPOSE, body)
+        signed["auth"] = {"mode": "local", "algorithm": "local-hmac-sha256", "mac": mac}
+        return signed
+    if auth_mode == "portable":
+        if private_key_pem is None or pubkey_pem is None:
+            raise ValueError("Portable ed25519 signing requires private_key_pem and pubkey_pem")
+        sig = _ed25519_sign(encode([RECEIPT_AUTH_PURPOSE, body]), private_key_pem)
+        signed["auth"] = {
+            "mode": "portable",
+            "algorithm": "ed25519",
+            "pubkey_sha256": hashlib.sha256(pubkey_pem).hexdigest(),
+            "signature": sig,
+        }
+        return signed
+    raise ValueError(f"Unsupported receipt auth_mode: {auth_mode}")
+
+
+def _verify_local_hmac(auth: dict, body: dict, key: bytes | None) -> tuple[bool, str]:
+    mac = str(auth.get("mac") or "").strip().lower()
+    if not SHA256_RE.match(mac):
+        return False, "invalid local-hmac-sha256 mac format"
+    try:
+        secret = key if key is not None else private_key(False)
+    except (OSError, PermissionError) as exc:
+        return False, f"cannot load local trust key: {exc}"
+    expected = authenticate(secret, RECEIPT_AUTH_PURPOSE, body)
+    if not hmac.compare_digest(mac, expected):
+        return False, "local-hmac-sha256 verification failed"
+    return True, ""
+
+
+def _verify_portable_ed25519(auth: dict, body: dict, pinned_pubkey_pem: bytes | None) -> tuple[bool, str]:
+    pub = _resolve_pinned_pubkey(pinned_pubkey_pem)
+    if pub is None:
+        return False, "missing pinned ed25519 public key"
+    expected_pub_sha = hashlib.sha256(pub).hexdigest()
+    if str(auth.get("pubkey_sha256") or "").strip().lower() != expected_pub_sha:
+        return False, "ed25519 pubkey_sha256 does not match pinned key"
+    sig = str(auth.get("signature") or "").strip().lower()
+    if not _ed25519_verify(encode([RECEIPT_AUTH_PURPOSE, body]), sig, pub):
+        return False, "ed25519 signature verification failed"
+    return True, ""
+
+
+def verify_gate_receipt_auth(
+    receipt: dict,
+    *,
+    auth_mode: str | None = None,
+    key: bytes | None = None,
+    pinned_pubkey_pem: bytes | None = None,
+) -> tuple[bool, str]:
+    auth = receipt.get("auth")
+    if not isinstance(auth, dict):
+        return False, "missing cryptographic auth envelope"
+    mode = str(auth.get("mode") or "").strip().lower()
+    alg = str(auth.get("algorithm") or "").strip().lower()
+    if auth_mode is not None and mode != auth_mode:
+        return False, f"unexpected auth_mode '{mode}' (expected '{auth_mode}')"
+    body = _receipt_body_for_auth(receipt)
+    if mode == "local" and alg == "local-hmac-sha256":
+        return _verify_local_hmac(auth, body, key)
+    if mode == "portable" and alg == "ed25519":
+        return _verify_portable_ed25519(auth, body, pinned_pubkey_pem)
+    return False, f"unsupported receipt auth mode/algorithm '{mode}/{alg}'"
+
+
+def _validate_single_seal_receipt(
+    rec: dict,
+    task: str,
+    seen_verifiers: dict[str, str],
+) -> list[str]:
+    errors: list[str] = []
+    code = rec.get("exit_code")
+    if isinstance(code, bool) or not isinstance(code, int) or code != 0:
+        errors.append(f"{task}: missing or non-zero exit_code ({code!r})")
+    status = str(rec.get("status") or rec.get("task_status") or "").strip().lower()
+    if status not in PASSING_STATUSES:
+        errors.append(f"{task}: missing or non-passing status '{status}'")
+    out_sha = str(rec.get("output_sha256") or "").strip()
+    if not SHA256_RE.match(out_sha):
+        errors.append(f"{task}: missing or invalid 64-hex output_sha256")
+    verifier = str(rec.get("verifier_digest") or "").strip()
+    if not SHA256_RE.match(verifier):
+        errors.append(f"{task}: missing or invalid 64-hex verifier_digest")
+    elif verifier in seen_verifiers and seen_verifiers[verifier] != task:
+        errors.append(f"{task}: duplicate verifier_digest shared with '{seen_verifiers[verifier]}'")
+    else:
+        seen_verifiers[verifier] = task
+    return errors
+
+
+def _validate_seal_zero_tests(rec: dict, task: str) -> list[str]:
+    errors: list[str] = []
+    for zkey in ZERO_TEST_KEYS:
+        if zkey not in rec or rec[zkey] is None:
+            continue
+        val = rec[zkey]
+        if isinstance(val, bool) or not isinstance(val, int) or val <= 0:
+            errors.append(f"{task}: zero or invalid executed tests ({zkey}={val!r})")
+    return errors
+
+
+def validate_receipts_for_seal(
+    receipts: list[dict],
+    *,
+    require_auth: bool = True,
+    auth_mode: str | None = None,
+    key: bytes | None = None,
+    pinned_pubkey_pem: bytes | None = None,
+) -> list[str]:
+    errors: list[str] = []
+    seen_verifiers: dict[str, str] = {}
+    for idx, rec in enumerate(receipts):
+        if not isinstance(rec, dict):
+            errors.append(f"receipt[{idx}]: expected JSON object")
+            continue
+        task = str(rec.get("task") or rec.get("kind") or f"receipt[{idx}]").strip()
+        errors.extend(_validate_single_seal_receipt(rec, task, seen_verifiers))
+        errors.extend(_validate_seal_zero_tests(rec, task))
+        if require_auth:
+            ok, reason = verify_gate_receipt_auth(rec, auth_mode=auth_mode, key=key, pinned_pubkey_pem=pinned_pubkey_pem)
+            if not ok:
+                errors.append(f"{task}: {reason}")
+    return errors
 
 
 def authenticate(key, purpose, payload):
@@ -132,12 +330,19 @@ def compute_evidence_root(receipts: list[dict]) -> tuple[str, int]:
 
 
 def _resolve_evidence_binding(root: Path, receipts_path: Path | None) -> tuple[str, int]:
-    if receipts_path is not None:
-        return compute_evidence_root(_load_receipt_entries(receipts_path))
-    default_path = root / DEFAULT_RECEIPTS_REL
-    if default_path.is_file() and not default_path.is_symlink():
-        return compute_evidence_root(_load_receipt_entries(default_path))
-    return EMPTY_EVIDENCE_ROOT, 0
+    target = receipts_path
+    if target is None:
+        default_path = root / DEFAULT_RECEIPTS_REL
+        if default_path.is_file() and not default_path.is_symlink():
+            target = default_path
+    if target is None:
+        return EMPTY_EVIDENCE_ROOT, 0
+    receipts = _load_receipt_entries(target)
+    if receipts:
+        errors = validate_receipts_for_seal(receipts, require_auth=True)
+        if errors:
+            raise ValueError("Invalid or unauthenticated release gate receipts: " + "; ".join(errors))
+    return compute_evidence_root(receipts)
 
 
 def qualification_payload(

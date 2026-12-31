@@ -109,6 +109,7 @@ pub(crate) fn find_positional(args: &[String]) -> Option<&str> {
                 | "--pgo-use"
                 | "--pgo-generate"
                 | "--target"
+                | "--tls"
                 | "--fail-stage"
                 | "--tier"
                 | "--filter"

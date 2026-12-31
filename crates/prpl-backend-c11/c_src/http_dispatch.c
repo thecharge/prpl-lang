@@ -107,7 +107,7 @@ static const char *prpl_http_listen(const char *addr, int *srv) {
 #endif
         int one = 1;
         setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
-        if (bind(s, ai->ai_addr, ai->ai_addrlen) == 0 && listen(s, 64) == 0) {
+        if (bind(s, ai->ai_addr, ai->ai_addrlen) == 0 && listen(s, SOMAXCONN) == 0) {
             *srv = s;
             break;
         }
@@ -475,6 +475,61 @@ static void prpl_http_prepare(prpl_http_output *out, prpl_val_t resp, bool reuse
     out->head[pos++] = '\n';
     out->head[pos] = '\0';
     out->length = (int)pos;
+}
+
+static bool prpl_http_val_immutable(prpl_val_t v) {
+    switch (v.tag) {
+    case PV_NULL:
+    case PV_INT:
+    case PV_UINT:
+    case PV_WORD:
+    case PV_FLOAT:
+    case PV_DECIMAL:
+    case PV_BOOL:
+    case PV_TEXT:
+    case PV_QTY:
+        return true;
+    default:
+        return false;
+    }
+}
+
+static bool prpl_http_closure_stateless(prpl_val_t handler) {
+    if (handler.tag != PV_FN)
+        return false;
+    prpl_vrec_t *env = handler.as.cl.env;
+    if (!env)
+        return true;
+    for (int64_t i = 0; i < env->len; ++i) {
+        if (!prpl_http_val_immutable(env->entries[i].val))
+            return false;
+    }
+    return true;
+}
+
+static bool prpl_http_replay(prpl_val_t task, size_t limit) {
+    if (task.tag != PV_FN)
+        return true;
+    for (size_t tick = 0; tick < limit; ++tick) {
+        prpl_scope scope;
+        prpl_scope_begin(&scope);
+        prpl_val_t more = pv_call_val(task, 0, NULL);
+        prpl_scope_end(&scope, pv_null(), more.tag == PV_BOOL);
+        if (more.tag != PV_BOOL)
+            return false;
+        if (!more.as.b)
+            return true;
+    }
+    return false;
+}
+
+static bool prpl_http_startup(prpl_val_t task) {
+    if (prpl_in_maintenance || prpl_dispatch_depth)
+        return false;
+    prpl_in_maintenance = true;
+    bool ok = prpl_http_replay(task, PRPL_MAX_DRAIN_TICKS);
+    prpl_in_maintenance = false;
+    return ok;
 }
 
 #endif

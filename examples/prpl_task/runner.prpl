@@ -6,12 +6,48 @@ use `std/os`
 use `std/text`
 use `std/time`
 
+fn build_hermetic_baseline_env(): Board<text> {
+    let base: Board<text> = board.open()
+    let allowed = [`PATH`, `HOME`, `TMPDIR`, `TERM`, `LANG`, `LC_ALL`]
+    for k in allowed {
+        let v = env(k)
+        if v != null {
+            board.put(base, k, `{v}`)
+        }
+    }
+    if board.get(base, `PATH`) == null {
+        board.put(base, `PATH`, `/usr/local/bin:/usr/bin:/bin`)
+    }
+    return base
+}
+
+fn build_effective_hermetic_env(declared: Board<text>): Board<text> {
+    let eff = build_hermetic_baseline_env()
+    for k in board.keys(declared) {
+        board.put(eff, k, board.get(declared, k) or ``)
+    }
+    return eff
+}
+
+fn run_shell_hermetic(cmd: text, dir: text, env_map: Board<text>, hermetic: bool): record {
+    if hermetic {
+        let pairs = for k in sort(board.keys(env_map)) {
+            let v = board.get(env_map, k) or ``
+            yield `{k}={v}`
+        }
+        let body = dir.len > 0? `cd {shell_literal(dir)} && {cmd}`: cmd
+        return os.run(`env`, [`-i`, ...pairs, `sh`, `-c`, body])
+    }
+    return os.run(`sh`, [`-c`, build_shell_cmd(cmd, dir, env_map)])
+}
+
 @span(`task.variable`)
-fn eval_var_value(raw: any, vars: any): text {
+fn eval_var_value_mode(raw: any, vars: any, hermetic: bool): text {
     let binding = decode_var_binding(raw)
     if binding is DynamicShVar {
         let rendered = render_template(binding.sh_cmd, vars)
-        let res = os.run(`sh`, [`-c`, rendered])
+        let base_env = hermetic? build_hermetic_baseline_env(): board.open()
+        let res = run_shell_hermetic(rendered, ``, base_env, hermetic)
         return text.trim(res.stdout)
     }
     if binding is RefVar {
@@ -24,17 +60,25 @@ fn eval_var_value(raw: any, vars: any): text {
     return ``
 }
 
-fn merge_vars(base: any, extra: any): Board<text> {
+fn eval_var_value(raw: any, vars: any): text {
+    return eval_var_value_mode(raw, vars, true)
+}
+
+fn merge_vars_mode(base: any, extra: any, hermetic: bool): Board<text> {
     let merged: Board<text> = board.open()
     for k in any_keys(base) {
         board.put(merged, k, str_or(any_get(base, k), ``))
     }
     if is_rec(extra) {
         for k in any_keys(extra) {
-            board.put(merged, k, eval_var_value(extra[k], base))
+            board.put(merged, k, eval_var_value_mode(extra[k], base, hermetic))
         }
     }
     return merged
+}
+
+fn merge_vars(base: any, extra: any): Board<text> {
+    return merge_vars_mode(base, extra, true)
 }
 
 fn overlay_vars(base: any, overrides: any): Board<text> {
@@ -51,8 +95,8 @@ fn overlay_vars(base: any, overrides: any): Board<text> {
 }
 
 fn resolve_task_vars(doc: Taskfile, task: TaskSpec, cli_vars: any): Board<text> {
-    let with_doc = overlay_vars(merge_vars(cli_vars, doc.vars), cli_vars)
-    let with_task = merge_vars(with_doc, task.vars)
+    let with_doc = overlay_vars(merge_vars_mode(cli_vars, doc.vars, doc.hermetic), cli_vars)
+    let with_task = merge_vars_mode(with_doc, task.vars, task.hermetic)
     return overlay_vars(with_task, cli_vars)
 }
 
@@ -81,25 +125,25 @@ fn load_dotenv_list(files: text[], vars: any, dir: text, env_map: Board<text>) {
 }
 
 fn build_task_env(doc: Taskfile, task: TaskSpec, vars: any, dir: text): Board<text> {
-    let env_map: Board<text> = board.open()
-    load_dotenv_list(doc.dotenv, vars, dir, env_map)
-    load_dotenv_list(task.dotenv, vars, dir, env_map)
+    let declared: Board<text> = board.open()
+    load_dotenv_list(doc.dotenv, vars, dir, declared)
+    load_dotenv_list(task.dotenv, vars, dir, declared)
     for k in any_keys(doc.env) {
-        board.put(env_map, k, eval_var_value(doc.env[k], vars))
+        board.put(declared, k, eval_var_value_mode(doc.env[k], vars, doc.hermetic))
     }
     for k in any_keys(task.env) {
-        board.put(env_map, k, eval_var_value(task.env[k], vars))
+        board.put(declared, k, eval_var_value_mode(task.env[k], vars, task.hermetic))
     }
-    return env_map
+    return task.hermetic? build_effective_hermetic_env(declared): declared
 }
 
-fn check_status_cmds(status_cmds: text[], vars: any, parent: record): bool {
+fn check_status_cmds(status_cmds: text[], vars: any, dir: text, env_map: Board<text>, hermetic: bool, parent: record): bool {
     if status_cmds.len == 0 {
         return false
     }
     for s in status_cmds {
         let step = begin_step(parent, `status`)
-        let res = os.run(`sh`, [`-c`, render_template(s, vars)])
+        let res = run_shell_hermetic(render_template(s, vars), dir, env_map, hermetic)
         end_step(step, res.exit == 0? `PASS`: `FALSE`, res.exit)
         if res.exit != 0 {
             return false
@@ -108,11 +152,10 @@ fn check_status_cmds(status_cmds: text[], vars: any, parent: record): bool {
     return true
 }
 
-fn check_preconditions(preconds: Precondition[], vars: any, dir: text, env_map: Board<text>, parent: record): text {
+fn check_preconditions(preconds: Precondition[], vars: any, dir: text, env_map: Board<text>, hermetic: bool, parent: record): text {
     for p in preconds {
         let step = begin_step(parent, `precondition`)
-        let cmd = build_shell_cmd(render_template(p.sh, vars), dir, env_map)
-        let res = os.run(`sh`, [`-c`, cmd])
+        let res = run_shell_hermetic(render_template(p.sh, vars), dir, env_map, hermetic)
         end_step(step, res.exit == 0? `PASS`: `FALSE`, res.exit)
         if res.exit != 0 {
             return render_template(p.msg, vars)
@@ -160,13 +203,13 @@ fn resolve_task_name(tasks: record, requested: text): text? {
     return null
 }
 
-fn guard_passes(guard: text, vars: any, dir: text, env_map: Board<text>, parent: record): bool {
+fn guard_passes(guard: text, vars: any, dir: text, env_map: Board<text>, hermetic: bool, parent: record): bool {
     if guard.len == 0 {
         return true
     }
     let cmd = render_template(guard, vars)
     let step = begin_step(parent, `condition`)
-    let result = os.run(`sh`, [`-c`, build_shell_cmd(cmd, dir, env_map)])
+    let result = run_shell_hermetic(cmd, dir, env_map, hermetic)
     end_step(step, result.exit == 0? `PASS`: `FALSE`, result.exit)
     return result.exit == 0
 }
@@ -193,7 +236,7 @@ fn exec_single_cmd(task_name: text, cmd_str: text, env_map: Board<text>, ctx: re
     if !ctx.silent {
         print(`  $ {cmd_str}`)
     }
-    let result = os.run(`sh`, [`-c`, build_shell_cmd(cmd_str, ctx.dir, env_map)])
+    let result = run_shell_hermetic(cmd_str, ctx.dir, env_map, ctx.hermetic)
     let out_s = str_or(result.stdout, ``)
     let err_s = str_or(result.stderr, ``)
     let mode: OutputMode = ctx.interactive? `interleaved`: opts.output_mode
@@ -206,7 +249,7 @@ fn exec_single_cmd(task_name: text, cmd_str: text, env_map: Board<text>, ctx: re
 fn run_one_defer(rt: record, df: DeferCmd, vars: any, env_map: Board<text>, ctx: record, step: record): int {
     if df.defer_task.len > 0 {
         let sub_name = render_template(df.defer_task, vars)
-        let sub_vars = merge_vars(vars, df.defer_vars)
+        let sub_vars = merge_vars_mode(vars, df.defer_vars, ctx.hermetic)
         if rt.opts.dry {
             print(`  [dry defer task] {sub_name}`)
             return 0
@@ -223,7 +266,7 @@ fn run_one_defer(rt: record, df: DeferCmd, vars: any, env_map: Board<text>, ctx:
     if !ctx.silent && !df.silent {
         print(`  [defer] {cmd}`)
     }
-    let res = os.run(`sh`, [`-c`, build_shell_cmd(cmd, ctx.dir, env_map)])
+    let res = run_shell_hermetic(cmd, ctx.dir, env_map, ctx.hermetic)
     emit_cmd_output(ctx.task_name, str_or(res.stdout, ``), str_or(res.stderr, ``), `interleaved`)
     return res.exit
 }
@@ -260,11 +303,13 @@ fn build_parallel_wave_cmd(names: text[], opts: CliOptions, parent: record): tex
     let yes_flag = opts.yes? ` -y`: ``
     let timeout_prefix = opts.time_limit > 0? `timeout -k 5 {opts.time_limit} `: ``
     let max_jobs = opts.concurrency > 0? opts.concurrency: default_concurrency()
+    let parent_pid = os.pid()
     let lines = for d in names {
-        yield `while [ "$(jobs -rp | wc -l)" -ge "$MAX_JOBS" ]; do wait -n || abort_wave; done\nsetsid {timeout_prefix}{shell_literal(opts.self_bin)} {child_trace(parent)}-t {shell_literal(opts.taskfile)}{force_flag}{silent_flag}{yes_flag} {shell_literal(d)} & PIDS="$PIDS $!"`
+        let qd = shell_literal(d)
+        yield `while true; do ACTIVE=($(jobs -rp)); [ "\$\{#ACTIVE[@]}" -lt "$MAX_JOBS" ] && break; wait -n || abort_wave; done\nsetsid {timeout_prefix}{shell_literal(opts.self_bin)} {child_trace(parent)}-t {shell_literal(opts.taskfile)}{force_flag}{silent_flag}{yes_flag} {qd} > >(while IFS= read -r _ln; do printf '[%s] %s\\n' {qd} "$_ln" >&3; done) 2>&1 & PIDS="$PIDS $!"`
     }
     let body = text.join(lines, `\n`)
-    return `MAX_JOBS="{max_jobs}"; PIDS=""; FAIL=0\nabort_wave() \{ FAIL=1; for k in $PIDS; do kill -TERM -- -"$k" "$k" 2>/dev/null || true; done; for k in $PIDS; do kill -KILL -- -"$k" "$k" 2>/dev/null || true; done; wait 2>/dev/null || true; exit 1; }\n{body}\nwhile [ "$(jobs -rp | wc -l)" -gt 0 ]; do wait -n || abort_wave; done\nexit $FAIL`
+    return `exec 3>/proc/{parent_pid}/fd/1 2>/dev/null || exec 3>&1\nMAX_JOBS="{max_jobs}"; PIDS=""; FAIL=0\nabort_wave() \{ FAIL=1; for k in $PIDS; do kill -TERM -- -"$k" "$k" 2>/dev/null || true; done; for k in $PIDS; do kill -KILL -- -"$k" "$k" 2>/dev/null || true; done; wait 2>/dev/null || true; exit 1; }\n{body}\nwhile true; do ACTIVE=($(jobs -rp)); [ "\$\{#ACTIVE[@]}" -eq 0 ] && break; wait -n || abort_wave; done\nwait\nexit $FAIL`
 }
 
 fn run_parallel_wave(names: text[], opts: CliOptions, parent: record): record {
@@ -421,7 +466,7 @@ fn run_for_loop_rec(rt: record, loop_step: CmdForLoop, items: text[], idx: int, 
 }
 
 fn run_shell_step(rt: record, sc: ShellCmd, vars: any, env_map: Board<text>, ctx: record): record {
-    if !platform_matches(sc.platforms, rt.state.host) || !guard_passes(sc.guard, vars, ctx.dir, env_map, rt.parent) {
+    if !platform_matches(sc.platforms, rt.state.host) || !guard_passes(sc.guard, vars, ctx.dir, env_map, ctx.hermetic, rt.parent) {
         return { exit: 0, out: ``, stdout: ``, stderr: ``, result: `SKIP` }
     }
     let scope = command_scope(rt.parent, env_map)
@@ -432,11 +477,11 @@ fn run_shell_step(rt: record, sc: ShellCmd, vars: any, env_map: Board<text>, ctx
 }
 
 fn run_task_call_step(rt: record, tc: TaskCallCmd, vars: any, env_map: Board<text>, ctx: record): record {
-    if !platform_matches(tc.platforms, rt.state.host) || !guard_passes(tc.guard, vars, ctx.dir, env_map, rt.parent) {
+    if !platform_matches(tc.platforms, rt.state.host) || !guard_passes(tc.guard, vars, ctx.dir, env_map, ctx.hermetic, rt.parent) {
         return { exit: 0, out: ``, stdout: ``, stderr: ``, result: `SKIP` }
     }
     let sub_name = render_template(tc.call_task, vars)
-    let sub_vars = merge_vars(vars, tc.call_vars)
+    let sub_vars = merge_vars_mode(vars, tc.call_vars, ctx.hermetic)
     let sr = execute_task(rt.doc, sub_name, sub_vars, rt.opts, rt.state, rt.parent)
     print(`  [{sr.status}] {sr.name} ({sr.ms} ms)`)
     let eff_exit = tc.ignore_error? 0: sr.exit
@@ -452,7 +497,7 @@ fn run_one_cmd_step(rt: record, task: TaskSpec, step: CmdStep, vars: any, env_ma
         return run_task_call_step(rt, tc, vars, env_map, ctx)
     }
     if step is CmdStep.ForLoop(lp) {
-        if !platform_matches(lp.platforms, rt.state.host) || !guard_passes(lp.guard, vars, ctx.dir, env_map, rt.parent) {
+        if !platform_matches(lp.platforms, rt.state.host) || !guard_passes(lp.guard, vars, ctx.dir, env_map, ctx.hermetic, rt.parent) {
             return { exit: 0, out: ``, stdout: ``, stderr: ``, result: `SKIP` }
         }
         let items = expand_for_spec(lp.loop_for, task, vars, ctx.dir)
@@ -573,13 +618,13 @@ fn run_task_guarded(rt: record, resolved: text, task: TaskSpec, vars: any, info:
     let silent = rt.opts.silent || task.silent
     let dir = task.dir.len > 0? render_template(task.dir, vars): rt.opts.dir
     let env_map = build_task_env(rt.doc, task, vars, dir)
-    if !guard_passes(task.guard, vars, dir, env_map, rt.parent) {
+    if !guard_passes(task.guard, vars, dir, env_map, task.hermetic, rt.parent) {
         return make_outcome(resolved, `SKIPPED`, 0, div(time.monotonic_ns() - info.t0, 1000000), ``, empty_logs(), empty_task_meta(`unknown`, `condition_false`))
     }
     if !confirm_task_prompt(task, vars, rt.opts) {
         return make_outcome(resolved, `FAIL`, 1, div(time.monotonic_ns() - info.t0, 1000000), msg_prompt_declined(resolved), empty_logs(), empty_task_meta(`failed`, `prompt_declined`))
     }
-    let pre_err = check_preconditions(task.preconditions, vars, dir, env_map, rt.parent)
+    let pre_err = check_preconditions(task.preconditions, vars, dir, env_map, task.hermetic, rt.parent)
     if pre_err.len > 0 {
         return make_outcome(resolved, `FAIL`, 1, div(time.monotonic_ns() - info.t0, 1000000), pre_err, empty_logs(), empty_task_meta(`failed`, `precondition_failed`))
     }
@@ -588,12 +633,12 @@ fn run_task_guarded(rt: record, resolved: text, task: TaskSpec, vars: any, info:
     if dep_r.exit != 0 {
         return make_outcome(resolved, `FAIL`, dep_r.exit, div(time.monotonic_ns() - info.t0, 1000000), dep_r.out, empty_logs(), empty_task_meta(`failed`, `dep_failed`))
     }
-    let ctx = { method: task.method, silent: silent, dir: dir, t0: info.t0, dedup_key: info.dedup_key }
+    let ctx = { method: task.method, silent: silent, hermetic: task.hermetic, dir: dir, t0: info.t0, dedup_key: info.dedup_key }
     return run_task_body(rt, resolved, task, vars, env_map, ctx)
 }
 
 fn finish_task_execution(rt: record, resolved: text, task: TaskSpec, vars: any, env_map: Board<text>, ctx: record): TaskOutcome {
-    let cmd_ctx = { task_name: resolved, dir: ctx.dir, silent: ctx.silent, interactive: task.interactive }
+    let cmd_ctx = { task_name: resolved, dir: ctx.dir, silent: ctx.silent, hermetic: task.hermetic, interactive: task.interactive }
     let init_acc = { exit: 0, out: ``, stdout: ``, stderr: ``, defers: task.defers, ctx: cmd_ctx }
     let cmd_r = run_task_cmds_rec(rt, task, 0, init_acc, vars, env_map)
     if rt.opts.output_mode == `group` && !task.interactive {
@@ -612,32 +657,36 @@ fn finish_task_execution(rt: record, resolved: text, task: TaskSpec, vars: any, 
         let clean_meta = build_task_meta(`failed`, ctx.previous, ctx.verifier_digest, ctx.env_digest, ctx.toolchain_digest, ctx.cache_reason, ctx.inventory)
         return make_outcome(resolved, `FAIL`, cleanup, dt, msg_cleanup_failed(), logs, clean_meta)
     }
-    let p_state = {
-        name: resolved,
-        method: ctx.method,
-        dir: ctx.dir,
-        before: ctx.sum,
-        elapsed_ns: time.monotonic_ns() - ctx.t0,
-        verifier_digest: ctx.verifier_digest,
-        env_digest: ctx.env_digest,
-        toolchain_digest: ctx.toolchain_digest,
-        inventory: ctx.inventory,
+    if task.hermetic {
+        let p_state = {
+            name: resolved,
+            method: ctx.method,
+            dir: ctx.dir,
+            before: ctx.sum,
+            elapsed_ns: time.monotonic_ns() - ctx.t0,
+            verifier_digest: ctx.verifier_digest,
+            env_digest: ctx.env_digest,
+            toolchain_digest: ctx.toolchain_digest,
+            inventory: ctx.inventory,
+        }
+        persist_task_result(rt.doc, rt.opts, task, vars, env_map, p_state)
+        mark_run_policy_done(resolved, ctx.dedup_key, rt.state)
     }
-    persist_task_result(rt.doc, rt.opts, task, vars, env_map, p_state)
-    mark_run_policy_done(resolved, ctx.dedup_key, rt.state)
-    let final_sum = with_products(ctx.sum, task, vars, ctx.dir)
-    let pass_meta = build_task_meta(rt.opts.dry? `unknown`: `tested`, final_sum, ctx.verifier_digest, ctx.env_digest, ctx.toolchain_digest, ctx.cache_reason, ctx.inventory)
+    let final_sum = task.hermetic? with_products(ctx.sum, task, vars, ctx.dir): ``
+    let ev: EvidenceLevel = rt.opts.dry || !task.hermetic? `unknown`: `tested`
+    let pass_meta = build_task_meta(ev, final_sum, ctx.verifier_digest, ctx.env_digest, ctx.toolchain_digest, ctx.cache_reason, ctx.inventory)
     return make_outcome(resolved, `PASS`, 0, dt, ``, logs, pass_meta)
 }
 
 fn run_task_body(rt: record, resolved: text, task: TaskSpec, vars: any, env_map: Board<text>, ctx: record): TaskOutcome {
     let tf_path = task.source_file.len > 0? task.source_file: rt.opts.taskfile
-    let inventory = collect_closure_inventory(task.sources, vars, ctx.dir)
     let dotenv_digest = compute_dotenv_digest(rt.doc, task, vars, ctx.dir)
     let verifier_digest = compute_verifier_digest(tf_path, task, vars, ctx.dir)
     let env_digest = compute_env_digest(env_map, dotenv_digest)
-    let toolchain_digest = compute_toolchain_digest()
-    let sum = task_checksum_with_digests(task, vars, ctx.method, ctx.dir, verifier_digest, env_digest, toolchain_digest)
+    let toolchain_digest: text = rt.state.toolchain_digest
+    let snap = ctx.method == `checksum`? compute_sources_snapshot(task.sources, vars, ctx.dir): { ok: false, checksum: ``, inventory: collect_closure_inventory(task.sources, vars, ctx.dir) }
+    let inventory: text[] = snap.inventory
+    let sum = ctx.method == `checksum`? task_checksum_with_sources(ctx.method, ctx.dir, verifier_digest, env_digest, toolchain_digest, snap.checksum): task_checksum_with_digests(task, vars, ctx.method, ctx.dir, verifier_digest, env_digest, toolchain_digest)
     let previous = with_products(sum, task, vars, ctx.dir)
     let expected_meta = build_task_meta(`tested`, previous, verifier_digest, env_digest, toolchain_digest, ``, inventory)
     let cache_res = evaluate_task_cache({
@@ -645,6 +694,7 @@ fn run_task_body(rt: record, resolved: text, task: TaskSpec, vars: any, env_map:
             task: task,
             method: ctx.method,
             vars: vars,
+            env_map: env_map,
             dir: ctx.dir,
             sum: previous,
             meta: expected_meta,

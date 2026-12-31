@@ -1,5 +1,6 @@
 // Source hashing, checksum, timestamp, typed EvidenceReceipt, and SQLite hypergraph caching for prpl-task.
 use `std/board`
+use `std/bytes`
 use `std/crypto`
 use `std/fs`
 use `std/json`
@@ -50,30 +51,31 @@ fn collect_closure_inventory(sources: text[], vars: any, dir: text): text[] {
     if sources.len == 0 {
         return []
     }
+    let expanded = expand_path_patterns(sources, vars, dir)
     let seen: Board<text> = board.open()
-    for s in sources {
-        let path = resolve_source_path(render_template(s, vars), dir)
+    for path in expanded.files {
         add_path_inventory(path, seen)
     }
     return sort(board.keys(seen))
 }
 
 fn sources_exist(sources: text[], vars: any, dir: text): bool {
-    for s in sources {
-        let path = resolve_source_path(render_template(s, vars), dir)
-        if !fs.is_file(path) && !fs.is_dir(path) {
-            return false
-        }
+    if sources.len == 0 {
+        return true
     }
-    return true
+    let expanded = expand_path_patterns(sources, vars, dir)
+    return expanded.all_matched && expanded.files.len > 0
 }
 
 fn compute_sources_checksum(sources: text[], vars: any, dir: text): text {
-    if sources.len == 0 || !sources_exist(sources, vars, dir) {
+    if sources.len == 0 {
         return ``
     }
-    let hashes = for s in sources {
-        let path = resolve_source_path(render_template(s, vars), dir)
+    let expanded = expand_path_patterns(sources, vars, dir)
+    if !expanded.all_matched || expanded.files.len == 0 {
+        return ``
+    }
+    let hashes = for path in expanded.files {
         yield hash_source_path(path)
     }
     for item in hashes {
@@ -82,6 +84,32 @@ fn compute_sources_checksum(sources: text[], vars: any, dir: text): text {
         }
     }
     return crypto.sha256(json.format(hashes))
+}
+
+fn compute_sources_snapshot(sources: text[], vars: any, dir: text): record {
+    if sources.len == 0 {
+        return { ok: false, checksum: ``, inventory: [] }
+    }
+    let expanded = expand_path_patterns(sources, vars, dir)
+    if !expanded.all_matched || expanded.files.len == 0 {
+        return { ok: false, checksum: ``, inventory: [] }
+    }
+    let seen: Board<text> = board.open()
+    let hashes = for path in expanded.files {
+        let h = hash_source_path(path)
+        if fs.is_file(path) {
+            board.put(seen, h, `1`)
+        } else {
+            add_path_inventory(path, seen)
+        }
+        yield h
+    }
+    for item in hashes {
+        if text.ends_with(item, `:absent`) || text.ends_with(item, `:missing`) {
+            return { ok: false, checksum: ``, inventory: sort(board.keys(seen)) }
+        }
+    }
+    return { ok: true, checksum: crypto.sha256(json.format(hashes)), inventory: sort(board.keys(seen)) }
 }
 
 fn collect_dotenv_paths(doc: Taskfile, task: TaskSpec, vars: any, dir: text): text[] {
@@ -122,14 +150,15 @@ fn resolve_prpl_bin(): text {
 }
 
 fn hypergraph_sources_digest(sources: text[], vars: any, dir: text): text {
-    if sources.len == 0 || !sources_exist(sources, vars, dir) {
+    if sources.len == 0 {
+        return ``
+    }
+    let expanded = expand_path_patterns(sources, vars, dir)
+    if !expanded.all_matched || expanded.files.len == 0 {
         return ``
     }
     let prpl_bin = resolve_prpl_bin()
-    let paths = for s in sources {
-        yield resolve_source_path(render_template(s, vars), dir)
-    }
-    let res = os.run(prpl_bin, [`graph`, `closure`, ...paths])
+    let res = os.run(prpl_bin, [`graph`, `closure`, ...expanded.files])
     return res.exit == 0? text.trim(res.stdout): ``
 }
 
@@ -149,7 +178,8 @@ fn serialized_vars(vars: any): text {
 
 fn is_generated_path(candidate: text, generates: text[], vars: any, dir: text): bool {
     for g in generates {
-        if resolve_source_path(render_template(g, vars), dir) == candidate {
+        let resolved = resolve_source_path(render_template(g, vars), dir)
+        if resolved == candidate || (has_glob_meta(resolved) && glob_match_path(resolved, candidate)) {
             return true
         }
     }
@@ -294,10 +324,34 @@ fn compute_env_digest(env_map: Board<text>, dotenv_digest: text): text {
 
 fn compute_toolchain_digest(): text {
     let bin = resolve_prpl_bin()
-    if fs.is_file(bin) {
-        return fs.sha256(bin) or crypto.sha256(task_version())
+    if !fs.is_file(bin) {
+        return crypto.sha256(task_version())
     }
-    return crypto.sha256(task_version())
+    let key = `{bin}:{fs.file_size(bin)}:{fs.modified_seconds(bin)}`
+    let cache_path = `.task/toolchain.cache`
+    if fs.is_file(cache_path) {
+        let raw = read(cache_path) as text or ``
+        let parts = text.split(text.trim(raw), `\n`)
+        if parts.len == 2 && parts[0] == key && parts[1].len == 64 {
+            return parts[1]
+        }
+    }
+    let digest = fs.sha256(bin) or crypto.sha256(task_version())
+    if digest.len == 64 {
+        let _ = fs.mkdir_all(`.task`)
+        let _ = write(cache_path, `{key}\n{digest}\n`)
+    }
+    return digest
+}
+
+fn task_checksum_with_sources(method: CacheMethod, dir: text, verifier_digest: text, env_digest: text, toolchain_digest: text, sources_sum: text): text {
+    if verifier_digest.len == 0 || sources_sum.len == 0 {
+        return ``
+    }
+    if method != `hypergraph` && method != `checksum` {
+        return ``
+    }
+    return crypto.sha256(json.format([verifier_digest, sources_sum, dir, env_digest, toolchain_digest]))
 }
 
 fn task_checksum_with_digests(task: TaskSpec, vars: any, method: CacheMethod, dir: text, verifier_digest: text, env_digest: text, toolchain_digest: text): text {
@@ -306,19 +360,13 @@ fn task_checksum_with_digests(task: TaskSpec, vars: any, method: CacheMethod, di
     }
     if method == `hypergraph` {
         let closure = hypergraph_sources_digest(task.sources, vars, dir)
-        if closure.len == 0 {
-            return ``
-        }
-        return crypto.sha256(json.format([verifier_digest, closure, dir, env_digest, toolchain_digest]))
+        return task_checksum_with_sources(method, dir, verifier_digest, env_digest, toolchain_digest, closure)
     }
     if method != `checksum` {
         return ``
     }
     let sources = compute_sources_checksum(task.sources, vars, dir)
-    if sources.len == 0 {
-        return ``
-    }
-    return crypto.sha256(json.format([verifier_digest, sources, dir, env_digest, toolchain_digest]))
+    return task_checksum_with_sources(method, dir, verifier_digest, env_digest, toolchain_digest, sources)
 }
 
 fn task_checksum(doc: Taskfile, task: TaskSpec, vars: any, path: text, method: CacheMethod, dir: text, env_map: Board<text>): text {
@@ -338,13 +386,11 @@ fn with_products(sum: text, task: TaskSpec, vars: any, dir: text): text {
 }
 
 fn generates_exist(task: TaskSpec, vars: any, dir: text): bool {
-    for g in task.generates {
-        let path = resolve_source_path(render_template(g, vars), dir)
-        if !fs.is_file(path) && !fs.is_dir(path) {
-            return false
-        }
+    if task.generates.len == 0 {
+        return true
     }
-    return true
+    let expanded = expand_path_patterns(task.generates, vars, dir)
+    return expanded.all_matched && expanded.files.len > 0
 }
 
 fn checksum_file_name(task_name: text): text {
@@ -352,12 +398,12 @@ fn checksum_file_name(task_name: text): text {
 }
 
 fn write_atomic_file(dir_path: text, filename: text, content: text) {
-    let _ = os.run(`mkdir`, [`-p`, dir_path])
+    let _ = fs.mkdir_all(dir_path)
     let dst = fs.safe_path(dir_path, filename) or return
     let nonce = `{time.utc_now_ns()}.{time.monotonic_ns()}`
     let tmp = fs.safe_path(dir_path, `.{filename}.{nonce}.tmp`) or return
     let _ = write(tmp, content)
-    let _ = os.run(`mv`, [`-f`, tmp, dst])
+    let _ = fs.rename(tmp, dst)
 }
 
 @span(`task.checksum`)
@@ -380,7 +426,55 @@ fn save_checksum(task_name: text, sum: text) {
     write_atomic_file(`.task/checksum`, checksum_file_name(task_name), sum)
 }
 
+fn first_rec_str(r: record, keys: text[]): text {
+    for k in keys {
+        let v = text.trim(str_or(rec_get(r, k), ``))
+        if v.len > 0 {
+            return v
+        }
+    }
+    return ``
+}
+
+fn compute_receipt_v2_local(r: record): text {
+    let kind = first_rec_str(r, [`kind`, `task`, `purpose`])
+    let ev = text.lower(first_rec_str(r, [`evidence`]))
+    let input_d = first_rec_str(r, [`input_digest`, `closure_digest`, `input_closure_sha256`, `inputs`])
+    if kind.len == 0 || ev.len == 0 || input_d.len == 0 {
+        return ``
+    }
+    let tc = first_rec_str(r, [`toolchain_digest`])
+    let comp = first_rec_str(r, [`compiler_digest`, `compiler_sha256`, `toolchain_digest`])
+    let parts = [
+        kind,
+        ev,
+        input_d,
+        first_rec_str(r, [`verifier_digest`, `archive`]),
+        first_rec_str(r, [`policy_digest`, `method`]),
+        comp.len > 0? comp: tc,
+        first_rec_str(r, [`target_triple`, `target`]),
+        tc,
+        first_rec_str(r, [`env_digest`]),
+    ]
+    let z = bytes.from_char_code(0)
+    let z7 = `{z}{z}{z}{z}{z}{z}{z}`
+    for p in parts {
+        if text.byte_len(p) >= 128 {
+            return ``
+        }
+    }
+    let chunks = for p in parts {
+        let blen = text.byte_len(p)
+        yield `{bytes.from_char_code(blen)}{z7}{p}`
+    }
+    return crypto.sha256(`receipt:v2:` + text.join(chunks, ``))
+}
+
 fn receipt_canonical_digest(r: record): text {
+    let local = compute_receipt_v2_local(r)
+    if local.len == 64 {
+        return local
+    }
     let prpl_bin = resolve_prpl_bin()
     let payload = json.format(r)
     let res = os.run(prpl_bin, [`graph`, `receipt`, `compute-key`, payload])
@@ -402,7 +496,7 @@ fn verify_receipt_authority(path: text, expected_digest: text): bool {
     return res.exit == 0
 }
 
-fn receipt_matches_meta(r: record, path: text, task_name: text, meta: TaskMeta): bool {
+fn verify_receipt_integrity(r: record, path: text, task_name: text): bool {
     let ev = str_or(rec_get(r, `evidence`), ``)
     if ev != `tested` && ev != `proved` {
         return false
@@ -410,6 +504,21 @@ fn receipt_matches_meta(r: record, path: text, task_name: text, meta: TaskMeta):
     if str_or(rec_get(r, `task`), ``) != task_name {
         return false
     }
+    if str_or(rec_get(r, `closure_digest`), ``).len == 0 {
+        return false
+    }
+    let digest = str_or(rec_get(r, `receipt_digest`), ``)
+    if digest.len != 64 {
+        return false
+    }
+    let local = compute_receipt_v2_local(r)
+    if local.len == 64 {
+        return crypto.constant_time_eq(local, digest)
+    }
+    return verify_receipt_authority(path, digest)
+}
+
+fn receipt_matches_digests(r: record, meta: TaskMeta): bool {
     if str_or(rec_get(r, `closure_digest`), ``) != meta.closure_digest {
         return false
     }
@@ -419,11 +528,7 @@ fn receipt_matches_meta(r: record, path: text, task_name: text, meta: TaskMeta):
     if str_or(rec_get(r, `env_digest`), ``) != meta.env_digest {
         return false
     }
-    if str_or(rec_get(r, `toolchain_digest`), ``) != meta.toolchain_digest {
-        return false
-    }
-    let digest = str_or(rec_get(r, `receipt_digest`), ``)
-    return verify_receipt_authority(path, digest)
+    return str_or(rec_get(r, `toolchain_digest`), ``) == meta.toolchain_digest
 }
 
 fn verify_stored_receipt(task_name: text, meta: TaskMeta): text {
@@ -436,7 +541,10 @@ fn verify_stored_receipt(task_name: text, meta: TaskMeta): text {
     if !is_rec(r) {
         return `tampered`
     }
-    return receipt_matches_meta(r, p, task_name, meta)? `valid`: `tampered`
+    if !verify_receipt_integrity(r, p, task_name) {
+        return `tampered`
+    }
+    return receipt_matches_digests(r, meta)? `valid`: `stale`
 }
 
 fn save_task_receipt(state: record, final_sum: text) {
@@ -473,16 +581,18 @@ fn save_task_receipt(state: record, final_sum: text) {
     write_atomic_file(`.task/receipts`, `{checksum_file_name(state.name)}.json`, json.format(full))
 }
 
-fn max_file_time(paths: text[], vars: any): int {
-    let times = for p in paths {
-        yield fs.modified_seconds(render_template(p, vars))
+fn max_file_time(paths: text[], vars: any, dir: text): int {
+    let expanded = expand_path_patterns(paths, vars, dir)
+    let times = for p in expanded.files {
+        yield fs.modified_seconds(p)
     }
     return times.len > 0? max(times): 0
 }
 
-fn min_file_time(paths: text[], vars: any): int {
-    let times = for p in paths {
-        yield fs.modified_seconds(render_template(p, vars))
+fn min_file_time(paths: text[], vars: any, dir: text): int {
+    let expanded = expand_path_patterns(paths, vars, dir)
+    let times = for p in expanded.files {
+        yield fs.modified_seconds(p)
     }
     return times.len > 0? min(times): -1
 }
@@ -509,6 +619,16 @@ fn save_hypergraph_result(task_name: text, sum: text, elapsed_ns: int) {
     }
 }
 
+fn receipt_failure_reason(receipt_status: text): text {
+    if receipt_status == `absent` {
+        return `receipt_absent`
+    }
+    if receipt_status == `stale` {
+        return `sources_changed`
+    }
+    return `receipt_tampered`
+}
+
 fn evaluate_sources_cache(ctx: record): record {
     let task: TaskSpec = ctx.task
     if task.sources.len == 0 || ctx.method == `none` {
@@ -518,8 +638,8 @@ fn evaluate_sources_cache(ctx: record): record {
         return { up_to_date: false, reason: `missing_sources` }
     }
     if ctx.method == `timestamp` {
-        let src_m = max_file_time(task.sources, ctx.vars)
-        let gen_m = min_file_time(task.generates, ctx.vars)
+        let src_m = max_file_time(task.sources, ctx.vars, ctx.dir)
+        let gen_m = min_file_time(task.generates, ctx.vars, ctx.dir)
         let ok = gen_m >= src_m && gen_m > 0
         return { up_to_date: ok, reason: ok? `timestamp_hit`: `timestamp_miss` }
     }
@@ -528,7 +648,7 @@ fn evaluate_sources_cache(ctx: record): record {
     }
     let receipt_status = verify_stored_receipt(ctx.name, ctx.meta)
     if receipt_status != `valid` {
-        return { up_to_date: false, reason: receipt_status == `absent`? `receipt_absent`: `receipt_tampered` }
+        return { up_to_date: false, reason: receipt_failure_reason(receipt_status) }
     }
     if ctx.method == `hypergraph` {
         let ok = check_hypergraph_up_to_date(ctx.name, ctx.sum)
@@ -540,6 +660,9 @@ fn evaluate_sources_cache(ctx: record): record {
 
 fn evaluate_task_cache(ctx: record, parent: record): record {
     let task: TaskSpec = ctx.task
+    if !task.hermetic {
+        return { up_to_date: false, reason: `uncacheable_non_hermetic` }
+    }
     if ctx.no_cache {
         return { up_to_date: false, reason: `no_cache` }
     }
@@ -550,14 +673,14 @@ fn evaluate_task_cache(ctx: record, parent: record): record {
         return { up_to_date: false, reason: `missing_generates` }
     }
     if task.status.len > 0 {
-        let ok = check_status_cmds(task.status, ctx.vars, parent)
+        let ok = check_status_cmds(task.status, ctx.vars, ctx.dir, ctx.env_map, task.hermetic, parent)
         return { up_to_date: ok, reason: ok? `status_hit`: `status_miss` }
     }
     return evaluate_sources_cache(ctx)
 }
 
 fn persist_task_result(doc: Taskfile, opts: CliOptions, task: TaskSpec, vars: any, env_map: Board<text>, state: record) {
-    if opts.dry || state.before.len == 0 {
+    if opts.dry || !task.hermetic || state.before.len == 0 {
         return
     }
     let dotenv_digest = compute_dotenv_digest(doc, task, vars, state.dir)

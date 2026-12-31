@@ -4,13 +4,17 @@
 use crate::commands_core::{
     find_flag_value, find_positional, print_diags, resolve_effective_level,
 };
+use crate::source_directory::Directory;
 use prpl_backend_smt::{ProofStatus, ProveOutcome, prove_program};
 use prpl_diag::cli_message;
 use prpl_test::{
-    TestRunConfig, check_doc_drift, generate_docs_from_source, run_kb_doc, run_mutation_suite,
-    run_type_fuzzer, write_doc_bundle,
+    FuzzCrash, TestRunConfig, check_doc_drift, generate_docs_from_source, run_kb_doc,
+    run_mutation_suite, run_type_fuzzer, write_doc_bundle,
 };
-use std::path::Path;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+const DEFAULT_FUZZ_ITERATIONS: usize = 50;
 
 pub(crate) fn cmd_test(args: &[String]) -> u8 {
     let Some(file) = find_positional(args) else {
@@ -19,27 +23,107 @@ pub(crate) fn cmd_test(args: &[String]) -> u8 {
     };
     let path = Path::new(file);
     if args.iter().any(|a| a == "--fuzz") {
-        let level = resolve_effective_level(args, path.parent().unwrap_or_else(|| Path::new(".")));
-        return match crate::package_check::check_package(path, level, true)
-            .and_then(crate::package_check::CheckedPackage::into_valid)
-        {
-            Ok((src, _)) => run_fuzz_cmd(file, &src),
-            Err(diags) => {
-                print_diags(&diags, false);
-                3
-            }
-        };
+        return run_fuzz_target(path, args);
     }
     crate::test_runner::run(path, args)
 }
 
-fn run_fuzz_cmd(file: &str, src: &str) -> u8 {
-    let crashes = run_type_fuzzer(file, src, 1, 50);
+fn discover_fuzz_files(path: &Path) -> Result<Vec<PathBuf>, u8> {
+    if !path.is_dir() {
+        return Ok(vec![path.to_path_buf()]);
+    }
+    let dir = match Directory::read(path) {
+        Ok(dir) => dir,
+        Err(diags) => {
+            print_diags(&diags, false);
+            return Err(3);
+        }
+    };
+    let files = dir.fuzz_targets();
+    if files.is_empty() {
+        print_diags(
+            &[prpl_diag::testing::no_sources(&path.display().to_string())],
+            false,
+        );
+        return Err(3);
+    }
+    Ok(files)
+}
+
+fn run_fuzz_target(path: &Path, args: &[String]) -> u8 {
+    let seed = find_flag_value(args, "--seed")
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(1);
+    let json_mode = args.iter().any(|a| a == "--json");
+    let files = match discover_fuzz_files(path) {
+        Ok(files) => files,
+        Err(code) => return code,
+    };
+    let mut all_crashes: Vec<(String, FuzzCrash)> = Vec::new();
+    let mut tested_files: Vec<String> = Vec::new();
+    for file_path in &files {
+        let dir = file_path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        let level = resolve_effective_level(args, dir);
+        let (src, _) = match crate::package_check::check_package(file_path, level, true)
+            .and_then(crate::package_check::CheckedPackage::into_valid)
+        {
+            Ok(valid) => valid,
+            Err(diags) => {
+                print_diags(&diags, json_mode);
+                return 3;
+            }
+        };
+        let label = file_path.display().to_string();
+        for crash in run_type_fuzzer(&label, &src, seed, DEFAULT_FUZZ_ITERATIONS) {
+            all_crashes.push((label.clone(), crash));
+        }
+        tested_files.push(label);
+    }
+    report_fuzz_results(path, seed, &tested_files, &all_crashes, json_mode)
+}
+
+fn report_fuzz_results(
+    target: &Path,
+    seed: u64,
+    files: &[String],
+    crashes: &[(String, FuzzCrash)],
+    json_mode: bool,
+) -> u8 {
+    if json_mode {
+        let crash_json: Vec<_> = crashes
+            .iter()
+            .map(|(file, c)| {
+                serde_json::json!({
+                    "file": file,
+                    "function": c.function,
+                    "iteration": c.iteration,
+                    "fault_code": c.fault_code,
+                    "repro_call": c.repro_call,
+                    "message": c.message,
+                })
+            })
+            .collect();
+        println!(
+            "{}",
+            serde_json::json!({
+                "evidence": if crashes.is_empty() { "TESTED" } else { "FAILED" },
+                "seed": seed,
+                "iterations": DEFAULT_FUZZ_ITERATIONS,
+                "crashes": crash_json,
+                "faults": crashes.len(),
+                "files": files,
+            })
+        );
+        return if crashes.is_empty() { 0 } else { 2 };
+    }
     if crashes.is_empty() {
-        println!("fuzz {file}: 0 crashes.");
+        println!("fuzz {}: 0 crashes.", target.display());
         return 0;
     }
-    for c in &crashes {
+    for (_, c) in crashes {
         eprintln!(
             cli_message!(fuzz_crash),
             c.function, c.fault_code, c.repro_call, c.message
@@ -54,31 +138,61 @@ pub(crate) fn cmd_prove(args: &[String]) -> u8 {
         return 3;
     };
     let path = Path::new(file);
-    let work_dir = path
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let level = crate::commands_core::resolve_effective_level(args, work_dir).max(2);
-    let (src, prog) = match crate::commands_core::checked_build_program(path, level) {
-        Ok(ok) => ok,
-        Err(diags) => {
-            print_diags(&diags, false);
-            return 3;
-        }
-    };
-    let checked = prpl_check::check_program_with_soundness(&prog, file);
-    if checked
-        .diags
-        .iter()
-        .any(|d| d.severity == prpl_diag::Severity::Error)
-    {
-        print_diags(&checked.diags, false);
-        return 3;
-    }
     let json_mode = args.iter().any(|arg| arg == "--json");
     let allow_bounded = args.iter().any(|arg| arg == "--accept-bounded");
-    let outcomes = prove_program(&prog);
-    report_prove_outcomes(&outcomes, file, &src, json_mode, allow_bounded)
+    let files = match discover_prove_files(path) {
+        Ok(files) => files,
+        Err(code) => return code,
+    };
+    let mut outcomes = Vec::new();
+    let mut seen = BTreeSet::new();
+    let mut last_src = String::new();
+    let mut last_file = file.to_owned();
+    for entry in &files {
+        let entry_str = entry.display().to_string();
+        let work_dir = entry
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        let level = crate::commands_core::resolve_effective_level(args, work_dir).max(2);
+        let (src, prog) = match crate::commands_core::checked_build_program(entry, level) {
+            Ok(ok) => ok,
+            Err(diags) => {
+                print_diags(&diags, false);
+                return 3;
+            }
+        };
+        let checked = prpl_check::check_program_with_soundness(&prog, &entry_str);
+        if checked
+            .diags
+            .iter()
+            .any(|d| d.severity == prpl_diag::Severity::Error)
+        {
+            print_diags(&checked.diags, false);
+            return 3;
+        }
+        for outcome in prove_program(&prog) {
+            if seen.insert((outcome.name.clone(), outcome.line)) {
+                outcomes.push(outcome);
+            }
+        }
+        last_src = src;
+        last_file = entry_str;
+    }
+    report_prove_outcomes(&outcomes, &last_file, &last_src, json_mode, allow_bounded)
+}
+
+fn discover_prove_files(path: &Path) -> Result<Vec<PathBuf>, u8> {
+    if !path.is_dir() {
+        return Ok(vec![path.to_path_buf()]);
+    }
+    match Directory::read(path) {
+        Ok(dir) => Ok(dir.checks()),
+        Err(diags) => {
+            print_diags(&diags, false);
+            Err(3)
+        }
+    }
 }
 
 fn report_prove_outcomes(
@@ -230,6 +344,57 @@ fn print_unproved(result: &ProveOutcome, file: &str, source: &str) {
     }
 }
 
+fn resolve_mutation_test_target(path: &Path, dir: &Path) -> Result<(PathBuf, Option<String>), u8> {
+    if path.is_dir() {
+        let directory = Directory::read(path).map_err(|diags| {
+            print_diags(&diags, false);
+            3
+        })?;
+        let mut tests = directory.tests();
+        if tests.is_empty() {
+            tests = directory.checks();
+        }
+        let Some(first) = tests.into_iter().next() else {
+            print_diags(
+                &[prpl_diag::testing::no_sources(&path.display().to_string())],
+                false,
+            );
+            return Err(3);
+        };
+        return Ok((first, None));
+    }
+    let parsed_has_tests = std::fs::read_to_string(path).ok().is_some_and(|src| {
+        prpl_syntax::parse(&src, &path.display().to_string())
+            .program
+            .items
+            .iter()
+            .any(|item| matches!(item, prpl_syntax::ast::Item::TestDecl(_)))
+    });
+    if parsed_has_tests {
+        return Ok((path.to_path_buf(), None));
+    }
+    let target_name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .map(str::to_owned);
+    if let Ok(directory) = Directory::read(dir) {
+        let tests = directory.tests();
+        let preferred = path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .map(|stem| dir.join(format!("{stem}_test.prpl")));
+        if let Some(candidate) = preferred
+            && tests.iter().any(|t| t == &candidate)
+        {
+            return Ok((candidate, target_name));
+        }
+        if let Some(first_test) = tests.into_iter().next() {
+            return Ok((first_test, target_name));
+        }
+    }
+    Ok((path.to_path_buf(), None))
+}
+
 pub(crate) fn cmd_mutate(args: &[String]) -> u8 {
     let requested = find_flag_value(args, "--min")
         .and_then(|v| v.parse::<f64>().ok())
@@ -243,12 +408,19 @@ pub(crate) fn cmd_mutate(args: &[String]) -> u8 {
         return 3;
     };
     let path = Path::new(file);
-    let dir = path
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
+    let dir = if path.is_dir() {
+        path
+    } else {
+        path.parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."))
+    };
+    let (test_target, filter_file) = match resolve_mutation_test_target(path, dir) {
+        Ok(pair) => pair,
+        Err(code) => return code,
+    };
     let level = crate::commands_core::resolve_effective_level(args, dir);
-    let package = match crate::package_check::check_package(path, level, false) {
+    let package = match crate::package_check::check_package(&test_target, level, false) {
         Ok(package) => package,
         Err(diags) => {
             print_diags(&diags, false);
@@ -266,10 +438,15 @@ pub(crate) fn cmd_mutate(args: &[String]) -> u8 {
     };
     let cfg = TestRunConfig {
         base_dir: dir.to_path_buf(),
-        source_file: Some(path.to_path_buf()),
+        source_file: Some(test_target.clone()),
         ..TestRunConfig::default()
     };
-    let rep = run_mutation_suite(file, &src, &cfg);
+    let test_label = test_target.display().to_string();
+    let mut rep = run_mutation_suite(&test_label, &src, &cfg);
+    if let Some(target_name) = filter_file {
+        rep.mutants.retain(|m| m.file == target_name);
+        rep.excluded.retain(|ex| ex.file == target_name);
+    }
     report_mutations(&rep, min_score)
 }
 

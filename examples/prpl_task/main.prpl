@@ -14,11 +14,13 @@ fn new_run_state(): record {
         ran_changed: ran_changed,
         ui_board: ui_board,
         host: detect_host_platform(),
+        toolchain_digest: compute_toolchain_digest(),
         started_ns: time.monotonic_ns(),
     }
 }
 
 fn check_targets_status(doc: Taskfile, targets: text[], cli_vars: Board<text>, opts: CliOptions, root: record): bool {
+    let toolchain_digest = compute_toolchain_digest()
     for t in targets {
         let resolved = resolve_task_name(doc.tasks, t)
         if resolved == null {
@@ -29,9 +31,11 @@ fn check_targets_status(doc: Taskfile, targets: text[], cli_vars: Board<text>, o
         let dir = task.dir.len > 0? render_template(task.dir, vars): opts.dir
         let env_map = build_task_env(doc, task, vars, dir)
         let tf_path = task.source_file.len > 0? task.source_file: opts.taskfile
-        let sum = with_products(task_checksum(doc, task, vars, tf_path, task.method, dir, env_map), task, vars, dir)
-        let meta = build_task_meta(`tested`, sum, compute_verifier_digest(tf_path, task, vars, dir), compute_env_digest(env_map, compute_dotenv_digest(doc, task, vars, dir)), compute_toolchain_digest(), ``, collect_closure_inventory(task.sources, vars, dir))
-        let res = evaluate_task_cache({ name: resolved, task: task, method: task.method, vars: vars, dir: dir, sum: sum, meta: meta, force: opts.force, no_cache: opts.no_cache }, root)
+        let v_dig = compute_verifier_digest(tf_path, task, vars, dir)
+        let e_dig = compute_env_digest(env_map, compute_dotenv_digest(doc, task, vars, dir))
+        let sum = with_products(task_checksum_with_digests(task, vars, task.method, dir, v_dig, e_dig, toolchain_digest), task, vars, dir)
+        let meta = build_task_meta(`tested`, sum, v_dig, e_dig, toolchain_digest, ``, collect_closure_inventory(task.sources, vars, dir))
+        let res = evaluate_task_cache({ name: resolved, task: task, method: task.method, vars: vars, env_map: env_map, dir: dir, sum: sum, meta: meta, force: opts.force, no_cache: opts.no_cache }, root)
         if !res.up_to_date {
             print(msg_status_not_up_to_date(resolved))
             return false
@@ -48,10 +52,12 @@ fn run_targets_seq(doc: Taskfile, targets: text[], cli_vars: Board<text>, opts: 
             if res.out.len > 0 {
                 print(res.out)
             }
+            flush_ui_dashboard(state, opts, root.id, root.folder)
             finish_report_status(report_path, root, res.exit, res.status == `CANCELLED`? `CANCELLED`: `FAIL`)
             exit msg_task_failed(res.name)
         }
     }
+    flush_ui_dashboard(state, opts, root.id, root.folder)
 }
 
 fn run_targets_once(doc: Taskfile, targets: text[], cli_vars: Board<text>, opts: CliOptions, state: record, report_path: text, root: record) {

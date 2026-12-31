@@ -1,0 +1,272 @@
+// Go Task v3 template engine: vars, default/upper/lower/trim/replace, pipes, and if eq/ne blocks.
+use `std/text`
+
+fn find_substr_from(s: text, needle: text, start: int): int {
+    if needle.len == 0 || start < 0 || start + needle.len > s.len {
+        return -1
+    }
+    let tail = text.slice(s, start, s.len)
+    if !text.contains(tail, needle) {
+        return -1
+    }
+    let parts = text.split(tail, needle)
+    return start + parts[0].len
+}
+
+fn strip_tmpl_trim_markers(raw: text): text {
+    let s1 = text.trim(raw)
+    let s2 = text.starts_with(s1, `- `) || s1 == `-`? text.trim(text.slice(s1, 1, s1.len)): s1
+    return text.ends_with(s2, ` -`)? text.trim(text.slice(s2, 0, s2.len - 1)): s2
+}
+
+fn skip_ws(s: text, idx: int): int {
+    if idx >= s.len {
+        return idx
+    }
+    let ch = text.slice(s, idx, idx + 1)
+    if ch == ` ` || ch == `\t` {
+        return skip_ws(s, idx + 1)
+    }
+    return idx
+}
+
+fn scan_quoted_end(s: text, idx: int, quote: text): int {
+    if idx >= s.len {
+        return idx
+    }
+    if text.slice(s, idx, idx + 1) == quote {
+        return idx + 1
+    }
+    return scan_quoted_end(s, idx + 1, quote)
+}
+
+fn scan_word_end(s: text, idx: int): int {
+    if idx >= s.len {
+        return idx
+    }
+    let ch = text.slice(s, idx, idx + 1)
+    if ch == ` ` || ch == `\t` {
+        return idx
+    }
+    return scan_word_end(s, idx + 1)
+}
+
+fn tokenize_tmpl_rec(expr: text, idx: int, acc: text[]): text[] {
+    let start = skip_ws(expr, idx)
+    if start >= expr.len {
+        return acc
+    }
+    let ch = text.slice(expr, start, start + 1)
+    let end_i = ch == `"` || ch == `'`? scan_quoted_end(expr, start + 1, ch): scan_word_end(expr, start)
+    let tok = text.slice(expr, start, end_i)
+    return tokenize_tmpl_rec(expr, end_i, [...acc, tok])
+}
+
+fn tokenize_tmpl_expr(expr: text): text[] {
+    return tokenize_tmpl_rec(expr, 0, [])
+}
+
+fn eval_tmpl_atom(tok: text, vars: any): text {
+    if tok.len >= 2 && ((text.starts_with(tok, `"`) && text.ends_with(tok, `"`)) || (text.starts_with(tok, `'`) && text.ends_with(tok, `'`))) {
+        return text.slice(tok, 1, tok.len - 1)
+    }
+    if text.starts_with(tok, `.`) && tok.len > 1 {
+        let key = text.slice(tok, 1, tok.len)
+        return str_or(any_get(vars, key), ``)
+    }
+    return tok
+}
+
+fn apply_tmpl_default(args: text[]): text {
+    if args.len >= 2 {
+        return args[1].len > 0? args[1]: args[0]
+    }
+    return args.len == 1? args[0]: ``
+}
+
+fn apply_tmpl_replace(args: text[]): text {
+    if args.len >= 3 {
+        return text.replace(args[2], args[0], args[1])
+    }
+    return args.len > 0? args[args.len - 1]: ``
+}
+
+fn apply_tmpl_fn(fn_name: text, args: text[], has_pipe: bool, pipe_val: text): text {
+    let eff_args = has_pipe?[...args, pipe_val]: args
+    if fn_name == `upper` {
+        return eff_args.len > 0? text.upper(eff_args[0]): ``
+    }
+    if fn_name == `lower` {
+        return eff_args.len > 0? text.lower(eff_args[0]): ``
+    }
+    if fn_name == `trim` {
+        return eff_args.len > 0? text.trim(eff_args[0]): ``
+    }
+    if fn_name == `default` {
+        return apply_tmpl_default(eff_args)
+    }
+    if fn_name == `replace` {
+        return apply_tmpl_replace(eff_args)
+    }
+    return eff_args.len > 0? eff_args[0]: ``
+}
+
+fn is_tmpl_fn(name: text): bool {
+    return name == `default` || name == `upper` || name == `lower` || name == `trim` || name == `replace`
+}
+
+fn eval_tmpl_stage(stage: text, vars: any, has_pipe: bool, pipe_val: text): text {
+    let toks = tokenize_tmpl_expr(text.trim(stage))
+    if toks.len == 0 {
+        return pipe_val
+    }
+    let head = toks[0]
+    if is_tmpl_fn(head) {
+        let rest = for i in 1..toks.len {
+            yield eval_tmpl_atom(toks[i], vars)
+        }
+        return apply_tmpl_fn(head, rest, has_pipe, pipe_val)
+    }
+    return eval_tmpl_atom(head, vars)
+}
+
+fn split_pipes_rec(expr: text, idx: int, start: int, in_q: text, acc: text[]): text[] {
+    if idx >= expr.len {
+        return [...acc, text.slice(expr, start, expr.len)]
+    }
+    let ch = text.slice(expr, idx, idx + 1)
+    if in_q.len > 0 {
+        let next_q = ch == in_q? ``: in_q
+        return split_pipes_rec(expr, idx + 1, start, next_q, acc)
+    }
+    if ch == `"` || ch == `'` {
+        return split_pipes_rec(expr, idx + 1, start, ch, acc)
+    }
+    if ch == `|` {
+        let part = text.slice(expr, start, idx)
+        return split_pipes_rec(expr, idx + 1, idx + 1, ``, [...acc, part])
+    }
+    return split_pipes_rec(expr, idx + 1, start, ``, acc)
+}
+
+fn eval_stages_rec(stages: text[], idx: int, vars: any, has_pipe: bool, acc: text): text {
+    if idx >= stages.len {
+        return acc
+    }
+    let next_val = eval_tmpl_stage(stages[idx], vars, has_pipe, acc)
+    return eval_stages_rec(stages, idx + 1, vars, true, next_val)
+}
+
+fn eval_tmpl_expr(raw_inner: text, raw_tag: text, vars: any): text {
+    let expr = strip_tmpl_trim_markers(raw_inner)
+    if expr.len == 0 {
+        return raw_tag
+    }
+    let stages = split_pipes_rec(expr, 0, 0, ``, [])
+    if stages.len == 1 {
+        let toks = tokenize_tmpl_expr(stages[0])
+        if toks.len == 1 && text.starts_with(toks[0], `.`) && toks[0].len > 1 {
+            let key = text.slice(toks[0], 1, toks[0].len)
+            let val = any_get(vars, key)
+            return val != null? str_or(val, ``): raw_tag
+        }
+    }
+    return eval_stages_rec(stages, 0, vars, false, ``)
+}
+
+fn eval_tmpl_condition(cond_expr: text, vars: any): bool {
+    let toks = tokenize_tmpl_expr(text.trim(cond_expr))
+    if toks.len == 0 {
+        return false
+    }
+    if toks[0] == `eq` && toks.len >= 3 {
+        return eval_tmpl_atom(toks[1], vars) == eval_tmpl_atom(toks[2], vars)
+    }
+    if toks[0] == `ne` && toks.len >= 3 {
+        return eval_tmpl_atom(toks[1], vars) != eval_tmpl_atom(toks[2], vars)
+    }
+    return eval_tmpl_atom(toks[0], vars).len > 0
+}
+
+fn find_if_parts_rec(s: text, pos: int, depth: int, else_open: int, else_close: int): record {
+    let open = find_substr_from(s, `\{\{`, pos)
+    if open < 0 {
+        return { found: false, else_open: -1, else_close: -1, end_open: -1, end_close: -1 }
+    }
+    let close = find_substr_from(s, `}}`, open + 2)
+    if close < 0 {
+        return { found: false, else_open: -1, else_close: -1, end_open: -1, end_close: -1 }
+    }
+    let inner = strip_tmpl_trim_markers(text.slice(s, open + 2, close))
+    if text.starts_with(inner, `if `) {
+        return find_if_parts_rec(s, close + 2, depth + 1, else_open, else_close)
+    }
+    if inner == `else` && depth == 0 && else_open < 0 {
+        return find_if_parts_rec(s, close + 2, depth, open, close + 2)
+    }
+    if inner == `end` {
+        if depth == 0 {
+            return { found: true, else_open: else_open, else_close: else_close, end_open: open, end_close: close + 2 }
+        }
+        return find_if_parts_rec(s, close + 2, depth - 1, else_open, else_close)
+    }
+    return find_if_parts_rec(s, close + 2, depth, else_open, else_close)
+}
+
+fn expand_ifs_rec(input: text, pos: int, vars: any, acc: text[]): text {
+    if pos >= input.len {
+        return text.join(acc, ``)
+    }
+    let open = find_substr_from(input, `\{\{`, pos)
+    if open < 0 {
+        return text.join([...acc, text.slice(input, pos, input.len)], ``)
+    }
+    let close = find_substr_from(input, `}}`, open + 2)
+    if close < 0 {
+        return text.join([...acc, text.slice(input, pos, input.len)], ``)
+    }
+    let inner = strip_tmpl_trim_markers(text.slice(input, open + 2, close))
+    if text.starts_with(inner, `if `) {
+        let parts = find_if_parts_rec(input, close + 2, 0, -1, -1)
+        if parts.found {
+            let cond_ok = eval_tmpl_condition(text.slice(inner, 3, inner.len), vars)
+            let then_end = parts.else_open >= 0? parts.else_open: parts.end_open
+            let branch = cond_ok? text.slice(input, close + 2, then_end): parts.else_open >= 0? text.slice(input, parts.else_close, parts.end_open): ``
+            let expanded = expand_ifs_rec(branch, 0, vars, [])
+            let chunk = `{text.slice(input, pos, open)}{expanded}`
+            return expand_ifs_rec(input, parts.end_close, vars, [...acc, chunk])
+        }
+    }
+    let passthrough = text.slice(input, pos, close + 2)
+    return expand_ifs_rec(input, close + 2, vars, [...acc, passthrough])
+}
+
+fn render_tags_rec(input: text, pos: int, vars: any, acc: text[]): text {
+    if pos >= input.len {
+        return text.join(acc, ``)
+    }
+    let open = find_substr_from(input, `\{\{`, pos)
+    if open < 0 {
+        return text.join([...acc, text.slice(input, pos, input.len)], ``)
+    }
+    let close = find_substr_from(input, `}}`, open + 2)
+    if close < 0 {
+        return text.join([...acc, text.slice(input, pos, input.len)], ``)
+    }
+    let raw_tag = text.slice(input, open, close + 2)
+    let inner = text.slice(input, open + 2, close)
+    let rendered = eval_tmpl_expr(inner, raw_tag, vars)
+    let chunk = `{text.slice(input, pos, open)}{rendered}`
+    return render_tags_rec(input, close + 2, vars, [...acc, chunk])
+}
+
+fn render_template(input: text, vars: any): text {
+    if !text.contains(input, `\{\{`) {
+        return input
+    }
+    let after_if = expand_ifs_rec(input, 0, vars, [])
+    if !text.contains(after_if, `\{\{`) {
+        return after_if
+    }
+    return render_tags_rec(after_if, 0, vars, [])
+}

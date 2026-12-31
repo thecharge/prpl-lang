@@ -666,6 +666,38 @@ def check_outputs(outputs: list[tuple[Path, str]]) -> int:
     return 0
 
 
+def assert_manifest_updates_off_binary_tag(root_dir: Path, tag: str) -> None:
+    """Ensure post-tag package-manager manifest updates never re-point an existing binary tag."""
+    import subprocess
+
+    tag_probe = subprocess.run(
+        ["git", "rev-parse", "-q", "--verify", f"refs/tags/{tag}^{{commit}}"],
+        cwd=root_dir,
+        capture_output=True,
+        text=True,
+    )
+    if tag_probe.returncode != 0:
+        return
+    head_probe = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=root_dir,
+        capture_output=True,
+        text=True,
+    )
+    if head_probe.returncode == 0 and tag_probe.stdout.strip() != head_probe.stdout.strip():
+        # Post-tag manifest commits live on main AFTER the immutable binary tag.
+        # Verify the tag is an ancestor of HEAD rather than moved to HEAD.
+        anc = subprocess.run(
+            ["git", "merge-base", "--is-ancestor", f"refs/tags/{tag}^{{commit}}", "HEAD"],
+            cwd=root_dir,
+            capture_output=True,
+        )
+        if anc.returncode != 0:
+            raise ValueError(
+                f"Binary release tag {tag} is not an ancestor of HEAD; keep manifest updates off the binary tag"
+            )
+
+
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Render or check PRPL cross-release manifests.")
     parser.add_argument("--tag", help="Release tag (defaults to v<VERSION> from repo root)")

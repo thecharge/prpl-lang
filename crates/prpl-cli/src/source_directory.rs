@@ -73,6 +73,20 @@ impl Directory {
             .cloned()
             .collect()
     }
+
+    pub fn fuzz_targets(&self) -> Vec<PathBuf> {
+        let non_tests: Vec<PathBuf> = self
+            .sources
+            .iter()
+            .filter(|path| !test_file(path))
+            .cloned()
+            .collect();
+        if non_tests.is_empty() {
+            self.sources.clone()
+        } else {
+            non_tests
+        }
+    }
 }
 
 fn test_file(path: &Path) -> bool {

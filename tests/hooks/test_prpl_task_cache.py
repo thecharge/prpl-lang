@@ -20,7 +20,8 @@ import release_receipts
 
 
 def resolve_bins() -> tuple[Path, Path]:
-    task_bin = ROOT / "target/bin/prpl-task"
+    env_task = os.environ.get("PRPL_TASK_BIN", "").strip()
+    task_bin = Path(env_task) if env_task else ROOT / "target/bin/prpl-task"
     for cand in (ROOT / "target/debug/prpl", ROOT / "target/release/prpl"):
         if cand.is_file():
             return task_bin, cand
@@ -30,6 +31,10 @@ def resolve_bins() -> tuple[Path, Path]:
 class PrplTaskCacheAndSealTests(unittest.TestCase):
     runner: Path
     cli: Path
+
+    @classmethod
+    def setUpClass(cls):
+        cls.runner, cls.cli = resolve_bins()
 
     def setUp(self):
         self.work = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -223,6 +228,199 @@ class PrplTaskCacheAndSealTests(unittest.TestCase):
         with patch.object(release_pipeline, "run") as mock_run:
             release_pipeline.push_release_refs("v0.9.9", direct=False)
             mock_run.assert_called_once_with(["git", "push", "--atomic", "origin", "main", "v0.9.9"])
+
+    def _read_task_span(self, report_path: Path, task_name: str) -> dict:
+        for line in report_path.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            if row.get("name") == f"task.{task_name}":
+                return row
+        self.fail(f"task.{task_name} span not found in {report_path}")
+
+    def test_hermetic_blocks_ambient_env_and_invalidates_declared_env_and_dotenv(self):
+        (self.work / "src.txt").write_text("stable\n", encoding="utf-8")
+        dotenv_path = self.work / ".env.test"
+        for method in ("checksum", "hypergraph"):
+            dotenv_path.write_text("FROM_DOTENV=dot1\n", encoding="utf-8")
+            out_file = self.work / f"herm_{method}.txt"
+            log_file = self.work / f"herm_{method}.log"
+            (self.work / "Taskfile.yml").write_text(
+                "version: '3'\n"
+                "vars:\n"
+                "  DECL: d1\n"
+                "tasks:\n"
+                f"  herm_{method}:\n"
+                f"    method: {method}\n"
+                "    sources: [src.txt]\n"
+                f"    generates: [{out_file.name}]\n"
+                f"    dotenv: [{dotenv_path.name}]\n"
+                "    env:\n"
+                "      DECLARED: '{{.DECL}}'\n"
+                "    cmds:\n"
+                f"      - 'printf \"%s|%s|%s\\n\" \"${{AUDIT_SWITCH:-UNSET}}\" \"$DECLARED\" \"$FROM_DOTENV\" > {out_file.name}'\n"
+                f"      - 'echo run >> {log_file.name}'\n",
+                encoding="utf-8",
+            )
+            r1 = self.run_task(f"herm_{method}", env_extra={"AUDIT_SWITCH": "A"})
+            self.assertEqual(r1.returncode, 0, r1.stderr + r1.stdout)
+            self.assertEqual(out_file.read_text(encoding="utf-8").strip(), "UNSET|d1|dot1")
+
+            # Ambient AUDIT_SWITCH=B must not leak or invalidate cache.
+            r2 = self.run_task(f"herm_{method}", env_extra={"AUDIT_SWITCH": "B"})
+            self.assertEqual(r2.returncode, 0, r2.stderr + r2.stdout)
+            self.assertIn(f"[UP-TO-DATE] herm_{method}", r2.stdout)
+            self.assertEqual(len(log_file.read_text(encoding="utf-8").splitlines()), 1)
+
+            # Changing declared env: must invalidate cache.
+            r3 = self.run_task(f"herm_{method}", "DECL=d2", env_extra={"AUDIT_SWITCH": "B"})
+            self.assertEqual(r3.returncode, 0, r3.stderr + r3.stdout)
+            self.assertNotIn(f"[UP-TO-DATE] herm_{method}", r3.stdout)
+            self.assertEqual(out_file.read_text(encoding="utf-8").strip(), "UNSET|d2|dot1")
+            self.assertEqual(len(log_file.read_text(encoding="utf-8").splitlines()), 2)
+
+            # Changing dotenv: file must invalidate cache.
+            dotenv_path.write_text("FROM_DOTENV=dot2\n", encoding="utf-8")
+            r4 = self.run_task(f"herm_{method}", "DECL=d2", env_extra={"AUDIT_SWITCH": "B"})
+            self.assertEqual(r4.returncode, 0, r4.stderr + r4.stdout)
+            self.assertNotIn(f"[UP-TO-DATE] herm_{method}", r4.stdout)
+            self.assertEqual(out_file.read_text(encoding="utf-8").strip(), "UNSET|d2|dot2")
+            self.assertEqual(len(log_file.read_text(encoding="utf-8").splitlines()), 3)
+
+    def test_non_hermetic_always_reexecutes_and_emits_unknown_evidence(self):
+        (self.work / "src.txt").write_text("stable\n", encoding="utf-8")
+        out_file = self.work / "nonherm.txt"
+        log_file = self.work / "nonherm.log"
+        report_file = self.work / "nonherm.jsonl"
+        (self.work / "Taskfile.yml").write_text(
+            "version: '3'\n"
+            "tasks:\n"
+            "  nonherm:\n"
+            "    hermetic: false\n"
+            "    method: checksum\n"
+            "    sources: [src.txt]\n"
+            f"    generates: [{out_file.name}]\n"
+            "    cmds:\n"
+            f"      - 'printf \"%s\\n\" \"${{AUDIT_SWITCH:-UNSET}}\" > {out_file.name}'\n"
+            f"      - 'echo run >> {log_file.name}'\n",
+            encoding="utf-8",
+        )
+        r1 = self.run_task("--report", str(report_file), "nonherm", env_extra={"AUDIT_SWITCH": "A"})
+        self.assertEqual(r1.returncode, 0, r1.stderr + r1.stdout)
+        self.assertEqual(out_file.read_text(encoding="utf-8").strip(), "A")
+        span = self._read_task_span(report_file, "nonherm")
+        self.assertEqual(span["attributes"]["evidence"], "unknown")
+        self.assertEqual(span["attributes"]["cache_reason"], "uncacheable_non_hermetic")
+
+        # Must not write cache or receipt files, and must always re-execute.
+        self.assertFalse((self.work / ".task/receipts").exists())
+        self.assertFalse((self.work / ".task/checksum").exists())
+        r2 = self.run_task("nonherm", env_extra={"AUDIT_SWITCH": "A"})
+        self.assertEqual(r2.returncode, 0, r2.stderr + r2.stdout)
+        self.assertNotIn("[UP-TO-DATE] nonherm", r2.stdout)
+        self.assertEqual(len(log_file.read_text(encoding="utf-8").splitlines()), 2)
+
+    def test_glob_sources_and_sources_changed_vs_receipt_tampered(self):
+        (self.work / "src").mkdir()
+        (self.work / "src/a.txt").write_text("alpha\n", encoding="utf-8")
+        (self.work / "nested/deep").mkdir(parents=True)
+        (self.work / "nested/deep/b.txt").write_text("beta\n", encoding="utf-8")
+        (self.work / "Taskfile.yml").write_text(
+            "version: '3'\n"
+            "tasks:\n"
+            "  glob_build:\n"
+            "    method: checksum\n"
+            "    sources:\n"
+            "      - 'src/*.txt'\n"
+            "      - 'nested/**/*.txt'\n"
+            "    generates:\n"
+            "      - 'out/*.txt'\n"
+            "    cmds:\n"
+            "      - 'mkdir -p out && cat src/a.txt nested/deep/b.txt > out/combined.txt'\n",
+            encoding="utf-8",
+        )
+        r1 = self.run_task("glob_build")
+        self.assertEqual(r1.returncode, 0, r1.stderr + r1.stdout)
+        r2 = self.run_task("glob_build")
+        self.assertEqual(r2.returncode, 0, r2.stderr + r2.stdout)
+        self.assertIn("[UP-TO-DATE] glob_build", r2.stdout)
+
+        # Normal source edit must report sources_changed, NOT receipt_tampered.
+        (self.work / "nested/deep/b.txt").write_text("beta_v2\n", encoding="utf-8")
+        rep_edit = self.work / "edit.jsonl"
+        r3 = self.run_task("--report", str(rep_edit), "glob_build")
+        self.assertEqual(r3.returncode, 0, r3.stderr + r3.stdout)
+        self.assertNotIn("[UP-TO-DATE] glob_build", r3.stdout)
+        span_edit = self._read_task_span(rep_edit, "glob_build")
+        self.assertEqual(span_edit["attributes"]["cache_reason"], "sources_changed")
+
+        # Corrupted receipt must report receipt_tampered.
+        receipt_files = list((self.work / ".task/receipts").glob("*.json"))
+        self.assertEqual(len(receipt_files), 1)
+        receipt_files[0].write_text('{"tampered":true}\n', encoding="utf-8")
+        rep_tamp = self.work / "tamp.jsonl"
+        r4 = self.run_task("--report", str(rep_tamp), "glob_build")
+        self.assertEqual(r4.returncode, 0, r4.stderr + r4.stdout)
+        span_tamp = self._read_task_span(rep_tamp, "glob_build")
+        self.assertEqual(span_tamp["attributes"]["cache_reason"], "receipt_tampered")
+
+    def test_standalone_ui_templates_cli_args_and_live_parallel_streaming(self):
+        ui_out = self.work / "dash.html"
+        (self.work / "Taskfile.yml").write_text(
+            "version: '3'\n"
+            "vars:\n"
+            "  EMPTY: ''\n"
+            "  WORD: 'hello'\n"
+            "  MODE: 'prod'\n"
+            "tasks:\n"
+            "  tmpl:\n"
+            "    silent: true\n"
+            "    cmds:\n"
+            "      - 'printf \"%s|%s|%s|%s\\n\" \"{{default \"fb\" .EMPTY}}\" \"{{upper .WORD}}\" \"{{if eq .MODE \"prod\"}}P{{else}}D{{end}}\" \"{{.CLI_ARGS}}\"'\n"
+            "  fast:\n"
+            "    silent: true\n"
+            "    cmds:\n"
+            "      - 'echo FAST_NOW'\n"
+            "  slow:\n"
+            "    silent: true\n"
+            "    cmds:\n"
+            "      - 'sleep 0.5 && echo SLOW_LATER'\n",
+            encoding="utf-8",
+        )
+        r_ui = self.run_task("--ui", str(ui_out), "tmpl", "--", "--flag", "val")
+        self.assertEqual(r_ui.returncode, 0, r_ui.stderr + r_ui.stdout)
+        self.assertIn("fb|HELLO|P|--flag val", r_ui.stdout)
+        html = ui_out.read_text(encoding="utf-8")
+        self.assertIn("<!doctype html>", html)
+        self.assertIn("--bg:#242424;", html)
+        self.assertIn("tmpl", html)
+
+        # Live parallel streaming: [fast] line must arrive before slow finishes.
+        import time as _time
+        t0 = _time.monotonic()
+        lines: list[str] = []
+        fast_seen_at: float | None = None
+        with subprocess.Popen(
+            [str(self.runner), "-p", "fast", "slow"],
+            cwd=self.work,
+            env=self.env,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+        ) as proc:
+            assert proc.stdout is not None
+            for line in proc.stdout:
+                lines.append(line)
+                if "[fast]" in line and "FAST_NOW" in line and fast_seen_at is None:
+                    fast_seen_at = _time.monotonic() - t0
+            rc = proc.wait(timeout=15)
+        total_dt = _time.monotonic() - t0
+        self.assertEqual(rc, 0, "".join(lines))
+        self.assertIsNotNone(fast_seen_at, "".join(lines))
+        self.assertLess(fast_seen_at, total_dt - 0.15, f"fast output was buffered ({fast_seen_at:.3f}s vs total {total_dt:.3f}s)")
+        joined = "".join(lines)
+        self.assertIn("[fast] FAST_NOW", joined)
+        self.assertIn("[slow] SLOW_LATER", joined)
 
 
 if __name__ == "__main__":

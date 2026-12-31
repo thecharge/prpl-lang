@@ -9,3 +9,6 @@ fs = "write"
 exec = true
 net = true
 env = true
+
+[compliance]
+taint = "warn"

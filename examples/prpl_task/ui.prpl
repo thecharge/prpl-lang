@@ -277,7 +277,7 @@ fn load_dtcg_doc(tokens_path: text): any {
             return parsed
         }
     }
-    return {}
+    return json.decode(default_ui_tokens_json()) or {}
 }
 
 fn load_design_tokens(tokens_path: text, theme: Theme, contrast: Contrast): DesignTokens {
@@ -448,7 +448,16 @@ fn render_ui_node(node: UiNode): text {
 fn load_ui_asset_text(assets_dir: text, filename: text): text {
     let path = `{assets_dir}/{filename}`
     if fs.is_file(path) {
-        return read(path) as text or ``
+        let content = read(path) as text or ``
+        if content.len > 0 {
+            return content
+        }
+    }
+    if filename == `shell.html` {
+        return default_ui_shell_html()
+    }
+    if filename == `dashboard.css` {
+        return default_ui_dashboard_css()
     }
     return ``
 }

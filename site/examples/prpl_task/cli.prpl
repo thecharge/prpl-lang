@@ -1,5 +1,6 @@
 // Shared value helpers, template rendering, DAG cycle validation, and CLI option parsing for prpl-task.
 use `std/board`
+use `std/fs`
 use `std/map`
 use `std/meta`
 use `std/os`
@@ -61,18 +62,33 @@ fn any_get(obj: any, k: text): any {
     return board.get(obj, k)
 }
 
-@allow_mutation(`apply template substitutions across keys`)
-fn render_template(input: text, vars: any): text {
-    if !text.contains(input, `\{\{`) {
-        return input
+fn find_double_dash(args: text[]): int {
+    for i in 0..args.len {
+        if args[i] == `--` {
+            return i
+        }
     }
-    let mut out = input
-    for k in any_keys(vars) {
-        let val = str_or(any_get(vars, k), ``)
-        out = text.replace(out, `\{\{.{k}}}`, val)
-        out = text.replace(out, `\{\{ .{k} }}`, val)
+    return -1
+}
+
+fn args_before_dash(args: text[]): text[] {
+    let idx = find_double_dash(args)
+    if idx < 0 {
+        return args
     }
-    return out
+    return for i in 0..idx {
+        yield args[i]
+    }
+}
+
+fn args_after_dash(args: text[]): text[] {
+    let idx = find_double_dash(args)
+    if idx < 0 || idx + 1 >= args.len {
+        return []
+    }
+    return for i in (idx + 1)..args.len {
+        yield args[i]
+    }
 }
 
 fn split_first_eq(entry: text): text[] {
@@ -109,7 +125,8 @@ fn check_time_limit(total_ms: int, limit_seconds: int): bool {
 }
 
 fn has_flag(args: text[], short_f: text, long_f: text): bool {
-    for a in args {
+    let head = args_before_dash(args)
+    for a in head {
         if a == short_f || a == long_f {
             return true
         }
@@ -118,9 +135,10 @@ fn has_flag(args: text[], short_f: text, long_f: text): bool {
 }
 
 fn flag_value(args: text[], short_f: text, long_f: text, fallback: text): text {
-    for i in 0..args.len {
-        if (args[i] == short_f || args[i] == long_f) && i + 1 < args.len {
-            return args[i + 1]
+    let head = args_before_dash(args)
+    for i in 0..head.len {
+        if (head[i] == short_f || head[i] == long_f) && i + 1 < head.len {
+            return head[i + 1]
         }
     }
     return fallback
@@ -143,9 +161,10 @@ fn is_value_flag(a: text): bool {
 }
 
 fn parse_cli_targets(args: text[]): text[] {
-    return for i in 0..args.len {
-        let a = args[i]
-        let prev_val = i > 0 && is_value_flag(args[i - 1])
+    let head = args_before_dash(args)
+    return for i in 0..head.len {
+        let a = head[i]
+        let prev_val = i > 0 && is_value_flag(head[i - 1])
         if !prev_val && !text.starts_with(a, `-`) && !text.contains(a, `=`) {
             yield a
         }
@@ -206,9 +225,10 @@ fn validate_task_dag(doc: Taskfile, targets: text[]): text {
 
 fn parse_cli_vars(args: text[]): Board<text> {
     let vars: Board<text> = board.open()
-    for i in 0..args.len {
-        let a = args[i]
-        let prev_val = i > 0 && is_value_flag(args[i - 1])
+    let head = args_before_dash(args)
+    for i in 0..head.len {
+        let a = head[i]
+        let prev_val = i > 0 && is_value_flag(head[i - 1])
         if !prev_val && !text.starts_with(a, `-`) && text.contains(a, `=`) {
             let kv = split_first_eq(a)
             if kv.len == 2 && kv[0].len > 0 {
@@ -216,12 +236,16 @@ fn parse_cli_vars(args: text[]): Board<text> {
             }
         }
     }
+    let extra = args_after_dash(args)
+    if extra.len > 0 {
+        board.put(vars, `CLI_ARGS`, text.join(extra, ` `))
+    }
     return vars
 }
 
 fn resolve_self_bin(): text {
-    let r = os.run(`sh`, [`-c`, `readlink -f /proc/$PPID/exe`])
-    return r.exit == 0? text.trim(r.stdout): ``
+    let link = fs.readlink(`/proc/self/exe`) or ``
+    return text.trim(link)
 }
 
 fn clamp_default_jobs(cpus: int): int {
@@ -231,14 +255,8 @@ fn clamp_default_jobs(cpus: int): int {
 }
 
 fn detect_cpu_count(): int {
-    let r = os.run(`nproc`, [])
-    if r.exit == 0 {
-        let parsed = text.trim(r.stdout) as int or 4
-        if parsed > 0 {
-            return parsed
-        }
-    }
-    return 4
+    let cpus = os.cpu_count()
+    return cpus > 0? cpus: 4
 }
 
 fn default_concurrency(): int {

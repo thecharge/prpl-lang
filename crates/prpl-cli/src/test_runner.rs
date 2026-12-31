@@ -99,10 +99,12 @@ fn report_text(file: &str, rep: &TestSuiteReport, vm: bool, cfg: &TestRunConfig)
             return 3;
         }
     }
-    if let Some(filter) = cfg.name_filter.as_deref()
-        && rep.cases.is_empty()
-    {
-        eprintln!(cli_message!(no_matching_test), filter);
+    if rep.cases.is_empty() {
+        if let Some(filter) = cfg.name_filter.as_deref() {
+            eprintln!(cli_message!(no_matching_test), filter);
+        } else {
+            eprintln!(cli_message!(no_tests), file);
+        }
         return 1;
     }
     if !vm {
@@ -116,13 +118,18 @@ fn report_text(file: &str, rep: &TestSuiteReport, vm: bool, cfg: &TestRunConfig)
 }
 
 fn report_json(rep: &TestSuiteReport, filter: Option<&str>) -> u8 {
+    let zero_tests = rep.cases.is_empty();
     let failed = !rep.drift.is_empty()
         || !rep.diagnostics.is_empty()
         || rep.failed_count() > 0
-        || (filter.is_some() && rep.cases.is_empty());
-    let evidence = if failed {
+        || zero_tests;
+    let evidence = if !rep.drift.is_empty()
+        || !rep.diagnostics.is_empty()
+        || rep.failed_count() > 0
+        || (filter.is_some() && zero_tests)
+    {
         "FAILED"
-    } else if rep.cases.is_empty() {
+    } else if zero_tests {
         "UNKNOWN"
     } else {
         "TESTED"
@@ -143,7 +150,7 @@ fn report_json(rep: &TestSuiteReport, filter: Option<&str>) -> u8 {
     if !rep.diagnostics.is_empty() {
         return 3;
     }
-    u8::from(rep.failed_count() > 0 || (filter.is_some() && rep.cases.is_empty()))
+    u8::from(failed)
 }
 
 fn config(path: &Path, args: &[String], ci: bool, update: bool) -> TestRunConfig {

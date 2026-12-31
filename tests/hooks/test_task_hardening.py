@@ -363,20 +363,42 @@ class TaskHardeningTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 release_pipeline.authorize_release_receipts([rec])
 
-        good_rec = dict(base_receipt, evidence="proved")
-        full_receipts = [
+        import hashlib
+        import release_receipts
+
+        auth_key = b"t" * 32
+        good_rec = release_receipts.sign_gate_receipt(
             dict(
                 base_receipt,
-                task=gate,
-                evidence="proved" if gate in release_pipeline.REQUIRED_PROVED_GATES else "tested",
+                evidence="proved",
+                output_sha256="e" * 64,
+                exit_code=0,
+                status="passed",
+            ),
+            auth_mode="local",
+            key=auth_key,
+        )
+        full_receipts = [
+            release_receipts.sign_gate_receipt(
+                dict(
+                    base_receipt,
+                    task=gate,
+                    verifier_digest=hashlib.sha256(f"verifier:{gate}".encode("utf-8")).hexdigest(),
+                    output_sha256=hashlib.sha256(f"output:{gate}".encode("utf-8")).hexdigest(),
+                    exit_code=0,
+                    status="passed",
+                    evidence="proved" if gate in release_pipeline.REQUIRED_PROVED_GATES else "tested",
+                ),
+                auth_mode="local",
+                key=auth_key,
             )
             for gate in sorted(release_pipeline.MANDATORY_GATES)
         ]
-        release_pipeline.authorize_release_receipts(full_receipts, cold=True)
+        release_pipeline.authorize_release_receipts(full_receipts, cold=True, auth_mode="local", auth_key=auth_key)
 
         # Single-gate receipt without the remaining mandatory gates must fail
         with self.assertRaises(SystemExit):
-            release_pipeline.authorize_release_receipts([good_rec], cold=True)
+            release_pipeline.authorize_release_receipts([good_rec], cold=True, auth_mode="local", auth_key=auth_key)
 
         # Cold mode must refuse cache reuse
         cached_receipts = [
@@ -384,7 +406,7 @@ class TaskHardeningTests(unittest.TestCase):
             for r in full_receipts
         ]
         with self.assertRaises(SystemExit):
-            release_pipeline.authorize_release_receipts(cached_receipts, cold=True)
+            release_pipeline.authorize_release_receipts(cached_receipts, cold=True, auth_mode="local", auth_key=auth_key)
 
         # CLI --dry-run and --cold --dry-run (1.8 & 13.3)
         dry = subprocess.run(
@@ -774,6 +796,57 @@ class TaskHardeningTests(unittest.TestCase):
         self.assertIn("gate_b", html)
         self.assertIn("wave", html)
         validate_trace_spans(rep_path)
+
+    def test_1_9_synthetic_identical_sha_and_unsigned_receipts_fail_closed(self):
+        import hashlib
+        import release_receipts
+
+        cand = "a" * 64
+        synthetic = [
+            {
+                "task": gate,
+                "evidence": "proved" if gate in release_pipeline.REQUIRED_PROVED_GATES else "tested",
+                "closure_digest": "b" * 64,
+                "verifier_digest": "c" * 64,
+                "env_digest": "d" * 64,
+                "toolchain_digest": "e" * 64,
+                "output_sha256": "f" * 64,
+                "compiler_sha256": cand,
+            }
+            for gate in sorted(release_pipeline.MANDATORY_GATES)
+        ]
+        errs = release_pipeline.verify_evidence_receipts(synthetic, candidate_sha256=cand)
+        self.assertTrue(any("duplicate verifier_digest" in e for e in errs), errs)
+        self.assertTrue(any("exit_code" in e for e in errs), errs)
+        self.assertTrue(any("status" in e for e in errs), errs)
+        self.assertTrue(any("cryptographic receipt authentication failed" in e for e in errs), errs)
+
+        key = b"k" * 32
+        valid = [
+            release_receipts.sign_gate_receipt(
+                {
+                    "task": gate,
+                    "evidence": "proved" if gate in release_pipeline.REQUIRED_PROVED_GATES else "tested",
+                    "closure_digest": "b" * 64,
+                    "verifier_digest": hashlib.sha256(f"v:{gate}".encode("utf-8")).hexdigest(),
+                    "env_digest": "d" * 64,
+                    "toolchain_digest": "e" * 64,
+                    "output_sha256": hashlib.sha256(f"o:{gate}".encode("utf-8")).hexdigest(),
+                    "compiler_sha256": cand,
+                    "exit_code": 0,
+                    "status": "passed",
+                },
+                auth_mode="local",
+                key=key,
+            )
+            for gate in sorted(release_pipeline.MANDATORY_GATES)
+        ]
+        self.assertEqual(
+            release_pipeline.verify_evidence_receipts(
+                valid, candidate_sha256=cand, auth_mode="local", auth_key=key
+            ),
+            [],
+        )
 
     def test_standards_ui_guardrail_rejects_raw_html_and_hex(self):
         probe = (

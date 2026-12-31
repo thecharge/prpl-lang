@@ -1,0 +1,162 @@
+// Pure PRPL glob expansion (*, ?, **) for Taskfile sources and generates.
+use `std/board`
+use `std/fs`
+use `std/text`
+
+fn has_glob_meta(pattern: text): bool {
+    return text.contains(pattern, `*`) || text.contains(pattern, `?`)
+}
+
+fn strip_leading_dot_slash(p: text): text {
+    if text.starts_with(p, `./`) {
+        return strip_leading_dot_slash(text.slice(p, 2, p.len))
+    }
+    return p
+}
+
+fn glob_match_seg_rec(pat: text, pi: int, s: text, si: int): bool {
+    if pi == pat.len {
+        return si == s.len
+    }
+    let p_ch = text.slice(pat, pi, pi + 1)
+    if p_ch == `*` {
+        if glob_match_seg_rec(pat, pi + 1, s, si) {
+            return true
+        }
+        return si < s.len && glob_match_seg_rec(pat, pi, s, si + 1)
+    }
+    if si >= s.len {
+        return false
+    }
+    let s_ch = text.slice(s, si, si + 1)
+    if p_ch == `?` || p_ch == s_ch {
+        return glob_match_seg_rec(pat, pi + 1, s, si + 1)
+    }
+    return false
+}
+
+fn glob_match_segment(pat: text, s: text): bool {
+    return glob_match_seg_rec(pat, 0, s, 0)
+}
+
+fn glob_match_segments(pat_segs: text[], pi: int, path_segs: text[], si: int): bool {
+    if pi == pat_segs.len {
+        return si == path_segs.len
+    }
+    let seg = pat_segs[pi]
+    if seg == `**` {
+        if glob_match_segments(pat_segs, pi + 1, path_segs, si) {
+            return true
+        }
+        return si < path_segs.len && glob_match_segments(pat_segs, pi, path_segs, si + 1)
+    }
+    if si >= path_segs.len {
+        return false
+    }
+    if !glob_match_segment(seg, path_segs[si]) {
+        return false
+    }
+    return glob_match_segments(pat_segs, pi + 1, path_segs, si + 1)
+}
+
+fn split_non_empty_segs(p: text): text[] {
+    let cleaned = strip_leading_dot_slash(p)
+    let raw = text.split(cleaned, `/`)
+    return for s in raw {
+        if s.len > 0 {
+            yield s
+        }
+    }
+}
+
+fn glob_match_path(pattern: text, candidate: text): bool {
+    let pat_segs = split_non_empty_segs(pattern)
+    let path_segs = split_non_empty_segs(candidate)
+    return glob_match_segments(pat_segs, 0, path_segs, 0)
+}
+
+fn collect_static_prefix_rec(segs: text[], idx: int, acc: text[]): text[] {
+    if idx >= segs.len || has_glob_meta(segs[idx]) {
+        return acc
+    }
+    return collect_static_prefix_rec(segs, idx + 1, [...acc, segs[idx]])
+}
+
+fn glob_static_base(pattern: text): text {
+    let is_abs = text.starts_with(pattern, `/`)
+    let segs = split_non_empty_segs(pattern)
+    let base_segs = collect_static_prefix_rec(segs, 0, [])
+    if base_segs.len == 0 {
+        return is_abs? `/`: `.`
+    }
+    let joined = text.join(base_segs, `/`)
+    return is_abs? `/{joined}`: joined
+}
+
+fn glob_is_single_dir(pattern: text): bool {
+    if text.contains(pattern, `**`) {
+        return false
+    }
+    let segs = split_non_empty_segs(pattern)
+    if segs.len == 0 {
+        return false
+    }
+    for i in 0..(segs.len - 1) {
+        if has_glob_meta(segs[i]) {
+            return false
+        }
+    }
+    return true
+}
+
+fn expand_single_dir_glob(base: text, pattern: text): text[] {
+    let names = fs.list_names(base, true)
+    let candidates = for name in names {
+        let full = base == `.`? name: `{base}/{name}`
+        if fs.is_file(full) && glob_match_path(pattern, full) {
+            yield full
+        }
+    }
+    return sort(candidates)
+}
+
+fn expand_glob_pattern(pattern: text): text[] {
+    let base = glob_static_base(pattern)
+    if !fs.is_dir(base) {
+        return []
+    }
+    if glob_is_single_dir(pattern) {
+        return expand_single_dir_glob(base, pattern)
+    }
+    let walked = fs.walk(base, `*`, true, true)
+    let matches = for f in walked {
+        let norm = strip_leading_dot_slash(f)
+        if glob_match_path(pattern, norm) {
+            yield norm
+        }
+    }
+    return sort(matches)
+}
+
+fn expand_patterns_rec(patterns: text[], idx: int, vars: any, dir: text, seen: Board<text>, all_ok: bool): bool {
+    if idx >= patterns.len {
+        return all_ok
+    }
+    let resolved = resolve_source_path(render_template(patterns[idx], vars), dir)
+    if has_glob_meta(resolved) {
+        let matched = expand_glob_pattern(resolved)
+        for m in matched {
+            board.put(seen, m, `1`)
+        }
+        return expand_patterns_rec(patterns, idx + 1, vars, dir, seen, all_ok && matched.len > 0)
+    }
+    let exists = fs.is_file(resolved) || fs.is_dir(resolved)
+    board.put(seen, resolved, `1`)
+    return expand_patterns_rec(patterns, idx + 1, vars, dir, seen, all_ok && exists)
+}
+
+fn expand_path_patterns(patterns: text[], vars: any, dir: text): record {
+    let seen: Board<text> = board.open()
+    let ok = expand_patterns_rec(patterns, 0, vars, dir, seen, true)
+    return { files: sort(board.keys(seen)), all_matched: ok }
+}

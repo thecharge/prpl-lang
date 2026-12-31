@@ -27,7 +27,7 @@ def check_compiler_digest(bundle, member, trusted_sha256):
     require(actual == trusted_sha256, "Packaged compiler differs from the independent release build")
 
 
-def verify(out, version, revision, compiler_sha256):
+def verify(out, version, revision, compiler_sha256, tag=None):
     base = f"prpl-v{version}"
     cli = f"{base}-linux-x86_64.tar.gz"
     wasm = f"{base}-wasm-bundle.tar.gz"
@@ -53,6 +53,21 @@ def verify(out, version, revision, compiler_sha256):
     require(definition["buildType"] == f"{REPO}/release/v1", "Unexpected build type")
     params = definition["externalParameters"]
     require(params["sourceRepo"] == REPO and params["gitCommit"] == revision, "Source revision mismatch")
+    check_tag = tag or f"v{version}"
+    tag_probe = subprocess.run(
+        ["git", "rev-parse", "-q", "--verify", f"refs/tags/{check_tag}^{{commit}}"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    if tag_probe.returncode == 0:
+        tag_commit = tag_probe.stdout.strip()
+        require(
+            params["gitCommit"] == tag_commit,
+            f"Tag {check_tag} commit {tag_commit} does not match SLSA gitCommit {params['gitCommit']}",
+        )
+    elif tag is not None:
+        raise ValueError(f"Expected release tag {check_tag} does not exist")
     subjects = statement["subject"]
     require(len(subjects) == len(archives) and {s["name"] for s in subjects} == archives, "Subject inventory mismatch")
     for subject in subjects:
@@ -120,6 +135,7 @@ if __name__ == "__main__":
     parser.add_argument("out", type=Path)
     parser.add_argument("version")
     parser.add_argument("--compiler-sha256", required=True, help="Digest from the independent local compiler build")
+    parser.add_argument("--tag", default=None, help="Optional release tag to verify against SLSA gitCommit")
     args = parser.parse_args()
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    verify(args.out, args.version, revision, args.compiler_sha256)
+    verify(args.out, args.version, revision, args.compiler_sha256, tag=args.tag)

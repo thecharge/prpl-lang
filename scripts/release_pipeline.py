@@ -24,6 +24,10 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT / "scripts") not in sys.path:
+    sys.path.insert(0, str(ROOT / "scripts"))
+import release_receipts  # noqa: E402
+
 DEFAULT_RECEIPTS_PATH = ROOT / "target" / "delivery" / "release-receipts.jsonl"
 MANDATORY_GATE_POLICY: dict[str, str] = {
     "gate-standards": "proved",
@@ -57,7 +61,9 @@ REQUIRED_DIGEST_SPECS = (
     ("verifier_digest", ("verifier_digest",)),
     ("env_digest", ("env_digest",)),
     ("toolchain_digest", ("toolchain_digest",)),
+    ("output_sha256", ("output_sha256",)),
 )
+ZERO_TEST_KEYS = ("tests_executed", "executed_tests", "test_count", "cases_executed")
 RELEASE_TARGETS: tuple[str, ...] = (
     "linux-x86_64",
     "linux-aarch64",
@@ -122,20 +128,40 @@ def _validate_digest_fields(receipt: dict, task: str, candidate_sha256: str | No
     return errors
 
 
+def _validate_zero_tests(receipt: dict, task: str) -> list[str]:
+    errors: list[str] = []
+    for key in ZERO_TEST_KEYS:
+        if key not in receipt or receipt[key] is None:
+            continue
+        val = receipt[key]
+        if isinstance(val, bool) or not isinstance(val, int) or val <= 0:
+            errors.append(f"{task}: zero tests executed ({key}={val!r})")
+    if isinstance(receipt.get("cases"), list) and len(receipt["cases"]) == 0:
+        errors.append(f"{task}: zero tests executed (cases=[])")
+    return errors
+
+
 def _validate_execution_status(receipt: dict, task: str, cold: bool) -> list[str]:
     errors: list[str] = []
-    if "exit_code" in receipt and receipt["exit_code"] is not None:
+    if "exit_code" not in receipt or receipt["exit_code"] is None:
+        errors.append(f"{task}: missing required receipt field 'exit_code'")
+    else:
         code = receipt["exit_code"]
         if isinstance(code, bool) or not isinstance(code, int) or code != 0:
             errors.append(f"{task}: non-zero or invalid exit_code ({code!r})")
+    has_status = False
     for key in ("status", "task_status"):
         if key not in receipt or receipt[key] is None:
             continue
+        has_status = True
         val = str(receipt[key]).strip().lower()
         if val not in PASSING_STATUSES:
             errors.append(f"{task}: non-passing {key} '{val}'")
         elif cold and val == "up-to-date":
             errors.append(f"{task}: cold mode forbids cache reuse ({key}={val})")
+    if not has_status:
+        errors.append(f"{task}: missing required receipt field 'status'")
+    errors.extend(_validate_zero_tests(receipt, task))
     return errors
 
 
@@ -261,6 +287,10 @@ def validate_single_receipt(
     required_proved: frozenset[str] = REQUIRED_PROVED_GATES,
     cold: bool = False,
     candidate_sha256: str | None = None,
+    require_auth: bool = True,
+    auth_mode: str | None = None,
+    auth_key: bytes | None = None,
+    pinned_pubkey_pem: bytes | None = None,
 ) -> list[str]:
     if not isinstance(receipt, dict):
         return ["malformed receipt record: expected JSON object"]
@@ -274,6 +304,15 @@ def validate_single_receipt(
     errors.extend(_validate_evidence_level(receipt, task, required_proved))
     if "receipt_digest" in receipt and not verify_canonical_receipt(receipt):
         errors.append(f"{task}: receipt_digest failed canonical EvidenceReceipt verification")
+    if require_auth:
+        ok, reason = release_receipts.verify_gate_receipt_auth(
+            receipt,
+            auth_mode=auth_mode,
+            key=auth_key,
+            pinned_pubkey_pem=pinned_pubkey_pem,
+        )
+        if not ok:
+            errors.append(f"{task}: cryptographic receipt authentication failed ({reason})")
     return errors
 
 
@@ -283,6 +322,10 @@ def verify_evidence_receipts(
     cold: bool = False,
     candidate_sha256: str | None = None,
     mandatory_gates: frozenset[str] = MANDATORY_GATES,
+    require_auth: bool = True,
+    auth_mode: str | None = None,
+    auth_key: bytes | None = None,
+    pinned_pubkey_pem: bytes | None = None,
 ) -> list[str]:
     if not receipts:
         return ["no evidence receipts found for release authorization"]
@@ -290,6 +333,7 @@ def verify_evidence_receipts(
     if candidate_sha256 is not None and not _is_valid_sha256(candidate_sha256):
         errors.append("invalid candidate_sha256: expected 64-char lowercase hex SHA-256")
     seen: set[str] = set()
+    seen_verifiers: dict[str, str] = {}
     for receipt in receipts:
         if not isinstance(receipt, dict):
             errors.append("malformed receipt record: expected JSON object")
@@ -302,12 +346,25 @@ def verify_evidence_receipts(
             errors.append(f"{task}: duplicate gate receipt")
             continue
         seen.add(task)
+        verifier = _receipt_str(receipt, "verifier_digest")
+        if _is_valid_sha256(verifier):
+            if verifier in seen_verifiers:
+                errors.append(
+                    f"{task}: duplicate verifier_digest shared with '{seen_verifiers[verifier]}' "
+                    "(identical-SHA synthetic clone rejected)"
+                )
+            else:
+                seen_verifiers[verifier] = task
         errors.extend(
             validate_single_receipt(
                 receipt,
                 required_proved=required_proved,
                 cold=cold,
                 candidate_sha256=candidate_sha256,
+                require_auth=require_auth,
+                auth_mode=auth_mode,
+                auth_key=auth_key,
+                pinned_pubkey_pem=pinned_pubkey_pem,
             )
         )
     for gate in sorted(mandatory_gates - seen):
@@ -321,6 +378,10 @@ def authorize_release_receipts(
     cold: bool = False,
     candidate_sha256: str | None = None,
     mandatory_gates: frozenset[str] = MANDATORY_GATES,
+    require_auth: bool = True,
+    auth_mode: str | None = None,
+    auth_key: bytes | None = None,
+    pinned_pubkey_pem: bytes | None = None,
 ) -> None:
     errors = verify_evidence_receipts(
         receipts,
@@ -328,6 +389,10 @@ def authorize_release_receipts(
         cold=cold,
         candidate_sha256=candidate_sha256,
         mandatory_gates=mandatory_gates,
+        require_auth=require_auth,
+        auth_mode=auth_mode,
+        auth_key=auth_key,
+        pinned_pubkey_pem=pinned_pubkey_pem,
     )
     if errors:
         detail = "\n  - ".join(errors)
@@ -396,7 +461,45 @@ def target_identity(candidate_sha256: str, target: str) -> str:
     return hashlib.sha256(f"{candidate_sha256}:{target}".encode("utf-8")).hexdigest()
 
 
-def _is_verified_target_record(rec: object, candidate_sha256: str, target: str) -> bool:
+def validate_platform_evidence(record: object, target: str, candidate_sha256: str) -> list[str]:
+    if not isinstance(record, dict):
+        return [f"{target}: malformed platform evidence record"]
+    errors: list[str] = []
+    if record.get("target") != target:
+        errors.append(f"{target}: evidence target mismatch ({record.get('target')!r})")
+    if record.get("candidate_sha256") != candidate_sha256:
+        errors.append(f"{target}: evidence candidate_sha256 mismatch")
+    if record.get("status") != "passed" or record.get("exit_code") != 0:
+        errors.append(f"{target}: platform evidence status/exit_code not passing")
+    for flag in ("unit_tests_passed", "tool_smoke_passed", "vm_native_parity_passed", "tls_capability_probe_passed"):
+        if record.get(flag) is not True:
+            errors.append(f"{target}: platform evidence missing passing '{flag}'")
+    if "unit_tests_executed" in record:
+        count = record["unit_tests_executed"]
+        if isinstance(count, bool) or not isinstance(count, int) or count <= 0:
+            errors.append(f"{target}: platform evidence reported zero unit_tests_executed")
+    return errors
+
+
+def _load_platform_evidence(rec: dict) -> tuple[object | None, bool]:
+    if "evidence" in rec and rec["evidence"] is not None:
+        return rec["evidence"], True
+    ev_path = rec.get("evidence_path")
+    if isinstance(ev_path, str) and ev_path.strip():
+        p = Path(ev_path)
+        if not p.is_file():
+            return None, True
+        return json.loads(p.read_text(encoding="utf-8")), True
+    return None, False
+
+
+def _is_verified_target_record(
+    rec: object,
+    candidate_sha256: str,
+    target: str,
+    *,
+    require_evidence: bool = False,
+) -> bool:
     if not isinstance(rec, dict):
         return False
     if rec.get("target") != target or rec.get("candidate_sha256") != candidate_sha256:
@@ -405,7 +508,12 @@ def _is_verified_target_record(rec: object, candidate_sha256: str, target: str) 
         return False
     if rec.get("status") != "passed" or rec.get("exit_code") != 0:
         return False
-    return _is_valid_sha256(str(rec.get("artifact_sha256") or ""))
+    if not _is_valid_sha256(str(rec.get("artifact_sha256") or "")):
+        return False
+    ev_obj, has_ev = _load_platform_evidence(rec)
+    if require_evidence or has_ev:
+        return not validate_platform_evidence(ev_obj, target, candidate_sha256)
+    return True
 
 
 def plan_target_collection(
@@ -413,6 +521,8 @@ def plan_target_collection(
     existing_artifacts: dict[str, dict],
     targets: tuple[str, ...] = RELEASE_TARGETS,
     cold: bool = False,
+    *,
+    require_evidence: bool = False,
 ) -> tuple[list[str], dict[str, dict]]:
     if cold:
         return list(targets), {}
@@ -420,7 +530,7 @@ def plan_target_collection(
     reused: dict[str, dict] = {}
     for target in targets:
         rec = existing_artifacts.get(target)
-        if _is_verified_target_record(rec, candidate_sha256, target):
+        if _is_verified_target_record(rec, candidate_sha256, target, require_evidence=require_evidence):
             reused[target] = rec
         else:
             to_build.append(target)
@@ -453,11 +563,19 @@ def collect_target_artifacts(
     build_fn: Callable[[str], dict],
     targets: tuple[str, ...] = RELEASE_TARGETS,
     cold: bool = False,
+    *,
+    require_evidence: bool = False,
 ) -> dict[str, dict]:
     if not _is_valid_sha256(candidate_sha256):
         raise SystemExit("Release target collection failed: invalid candidate_sha256")
     existing = _load_target_store(store_path)
-    to_build, reused = plan_target_collection(candidate_sha256, existing, targets=targets, cold=cold)
+    to_build, reused = plan_target_collection(
+        candidate_sha256,
+        existing,
+        targets=targets,
+        cold=cold,
+        require_evidence=require_evidence,
+    )
     collected = dict(reused)
     failed: list[str] = []
     for target in to_build:
@@ -467,7 +585,7 @@ def collect_target_artifacts(
         entry["identity_sha256"] = target_identity(candidate_sha256, target)
         collected[target] = entry
         _write_json_atomic(store_path, collected)
-        if not _is_verified_target_record(entry, candidate_sha256, target):
+        if not _is_verified_target_record(entry, candidate_sha256, target, require_evidence=require_evidence):
             failed.append(target)
     if failed:
         raise SystemExit(f"Release target collection failed for: {', '.join(failed)}")
@@ -538,12 +656,48 @@ def maybe_commit(message: str | None) -> None:
     run(["git", "commit", "-m", message])
 
 
-def ensure_tag(tag: str) -> None:
-    existing = subprocess.run(["git", "rev-parse", "-q", "--verify", f"refs/tags/{tag}"], cwd=ROOT, capture_output=True)
+def ensure_tag(tag: str, root: Path = ROOT) -> None:
+    head = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, check=True
+    ).stdout.strip()
+    existing = subprocess.run(
+        ["git", "rev-parse", "-q", "--verify", f"refs/tags/{tag}^{{commit}}"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+    )
     if existing.returncode == 0:
-        run(["git", "tag", "-f", tag])
-    else:
-        run(["git", "tag", tag])
+        existing_commit = existing.stdout.strip()
+        if existing_commit != head:
+            raise SystemExit(
+                f"Immutable release tag {tag} already points to {existing_commit} != HEAD {head}. "
+                "Bump VERSION for any binary hotfix instead of moving an existing tag."
+            )
+        return
+    subprocess.run(["git", "tag", tag], cwd=root, check=True)
+
+
+def verify_tag_matches_slsa(tag: str, slsa_path: Path, root: Path = ROOT) -> str:
+    tag_commit = subprocess.run(
+        ["git", "rev-parse", "-q", "--verify", f"refs/tags/{tag}^{{commit}}"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    statement = json.loads(slsa_path.read_text(encoding="utf-8"))
+    slsa_commit = (
+        statement.get("predicate", {})
+        .get("buildDefinition", {})
+        .get("externalParameters", {})
+        .get("gitCommit", "")
+    )
+    if slsa_commit != tag_commit:
+        raise SystemExit(
+            f"Tag identity mismatch: tag {tag} points to {tag_commit}, "
+            f"but SLSA provenance gitCommit is {slsa_commit}"
+        )
+    return tag_commit
 
 
 def verify_live_urls(tag: str) -> None:
@@ -676,7 +830,7 @@ def seal_local_qualification(receipts_arg: str | None = None) -> None:
 
 def push_release_refs(tag: str, direct: bool) -> None:
     if direct:
-        run(["git", "push", "--no-verify", "--atomic", "origin", "main", f"+refs/tags/{tag}"])
+        run(["git", "push", "--no-verify", "--atomic", "origin", "main", tag])
         return
     run(["git", "push", "--atomic", "origin", "main", tag])
 

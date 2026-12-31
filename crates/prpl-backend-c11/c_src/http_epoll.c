@@ -169,11 +169,27 @@ static size_t prpl_epoll_find(const prpl_http_clients *set, int fd) {
     return 0;
 }
 
+static bool prpl_epoll_is_readable(int fd) {
+    struct pollfd pfd = {.fd = fd, .events = POLLIN};
+    int r = poll(&pfd, 1, 0);
+    if (r < 0 && errno == EINTR)
+        return true;
+    if (r <= 0 || !(pfd.revents & POLLIN) || (pfd.revents & (POLLERR | POLLHUP | POLLNVAL)))
+        return false;
+    char peek = 0;
+    return recv(fd, &peek, 1u, MSG_PEEK | MSG_DONTWAIT) > 0;
+}
+
 static void prpl_epoll_sweep(int epfd, prpl_http_worker_slot *slot, prpl_http_clients *set) {
     int64_t now = pv_monotonic_now_ns();
     for (size_t i = set->count; i > 0; --i) {
-        if (set->expires[i] > 0 && set->expires[i] <= now)
+        if (set->expires[i] > 0 && set->expires[i] <= now) {
+            if (prpl_epoll_is_readable(set->sockets[i].fd)) {
+                set->expires[i] = prpl_idle_deadline();
+                continue;
+            }
             prpl_epoll_drop(epfd, slot, set, i);
+        }
     }
 }
 

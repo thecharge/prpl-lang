@@ -19,8 +19,10 @@ typedef struct {
     atomic_uint queued;
     _Atomic int64_t available;
     pthread_rwlock_t state;
-    pthread_mutex_t schedule;
-    pthread_cond_t available_work;
+    pthread_mutex_t schedule, writer_mu;
+    pthread_cond_t available_work, writer_cv;
+    uint64_t writer_next_ticket, writer_serving_ticket;
+    bool stateless;
     prpl_storage parent;
     prpl_scope *outer;
     unsigned depth;
@@ -221,6 +223,9 @@ static void prpl_http_wake(prpl_http_server *server) {
     pthread_mutex_lock(&server->schedule);
     pthread_cond_broadcast(&server->available_work);
     pthread_mutex_unlock(&server->schedule);
+    pthread_mutex_lock(&server->writer_mu);
+    pthread_cond_broadcast(&server->writer_cv);
+    pthread_mutex_unlock(&server->writer_mu);
 }
 
 // One lane owns one overlay. A read pin protects its base until every lane joins.
@@ -667,11 +672,47 @@ static bool prpl_http_wait_readers(prpl_http_server *server, bool reader) {
     return true;
 }
 
+static bool prpl_http_writer_enter(prpl_http_server *server) {
+    pthread_mutex_lock(&server->writer_mu);
+    uint64_t ticket = server->writer_next_ticket++;
+    while (ticket != server->writer_serving_ticket && !atomic_load(&server->stop))
+        pthread_cond_wait(&server->writer_cv, &server->writer_mu);
+    bool stopped = atomic_load(&server->stop);
+    if (stopped && ticket == server->writer_serving_ticket) {
+        ++server->writer_serving_ticket;
+        pthread_cond_broadcast(&server->writer_cv);
+    }
+    pthread_mutex_unlock(&server->writer_mu);
+    return !stopped;
+}
+
+static void prpl_http_writer_leave(prpl_http_server *server) {
+    pthread_mutex_lock(&server->writer_mu);
+    ++server->writer_serving_ticket;
+    pthread_cond_broadcast(&server->writer_cv);
+    pthread_mutex_unlock(&server->writer_mu);
+}
+
+static void prpl_http_park_wait(prpl_http_server *server, bool reader) {
+    pthread_mutex_lock(&server->schedule);
+    atomic_fetch_add(&server->parked, 1);
+    for (unsigned wake = 0; prpl_http_blocked(server, reader) && wake < PRPL_MAX_DRAIN_TICKS;
+         ++wake)
+        pthread_cond_wait(&server->available_work, &server->schedule);
+    atomic_fetch_sub(&server->parked, 1);
+    pthread_mutex_unlock(&server->schedule);
+}
+
 static bool prpl_http_lock_request(prpl_http_server *server, bool reader) {
+    if (!reader && (!prpl_http_wait_readers(server, false) || !prpl_http_writer_enter(server)))
+        return false;
     // A synchronous change fences later requests without holding the writer lock.
     for (unsigned attempt = 0;; ++attempt) {
-        if (!prpl_http_wait_readers(server, reader))
+        if (!prpl_http_wait_readers(server, reader)) {
+            if (!reader)
+                prpl_http_writer_leave(server);
             return false;
+        }
         if (attempt == PRPL_MAX_FENCE_RETRIES)
             prpl_http_fail(server);
         atomic_fetch_add(&server->waiting_clients, 1);
@@ -688,13 +729,7 @@ static bool prpl_http_lock_request(prpl_http_server *server, bool reader) {
         if (g_prpl_reactor && g_prpl_reactor->suspended_reads)
             continue;
 #endif
-        pthread_mutex_lock(&server->schedule);
-        atomic_fetch_add(&server->parked, 1);
-        for (unsigned wake = 0; prpl_http_blocked(server, reader) && wake < PRPL_MAX_DRAIN_TICKS;
-             ++wake)
-            pthread_cond_wait(&server->available_work, &server->schedule);
-        atomic_fetch_sub(&server->parked, 1);
-        pthread_mutex_unlock(&server->schedule);
+        prpl_http_park_wait(server, reader);
     }
     return true;
 }
@@ -707,13 +742,16 @@ static bool prpl_http_enter(prpl_http_server *server, prpl_scope *scope, int fd,
         return false;
     }
     // Bounded servers serialize admission so errors never consume the last request.
-    *reader = !server->maximum && prpl_http_reader(server->handler, server->limits.reads, req);
+    *reader = !server->maximum &&
+              (server->stateless || prpl_http_reader(server->handler, server->limits.reads, req));
     if (!prpl_http_lock_request(server, *reader)) {
         prpl_scope_end(scope, pv_null(), false);
         return false;
     }
     if (atomic_load(&server->stop)) {
         pthread_rwlock_unlock(&server->state);
+        if (!*reader)
+            prpl_http_writer_leave(server);
         prpl_scope_end(scope, pv_null(), false);
         if (atomic_load(&server->failed))
             prpl_http_send_all(fd, PRPL_HTTP_CONFLICT, strlen(PRPL_HTTP_CONFLICT));
@@ -782,6 +820,8 @@ static bool prpl_http_apply(prpl_http_server *server, prpl_scope *scope, int fd,
         atomic_store(&server->stop, true);
     prpl_observe_relay(&download.relay);
     pthread_rwlock_unlock(&server->state);
+    if (!reader)
+        prpl_http_writer_leave(server);
     if (!ok || prpl_download_dispatch(&download))
         return false;
     return reuse && !tail->failed;
@@ -918,31 +958,6 @@ static bool prpl_http_run(prpl_http_server *server) {
     return ok && !atomic_load(&server->failed);
 }
 
-static bool prpl_http_replay(prpl_val_t task, size_t limit) {
-    if (task.tag != PV_FN)
-        return true;
-    for (size_t tick = 0; tick < limit; ++tick) {
-        prpl_scope scope;
-        prpl_scope_begin(&scope);
-        prpl_val_t more = pv_call_val(task, 0, NULL);
-        prpl_scope_end(&scope, pv_null(), more.tag == PV_BOOL);
-        if (more.tag != PV_BOOL)
-            return false;
-        if (!more.as.b)
-            return true;
-    }
-    return false;
-}
-
-static bool prpl_http_startup(prpl_val_t task) {
-    if (prpl_in_maintenance || prpl_dispatch_depth)
-        return false;
-    prpl_in_maintenance = true;
-    bool ok = prpl_http_replay(task, PRPL_MAX_DRAIN_TICKS);
-    prpl_in_maintenance = false;
-    return ok;
-}
-
 static prpl_val_t pv_std_http_serve(const char *addr, prpl_val_t handler, int64_t maximum,
                                     prpl_http_limits limits) {
     if (prpl_in_maintenance || prpl_dispatch_depth || prpl_credit)
@@ -952,11 +967,16 @@ static prpl_val_t pv_std_http_serve(const char *addr, prpl_val_t handler, int64_
     if (limits.startup.tag == PV_FN &&
         (!prpl_http_startup(limits.startup) || !prpl_http_startup(limits.maintenance)))
         return pv_err("HttpError", PRPL_MSG_HTTP_MAINTENANCE_FAILED);
+    bool stateless = limits.maintenance.tag != PV_FN && limits.inputs.tag != PV_FN &&
+                     limits.targets.tag != PV_FN && prpl_http_closure_stateless(handler);
     prpl_http_server server = {.handler = handler,
                                .maximum = maximum,
                                .limits = limits,
+                               .stateless = stateless,
                                .schedule = PTHREAD_MUTEX_INITIALIZER,
+                               .writer_mu = PTHREAD_MUTEX_INITIALIZER,
                                .available_work = PTHREAD_COND_INITIALIZER,
+                               .writer_cv = PTHREAD_COND_INITIALIZER,
                                .state = PTHREAD_RWLOCK_INITIALIZER};
     const char *error = prpl_http_listen(addr, &server.listener);
     if (error)
@@ -964,6 +984,8 @@ static prpl_val_t pv_std_http_serve(const char *addr, prpl_val_t handler, int64_
     bool ok = prpl_http_run(&server);
     close(server.listener);
     pthread_rwlock_destroy(&server.state);
+    pthread_cond_destroy(&server.writer_cv);
+    pthread_mutex_destroy(&server.writer_mu);
     pthread_cond_destroy(&server.available_work);
     pthread_mutex_destroy(&server.schedule);
     if (atomic_load(&server.failed))

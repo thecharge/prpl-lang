@@ -5,18 +5,12 @@
 #define PRPL_ENABLE_DB 1
 
 typedef struct {
-    char user[128];
-    char pass[128];
-    char host[256];
-    char port[16];
-    char database[128];
+    char user[128], pass[128], host[256], port[16], database[128];
     int ssl_mode; /* 0=disable, 1=prefer, 2=require, 3=verify-full */
 } prpl_pg_dsn;
-
 typedef struct {
     int fd;
-    void *ssl;
-    void *ssl_ctx;
+    void *ssl, *ssl_ctx;
 } prpl_pg_conn;
 
 static void prpl_copy_slice(char *dst, size_t cap, const char *src, size_t len) {
@@ -27,19 +21,13 @@ static void prpl_copy_slice(char *dst, size_t cap, const char *src, size_t len) 
 }
 
 static int prpl_pg_parse_sslmode(const char *query) {
-    if (!query)
-        return 0;
-    const char *m = strstr(query, "sslmode=");
+    const char *m = query ? strstr(query, "sslmode=") : NULL;
     if (!m)
         return 0;
     m += 8;
     if (strncmp(m, "verify-full", 11) == 0 || strncmp(m, "verify-ca", 9) == 0)
         return 3;
-    if (strncmp(m, "require", 7) == 0)
-        return 2;
-    if (strncmp(m, "prefer", 6) == 0)
-        return 1;
-    return 0;
+    return strncmp(m, "require", 7) == 0 ? 2 : (strncmp(m, "prefer", 6) == 0 ? 1 : 0);
 }
 
 static bool prpl_pg_parse_dsn(const char *raw, prpl_pg_dsn *out) {
@@ -56,8 +44,7 @@ static bool prpl_pg_parse_dsn(const char *raw, prpl_pg_dsn *out) {
     const char *at = strchr(p, '@');
     if (at) {
         const char *col = memchr(p, ':', (size_t)(at - p));
-        prpl_copy_slice(out->user, sizeof(out->user), p,
-                        col ? (size_t)(col - p) : (size_t)(at - p));
+        prpl_copy_slice(out->user, sizeof(out->user), p, (size_t)((col ? col : at) - p));
         if (col)
             prpl_copy_slice(out->pass, sizeof(out->pass), col + 1, (size_t)(at - (col + 1)));
         p = at + 1;
@@ -65,8 +52,7 @@ static bool prpl_pg_parse_dsn(const char *raw, prpl_pg_dsn *out) {
     const char *slash = strchr(p, '/');
     const char *hp_end = slash ? slash : p + strlen(p);
     const char *col = memchr(p, ':', (size_t)(hp_end - p));
-    prpl_copy_slice(out->host, sizeof(out->host), p,
-                    col ? (size_t)(col - p) : (size_t)(hp_end - p));
+    prpl_copy_slice(out->host, sizeof(out->host), p, (size_t)((col ? col : hp_end) - p));
     if (col)
         prpl_copy_slice(out->port, sizeof(out->port), col + 1, (size_t)(hp_end - (col + 1)));
     if (slash && slash[1]) {
@@ -77,7 +63,6 @@ static bool prpl_pg_parse_dsn(const char *raw, prpl_pg_dsn *out) {
     }
     return true;
 }
-
 static bool prpl_db_connect_one(int s, const struct sockaddr *addr, socklen_t len) {
 #if PRPL_ASYNC_FIBERS
     int fl = fcntl(s, F_GETFL, 0);
@@ -106,9 +91,18 @@ static int prpl_db_connect_tcp(const char *host, const char *port) {
         return -1;
     int fd = -1;
     for (struct addrinfo *it = res; it; it = it->ai_next) {
+#ifdef SOCK_CLOEXEC
+        int s = socket(it->ai_family, it->ai_socktype | SOCK_CLOEXEC, it->ai_protocol);
+#else
         int s = socket(it->ai_family, it->ai_socktype, it->ai_protocol);
+#endif
         if (s < 0)
             continue;
+#ifndef SOCK_CLOEXEC
+        int fd_fl = fcntl(s, F_GETFD, 0);
+        if (fd_fl >= 0)
+            (void)fcntl(s, F_SETFD, fd_fl | FD_CLOEXEC);
+#endif
         if (prpl_db_connect_one(s, it->ai_addr, it->ai_addrlen)) {
             fd = s;
             break;
@@ -118,14 +112,13 @@ static int prpl_db_connect_tcp(const char *host, const char *port) {
     freeaddrinfo(res);
     if (fd >= 0) {
         int one = 1;
-        setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
         struct timeval tv = {.tv_sec = 5, .tv_usec = 0};
+        setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
         setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
     }
     return fd;
 }
-
 static bool prpl_db_recv_exact(int fd, uint8_t *buf, size_t n) {
     size_t got = 0;
     while (got < n) {
@@ -148,7 +141,6 @@ static bool prpl_db_recv_exact(int fd, uint8_t *buf, size_t n) {
     }
     return true;
 }
-
 static bool prpl_db_send_all(int fd, const uint8_t *buf, size_t n) {
     size_t sent = 0;
 #ifdef MSG_NOSIGNAL
@@ -183,56 +175,46 @@ static void prpl_be32_put(uint8_t *p, uint32_t v) {
     p[2] = (uint8_t)(v >> 8);
     p[3] = (uint8_t)(v & 0xFFu);
 }
-
 static uint32_t prpl_be32_get(const uint8_t *p) {
     return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3];
 }
-
 static uint16_t prpl_be16_get(const uint8_t *p) { return (uint16_t)(((uint16_t)p[0] << 8) | p[1]); }
 
 static bool prpl_pg_io_send(const prpl_pg_conn *c, const uint8_t *buf, size_t n) {
 #if defined(PRPL_ENABLE_HTTP) && defined(__linux__)
-    if (c->ssl) {
-        size_t sent = 0u;
-        while (sent < n) {
-            int w = g_prpl_tls.ssl_write(c->ssl, buf + sent, (int)(n - sent));
-            if (w <= 0)
-                return false;
-            sent += (size_t)w;
-        }
-        return true;
+    for (size_t sent = 0u; c->ssl && sent < n;) {
+        int w = g_prpl_tls.ssl_write(c->ssl, buf + sent, (int)(n - sent));
+        if (w <= 0)
+            return false;
+        sent += (size_t)w;
     }
+    if (c->ssl)
+        return true;
 #endif
     return prpl_db_send_all(c->fd, buf, n);
 }
-
 static bool prpl_pg_io_recv(const prpl_pg_conn *c, uint8_t *buf, size_t n) {
 #if defined(PRPL_ENABLE_HTTP) && defined(__linux__)
-    if (c->ssl) {
-        size_t got = 0u;
-        while (got < n) {
-            int r = g_prpl_tls.ssl_read(c->ssl, buf + got, (int)(n - got));
-            if (r <= 0)
-                return false;
-            got += (size_t)r;
-        }
-        return true;
+    for (size_t got = 0u; c->ssl && got < n;) {
+        int r = g_prpl_tls.ssl_read(c->ssl, buf + got, (int)(n - got));
+        if (r <= 0)
+            return false;
+        got += (size_t)r;
     }
+    if (c->ssl)
+        return true;
 #endif
     return prpl_db_recv_exact(c->fd, buf, n);
 }
-
 static void prpl_pg_close_conn(prpl_pg_conn *c) {
 #if defined(PRPL_ENABLE_HTTP) && defined(__linux__)
     if (c->ssl) {
         g_prpl_tls.ssl_shutdown(c->ssl);
         g_prpl_tls.ssl_free(c->ssl);
-        c->ssl = NULL;
     }
-    if (c->ssl_ctx) {
+    if (c->ssl_ctx)
         g_prpl_tls.ctx_free(c->ssl_ctx);
-        c->ssl_ctx = NULL;
-    }
+    c->ssl = c->ssl_ctx = NULL;
 #endif
     if (c->fd >= 0) {
         close(c->fd);
@@ -249,12 +231,10 @@ static bool prpl_pg_ssl_connect(prpl_pg_conn *c, const prpl_pg_dsn *dsn, const c
     void *ctx = g_prpl_tls.ctx_new(g_prpl_tls.client_method());
     if (!ctx)
         return false;
-    if (dsn->ssl_mode >= 3) {
-        if (g_prpl_tls.ctx_default_paths)
-            g_prpl_tls.ctx_default_paths(ctx);
-        if (g_prpl_tls.ctx_set_verify)
-            g_prpl_tls.ctx_set_verify(ctx, 1, NULL);
-    }
+    if (dsn->ssl_mode >= 3 && g_prpl_tls.ctx_default_paths)
+        g_prpl_tls.ctx_default_paths(ctx);
+    if (dsn->ssl_mode >= 3 && g_prpl_tls.ctx_set_verify)
+        g_prpl_tls.ctx_set_verify(ctx, 1, NULL);
     void *ssl = g_prpl_tls.ssl_new(ctx);
     if (!ssl) {
         g_prpl_tls.ctx_free(ctx);
@@ -280,27 +260,20 @@ static bool prpl_pg_ssl_connect(prpl_pg_conn *c, const prpl_pg_dsn *dsn, const c
 static bool prpl_pg_upgrade_tls(prpl_pg_conn *c, const prpl_pg_dsn *dsn, const char **err_out) {
     if (dsn->ssl_mode <= 0)
         return true;
-    uint8_t ssl_req[8] = {0, 0, 0, 8, 0x04, 0xD2, 0x16, 0x2F};
-    if (!prpl_db_send_all(c->fd, ssl_req, 8u))
-        return false;
-    uint8_t reply = 0u;
-    if (!prpl_db_recv_exact(c->fd, &reply, 1u))
+    uint8_t ssl_req[8] = {0, 0, 0, 8, 0x04, 0xD2, 0x16, 0x2F}, reply = 0u;
+    if (!prpl_db_send_all(c->fd, ssl_req, 8u) || !prpl_db_recv_exact(c->fd, &reply, 1u))
         return false;
     if (reply != 'S') {
-        if (dsn->ssl_mode >= 2) {
+        if (dsn->ssl_mode >= 2)
             *err_out = "PostgreSQL server refused TLS (sslmode=require)";
-            return false;
-        }
-        return true;
+        return dsn->ssl_mode < 2;
     }
 #if defined(PRPL_ENABLE_HTTP) && defined(__linux__)
     return prpl_pg_ssl_connect(c, dsn, err_out);
 #else
-    if (dsn->ssl_mode >= 2) {
+    if (dsn->ssl_mode >= 2)
         *err_out = "PostgreSQL TLS requires Linux OpenSSL runtime";
-        return false;
-    }
-    return true;
+    return dsn->ssl_mode < 2;
 #endif
 }
 
@@ -311,7 +284,6 @@ static bool prpl_pg_send_frame(const prpl_pg_conn *c, uint8_t tag, const uint8_t
     prpl_be32_put(hdr + 1, (uint32_t)(len + 4u));
     return prpl_pg_io_send(c, hdr, 5u) && (len == 0u || prpl_pg_io_send(c, payload, len));
 }
-
 static uint8_t *prpl_pg_read_frame(const prpl_pg_conn *c, uint8_t *tag, size_t *out_len) {
     uint8_t hdr[5];
     if (!prpl_pg_io_recv(c, hdr, 5u))
@@ -322,16 +294,13 @@ static uint8_t *prpl_pg_read_frame(const prpl_pg_conn *c, uint8_t *tag, size_t *
     *tag = hdr[0];
     *out_len = (size_t)(len - 4u);
     uint8_t *body = (uint8_t *)malloc(*out_len + 1u);
-    if (!body)
-        return NULL;
-    if (*out_len > 0u && !prpl_pg_io_recv(c, body, *out_len)) {
+    if (!body || (*out_len > 0u && !prpl_pg_io_recv(c, body, *out_len))) {
         free(body);
         return NULL;
     }
     body[*out_len] = 0u;
     return body;
 }
-
 static char *prpl_pg_err_text(const uint8_t *body, size_t len) {
     size_t i = 0;
     while (i < len && body[i] != 0u) {
@@ -350,7 +319,6 @@ static char *prpl_pg_err_text(const uint8_t *body, size_t len) {
     }
     return prpl_rt_strdup("PostgreSQL error");
 }
-
 static void prpl_pg_b64_encode(const uint8_t *in, size_t len, char *out) {
     size_t j = 0u;
     for (size_t i = 0u; i < len; i += 3u) {
@@ -363,7 +331,6 @@ static void prpl_pg_b64_encode(const uint8_t *in, size_t len, char *out) {
     }
     out[j] = '\0';
 }
-
 static size_t prpl_pg_b64_decode(const char *s, size_t slen, uint8_t *out, size_t cap) {
     size_t o = 0u;
     while (slen > 0u && s[slen - 1u] == '=')
@@ -371,35 +338,25 @@ static size_t prpl_pg_b64_decode(const char *s, size_t slen, uint8_t *out, size_
     for (size_t i = 0u; i + 1u < slen; i += 4u) {
         int v0 = pv_enc_b64_val((unsigned char)s[i], false);
         int v1 = pv_enc_b64_val((unsigned char)s[i + 1u], false);
-        if (v0 < 0 || v1 < 0 || o >= cap)
+        int v2 = i + 2u < slen ? pv_enc_b64_val((unsigned char)s[i + 2u], false) : 0;
+        int v3 = i + 3u < slen ? pv_enc_b64_val((unsigned char)s[i + 3u], false) : 0;
+        if (v0 < 0 || v1 < 0 || v2 < 0 || v3 < 0 || o >= cap)
             return 0u;
         out[o++] = (uint8_t)((v0 << 2) | (v1 >> 4));
-        if (i + 2u < slen && o < cap) {
-            int v2 = pv_enc_b64_val((unsigned char)s[i + 2u], false);
-            if (v2 < 0)
-                return 0u;
+        if (i + 2u < slen && o < cap)
             out[o++] = (uint8_t)(((v1 & 15) << 4) | (v2 >> 2));
-            if (i + 3u < slen && o < cap) {
-                int v3 = pv_enc_b64_val((unsigned char)s[i + 3u], false);
-                if (v3 < 0)
-                    return 0u;
-                out[o++] = (uint8_t)(((v2 & 3) << 6) | v3);
-            }
-        }
+        if (i + 3u < slen && o < cap)
+            out[o++] = (uint8_t)(((v2 & 3) << 6) | v3);
     }
     return o;
 }
-
 static void prpl_pg_pbkdf2_sha256(const uint8_t *pass, size_t plen, const uint8_t *salt,
                                   size_t slen, uint32_t iters, uint8_t out[32]) {
     uint8_t sb[160];
     if (slen > sizeof(sb) - 4u)
         slen = sizeof(sb) - 4u;
     memcpy(sb, salt, slen);
-    sb[slen] = 0u;
-    sb[slen + 1u] = 0u;
-    sb[slen + 2u] = 0u;
-    sb[slen + 3u] = 1u;
+    prpl_be32_put(sb + slen, 1u);
     uint8_t u[32];
     pv_hmac_sha256_raw(pass, plen, sb, slen + 4u, u);
     memcpy(out, u, 32u);
@@ -468,12 +425,11 @@ static bool prpl_pg_scram_init(const prpl_pg_conn *c, char *scram_nonce, char *s
                                size_t bare_cap) {
     uint8_t rbytes[18];
     FILE *rf = fopen("/dev/urandom", "rb");
-    if (!rf || fread(rbytes, 1u, sizeof(rbytes), rf) != sizeof(rbytes)) {
-        if (rf)
-            fclose(rf);
+    bool ok = rf && fread(rbytes, 1u, sizeof(rbytes), rf) == sizeof(rbytes);
+    if (rf)
+        fclose(rf);
+    if (!ok)
         return false;
-    }
-    fclose(rf);
     prpl_pg_b64_encode(rbytes, sizeof(rbytes), scram_nonce);
     snprintf(scram_bare, bare_cap, "n=,r=%s", scram_nonce);
     char cfirst[128];
@@ -496,16 +452,17 @@ static bool prpl_pg_auth_step(const prpl_pg_conn *c, const prpl_pg_dsn *dsn, con
     if (auth == 10u)
         return prpl_pg_scram_init(c, nonce, bare, 96u);
     if (auth == 11u) {
-        if (prpl_pg_scram_continue(c, dsn->pass, nonce, bare, (const char *)(body + 4), exp_v, 96u))
-            return true;
-        *err_out = "PostgreSQL SCRAM-SHA-256 auth failed";
-        return false;
+        bool ok =
+            prpl_pg_scram_continue(c, dsn->pass, nonce, bare, (const char *)(body + 4), exp_v, 96u);
+        if (!ok)
+            *err_out = "PostgreSQL SCRAM-SHA-256 auth failed";
+        return ok;
     }
     if (auth == 12u) {
-        if (len > 4u && strcmp((const char *)(body + 4), exp_v) == 0)
-            return true;
-        *err_out = "PostgreSQL SCRAM-SHA-256 server signature mismatch";
-        return false;
+        bool ok = len > 4u && strcmp((const char *)(body + 4), exp_v) == 0;
+        if (!ok)
+            *err_out = "PostgreSQL SCRAM-SHA-256 server signature mismatch";
+        return ok;
     }
     *err_out = "unsupported PostgreSQL auth";
     return false;
@@ -533,35 +490,28 @@ static bool prpl_pg_handshake(prpl_pg_conn *c, const prpl_pg_dsn *dsn, const cha
         uint8_t *body = prpl_pg_read_frame(c, &tag, &len);
         if (!body)
             return false;
+        bool done = (tag == 'Z' || tag == 'E');
+        bool ok = (tag == 'Z');
         if (tag == 'R' && len >= 4u) {
-            bool ok =
+            ok =
                 prpl_pg_auth_step(c, dsn, body, len, scram_nonce, scram_bare, scram_exp_v, err_out);
-            free(body);
-            if (!ok)
-                return false;
-        } else if (tag == 'Z') {
-            free(body);
-            return true;
+            done = !ok;
         } else if (tag == 'E') {
             *err_out = prpl_pg_err_text(body, len);
-            free(body);
-            return false;
-        } else {
-            free(body);
         }
+        free(body);
+        if (done)
+            return ok;
     }
 }
 
 static bool prpl_pg_send_extended(const prpl_pg_conn *c, const char *sql,
                                   const prpl_vlist_t *params) {
     size_t slen = strlen(sql);
-    uint8_t *pbuf = (uint8_t *)malloc(slen + 4u);
+    uint8_t *pbuf = (uint8_t *)calloc(1u, slen + 4u);
     if (!pbuf)
         return false;
-    pbuf[0] = 0u;
     memcpy(pbuf + 1, sql, slen + 1u);
-    pbuf[slen + 2u] = 0u;
-    pbuf[slen + 3u] = 0u;
     bool ok = prpl_pg_send_frame(c, 'P', pbuf, slen + 4u);
     free(pbuf);
     if (!ok)
@@ -573,14 +523,10 @@ static bool prpl_pg_send_extended(const prpl_pg_conn *c, const char *sql,
         if (v.tag != PV_NULL)
             bcap += strlen(pv_to_str(v)) + 8u;
     }
-    uint8_t *bbuf = (uint8_t *)malloc(bcap);
+    uint8_t *bbuf = (uint8_t *)calloc(1u, bcap);
     if (!bbuf)
         return false;
-    size_t pos = 0u;
-    bbuf[pos++] = 0u;
-    bbuf[pos++] = 0u;
-    bbuf[pos++] = 0u;
-    bbuf[pos++] = 0u;
+    size_t pos = 4u;
     bbuf[pos++] = (uint8_t)((np >> 8) & 0xFF);
     bbuf[pos++] = (uint8_t)(np & 0xFF);
     for (int64_t i = 0; i < np; i++) {
@@ -588,21 +534,17 @@ static bool prpl_pg_send_extended(const prpl_pg_conn *c, const char *sql,
         if (v.tag == PV_NULL) {
             prpl_be32_put(bbuf + pos, 0xFFFFFFFFu);
             pos += 4u;
-        } else {
-            const char *s = pv_to_str(v);
-            size_t l = strlen(s);
-            prpl_be32_put(bbuf + pos, (uint32_t)l);
-            pos += 4u;
-            memcpy(bbuf + pos, s, l);
-            pos += l;
+            continue;
         }
+        const char *s = pv_to_str(v);
+        size_t l = strlen(s);
+        prpl_be32_put(bbuf + pos, (uint32_t)l);
+        memcpy(bbuf + pos + 4u, s, l);
+        pos += 4u + l;
     }
-    bbuf[pos++] = 0u;
-    bbuf[pos++] = 0u;
-    ok = prpl_pg_send_frame(c, 'B', bbuf, pos);
+    ok = prpl_pg_send_frame(c, 'B', bbuf, pos + 2u);
     free(bbuf);
-    uint8_t desc[2] = {'P', 0};
-    uint8_t exec[5] = {0, 0, 0, 0, 0};
+    uint8_t desc[2] = {'P', 0}, exec[5] = {0};
     return ok && prpl_pg_send_frame(c, 'D', desc, 2u) && prpl_pg_send_frame(c, 'E', exec, 5u) &&
            prpl_pg_send_frame(c, 'S', NULL, 0u);
 }
@@ -615,21 +557,19 @@ static prpl_val_t prpl_pg_parse_row(const uint8_t *body, size_t len, const prpl_
     size_t i = 2u;
     for (uint16_t c = 0; c < count && i + 4u <= len; c++) {
         int32_t flen = (int32_t)prpl_be32_get(body + i);
-        i += 4u;
         const char *cname = (cols && c < cols->len) ? pv_to_str(pv_coll_item(cols, c)) : "col";
+        i += 4u;
         if (flen < 0) {
             pv_rec_set_mut(rec.as.rec, prpl_rt_strdup(cname), pv_null());
-        } else {
-            size_t n = (size_t)flen;
-            if (n > len - i)
-                n = len - i;
-            char *s = (char *)prpl_rt_alloc(n + 1u);
-            if (n > 0u)
-                memcpy(s, body + i, n);
-            s[n] = '\0';
-            pv_rec_set_mut(rec.as.rec, prpl_rt_strdup(cname), pv_text(s));
-            i += n;
+            continue;
         }
+        size_t n = (size_t)flen > len - i ? len - i : (size_t)flen;
+        char *s = (char *)prpl_rt_alloc(n + 1u);
+        if (n > 0u)
+            memcpy(s, body + i, n);
+        s[n] = '\0';
+        pv_rec_set_mut(rec.as.rec, prpl_rt_strdup(cname), pv_text(s));
+        i += n;
     }
     return rec;
 }
@@ -661,58 +601,137 @@ static int64_t prpl_pg_cmd_count(const uint8_t *body) {
 
 #define PRPL_PG_POOL_SIZE 16
 #define PRPL_PG_MAX_WRITERS 4
-#define PRPL_PG_ADMIT_TIMEOUT_MS 10000
-
+#define PRPL_PG_ADMIT_TIMEOUT_MS 4000
 typedef struct {
     prpl_pg_conn conn;
     char dsn[512];
-    bool open;
-    bool in_use;
+    bool open, in_use;
 } prpl_pg_pool_slot;
-
+typedef struct prpl_pg_waiter {
+    struct prpl_pg_waiter *prev, *next;
+    pthread_cond_t cv;
+    bool is_fiber;
+} prpl_pg_waiter;
+typedef struct {
+    prpl_pg_waiter *head, *tail;
+} prpl_pg_wait_q;
 static pthread_mutex_t g_prpl_pg_mu = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t g_prpl_pg_cv = PTHREAD_COND_INITIALIZER;
+static pthread_once_t g_prpl_pg_once = PTHREAD_ONCE_INIT;
+static pthread_condattr_t g_prpl_pg_cattr;
+static bool g_prpl_pg_monotonic = false;
+static prpl_pg_wait_q g_prpl_pg_write_q = {NULL, NULL}, g_prpl_pg_read_q = {NULL, NULL};
 static prpl_pg_pool_slot g_prpl_pg_pool[PRPL_PG_POOL_SIZE];
 static int g_prpl_pg_active_writers = 0;
-
-static void prpl_pg_deadline(struct timespec *dl, int timeout_ms) {
-    clock_gettime(CLOCK_REALTIME, dl);
-    dl->tv_sec += timeout_ms / 1000;
-    dl->tv_nsec += (long)(timeout_ms % 1000) * 1000000L;
-    if (dl->tv_nsec >= 1000000000L) {
-        dl->tv_sec += 1;
-        dl->tv_nsec -= 1000000000L;
-    }
+static void prpl_pg_init_condattr(void) {
+    pthread_condattr_init(&g_prpl_pg_cattr);
+#if defined(CLOCK_MONOTONIC) && !defined(__APPLE__)
+    g_prpl_pg_monotonic = pthread_condattr_setclock(&g_prpl_pg_cattr, CLOCK_MONOTONIC) == 0;
+#endif
 }
-
+static void prpl_pg_deadline(struct timespec *dl, int timeout_ms) {
+    pthread_once(&g_prpl_pg_once, prpl_pg_init_condattr);
+#if defined(CLOCK_MONOTONIC) && !defined(__APPLE__)
+    clock_gettime(g_prpl_pg_monotonic ? CLOCK_MONOTONIC : CLOCK_REALTIME, dl);
+#else
+    clock_gettime(CLOCK_REALTIME, dl);
+#endif
+    int64_t ns = (int64_t)dl->tv_nsec + (int64_t)(timeout_ms % 1000) * INT64_C(1000000);
+    dl->tv_sec += timeout_ms / 1000 + (time_t)(ns / INT64_C(1000000000));
+    dl->tv_nsec = (long)(ns % INT64_C(1000000000));
+}
+static void prpl_pg_q_push(prpl_pg_wait_q *q, prpl_pg_waiter *w) {
+    w->prev = q->tail;
+    w->next = NULL;
+    *(q->tail ? &q->tail->next : &q->head) = w;
+    q->tail = w;
+}
+static void prpl_pg_q_unlink(prpl_pg_wait_q *q, prpl_pg_waiter *w) {
+    *(w->prev ? &w->prev->next : &q->head) = w->next;
+    *(w->next ? &w->next->prev : &q->tail) = w->prev;
+    w->prev = w->next = NULL;
+}
+static bool prpl_pg_q_turn(const prpl_pg_wait_q *q, const prpl_pg_waiter *w, bool is_write) {
+    int budget = is_write ? (PRPL_PG_MAX_WRITERS - g_prpl_pg_active_writers) : 1;
+    for (const prpl_pg_waiter *it = q->head; it && budget > 0; it = it->next, budget--)
+        if (it == w)
+            return true;
+    return false;
+}
+static void prpl_pg_wake_next_locked(void) {
+    if (g_prpl_pg_read_q.head && !g_prpl_pg_read_q.head->is_fiber)
+        pthread_cond_signal(&g_prpl_pg_read_q.head->cv);
+    int budget = PRPL_PG_MAX_WRITERS - g_prpl_pg_active_writers;
+    for (prpl_pg_waiter *it = g_prpl_pg_write_q.head; it && budget > 0; it = it->next, budget--)
+        if (!it->is_fiber)
+            pthread_cond_signal(&it->cv);
+}
 static bool prpl_pg_conn_alive(const prpl_pg_conn *c) {
-    if (c->fd < 0)
-        return false;
     uint8_t b = 0;
-    ssize_t r = recv(c->fd, &b, 1u, MSG_PEEK | MSG_DONTWAIT);
-    if (r == 0)
-        return false;
-    return r > 0 || errno == EAGAIN || errno == EWOULDBLOCK;
+    return c->fd >= 0 && recv(c->fd, &b, 1u, MSG_PEEK | MSG_DONTWAIT) < 0 &&
+           (errno == EAGAIN || errno == EWOULDBLOCK);
 }
 
 static int prpl_pg_find_slot_locked(const char *dsn_raw, bool *is_reuse) {
     *is_reuse = false;
+    int free_idx = -1;
     for (int i = 0; i < PRPL_PG_POOL_SIZE; i++) {
-        if (g_prpl_pg_pool[i].open && !g_prpl_pg_pool[i].in_use &&
-            strcmp(g_prpl_pg_pool[i].dsn, dsn_raw) == 0) {
+        if (g_prpl_pg_pool[i].in_use)
+            continue;
+        if (g_prpl_pg_pool[i].open && strcmp(g_prpl_pg_pool[i].dsn, dsn_raw) == 0) {
             *is_reuse = true;
             return i;
         }
-    }
-    int free_idx = -1;
-    for (int i = 0; i < PRPL_PG_POOL_SIZE; i++) {
-        if (!g_prpl_pg_pool[i].in_use) {
+        if (free_idx < 0 || !g_prpl_pg_pool[i].open)
             free_idx = i;
-            if (!g_prpl_pg_pool[i].open)
-                break;
-        }
     }
     return free_idx;
+}
+
+static bool prpl_pg_claim_locked(const char *dsn_raw, bool is_write, prpl_pg_conn *out_conn,
+                                 bool *reused, prpl_pg_conn *evicted, bool *has_evicted,
+                                 int *slot_out, bool *writer_full_out) {
+    *writer_full_out = is_write && g_prpl_pg_active_writers >= PRPL_PG_MAX_WRITERS;
+    int idx = *writer_full_out ? -1 : prpl_pg_find_slot_locked(dsn_raw, reused);
+    if (idx < 0)
+        return false;
+    g_prpl_pg_pool[idx].in_use = true;
+    g_prpl_pg_active_writers += is_write ? 1 : 0;
+    if (*reused) {
+        *out_conn = g_prpl_pg_pool[idx].conn;
+    } else if (g_prpl_pg_pool[idx].open) {
+        *evicted = g_prpl_pg_pool[idx].conn;
+        *has_evicted = true;
+        g_prpl_pg_pool[idx].open = false;
+        g_prpl_pg_pool[idx].dsn[0] = '\0';
+    }
+    *slot_out = idx;
+    return true;
+}
+
+static bool prpl_pg_wait_step_locked(prpl_pg_waiter *node, const struct timespec *dl,
+                                     int64_t end_ns) {
+    if (!node->is_fiber)
+        return pthread_cond_timedwait(&node->cv, &g_prpl_pg_mu, dl) != ETIMEDOUT;
+    if (pv_monotonic_now_ns() >= end_ns)
+        return false;
+    pthread_mutex_unlock(&g_prpl_pg_mu);
+    bool cont = true;
+#if PRPL_ASYNC_FIBERS
+    cont = prpl_async_yield_timer(1);
+#endif
+    pthread_mutex_lock(&g_prpl_pg_mu);
+    return cont;
+}
+
+static bool prpl_pg_waiter_init(prpl_pg_waiter *w) {
+    *w = (prpl_pg_waiter){NULL, NULL, PTHREAD_COND_INITIALIZER, false};
+#if PRPL_ASYNC_FIBERS
+    w->is_fiber = g_prpl_reactor && g_prpl_reactor->current &&
+                  !g_prpl_reactor->current->holding_wrlock && g_prpl_reactor->active > 1;
+#endif
+    if (!w->is_fiber)
+        pthread_cond_init(&w->cv, &g_prpl_pg_cattr);
+    return w->is_fiber;
 }
 
 static bool prpl_pg_pool_reserve(const char *dsn_raw, bool is_write, prpl_pg_conn *out_conn,
@@ -720,56 +739,68 @@ static bool prpl_pg_pool_reserve(const char *dsn_raw, bool is_write, prpl_pg_con
                                  int *slot_out, const char **err_out) {
     struct timespec dl;
     prpl_pg_deadline(&dl, PRPL_PG_ADMIT_TIMEOUT_MS);
-    *reused = false;
-    *has_evicted = false;
+    int64_t end_ns = pv_monotonic_now_ns() + (int64_t)PRPL_PG_ADMIT_TIMEOUT_MS * INT64_C(1000000);
+    *reused = *has_evicted = false;
     *slot_out = -1;
+    prpl_pg_wait_q *q = is_write ? &g_prpl_pg_write_q : &g_prpl_pg_read_q;
+    bool writer_full = false;
     pthread_mutex_lock(&g_prpl_pg_mu);
-    for (;;) {
-        bool writer_full = is_write && g_prpl_pg_active_writers >= PRPL_PG_MAX_WRITERS;
-        int idx = writer_full ? -1 : prpl_pg_find_slot_locked(dsn_raw, reused);
-        if (idx >= 0) {
-            g_prpl_pg_pool[idx].in_use = true;
-            if (is_write)
-                g_prpl_pg_active_writers++;
-            if (*reused) {
-                *out_conn = g_prpl_pg_pool[idx].conn;
-            } else if (g_prpl_pg_pool[idx].open) {
-                *evicted = g_prpl_pg_pool[idx].conn;
-                *has_evicted = true;
-                g_prpl_pg_pool[idx].open = false;
-                g_prpl_pg_pool[idx].dsn[0] = '\0';
-            }
-            *slot_out = idx;
-            pthread_mutex_unlock(&g_prpl_pg_mu);
-            return true;
-        }
-        if (pthread_cond_timedwait(&g_prpl_pg_cv, &g_prpl_pg_mu, &dl) == ETIMEDOUT) {
-            pthread_mutex_unlock(&g_prpl_pg_mu);
-            *err_out = writer_full ? "PostgreSQL write admission timeout (not sent)"
-                                   : "PostgreSQL connection pool timeout (not sent)";
-            return false;
-        }
+    if (!q->head && prpl_pg_claim_locked(dsn_raw, is_write, out_conn, reused, evicted, has_evicted,
+                                         slot_out, &writer_full)) {
+        pthread_mutex_unlock(&g_prpl_pg_mu);
+        return true;
     }
+    prpl_pg_waiter node;
+    prpl_pg_waiter_init(&node);
+    prpl_pg_q_push(q, &node);
+    bool ok = false;
+    for (;;) {
+        ok = prpl_pg_q_turn(q, &node, is_write) &&
+             prpl_pg_claim_locked(dsn_raw, is_write, out_conn, reused, evicted, has_evicted,
+                                  slot_out, &writer_full);
+        if (ok || !prpl_pg_wait_step_locked(&node, &dl, end_ns))
+            break;
+    }
+    if (!ok && prpl_pg_q_turn(q, &node, is_write))
+        ok = prpl_pg_claim_locked(dsn_raw, is_write, out_conn, reused, evicted, has_evicted,
+                                  slot_out, &writer_full);
+    prpl_pg_q_unlink(q, &node);
+    prpl_pg_wake_next_locked();
+    pthread_mutex_unlock(&g_prpl_pg_mu);
+    if (!node.is_fiber)
+        pthread_cond_destroy(&node.cv);
+    if (!ok)
+        *err_out = writer_full ? "PostgreSQL write admission timeout (not sent)"
+                               : "PostgreSQL connection pool timeout (not sent)";
+    return ok;
 }
 
-static void prpl_pg_pool_abort_slot(int slot, bool is_write) {
+static void prpl_pg_pool_release_mode(prpl_pg_conn *c, int slot, bool keep_alive, bool is_write) {
+    if ((!keep_alive || slot < 0) && c) {
+        if (keep_alive)
+            prpl_pg_send_frame(c, 'X', NULL, 0u);
+        prpl_pg_close_conn(c);
+    }
     pthread_mutex_lock(&g_prpl_pg_mu);
     if (slot >= 0) {
-        g_prpl_pg_pool[slot].open = false;
+        if (keep_alive && c) {
+            g_prpl_pg_pool[slot].conn = *c;
+        } else {
+            g_prpl_pg_pool[slot].open = false;
+            g_prpl_pg_pool[slot].dsn[0] = '\0';
+        }
         g_prpl_pg_pool[slot].in_use = false;
-        g_prpl_pg_pool[slot].dsn[0] = '\0';
     }
     if (is_write && g_prpl_pg_active_writers > 0)
         g_prpl_pg_active_writers--;
-    pthread_cond_broadcast(&g_prpl_pg_cv);
+    prpl_pg_wake_next_locked();
     pthread_mutex_unlock(&g_prpl_pg_mu);
 }
 
 static bool prpl_pg_pool_checkout_mode(const char *dsn_raw, const prpl_pg_dsn *dsn,
                                        prpl_pg_conn *out, int *slot_out, bool is_write,
                                        bool *reused_out, const char **err_out) {
-    prpl_pg_conn reused_conn = {.fd = -1, .ssl = NULL, .ssl_ctx = NULL};
-    prpl_pg_conn evicted = {.fd = -1, .ssl = NULL, .ssl_ctx = NULL};
+    prpl_pg_conn reused_conn = {-1, NULL, NULL}, evicted = {-1, NULL, NULL};
     bool reused = false, has_evicted = false;
     if (!prpl_pg_pool_reserve(dsn_raw, is_write, &reused_conn, &reused, &evicted, &has_evicted,
                               slot_out, err_out))
@@ -788,16 +819,14 @@ static bool prpl_pg_pool_checkout_mode(const char *dsn_raw, const prpl_pg_dsn *d
         prpl_pg_close_conn(&reused_conn);
     if (reused_out)
         *reused_out = false;
-    prpl_pg_conn fresh = {
-        .fd = prpl_db_connect_tcp(dsn->host, dsn->port), .ssl = NULL, .ssl_ctx = NULL};
+    prpl_pg_conn fresh = {prpl_db_connect_tcp(dsn->host, dsn->port), NULL, NULL};
     if (fresh.fd < 0) {
         *err_out = PRPL_MSG_DB_CONNECT_FAILED;
-        prpl_pg_pool_abort_slot(*slot_out, is_write);
+        prpl_pg_pool_release_mode(NULL, *slot_out, false, is_write);
         return false;
     }
     if (!prpl_pg_handshake(&fresh, dsn, err_out)) {
-        prpl_pg_close_conn(&fresh);
-        prpl_pg_pool_abort_slot(*slot_out, is_write);
+        prpl_pg_pool_release_mode(&fresh, *slot_out, false, is_write);
         return false;
     }
     *out = fresh;
@@ -807,23 +836,6 @@ static bool prpl_pg_pool_checkout_mode(const char *dsn_raw, const prpl_pg_dsn *d
     g_prpl_pg_pool[*slot_out].open = true;
     pthread_mutex_unlock(&g_prpl_pg_mu);
     return true;
-}
-
-static void prpl_pg_pool_release_mode(prpl_pg_conn *c, int slot, bool keep_alive, bool is_write) {
-    if (!keep_alive || slot < 0) {
-        if (keep_alive)
-            prpl_pg_send_frame(c, 'X', NULL, 0u);
-        prpl_pg_close_conn(c);
-        prpl_pg_pool_abort_slot(slot, is_write);
-        return;
-    }
-    pthread_mutex_lock(&g_prpl_pg_mu);
-    g_prpl_pg_pool[slot].conn = *c;
-    g_prpl_pg_pool[slot].in_use = false;
-    if (is_write && g_prpl_pg_active_writers > 0)
-        g_prpl_pg_active_writers--;
-    pthread_cond_broadcast(&g_prpl_pg_cv);
-    pthread_mutex_unlock(&g_prpl_pg_mu);
 }
 
 static void prpl_pg_apply_frame(uint8_t tag, const uint8_t *body, size_t len, bool want_rows,
@@ -933,26 +945,23 @@ static prpl_val_t prpl_resp_decode(int fd) {
         return pv_err("DbError", prpl_rt_strdup(line + 1));
     if (line[0] == ':')
         return pv_int(strtoll(line + 1, NULL, 10));
-    if (line[0] == '$') {
+    if (line[0] == '$' || line[0] == '*') {
         int64_t n = strtoll(line + 1, NULL, 10);
         if (n < 0)
             return pv_null();
+        if (line[0] == '*') {
+            prpl_val_t out = pv_list_new();
+            for (int64_t i = 0; i < n; i++)
+                pv_list_push_mut(out.as.list, prpl_resp_decode(fd));
+            return out;
+        }
         char *buf = (char *)prpl_rt_alloc((size_t)n + 1u);
-        if (n > 0 && !prpl_db_recv_exact(fd, (uint8_t *)buf, (size_t)n))
-            return pv_err("DbError", PRPL_MSG_DB_PROTOCOL_ERROR);
         uint8_t crlf[2];
-        (void)prpl_db_recv_exact(fd, crlf, 2u);
+        if ((n > 0 && !prpl_db_recv_exact(fd, (uint8_t *)buf, (size_t)n)) ||
+            !prpl_db_recv_exact(fd, crlf, 2u))
+            return pv_err("DbError", PRPL_MSG_DB_PROTOCOL_ERROR);
         buf[n] = '\0';
         return pv_text(buf);
-    }
-    if (line[0] == '*') {
-        int64_t n = strtoll(line + 1, NULL, 10);
-        if (n < 0)
-            return pv_null();
-        prpl_val_t out = pv_list_new();
-        for (int64_t i = 0; i < n; i++)
-            pv_list_push_mut(out.as.list, prpl_resp_decode(fd));
-        return out;
     }
     return pv_err("DbError", PRPL_MSG_DB_PROTOCOL_ERROR);
 }
@@ -962,24 +971,14 @@ static prpl_val_t prpl_redis_run(const char *addr, const prpl_vlist_t *cmd) {
     const char *slash = strchr(hp, '/');
     size_t len = slash ? (size_t)(slash - hp) : strlen(hp);
     const char *col = memchr(hp, ':', len);
-    char host[256] = "127.0.0.1", port[16] = "6379";
-    size_t hlen = col ? (size_t)(col - hp) : len;
-    if (hlen > 0u && hlen < sizeof(host)) {
-        memcpy(host, hp, hlen);
-        host[hlen] = '\0';
-    }
-    if (col) {
-        size_t plen = len - (size_t)(col - hp) - 1u;
-        if (plen > 0u && plen < sizeof(port)) {
-            memcpy(port, col + 1, plen);
-            port[plen] = '\0';
-        }
-    }
+    char host[256] = "127.0.0.1", port[16] = "6379", hdr[64];
+    prpl_copy_slice(host, sizeof(host), hp, col ? (size_t)(col - hp) : len);
+    if (col)
+        prpl_copy_slice(port, sizeof(port), col + 1, len - (size_t)(col - hp) - 1u);
     int fd = prpl_db_connect_tcp(host, port);
     if (fd < 0)
         return pv_err("DbError", PRPL_MSG_DB_CONNECT_FAILED);
     prpl_sbuf_t sb = {0};
-    char hdr[64];
     int64_t n = cmd ? cmd->len : 0;
     snprintf(hdr, sizeof(hdr), "*%lld\r\n", (long long)n);
     sb_append(&sb, hdr);
@@ -990,8 +989,9 @@ static prpl_val_t prpl_redis_run(const char *addr, const prpl_vlist_t *cmd) {
         sb_append(&sb, arg);
         sb_append_n(&sb, "\r\n", 2u);
     }
-    bool ok = sb.data && prpl_db_send_all(fd, (const uint8_t *)sb.data, sb.len);
-    prpl_val_t res = ok ? prpl_resp_decode(fd) : pv_err("DbError", PRPL_MSG_DB_QUERY_FAILED);
+    prpl_val_t res = (sb.data && prpl_db_send_all(fd, (const uint8_t *)sb.data, sb.len))
+                         ? prpl_resp_decode(fd)
+                         : pv_err("DbError", PRPL_MSG_DB_QUERY_FAILED);
     close(fd);
     return res;
 }

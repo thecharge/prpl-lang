@@ -46,7 +46,11 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     if args[0] == "--version" || args[0] == "-V" {
-        println!("prpl {}", env!("CARGO_PKG_VERSION"));
+        println!(
+            "prpl {} ({})",
+            env!("CARGO_PKG_VERSION"),
+            env!("PRPL_GIT_SHORT_SHA")
+        );
         return ExitCode::SUCCESS;
     }
     let Some((_, handler)) = HANDLERS.iter().find(|(name, _)| *name == args[0]) else {

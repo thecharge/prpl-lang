@@ -142,7 +142,7 @@ fn test_runner_json_reports_tested_failed_unknown_and_diagnostics() {
     assert_eq!((code, v["evidence"].as_str()), (1, Some("FAILED")));
 
     let (code, v) = prpl_json(dir.path(), &["test", "--vm", "--json", "empty.prpl"]);
-    assert_eq!((code, v["evidence"].as_str()), (0, Some("UNKNOWN")));
+    assert_eq!((code, v["evidence"].as_str()), (1, Some("UNKNOWN")));
 
     let (code, v) = prpl_json(
         dir.path(),
@@ -447,7 +447,11 @@ fn graph_cache_tracks_toggles_values_rel_paths_and_bypass() {
         prpl_test_support::ManifestBuilder::new("s", "0.1.0").build_toml(),
     )
     .expect("pkg");
-    fs::write(sub.join("t.prpl"), "test `one` {\n    assert(1 == 1)\n}\n").expect("t");
+    fs::write(
+        sub.join("t_test.prpl"),
+        "test `one` {\n    assert(1 == 1)\n}\n",
+    )
+    .expect("t");
 
     let (c1, _) = prpl_json(&sub, &["test", "--vm", "--cached", "--json", "."]);
     assert_eq!(c1, 0);
