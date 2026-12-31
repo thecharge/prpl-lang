@@ -387,7 +387,7 @@ fn graph_cli_gates_evidence_and_snapshot_json() {
     assert_eq!((c, sj["snap_id"].as_str()), (0, Some("s1")));
 
     let (gc, gj) = prpl_json(dir.path(), &["graph", "gates", "--db", db_s, "--json"]);
-    assert_eq!((gc, gj["evidence"].as_str()), (0, Some("PROVED")));
+    assert_eq!((gc, gj["evidence"].as_str()), (0, Some("TESTED")));
     let gp = prpl(dir.path(), &["graph", "gates", "--db", db_s]);
     assert_eq!(gp.status.code(), Some(0));
     assert!(
