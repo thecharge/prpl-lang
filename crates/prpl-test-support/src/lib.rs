@@ -5,9 +5,12 @@
 
 use prpl_constants::{MANIFEST_FILE, PRPL_AUTHOR, PRPL_LICENSE};
 pub mod case_pool;
+pub mod child_guard;
 pub mod conformance;
 pub mod engine_parity;
 pub mod expression_tree;
+
+pub use child_guard::ChildGuard;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;

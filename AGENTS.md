@@ -1,6 +1,11 @@
 # PRPL project instructions
 
 Apply the [PRPL standards skill](.agents/skills/prpl-standards/SKILL.md) before changing implementation, tooling, or release code.
+Apply the [agent orchestration skill](.agents/skills/prpl-agent-orchestration/SKILL.md) when spawning workers or running shift-left hypergraph caching.
+Apply the [proof-first engineering skill](.agents/skills/prpl-proof-first-engineering/SKILL.md) before designing new algorithms, passes, or formal claims.
+Apply the [SQLite hypergraph skill](.agents/skills/prpl-sqlite-hypergraph/SKILL.md) before changing `crates/prpl-query/` or SQLite queries.
+Apply the [security and compliance skill](.agents/skills/prpl-security-and-compliance/SKILL.md) before changing crypto, TLS, C11 runtimes, or packaging.
+Apply the [docs and release hygiene skill](.agents/skills/prpl-docs-and-release-hygiene/SKILL.md) before changing docs, templates, or site assets.
 Apply the [PRPL release actions skill](.agents/skills/prpl-release-actions/SKILL.md) for every release push. Enable Actions before push, wait for green runs, then disable Actions.
 Follow the [coding guide](docs/guidelines/CODING_GUIDELINES.md) and [local workflow](docs/dev/WORKFLOW.md).
 Keep quality gates active after archiving OpenSpec changes.

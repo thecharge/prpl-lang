@@ -54,6 +54,48 @@ class HygieneTests(unittest.TestCase):
         )
         self.assertEqual(scan_file("editors/demo.ts", "const x: number = 1;\n", 15, 1000), [])
 
+    def test_sqlite_cast_like_rejected_and_allowlist_capped(self):
+        bad = 'const SQL: &str = "SELECT id FROM nodes WHERE CAST(key AS TEXT) LIKE \'fn:%\'";\n'
+        findings = scan_file("crates/prpl-query/src/new_query.rs", bad, 15, 1000)
+        self.assertEqual(len(findings), 1)
+        self.assertIn("sqlite-cast-like-scan", findings[0].rule)
+
+        good = 'const SQL: &str = "SELECT id FROM nodes WHERE key >= ?1 AND key < ?2";\n'
+        self.assertEqual(scan_file("crates/prpl-query/src/new_query.rs", good, 15, 1000), [])
+
+        # Existing allowlisted file passes at its cap (1) but fails closed on any new occurrence (2).
+        self.assertEqual(scan_file("crates/prpl-query/tests/hypervec_e2e.rs", bad, 15, 1000), [])
+        findings_over = scan_file("crates/prpl-query/tests/hypervec_e2e.rs", bad + bad, 15, 1000)
+        self.assertEqual(len(findings_over), 1)
+        self.assertIn("sqlite-cast-like-scan", findings_over[0].rule)
+
+    def test_sqlite_unmaterialized_recursive_cte_rejected_and_recovered(self):
+        bad_single = 'const SQL: &str = "WITH RECURSIVE deps(k) AS (SELECT 1)";\n'
+        findings = scan_file("crates/prpl-query/src/new_query.rs", bad_single, 15, 1000)
+        self.assertEqual(len(findings), 1)
+        self.assertIn("sqlite-unmaterialized-recursive-cte", findings[0].rule)
+
+        bad_multi = 'const SQL: &str = "\nWITH RECURSIVE\ndeps(k) AS (\nSELECT 1\n)";\n'
+        findings_multi = scan_file("crates/prpl-query/src/new_query.rs", bad_multi, 15, 1000)
+        self.assertEqual(len(findings_multi), 1)
+        self.assertIn("sqlite-unmaterialized-recursive-cte", findings_multi[0].rule)
+
+        good = 'const SQL: &str = "WITH RECURSIVE deps(k) AS MATERIALIZED (SELECT 1)";\n'
+        self.assertEqual(scan_file("crates/prpl-query/src/new_query.rs", good, 15, 1000), [])
+
+    def test_c_path_hijack_exec_rejected_and_recovered(self):
+        for bad in (
+            'void f(void) { execlp("openssl", "openssl", NULL); }\n',
+            'void f(void) { system("ls"); }\n',
+            'void f(void) { popen("ls", "r"); }\n',
+        ):
+            findings = scan_file("crates/prpl-backend-c11/c_src/http_tls.c", bad, 15, 1000)
+            self.assertEqual(len(findings), 1)
+            self.assertIn("c-path-hijack-exec", findings[0].rule)
+
+        good = 'void f(void) { execv("/usr/bin/openssl", argv); }\n'
+        self.assertEqual(scan_file("crates/prpl-backend-c11/c_src/http_tls.c", good, 15, 1000), [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -22,10 +22,25 @@ class HygieneFinding:
 RUST_TODO_RE = re.compile(r"\b(todo|unimplemented)!\s*\(")
 RUST_UNSAFE_RE = re.compile(r"\bunsafe\s*(?:\{|fn\b|impl\b|trait\b)")
 RUST_UNWRAP_RE = re.compile(r"\.unwrap\s*\(")
+SQLITE_CAST_LIKE_RE = re.compile(r"\bCAST\s*\([^)]+\bAS\s+TEXT\s*\)\s+LIKE\b", re.IGNORECASE)
+SQLITE_UNMATERIALIZED_RECURSIVE_RE = re.compile(
+    r"\bWITH\s+RECURSIVE\s+[A-Za-z_]\w*(?:\s*\([^)]*\))?\s+AS\s+(?!MATERIALIZED\b)\(",
+    re.IGNORECASE,
+)
 BANNED_C_API_RE = re.compile(r"\b(strcpy|strcat|sprintf|gets|vsprintf)\s*\(")
+BANNED_C_EXEC_RE = re.compile(r"\b(execlp|system|popen)\s*\(")
 BANNED_JS_SINK_RE = re.compile(r"(?<![.\w])(eval|document\.write)\s*\(|\bnew\s+Function\s*\(")
 TS_ANY_RE = re.compile(r"\bas\s+any\b|:\s*any\b")
 BANNED_PY_SINK_RE = re.compile(r"(?<![.\w])(eval|exec)\s*\(|\bos\.system\s*\(")
+
+# Minimal shrinking allowlists for pre-8.9 sites with dedicated removal tasks.
+# Each entry caps the exact allowed occurrence count; any new occurrence fails closed.
+SQLITE_CAST_LIKE_ALLOWLIST: dict[str, int] = {
+    "crates/prpl-query/tests/hypervec_e2e.rs": 1,  # Task 4.1
+    "crates/prpl-query/tests/loop_leak_gate.rs": 3,  # Task 4.1
+}
+SQLITE_UNMATERIALIZED_RECURSIVE_ALLOWLIST: dict[str, int] = {}
+C_EXEC_ALLOWLIST: dict[str, int] = {}
 
 JS_EXTENSIONS = {".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx"}
 TS_EXTENSIONS = {".ts", ".tsx"}
@@ -92,12 +107,56 @@ def scan_rust_file(path: str, source: str, previous: str | None = None) -> list[
     return findings
 
 
+def _rust_non_comment_source(source: str) -> str:
+    """Return source with full-line // comments blanked to preserve line numbers."""
+    lines = []
+    for line in source.splitlines():
+        lines.append("" if line.lstrip().startswith("//") else line)
+    return "\n".join(lines)
+
+
+def scan_rust_sql(path: str, source: str) -> list[HygieneFinding]:
+    if not (path.startswith("crates/") and path.endswith(".rs")):
+        return []
+    findings = []
+    clean_source = _rust_non_comment_source(source)
+
+    cast_matches = list(SQLITE_CAST_LIKE_RE.finditer(clean_source))
+    cast_allowed = SQLITE_CAST_LIKE_ALLOWLIST.get(path, 0)
+    if len(cast_matches) > cast_allowed:
+        for match in cast_matches[cast_allowed:]:
+            line_no = 1 + clean_source[: match.start()].count("\n")
+            findings.append(
+                HygieneFinding(
+                    path,
+                    line_no,
+                    "sqlite-cast-like-scan (use QueryFactory::prefix_bounds)",
+                )
+            )
+
+    rec_matches = list(SQLITE_UNMATERIALIZED_RECURSIVE_RE.finditer(clean_source))
+    rec_allowed = SQLITE_UNMATERIALIZED_RECURSIVE_ALLOWLIST.get(path, 0)
+    if len(rec_matches) > rec_allowed:
+        for match in rec_matches[rec_allowed:]:
+            line_no = 1 + clean_source[: match.start()].count("\n")
+            findings.append(
+                HygieneFinding(
+                    path,
+                    line_no,
+                    "sqlite-unmaterialized-recursive-cte (add AS MATERIALIZED)",
+                )
+            )
+    return findings
+
+
 def scan_c_file(path: str, source: str) -> list[HygieneFinding]:
     if Path(path).suffix.lower() not in C_EXTENSIONS:
         return []
     if path.startswith("lang-bench-360/"):
         return []
     findings = []
+    exec_matches: list[tuple[int, str]] = []
+    check_c_exec = path.startswith("crates/prpl-backend-c11/c_src/")
     for idx, line in enumerate(source.splitlines(), start=1):
         code = _strip_c_strings_and_comments(line)
         if not code:
@@ -109,6 +168,19 @@ def scan_c_file(path: str, source: str) -> list[HygieneFinding]:
                     path,
                     idx,
                     f"c-banned-unsafe-api ({match.group(1)}: use snprintf/memcpy)",
+                )
+            )
+        if check_c_exec:
+            for exec_match in BANNED_C_EXEC_RE.finditer(code):
+                exec_matches.append((idx, exec_match.group(1)))
+    exec_allowed = C_EXEC_ALLOWLIST.get(path, 0)
+    if len(exec_matches) > exec_allowed:
+        for idx, api in exec_matches[exec_allowed:]:
+            findings.append(
+                HygieneFinding(
+                    path,
+                    idx,
+                    f"c-path-hijack-exec ({api}: avoid PATH-hijack/shell execution)",
                 )
             )
     return findings
@@ -188,6 +260,7 @@ def scan_file(
         return []
     findings = []
     findings.extend(scan_rust_file(path, source, previous))
+    findings.extend(scan_rust_sql(path, source))
     findings.extend(scan_c_file(path, source))
     findings.extend(scan_python_file(path, source))
     findings.extend(scan_js_ts_file(path, source))

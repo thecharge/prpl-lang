@@ -5,6 +5,7 @@ use prpl_backend_c11::{compile_c11_to_binary, emit_c11};
 use prpl_check::check_program;
 use prpl_pir::lower_program;
 use prpl_syntax::parse;
+use prpl_test_support::ChildGuard;
 use prpl_vm::{VmConfig, run_program};
 
 fn run_vm_and_native(source: &str) -> (String, String) {
@@ -158,11 +159,7 @@ fn main() {{
 "
     );
     let bin = compile_prpl_bin(&src, "live_http.prpl", tmp.path());
-    let child = std::process::Command::new(&bin)
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .expect("spawn");
+    let child = ChildGuard::spawn_piped(&mut std::process::Command::new(&bin)).expect("spawn");
     std::thread::sleep(std::time::Duration::from_millis(120));
 
     let r1 = raw_http_exchange(
@@ -276,11 +273,7 @@ fn check_tls_server(compile: fn(&str, &str, &std::path::Path) -> std::path::Path
         key.display()
     );
     let bin = compile(&srv_src, "tls_srv.prpl", tmp.path());
-    let child = std::process::Command::new(&bin)
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .expect("spawn tls");
+    let child = ChildGuard::spawn_piped(&mut std::process::Command::new(&bin)).expect("spawn tls");
     std::thread::sleep(std::time::Duration::from_millis(150));
 
     let rej_src = format!(
@@ -398,11 +391,7 @@ fn live_fetch_stream_and_generator_stream_routes_vm_c11_parity() {
     ]
     .join("\n");
     let bin = compile_prpl_bin(&server_src, "gen_stream_srv.prpl", tmp.path());
-    let child = std::process::Command::new(&bin)
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .expect("spawn");
+    let child = ChildGuard::spawn_piped(&mut std::process::Command::new(&bin)).expect("spawn");
     std::thread::sleep(std::time::Duration::from_millis(120));
 
     let r_get = raw_http_exchange(
@@ -452,10 +441,7 @@ fn tcp_accept_blocking_and_diagnostics_c11() {
     ]
     .join("\n");
     let bin = compile_prpl_bin(&src, "tcp_accept_diag.prpl", tmp.path());
-    let child = std::process::Command::new(&bin)
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
+    let child = ChildGuard::spawn_piped(&mut std::process::Command::new(&bin))
         .expect("spawn tcp_accept_diag");
     std::thread::sleep(std::time::Duration::from_millis(120));
     let _client = std::net::TcpStream::connect(("127.0.0.1", port)).expect("connect");

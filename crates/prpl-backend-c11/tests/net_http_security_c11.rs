@@ -4,6 +4,7 @@ use prpl_backend_c11::{BuildOptions, compile_c11_to_binary, compile_c11_with_opt
 use prpl_check::check_program;
 use prpl_pir::lower_program;
 use prpl_syntax::parse;
+use prpl_test_support::ChildGuard;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -109,7 +110,7 @@ fn f01_f05_f12_f18_server_framing_and_response_splitting() {
     .replace("__PORT__", &port.to_string());
     let dir = tempfile::tempdir().expect("tempdir");
     let bin = compile_prpl(&source, "sec_server", dir.path(), false);
-    let mut child = Command::new(&bin).spawn().expect("spawn server");
+    let server = ChildGuard::spawn_null(&mut Command::new(&bin)).expect("spawn server");
     wait_for_port(port);
 
     assert_bad_request_framing(port);
@@ -169,8 +170,7 @@ fn f01_f05_f12_f18_server_framing_and_response_splitting() {
         "ok: {ok}"
     );
 
-    let _ = child.kill();
-    let _ = child.wait();
+    drop(server);
 }
 
 fn spawn_redirect_mock(listener: TcpListener, target_port: u16) -> thread::JoinHandle<()> {
