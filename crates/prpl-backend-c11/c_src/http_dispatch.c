@@ -507,6 +507,17 @@ static bool prpl_http_closure_stateless(prpl_val_t handler) {
     return true;
 }
 
+static bool prpl_http_server_is_stateless(prpl_val_t handler, prpl_http_limits limits) {
+#ifdef PRPL_MODULE_HAS_BOARDS
+    (void)handler;
+    (void)limits;
+    return false;
+#else
+    return limits.maintenance.tag != PV_FN && limits.inputs.tag != PV_FN &&
+           limits.targets.tag != PV_FN && prpl_http_closure_stateless(handler);
+#endif
+}
+
 static bool prpl_http_replay(prpl_val_t task, size_t limit) {
     if (task.tag != PV_FN)
         return true;

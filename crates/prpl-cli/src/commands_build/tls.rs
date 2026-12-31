@@ -41,12 +41,26 @@ pub(super) fn resolve_build_options(
 ) -> Result<BuildOptions, u8> {
     let tls_provider = parse_tls_provider(args)?;
     let requires_tls = module_uses_tls(pir);
-    if let Err(err) = validate_tls_target(target, tls_provider, requires_tls) {
+    let explicit_target = args.iter().any(|arg| arg == "--target");
+    let effective_target = if requires_tls
+        && !explicit_target
+        && target == CrossTarget::HostNative
+        && cfg!(target_os = "linux")
+    {
+        if cfg!(target_arch = "aarch64") {
+            CrossTarget::LinuxGnuAarch64
+        } else {
+            CrossTarget::LinuxGnuX86_64
+        }
+    } else {
+        target
+    };
+    if let Err(err) = validate_tls_target(effective_target, tls_provider, requires_tls) {
         eprintln!("{err}");
         return Err(3);
     }
     Ok(BuildOptions {
-        target,
+        target: effective_target,
         opt_level: if compiler_flag(args, "--no-optimize") {
             2
         } else {

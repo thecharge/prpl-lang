@@ -147,7 +147,7 @@ fn suite_profiles_distinguish_failures_from_policy_diagnostics() {
         0,
     );
     assert_pass(&work, "vm.sqlite", "test_vm", "ok", 2);
-    // An empty tier is still one suite invocation.
+    // Zero-test invocations fail closed (Task 1.38) while still recording the suite invocation.
     run(
         &work,
         &[
@@ -157,7 +157,7 @@ fn suite_profiles_distinguish_failures_from_policy_diagnostics() {
             "--profile-graph=tier.sqlite",
         ],
         true,
-        0,
+        1,
     );
     assert_pass(&work, "tier.sqlite", "test_native", "ok", 1);
     work.write_prpl("main.prpl", &good.replace("assert(true)", "assert(false)"));

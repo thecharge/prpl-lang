@@ -967,8 +967,7 @@ static prpl_val_t pv_std_http_serve(const char *addr, prpl_val_t handler, int64_
     if (limits.startup.tag == PV_FN &&
         (!prpl_http_startup(limits.startup) || !prpl_http_startup(limits.maintenance)))
         return pv_err("HttpError", PRPL_MSG_HTTP_MAINTENANCE_FAILED);
-    bool stateless = limits.maintenance.tag != PV_FN && limits.inputs.tag != PV_FN &&
-                     limits.targets.tag != PV_FN && prpl_http_closure_stateless(handler);
+    bool stateless = prpl_http_server_is_stateless(handler, limits);
     prpl_http_server server = {.handler = handler,
                                .maximum = maximum,
                                .limits = limits,
