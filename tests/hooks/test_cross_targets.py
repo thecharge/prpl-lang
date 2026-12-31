@@ -401,7 +401,10 @@ class PackagingManifestTests(unittest.TestCase):
             scoop = json.loads((work / "bucket/prpl.json").read_text(encoding="utf-8"))
             self.assertEqual(scoop["version"], version)
             self.assertEqual(scoop["architecture"]["64bit"]["hash"], shas["windows-x86_64.zip"])
-            self.assertEqual(scoop["bin"], ["prpl.exe", "prpl-task.exe"])
+            self.assertEqual(
+                scoop["bin"],
+                ["prpl.exe", "prpl-task.exe", "prpl-jq.exe", "prpl-grep.exe"],
+            )
             self.assertEqual(scoop["autoupdate"]["hash"]["url"], "$baseurl/SHA256SUMS.txt")
 
             winget = yaml.safe_load((work / "packaging/winget/thecharge.prpl.yaml").read_text(encoding="utf-8"))
