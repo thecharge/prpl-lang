@@ -1,0 +1,492 @@
+// Shell word tokenization and transitive script dependency closure scanner for prpl-task.
+use `std/board`
+use `std/fs`
+use `std/text`
+
+type ShellToken = {
+    val: text,
+    dynamic: bool,
+    is_op: bool,
+}
+
+fn is_shell_space(ch: text): bool {
+    return ch == ` ` || ch == `\t` || ch == `\r`
+}
+
+fn is_shell_op_char(ch: text): bool {
+    return ch == `;` || ch == `|` || ch == `&` || ch == `(` || ch == `)` || ch == `<` || ch == `>`
+}
+
+fn is_shell_cmd_sep(tok: ShellToken): bool {
+    if !tok.is_op {
+        return false
+    }
+    return tok.val == `;` || tok.val == `|` || tok.val == `&` || tok.val == `(` || tok.val == `)` || tok.val == `\n`
+}
+
+fn is_shell_redir_op(tok: ShellToken): bool {
+    return tok.is_op && (tok.val == `>` || tok.val == `<`)
+}
+
+fn is_dquote_escapable(ch: text): bool {
+    return ch == `"` || ch == `\\` || ch == `$` || ch == `\``
+}
+
+fn is_dynamic_char(ch: text): bool {
+    return ch == `$` || ch == `\``
+}
+
+fn make_word_tok(val: text, dynamic: bool): ShellToken {
+    let tok: ShellToken = { val: val, dynamic: dynamic, is_op: false }
+    return tok
+}
+
+fn make_op_tok(val: text): ShellToken {
+    let tok: ShellToken = { val: val, dynamic: false, is_op: true }
+    return tok
+}
+
+fn lex_flush(st: record): record {
+    if !st.has_word {
+        return st
+    }
+    let next_toks = [...st.tokens, make_word_tok(st.cur, st.cur_dyn)]
+    return { ...st, tokens: next_toks, cur: ``, has_word: false, cur_dyn: false }
+}
+
+fn lex_step_escaped(st: record, ch: text): record {
+    if ch == `\n` {
+        return { ...st, escaped: false }
+    }
+    if st.mode == 2 && !is_dquote_escapable(ch) {
+        return { ...st, escaped: false, cur: `{st.cur}\\{ch}`, has_word: true }
+    }
+    return { ...st, escaped: false, cur: `{st.cur}{ch}`, has_word: true }
+}
+
+fn lex_step_squote(st: record, ch: text): record {
+    if ch == `'` {
+        return { ...st, mode: 0 }
+    }
+    return { ...st, cur: `{st.cur}{ch}`, has_word: true }
+}
+
+fn lex_step_dquote(st: record, ch: text): record {
+    if ch == `"` {
+        return { ...st, mode: 0 }
+    }
+    if ch == `\\` {
+        return { ...st, escaped: true }
+    }
+    let dyn = st.cur_dyn || is_dynamic_char(ch)
+    return { ...st, cur: `{st.cur}{ch}`, has_word: true, cur_dyn: dyn }
+}
+
+fn lex_step_comment(st: record, ch: text): record {
+    if ch == `\n` {
+        let next_toks = [...st.tokens, make_op_tok(`\n`)]
+        return { ...st, mode: 0, tokens: next_toks }
+    }
+    return st
+}
+
+fn lex_step_normal(st: record, ch: text): record {
+    if ch == `\n` {
+        let flushed = lex_flush(st)
+        return { ...flushed, tokens: [...flushed.tokens, make_op_tok(`\n`)] }
+    }
+    if is_shell_space(ch) {
+        return lex_flush(st)
+    }
+    if ch == `#` && !st.has_word {
+        return { ...st, mode: 3 }
+    }
+    if is_shell_op_char(ch) {
+        let flushed = lex_flush(st)
+        return { ...flushed, tokens: [...flushed.tokens, make_op_tok(ch)] }
+    }
+    if ch == `'` {
+        return { ...st, mode: 1, has_word: true }
+    }
+    if ch == `"` {
+        return { ...st, mode: 2, has_word: true }
+    }
+    if ch == `\\` {
+        return { ...st, escaped: true, has_word: true }
+    }
+    let dyn = st.cur_dyn || is_dynamic_char(ch)
+    return { ...st, cur: `{st.cur}{ch}`, has_word: true, cur_dyn: dyn }
+}
+
+fn lex_step(st: record, ch: text): record {
+    if st.escaped {
+        return lex_step_escaped(st, ch)
+    }
+    if st.mode == 3 {
+        return lex_step_comment(st, ch)
+    }
+    if st.mode == 1 {
+        return lex_step_squote(st, ch)
+    }
+    if st.mode == 2 {
+        return lex_step_dquote(st, ch)
+    }
+    return lex_step_normal(st, ch)
+}
+
+@allow_mutation(`iterate lexer state without per-character call-stack recursion`)
+fn parse_shell_tokens(input: text): ShellToken[] {
+    let empty_toks: ShellToken[] = []
+    let mut st: record = {
+        mode: 0,
+        escaped: false,
+        cur: ``,
+        has_word: false,
+        cur_dyn: false,
+        tokens: empty_toks,
+    }
+    for ch in input.chars {
+        st = lex_step(st, ch)
+    }
+    let done = lex_flush(st)
+    return done.tokens
+}
+
+fn strip_redirect_tokens(tokens: ShellToken[]): ShellToken[] {
+    return for i in 0..tokens.len {
+        let tok = tokens[i]
+        let prev_redir = i > 0 && is_shell_redir_op(tokens[i - 1])
+        if !tok.is_op && !is_shell_redir_op(tok) && !prev_redir {
+            yield tok
+        }
+    }
+}
+
+fn slice_cmd_tokens(tokens: ShellToken[], start: int, end_idx: int): ShellToken[] {
+    return for i in start..end_idx {
+        yield tokens[i]
+    }
+}
+
+fn split_shell_commands(tokens: ShellToken[]): any[] {
+    let seps = for i in 0..tokens.len {
+        if is_shell_cmd_sep(tokens[i]) {
+            yield i
+        }
+    }
+    let bounds = [-1, ...seps, tokens.len]
+    return for k in 0..(bounds.len - 1) {
+        let raw = slice_cmd_tokens(tokens, bounds[k] + 1, bounds[k + 1])
+        let words = strip_redirect_tokens(raw)
+        if words.len > 0 {
+            yield words
+        }
+    }
+}
+
+fn text_in_list(val: text, items: text[]): bool {
+    for item in items {
+        if item == val {
+            return true
+        }
+    }
+    return false
+}
+
+fn scan_basename(path: text): text {
+    if !text.contains(path, `/`) {
+        return path
+    }
+    let parts = text.split(path, `/`)
+    return parts.len > 0? parts[parts.len - 1]: path
+}
+
+fn path_parent_dir(path: text): text {
+    if !text.contains(path, `/`) {
+        return ``
+    }
+    let parts = text.split(path, `/`)
+    let kept = for i in 0..(parts.len - 1) {
+        yield parts[i]
+    }
+    return text.join(kept, `/`)
+}
+
+fn normalize_scan_path(path: text): text {
+    let p = text.replace(text.replace(path, `/./`, `/`), `//`, `/`)
+    if text.starts_with(p, `./`) {
+        return text.slice(p, 2, p.len)
+    }
+    return p
+}
+
+fn is_env_assignment(word: text): bool {
+    if !text.contains(word, `=`) || text.starts_with(word, `=`) || text.starts_with(word, `-`) || text.starts_with(word, `/`) || text.starts_with(word, `.`) {
+        return false
+    }
+    let parts = text.split(word, `=`)
+    return parts.len >= 2 && parts[0].len > 0 && !text.contains(parts[0], `/`)
+}
+
+fn is_shell_prefix_word(word: text): bool {
+    return text_in_list(word, [`if`, `then`, `elif`, `else`, `do`, `while`, `until`, `!`, `\{`, `time`, `command`, `nohup`, `exec`, `env`])
+}
+
+fn is_shell_interpreter(name: text): bool {
+    return text_in_list(scan_basename(name), [`sh`, `bash`, `dash`, `ash`, `zsh`, `ksh`, `source`, `.`])
+}
+
+fn is_script_interpreter(name: text): bool {
+    if is_shell_interpreter(name) {
+        return true
+    }
+    return text_in_list(scan_basename(name), [`python`, `python3`, `python2`, `node`, `ruby`, `perl`, `prpl`, `awk`, `gawk`, `mawk`])
+}
+
+fn is_shell_script_ext(path: text): bool {
+    return text.ends_with(path, `.sh`) || text.ends_with(path, `.bash`) || text.ends_with(path, `.dash`) || text.ends_with(path, `.zsh`) || text.ends_with(path, `.ksh`)
+}
+
+fn is_scannable_script_ext(path: text): bool {
+    return is_shell_script_ext(path) || text.ends_with(path, `.py`)
+}
+
+fn first_line(content: text): text {
+    let lines = content.lines
+    return lines.len > 0? text.trim(lines[0]): ``
+}
+
+fn is_python_shebang(content: text): bool {
+    let head = first_line(content)
+    return text.starts_with(head, `#!`) && text.contains(head, `python`)
+}
+
+fn is_shell_shebang(content: text): bool {
+    let head = first_line(content)
+    if !text.starts_with(head, `#!`) {
+        return false
+    }
+    return text.contains(head, `/sh`) || text.contains(head, `bash`) || text.contains(head, `dash`) || text.contains(head, `zsh`) || text.contains(head, `ksh`) || text.contains(head, `ash`) || text.ends_with(head, ` sh`)
+}
+
+fn find_cmd_head(words: ShellToken[]): int {
+    for i in 0..words.len {
+        let w = words[i].val
+        if !is_shell_prefix_word(w) && !is_env_assignment(w) {
+            return i
+        }
+    }
+    return words.len
+}
+
+fn resolve_script_candidate(raw_path: text, script_dir: text, work_dir: text): text {
+    if raw_path.len == 0 || text.starts_with(raw_path, `-`) {
+        return ``
+    }
+    let primary = resolve_source_path(raw_path, work_dir)
+    if fs.is_file(primary) {
+        return primary
+    }
+    if script_dir.len > 0 && script_dir != work_dir {
+        let secondary = resolve_source_path(raw_path, script_dir)
+        if fs.is_file(secondary) {
+            return secondary
+        }
+    }
+    return ``
+}
+
+fn option_takes_value(interp: text, flag: text): bool {
+    if flag == `-o` || flag == `+o` || flag == `-I` || flag == `-W` {
+        return true
+    }
+    let b = scan_basename(interp)
+    return (b == `python` || b == `python3` || b == `python2`) && (flag == `-m` || flag == `-X`)
+}
+
+fn scan_interp_target(tok: ShellToken, ctx: record): bool {
+    if tok.dynamic {
+        return false
+    }
+    let cand = resolve_script_candidate(tok.val, ctx.script_dir, ctx.work_dir)
+    if cand.len == 0 || is_generated_path(cand, ctx.generates, ctx.vars, ctx.work_dir) {
+        return true
+    }
+    return scan_script_file(cand, true, ctx)
+}
+
+fn scan_interp_c_arg(words: ShellToken[], idx: int, ctx: record): bool {
+    if idx + 1 >= words.len || words[idx + 1].dynamic {
+        return false
+    }
+    return scan_shell_text(words[idx + 1].val, ctx)
+}
+
+fn scan_interp_step(head: text, words: ShellToken[], i: int, st: Board<text>, ctx: record): text {
+    if (board.get(st, `s`) or ``) == `1` {
+        board.put(st, `s`, `0`)
+        return `next`
+    }
+    let tok = words[i]
+    if is_shell_interpreter(head) && tok.val == `-c` {
+        return scan_interp_c_arg(words, i, ctx)? `ok`: `fail`
+    }
+    if text.starts_with(tok.val, `-`) || text.starts_with(tok.val, `+`) {
+        if option_takes_value(head, tok.val) {
+            board.put(st, `s`, `1`)
+        }
+        return `next`
+    }
+    return scan_interp_target(tok, ctx)? `ok`: `fail`
+}
+
+fn scan_interp_args(head: text, words: ShellToken[], start_idx: int, ctx: record): bool {
+    let st: Board<text> = board.open()
+    for i in start_idx..words.len {
+        let res = scan_interp_step(head, words, i, st, ctx)
+        if res == `ok` {
+            return true
+        }
+        if res == `fail` {
+            return false
+        }
+    }
+    return true
+}
+
+fn record_file_once(path: text, ctx: record) {
+    let norm = normalize_scan_path(path)
+    if (board.get(ctx.visited, norm) or ``) == `1` {
+        return
+    }
+    board.put(ctx.visited, norm, `1`)
+    board.put(ctx.seen, hash_source_path(path), `1`)
+}
+
+fn scan_extra_token(tok: ShellToken, ctx: record): bool {
+    if tok.dynamic || tok.val.len == 0 || text.starts_with(tok.val, `-`) {
+        return true
+    }
+    let cand = resolve_script_candidate(tok.val, ctx.script_dir, ctx.work_dir)
+    if cand.len == 0 || is_generated_path(cand, ctx.generates, ctx.vars, ctx.work_dir) {
+        return true
+    }
+    if is_scannable_script_ext(cand) {
+        return scan_script_file(cand, false, ctx)
+    }
+    record_file_once(cand, ctx)
+    return true
+}
+
+fn scan_extra_file_tokens(words: ShellToken[], start_idx: int, ctx: record): bool {
+    for i in start_idx..words.len {
+        if !scan_extra_token(words[i], ctx) {
+            return false
+        }
+    }
+    return true
+}
+
+fn scan_head_file(head_val: text, ctx: record): bool {
+    let head_cand = resolve_script_candidate(head_val, ctx.script_dir, ctx.work_dir)
+    if head_cand.len == 0 || is_generated_path(head_cand, ctx.generates, ctx.vars, ctx.work_dir) {
+        return true
+    }
+    return scan_script_file(head_cand, false, ctx)
+}
+
+fn scan_shell_command(words: ShellToken[], ctx: record): bool {
+    let head_idx = find_cmd_head(words)
+    if head_idx >= words.len {
+        return true
+    }
+    let head = words[head_idx]
+    if head.val == `eval` || head.dynamic {
+        return false
+    }
+    let head_ok = is_script_interpreter(head.val)? scan_interp_args(head.val, words, head_idx + 1, ctx): scan_head_file(head.val, ctx)
+    if !head_ok {
+        return false
+    }
+    return scan_extra_file_tokens(words, head_idx + 1, ctx)
+}
+
+fn scan_python_module_ref(mod_name: text, ctx: record): bool {
+    let cleaned = text.trim(text.replace(mod_name, `.`, `/`))
+    if cleaned.len == 0 {
+        return true
+    }
+    let rel = text.starts_with(cleaned, `/`)? text.slice(cleaned, 1, cleaned.len): cleaned
+    let cand = resolve_script_candidate(`{rel}.py`, ctx.script_dir, ctx.work_dir)
+    if cand.len > 0 && !is_generated_path(cand, ctx.generates, ctx.vars, ctx.work_dir) {
+        return scan_script_file(cand, true, ctx)
+    }
+    return true
+}
+
+fn scan_python_import_list(rest: text, ctx: record): bool {
+    for part in text.split(rest, `,`) {
+        let head = text.split(text.trim(part), ` `)[0]
+        if !scan_python_module_ref(head, ctx) {
+            return false
+        }
+    }
+    return true
+}
+
+fn scan_python_import_line(trimmed: text, ctx: record): bool {
+    if text.starts_with(trimmed, `import `) {
+        return scan_python_import_list(text.trim(text.slice(trimmed, 7, trimmed.len)), ctx)
+    }
+    if text.starts_with(trimmed, `from `) && text.contains(trimmed, ` import `) {
+        let after_from = text.slice(trimmed, 5, trimmed.len)
+        let mod_part = text.trim(text.split(after_from, ` import `)[0])
+        return scan_python_module_ref(mod_part, ctx)
+    }
+    return true
+}
+
+fn scan_python_script(content: text, ctx: record): bool {
+    for line in content.lines {
+        let trimmed = text.trim(line)
+        if trimmed.len > 0 && !text.starts_with(trimmed, `#`) && !scan_python_import_line(trimmed, ctx) {
+            return false
+        }
+    }
+    return true
+}
+
+fn scan_script_file(path: text, force_scan: bool, ctx: record): bool {
+    if ctx.depth > 16 {
+        return false
+    }
+    let norm = normalize_scan_path(path)
+    if (board.get(ctx.visited, norm) or ``) == `1` {
+        return true
+    }
+    board.put(ctx.visited, norm, `1`)
+    board.put(ctx.seen, hash_source_path(path), `1`)
+    let content = read(path) as text or return false
+    let next_ctx = { ...ctx, script_dir: path_parent_dir(path), depth: ctx.depth + 1 }
+    if text.ends_with(path, `.py`) || is_python_shebang(content) {
+        return scan_python_script(content, next_ctx)
+    }
+    if force_scan || is_shell_script_ext(path) || is_shell_shebang(content) {
+        return scan_shell_text(content, next_ctx)
+    }
+    return true
+}
+
+fn scan_shell_text(raw_shell: text, ctx: record): bool {
+    if ctx.depth > 16 {
+        return false
+    }
+    let tokens = parse_shell_tokens(raw_shell)
+    let cmds = split_shell_commands(tokens)
+    for cmd_words in cmds {
+        if !scan_shell_command(cmd_words, ctx) {
+            return false
+        }
+    }
+    return true
+}

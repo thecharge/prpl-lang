@@ -1,0 +1,329 @@
+// Put ads between posts that suit them, evenly spread, and add the other cards. X's "slot spread" blender.
+use `std/bits`
+
+/// How safe a post is to stand next to an ad, and how careful an ad is about its neighbours.
+fn SAFE(): int { return 0 }
+
+fn LOW(): int { return 1 }
+
+fn MEDIUM(): int { return 2 }
+
+fn HIGH(): int { return 3 }
+
+fn NORMAL(): int { return 0 }
+
+fn CAREFUL(): int { return 1 }
+
+fn BOLD(): int { return 2 }
+
+/// One small sheet holds the whole page while it is put together. First how many posts and ads there are,
+/// free safe and low-risk posts, seats and seated ads. Then the load: least gap (0 for "ask the ads"), first place,
+/// chance in percent to keep an ad, seed.
+fn POSTS(): int { return 0 }
+
+fn ADS(): int { return 1 }
+
+fn FREE_SAFE(): int { return 2 }
+
+fn FREE_LOW(): int { return 3 }
+
+fn SEATS(): int { return 4 }
+
+fn SEATED(): int { return 5 }
+
+fn GAP(): int { return 6 }
+
+fn START(): int { return 7 }
+
+fn KEEP(): int { return 8 }
+
+fn SEED(): int { return 9 }
+
+/// Ads, ten numbers each: who pays, how careful, the place it would like, three accounts and two words to stay away from, its number.
+fn AD(): int { return 16 }
+
+/// Posts, eight numbers each: how risky, words, up to five accounts, row.
+fn POST(): int { return 128 }
+
+/// The order of the posts, which ones have an ad next to them, places for ads, the ads that sit there, the page.
+fn ORDER(): int { return 448 }
+
+fn USED(): int { return 488 }
+
+fn PLACE(): int { return 528 }
+
+fn SITS(): int { return 544 }
+
+export fn PAGE(): int { return 560 }
+
+export fn SHEET(): int { return 604 }
+
+export fn PROMPT(): int { return -200 }
+
+export fn WHO_TO_FOLLOW(): int { return -100 }
+
+fn risk_of(row: int): int {
+    let d = pick(21, row, 100)
+    return d < 80? SAFE(): d < 90? LOW(): d < 96? MEDIUM(): HIGH()
+}
+
+/// X's defaults by how active the viewer is, from 0 to 7. Subscribers see the plain load.
+fn load(mut s: int[], v: int) {
+    let state = pick(25, v, 8)
+    let plain = pick(26, v, 5) == 0 || state == 0
+    s[KEEP()] = plain || state < 6? 100: 86
+    s[GAP()] = plain || state < 6? 0: 3
+    s[START()] = !plain && state < 6? 4: 0
+    s[SEED()] = v + 1
+}
+
+/// Is one of these posts from this account, a repost of it, or an answer in a talk with it?
+fn present(post: int[], people: int[], desk: int[], shown: int, account: int): bool {
+    for i in 0..shown {
+        let row = desk[OUT() + i]
+        let self = self_of(post, row)
+        if account_of(people, author_in(self)) == account { return true }
+        if (self & (REPLY() | REPOST())) != 0 && account_of(people, author_of(post, target_in(self))) == account { return true }
+        if (self & REPLY()) != 0 && account_of(people, author_of(post, root_of(post, row))) == account { return true }
+    }
+    return false
+}
+
+/// The ads the ad service would send, ten for every made-up viewer. None from an account that already has a post on the page.
+fn invite(post: int[], people: int[], desk: int[], mut s: int[], shown: int, authors: int) {
+    let v = desk[VIEWER()]
+    let step = 3 + pick(22, v, 4)
+    let mut c = 0
+    for k in 0..10 {
+        let by = author_id(v * 1000 + k + 90000000, authors)
+        if present(post, people, desk, shown, by) { skip }
+        let at = AD() + c * 10
+        let d = pick(23, v * 16 + k, 10)
+        s[at] = by
+        s[at + 1] = d < 5? NORMAL(): d < 9? CAREFUL(): BOLD()
+        s[at + 2] = 3 + k * step
+        for j in 0..3 { s[at + 3 + j] = author_id(v * 1000 + k * 3 + j + 91000000, authors) }
+        for j in 0..2 { s[at + 6 + j] = pick(24, (v * 16 + k) * 2 + j, 512) * 0x201008040201 }
+        s[at + 8] = k + 1
+        c += 1
+    }
+    s[ADS()] = c
+}
+
+/// What an ad has to know about a post: its risk, its words, and everyone who has to do with it.
+fn describe(post: int[], people: int[], mut s: int[], i: int, row: int) {
+    let self = self_of(post, row)
+    let quote = quote_in(post, row)
+    let at = POST() + i * 8
+    s[at] = risk_of(row)
+    s[at + 1] = words_of(post, row)
+    s[at + 2] = account_of(people, author_in(self))
+    s[at + 3] = (self & REPOST()) != 0? account_of(people, author_of(post, target_in(self))): 0
+    s[at + 4] = quote == 0? 0: account_of(people, author_of(post, quote))
+    s[at + 5] = (self & REPLY()) != 0? account_of(people, author_of(post, target_in(self))): 0
+    s[at + 6] = (self & REPLY()) != 0? account_of(people, author_of(post, root_of(post, row))): 0
+    s[at + 7] = row
+}
+
+/// May this ad stand next to this post?
+fn suits(s: int[], ad: int, spot: int): bool {
+    let at = POST() + s[ORDER() + spot] * 8
+    let care = s[ad + 1]
+    if s[at] == HIGH() || (s[at] == MEDIUM() && care != BOLD()) || (s[at] == LOW() && care == CAREFUL()) { return false }
+    for i in at + 2..at + 7 { if s[i] != 0 && (s[i] == s[ad + 3] || s[i] == s[ad + 4] || s[i] == s[ad + 5]) { return false } }
+    return !mutes(s[at + 1], s[ad + 6]) && !mutes(s[at + 1], s[ad + 7])
+}
+
+/// The smallest gap between the first four places, when it is at least 3.
+fn gap_of(s: int[]): int {
+    let mut gap = 1000
+    for i in 1..(s[ADS()] < 4? s[ADS()]: 4) {
+        let d = s[AD() + i * 10 + 2] - s[AD() + i * 10 - 8]
+        if d > 0 && d < gap { gap = d }
+    }
+    return gap >= 3 && gap < 1000? gap: 3
+}
+
+fn keeps(s: int[], k: int): bool {
+    let z = mix(bits.wrap_sub(bits.xor(s[SEED()], bits.wrap_mul(k + 1, -7046029254386353131)), -7046029254386353131))
+    return s[KEEP()] == 100 || float(z >>> 11) / 9007199254740992.0 < float(s[KEEP()]) / 100.0
+}
+
+/// Even places for `count` ads among `shown` posts. Each number is the post above the ad.
+export fn spread_out(mut s: int[], count: int, gap: int, shown: int) {
+    let room = shown - s[START()] - 2
+    let n = room < 0? 0: count < div(room, 3) + 1? count: div(room, 3) + 1
+    let even = n < 2? gap: gap < div(room, n - 1)? gap: div(room, n - 1)
+    let step = even < 3 && n > 1? 3: even
+    let extra = room > (n - 1) * step? room - (n - 1) * step: 0
+    let mut at = s[START()]
+    let mut c = 0
+    for k in 0..n {
+        if keeps(s, k) {
+            s[PLACE() + c] = at
+            c += 1
+        }
+        at += step + div(extra, n) + (k >= n - extra % n? 1: 0)
+    }
+    s[SEATS()] = c
+}
+
+/// The closest free position whose post suits the ad, or -1. Looks above first. Not at `no`, and not at `nor`.
+fn closest(s: int[], ad: int, at: int, no: int, nor: int, calm: bool): int {
+    for d in 0..s[POSTS()] {
+        for side in 0..2 {
+            let spot = side == 0? at - d: at + d
+            if spot >= 0 && spot < s[POSTS()] && s[USED() + spot] == 0 && spot != no && spot != nor {
+                if (!calm || s[POST() + s[ORDER() + spot] * 8] == LOW()) && suits(s, ad, spot) { return spot }
+            }
+        }
+    }
+    return -1
+}
+
+/// First try the posts that careful ads cannot use, so these stay free for them.
+fn seat(s: int[], ad: int, at: int, no: int, nor: int, spare: bool): int {
+    let calm = spare? closest(s, ad, at, no, nor, true): -1
+    return calm >= 0? calm: closest(s, ad, at, no, nor, false)
+}
+
+fn swap(mut xs: int[], a: int, b: int) {
+    let x = xs[a]
+    xs[a] = xs[b]
+    xs[b] = x
+}
+
+fn count_risk(s: int[], risk: int): int {
+    let mut c = 0
+    for i in 0..s[POSTS()] { if s[POST() + i * 8] == risk { c += 1 } }
+    return c
+}
+
+/// How many ads, from number `from` on, are this careful?
+fn count_care(s: int[], from: int, care: int): int {
+    let mut c = 0
+    for i in from..s[ADS()] { if s[AD() + i * 10 + 1] == care { c += 1 } }
+    return c
+}
+
+/// How many ads could find two neighbours at all.
+fn seats(s: int[]): int {
+    let bold = count_care(s, 0, BOLD())
+    let normal = s[ADS()] - count_care(s, 0, CAREFUL())
+    let calm = div(s[FREE_SAFE()] + s[FREE_LOW()], 2)
+    let most = div(s[FREE_SAFE()], 2) + normal
+    let rough = div(count_risk(s, MEDIUM()), 2)
+    return (calm < most? calm: most) + (bold < rough? bold: rough)
+}
+
+/// Can this ad still find two neighbours?
+fn hopeful(s: int[], care: int): bool {
+    if care == CAREFUL() { return s[FREE_SAFE()] >= 2 }
+    return care == BOLD() || s[FREE_SAFE()] + s[FREE_LOW()] >= 2
+}
+
+/// Move two posts next to the ad's place and count them as used. False when no pair fits.
+fn sit(mut s: int[], ad: int, above: int, spare: bool): bool {
+    let a = seat(s, ad, above, above + 1, -1, spare)
+    if a < 0 { return false }
+    let b = seat(s, ad, above + 1, above, a, spare)
+    if b < 0 { return false }
+    swap(s, ORDER() + above, ORDER() + a)
+    swap(s, ORDER() + above + 1, ORDER() + b)
+    for spot in above..above + 2 {
+        let risk = s[POST() + s[ORDER() + spot] * 8]
+        s[USED() + spot] = 1
+        if risk == SAFE() { s[FREE_SAFE()] = s[FREE_SAFE()] - 1 }
+        if risk == LOW() { s[FREE_LOW()] = s[FREE_LOW()] - 1 }
+    }
+    return true
+}
+
+/// Seat the ads one by one. Posts move so that each ad gets two neighbours it can live with.
+fn seat_all(mut s: int[]) {
+    let mut c = 0
+    for j in 0..s[ADS()] {
+        if c == s[SEATS()] { stop }
+        let ad = AD() + j * 10
+        if hopeful(s, s[ad + 1]) {
+            let waiting = count_care(s, j + 1, CAREFUL())
+            let open = s[SEATS()] - c - 1
+            let spare = s[ad + 1] != CAREFUL() && s[FREE_LOW()] > 0 && div(s[FREE_SAFE()], 2) < (open < waiting? open: waiting)
+            if sit(s, ad, s[PLACE() + c], spare) {
+                s[SITS() + c] = s[ad + 8]
+                c += 1
+            }
+        }
+    }
+    s[SEATED()] = c
+}
+
+/// Find places for the ads and seat them.
+fn blend(mut s: int[]) {
+    let n = s[POSTS()]
+    s[SEATED()] = 0
+    if s[ADS()] == 0 || n < 5 { return }
+    s[FREE_SAFE()] = count_risk(s, SAFE())
+    s[FREE_LOW()] = count_risk(s, LOW())
+    let gap = s[GAP()] > 0? s[GAP()]: gap_of(s)
+    let wide_enough = div(n - 2, gap) + 1
+    let long_enough = div(33 + gap, gap + 1)
+    let room = wide_enough < long_enough? wide_enough: long_enough
+    let could = s[ADS()] < seats(s)? s[ADS()]: seats(s)
+    let count = room < could? room: could
+    if count == 0 { return }
+    spread_out(s, count, gap, n < 35 - count? n: 35 - count)
+    seat_all(s)
+}
+
+/// Posts and ads in one list, 35 at most and never ending on an ad. An ad is written as minus its number.
+/// A prompt goes on top, and "Who to follow" in sixth place, when the viewer has them. Returns how long the page is.
+fn write_out(mut s: int[], prompt: bool, follow: bool): int {
+    let n = s[POSTS()] + s[SEATED()] < 35? s[POSTS()] + s[SEATED()]: 35
+    let cards = prompt? 1: 0
+    if prompt { s[PAGE()] = PROMPT() }
+    let mut c = cards
+    let mut next = 0
+    let mut i = 0
+    for i < s[POSTS()] && c < n + cards {
+        if next < s[SEATED()] && s[PLACE() + next] + 1 == i {
+            next += 1
+            s[PAGE() + c] = -s[SITS() + next - 1]
+            c += 1
+            if c == n + cards { stop }
+        }
+        s[PAGE() + c] = s[POST() + s[ORDER() + i] * 8 + 7]
+        c += 1
+        i += 1
+    }
+    if c > cards && s[PAGE() + c - 1] < 0 { c -= 1 }
+    if !follow { return c }
+    let at = c < 5? c: 5
+    for k in 0..c - at { s[PAGE() + c - k] = s[PAGE() + c - k - 1] }
+    s[PAGE() + at] = WHO_TO_FOLLOW()
+    return c + 1
+}
+
+/// The finished feed: post ids, and minus numbers for ads and cards. It starts at `PAGE` on the sheet. Returns how long it is.
+export fn blended(post: int[], people: int[], mut desk: int[], mut s: int[], shown: int, posts: int): int {
+    clear(s, SHEET())
+    let v = desk[VIEWER()]
+    s[POSTS()] = shown
+    for i in 0..shown {
+        describe(post, people, s, i, desk[OUT() + i])
+        s[ORDER() + i] = i
+    }
+    load(s, v)
+    invite(post, people, desk, s, shown, div(posts, 10))
+    blend(s)
+    let n = write_out(s, v % 10 == 0, v % 3 == 0)
+    for i in PAGE()..PAGE() + n { if s[i] > 0 { s[i] = id_of(post, s[i]) } }
+    return n
+}
+
+/// One page as one number, so many pages can be compared.
+export fn fold(mut s: int[], n: int): int {
+    let mut sum = 0
+    for i in PAGE()..PAGE() + n { sum = mix(bits.xor(sum, s[i])) }
+    return sum
+}

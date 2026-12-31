@@ -1,0 +1,142 @@
+// Who is asking, and which posts could be on the page.
+
+/// Put the viewer on the desk: whom they follow, block and mute, and what they have seen.
+export fn sit_down(people: int[], table: int[], mut desk: int[], v: int, n: int) {
+    clear(desk, CAND())
+    let mut slot = fill(460, 0)
+    for k in 0..460 {
+        let group = k < 400? 77000000 + k: k < 430? 88000000 + k - 400: 89000000 + k - 430
+        slot[k] = author_id(v * 1000 + group, div(n, 10))
+    }
+    let mut c = 0
+    for k in 0..460 {
+        let a = table[slot_of(table, people, slot[k])]
+        if a != 0 && tell(desk, WHOM(), WHOM_MASK(), a, k < 400? FOLLOWED(): k < 430? BLOCKED(): MUTED()) && k < 400 {
+            desk[NEAR() + c] = a
+            c += 1
+        }
+    }
+    desk[FOLLOWS()] = c
+    for k in 0..100 { let _ = tell(desk, ROWS(), ROWS_MASK(), draw(v * 1000 + k, 7, n) + 1, SEEN()) }
+    for k in 0..60 { let _ = tell(desk, ROWS(), ROWS_MASK(), draw(v * 1000 + k + 500, 7, n) + 1, SERVED()) }
+    for k in 0..3 { desk[MUTED_WORDS() + k] = pick(27, v * 4 + k, 512) * 0x201008040201 }
+    for k in 2..7 { desk[ASK() + k] = mix((4 << 48) + v * 8 + k) }
+    desk[ME()] = table[slot_of(table, people, account(v))]
+    desk[VIEWER()] = v
+    desk[COUNTRY()] = pick(16, v, 9)
+    desk[FLAGS()] = viewer_flags(v, desk[COUNTRY()])
+    desk[DICE()] = mix((17 << 48) + v)
+}
+
+/// Does this answer or repost belong in the feed of someone who follows its author?
+fn belongs(post: int[], desk: int[], row: int, how: int): bool {
+    let self = self_of(post, row)
+    if (self & GONE_POST()) != 0 { return false }
+    if how == 0 { return true }
+    let to = target_in(self)
+    let parent = self_of(post, to)
+    if how == 1 { return author_in(parent) != desk[ME()] || desk[ME()] == 0 }
+    if (parent & GONE_POST()) != 0 || to < desk[OLDEST()] { return false }
+    return how == 2 || (told(desk, WHOM(), WHOM_MASK(), author_in(parent)) & FOLLOWED()) != 0
+}
+
+/// Walk one author's ring from the newest post back to row `from` and set a bit for each post that belongs:
+/// at most 50 originals and 30 others, out of the newest 500 unseen ones of each.
+fn walk(post: int[], ring: int[], desk: int[], mut when: int[], own: int, from: int): int {
+    let first = own >> 32
+    let base = from >> 5
+    let mut at = first + (own & 0xFFFFFFFF) - 1
+    let mut left = (50 << 48) | (30 << 32) | (500 << 16) | 500
+    let mut taken = 0
+    for at >= first {
+        let row = ring[at] >> 3
+        if row < from { stop }
+        let how = ring[at] & 7
+        let look = how == 0? 16: 0
+        let take = look + 32
+        if ((left >> look) & 0xFFFF) != 0 && ((left >> take) & 0xFFFF) != 0 && (told(desk, ROWS(), ROWS_MASK(), row) & SEEN()) == 0 {
+            left -= 1 << look
+            if how < 4 && belongs(post, desk, row, how) {
+                left -= 1 << take
+                when[(row >> 5) - base] = when[(row >> 5) - base] | (1 << (row & 31))
+                taken += 1
+            }
+        }
+        at -= 1
+    }
+    return taken
+}
+
+/// The place of the highest bit in 32, found by halving.
+fn top_bit(word: int): int {
+    let a = word > 0xFFFF? 16: 0
+    let b = word >> a > 0xFF? a + 8: a
+    let c = word >> b > 0xF? b + 4: b
+    let d = word >> c > 3? c + 2: c
+    return word >> d > 1? d + 1: d
+}
+
+/// Read the bits from the newest down. The posts come out sorted, and nothing was compared.
+fn newest(when: int[], from: int, mut desk: int[], most: int): int {
+    let mut c = 0
+    for back in 0..len(when) {
+        let at = len(when) - 1 - back
+        let mut word = when[at]
+        for word != 0 && c < most {
+            let bit = top_bit(word)
+            desk[CAND() + c] = (((from >> 5) + at) << 5) + bit
+            c += 1
+            word = word & ~(1 << bit)
+        }
+        if c == most { stop }
+    }
+    return c
+}
+
+/// The newest 1,200 from the people the viewer follows. Most of the time only the last few hours have to be read:
+/// guess how far back, and look further only when that was not enough.
+export fn in_network(post: int[], people: int[], ring: int[], mut desk: int[]): int {
+    let rows = (len(post) >> 2) - 1
+    let follows = desk[FOLLOWS()]
+    let mut own = fill(480, 0)
+    let mut all = 0
+    for i in 0..follows {
+        own[i] = people[(desk[NEAR() + i] << 2) + 2]
+        all += own[i] & 0xFFFFFFFF
+    }
+    let mut span = all < 2000? rows: div(rows * 1700, all)
+    for true {
+        let from = rows - span > desk[OLDEST()]? rows - span: desk[OLDEST()]
+        let mut when = fill((rows >> 5) - (from >> 5) + 1, 0)
+        let mut taken = 0
+        for i in 0..follows { taken += walk(post, ring, desk, when, own[i], from) }
+        if taken >= 1200 || from == desk[OLDEST()] { return newest(when, from, desk, 1200) }
+        span = span * 2
+    }
+    return 0
+}
+
+/// Add what X's other sources suggest, each with its number in the high half. Returns how many candidates there are.
+export fn suggested(popular: int[], mut desk: int[], near: int, n: int): int {
+    let mut c = near
+    for r in popular {
+        if (told(desk, ROWS(), ROWS_MASK(), r) & SEEN()) == 0 {
+            desk[CAND() + c] = (POPULAR() << 32) | r
+            c += 1
+        }
+    }
+    let start = desk[VIEWER()] * 4000
+    for k in 0..2000 { desk[CAND() + c + k] = ((k < 800? SIMCLUSTERS(): k < 1800? PHOENIX(): PHOENIX_COLD()) << 32) | (draw(start + k, 8, n) + 1) }
+    return c + 2000
+}
+
+/// Where a candidate came from.
+export fn THUNDER(): int { return 0 }
+
+export fn POPULAR(): int { return 1 }
+
+export fn SIMCLUSTERS(): int { return 2 }
+
+export fn PHOENIX(): int { return 3 }
+
+export fn PHOENIX_COLD(): int { return 4 }

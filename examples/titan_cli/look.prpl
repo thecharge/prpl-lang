@@ -1,0 +1,81 @@
+// Colours and pieces of text. Nothing else in the app writes a colour code.
+use `std/text`
+
+export let BACK: int = 0x14121b
+export let RAISED: int = 0x1d1a27
+export let LINE: int = 0x3b3650
+export let INK: int = 0xf3f1f8
+export let QUIET: int = 0x918aa6
+export let AMBER: int = 0xf8bb5c
+export let BLUE: int = 0x97c4cf
+export let GREEN: int = 0x8fd4a4
+export let RED: int = 0xee8f7d
+export let VIOLET: int = 0xb7a3f0
+
+/// A piece of a line in one colour.
+export type Span = { words: text, tint: int, strong: bool }
+
+export fn plain(words: text, tint: int): Span { return { words: words, tint: tint, strong: false } }
+
+export fn strong(words: text, tint: int): Span { return { words: words, tint: tint, strong: true } }
+
+export fn count(words: text): int { return len(words.chars()) }
+
+export fn many(ch: text, n: int): text { return n > 0? ch.repeat(n): `` }
+
+fn mix(a: int, b: int, u: float): int { return round(float(a) + float(b - a) * u) }
+
+/// A colour on its way to another one. 0 is the first, 1 the second.
+export fn toward(a: int, b: int, u: float): int {
+    return (mix(a >> 16, b >> 16, u) << 16) | (mix((a >> 8) & 255, (b >> 8) & 255, u) << 8) | mix(a & 255, b & 255, u)
+}
+
+fn code(c: int): text { return `{c >> 16};{(c >> 8) & 255};{c & 255}` }
+
+export fn width(line: Span[]): int {
+    let mut n = 0
+    for s in line { n += count(s.words) }
+    return n
+}
+
+/// Exactly `n` columns of this line: cut when it is longer, filled when it is shorter.
+export fn fit(line: Span[], n: int): Span[] {
+    let mut left = n
+    let mut out: Span[] = []
+    for s in line {
+        if left <= 0 { stop }
+        let size = count(s.words)
+        out = out.push(size <= left? s: { ...s, words: s.words.chars()[0..left].join(``) })
+        left -= size
+    }
+    return left > 0? out.push(plain(many(` `, left), INK)): out
+}
+
+/// The line as the terminal wants it. `glow` below 1 fades it into the background.
+export fn paint(line: Span[], back: int, glow: float): text {
+    let ground = toward(BACK, back, glow)
+    let parts = for s in line { yield `[{s.strong? 1: 22};38;2;{code(toward(BACK, s.tint, glow))};48;2;{code(ground)}m{s.words}` }
+    return parts.join(``)
+}
+
+/// Break words into lines of at most `n` columns.
+export fn wrap(words: text, n: int): text[] {
+    let mut out: text[] = []
+    for para in words.split(`\n`) {
+        let mut line = ``
+        for word in para.split(` `) {
+            if line != `` && count(line) + 1 + count(word) > n {
+                out = out.push(line)
+                line = ``
+            }
+            line = line == ``? word: `{line} {word}`
+            for count(line) > n {
+                let ch = line.chars()
+                out = out.push(ch[0..n].join(``))
+                line = ch[n..len(ch)].join(``)
+            }
+        }
+        out = out.push(line)
+    }
+    return out
+}

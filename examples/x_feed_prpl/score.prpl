@@ -1,0 +1,287 @@
+// X's value model: predicted actions times published weights, then fewer points for repeats and strangers.
+use `std/bits`
+use `std/math`
+use `std/sort`
+
+/// favorite, reply, repost, photo, click, link, share, share by message, copy link, dwell, quote, quoted click,
+/// dwell time, click dwell time, follow, not interested, block, mute, report, not dwelled, unexplored, video
+let WEIGHTS: float[] = [0.708, 5.0, 1.0, 0.05, 0.274, 0.2, 2.118, 5.0, 20.0, 0.05, 7.0, 0.05, 0.0075, 0.385, 4.0, -61.8, -31.2, -58.8, -234.0, -0.02, 0.02, 25.0]
+fn HEADS(): int { return 22 }
+
+/// What a candidate is to the viewer. The bits pick one of 32 weight lists.
+export fn FRIEND(): int { return 1 }
+
+export fn NO_UNEXPLORED(): int { return 2 }
+
+export fn NO_REPLY(): int { return 4 }
+
+export fn NO_SHARE(): int { return 8 }
+
+export fn NO_CLICK(): int { return 16 }
+
+/// Where the numbers of one page lie on the second desk, the one for fractions.
+export fn FIRST(): int { return 0 }
+
+export fn LAST(): int { return 4096 }
+
+fn EXTRA(): int { return 8192 }
+
+fn DWELL(): int { return 12288 }
+
+export fn AFTER(): int { return 16384 }
+
+fn TOSS(): int { return 20480 }
+
+/// For the last choice: how good each post is, what it still adds, how it leans, and its parts.
+export fn GOOD(): int { return 20608 }
+
+export fn GAIN(): int { return 20864 }
+
+export fn LEAN(): int { return 21120 }
+
+export fn PARTS(): int { return 21504 }
+
+export fn FRACTIONS(): int { return 29184 }
+
+fn weight(kind: int, k: int): float {
+    if k == 1 { return (kind & NO_REPLY()) != 0? 0.0: (kind & FRIEND()) != 0? 20.0: 5.0 }
+    if k == 20 && (kind & NO_UNEXPLORED()) != 0 { return 0.0 }
+    if k >= 6 && k <= 8 && (kind & NO_SHARE()) != 0 { return 0.0 }
+    return (k == 4 || k == 13) && (kind & NO_CLICK()) != 0? 0.0: WEIGHTS[k]
+}
+
+/// All 32 lists in one, so scoring only has to look up.
+export fn weight_lists(): float[] { return for i in 0..32 * HEADS() { yield weight(div(i, HEADS()), i % HEADS()) } }
+
+/// Scores below zero are squeezed to just above it. 385.82 is the total of the negative weights, 456.29 of all, signs dropped.
+fn lifted(sum: float): float { return sum < 0.0? (sum + 385.82) / 456.29 * 0.001: sum + 0.001 }
+
+/// The first twenty actions, times what each is worth here. Four sums side by side, so no step waits for the one before it.
+fn worth(p: float[], w: float[], at: int, from: int): float {
+    let mut a = 0.0
+    let mut b = 0.0
+    let mut c = 0.0
+    let mut d = 0.0
+    for q in 0..5 {
+        let k = q * 4
+        a += p[at + k] * w[from + k]
+        b += p[at + k + 1] * w[from + k + 1]
+        c += p[at + k + 2] * w[from + k + 2]
+        d += p[at + k + 3] * w[from + k + 3]
+    }
+    return a + b + (c + d)
+}
+
+/// The model's answers for this viewer and post.
+fn answers_at(desk: int[], id: int): int { return (mix(bits.xor(desk[VIEWER()] * 1000003, id)) & 65535) * 27 }
+
+/// Find each candidate's row of answers. The second loop only touches the four places where a row can lie in memory,
+/// so the processor waits for many rows at once.
+fn open_answers(post: int[], p: float[], mut desk: int[], mut f: float[], n: int): float {
+    for i in 0..n { desk[FACTS() + i] = answers_at(desk, post[(desk[ROW() + i] & 0xFFFFFFFF) << 2]) }
+    for i in 0..n {
+        let at = desk[FACTS() + i]
+        f[DWELL() + i] = p[at] + p[at + 8] + p[at + 16] + p[at + 24]
+    }
+    let mut dwell = 0.0
+    for i in 0..n {
+        f[DWELL() + i] = p[desk[FACTS() + i] + 26]
+        dwell += p[desk[FACTS() + i] + 26]
+    }
+    return dwell / float(n)
+}
+
+/// Dwell time comes on top, compared with what is usual among the candidates. `FIRST` picks the newcomer,
+/// `LAST` counts "unexplored" for strangers too, and three time heads.
+export fn weigh(post: int[], p: float[], w: float[], mut desk: int[], mut f: float[], n: int) {
+    let usual = open_answers(post, p, desk, f, n)
+    for i in 0..n {
+        if (desk[SELF() + i] & 3) == 0 && tie(desk, 6, desk[ACCOUNT() + i], 333) { desk[KIND() + i] = desk[KIND() + i] + FRIEND() }
+        let at = desk[FACTS() + i]
+        let from = desk[KIND() + i] * 22
+        let sum = worth(p, w, at, from) + p[at + 21] * w[from + 21]
+        f[EXTRA() + i] = p[at + 22] * p[at + 23] * 0.005 + p[at + 24] * p[at + 25] * 0.01 + (f[DWELL() + i] - usual) * 0.000225
+        f[FIRST() + i] = lifted(sum + p[at + 20] * w[from + 20])
+        f[LAST() + i] = lifted(sum + p[at + 20] * 0.02 + f[EXTRA() + i])
+    }
+    look_again(p, w, desk, f, n)
+}
+
+/// Posts that beg for replies, shares or clicks do not get points for them.
+fn begging(row: int): int { return (pick(28, row, 100) < 3? NO_REPLY(): 0) + (pick(29, row, 100) < 3? NO_SHARE(): 0) + (pick(30, row, 100) < 5? NO_CLICK(): 0) }
+
+/// Sort keys: the score in the high bits, the position turned around in the low 12, so the first of equals wins.
+fn key_of(score: float, i: int): int { return (int(score * 17592186044416.0) << 12) + 4095 - i }
+
+export fn keys(f: float[], from: int, mut out: int[]) { for i in 0..len(out) { out[i] = key_of(f[from + i], i) } }
+
+/// The candidate that a key belongs to.
+export fn whose(key: int): int { return 4095 - (key & 4095) }
+
+/// A second look at the best 200: those that beg are scored again.
+fn look_again(p: float[], w: float[], desk: int[], mut f: float[], n: int) {
+    let mut key = fill(n, 0)
+    keys(f, FIRST(), key)
+    for k in sort.topk(key, len(key) < 200? len(key): 200) {
+        let i = whose(k)
+        let beg = begging(desk[ROW() + i] & 0xFFFFFFFF)
+        if beg != 0 {
+            let at = desk[FACTS() + i]
+            let from = ((desk[KIND() + i] & FRIEND()) + beg) * 22
+            f[LAST() + i] = lifted(worth(p, w, at, from) + p[at + 21] * w[from + 21] + p[at + 20] * 0.02 + f[EXTRA() + i])
+        }
+    }
+}
+
+/// Draws in a fixed sequence, so a page can be made again exactly.
+fn roll(mut desk: int[]): float {
+    desk[DICE()] = desk[DICE()] + 1
+    return (float(mix(desk[DICE()]) >>> 11) + 0.5) / 9007199254740992.0
+}
+
+/// Two rolls that fall inside the circle. The bell curve is made of these.
+fn toss(mut desk: int[], mut f: float[]) {
+    for true {
+        let x = 2.0 * roll(desk) - 1.0
+        let y = 2.0 * roll(desk) - 1.0
+        let r = x * x + y * y
+        if r < 1.0 && r > 0.0 {
+            f[TOSS()] = x
+            f[TOSS() + 1] = r
+            return
+        }
+    }
+}
+
+/// A draw from the gamma distribution (Marsaglia and Tsang), for shapes of 1 and more.
+fn gamma_of(mut desk: int[], mut f: float[], shape: float): float {
+    let a = shape - 1.0 / 3.0
+    let c = 1.0 / sqrt(9.0 * a)
+    for true {
+        toss(desk, f)
+        let r = f[TOSS() + 1]
+        let x = f[TOSS()] * sqrt(-2.0 * math.log(r) / r)
+        let v = (1.0 + c * x) * (1.0 + c * x) * (1.0 + c * x)
+        if v > 0.0 && math.log(roll(desk)) < 0.5 * x * x + a - a * v + a * math.log(v) { return a * v }
+    }
+    return 0.0
+}
+
+fn gamma(mut desk: int[], mut f: float[], shape: float): float {
+    if shape >= 1.0 { return gamma_of(desk, f, shape) }
+    let u = roll(desk)
+    return gamma_of(desk, f, shape + 1.0) * math.exp(math.log(u) / shape)
+}
+
+/// How well a post might do, given its likes and views so far. Few views leave room for luck.
+fn hope(mut desk: int[], mut f: float[], likes: int, views: int): float {
+    let n = float(views)
+    let x = likes < views? float(likes): n
+    let good = gamma(desk, f, 0.75 + x)
+    return good / (good + gamma(desk, f, 49.25 + n - x))
+}
+
+export fn views_of(row: int): int { return 1 << pick(11, row, 20) }
+
+export fn likes_of(row: int): int { return div(views_of(row) * pick(12, row, 100), 1000) }
+
+export fn followers_of(who: int): int { return 1 << pick(13, who, 24) }
+
+/// en, en-gb, de, ja, no language, id. X reads en-gb as en, and id as in. Everyone can read a post without a language.
+export fn readable(row: int, speaks: int): bool {
+    let t = pick(14, row, 6)
+    let tongue = t < 2? 0: t - 1
+    return tongue == 3 || ((speaks >> tongue) & 1) == 1
+}
+
+/// A fresh original from a small account, in a language the viewer reads.
+fn small_and_fresh(desk: int[], i: int, speaks: int): bool {
+    let row = desk[ROW() + i] & 0xFFFFFFFF
+    if row < desk[FRESH()] || (desk[SELF() + i] & (REPLY() | REPOST())) != 0 { return false }
+    return views_of(row) < 200 && followers_of(desk[ACCOUNT() + i]) <= 50000 && readable(row, speaks)
+}
+
+/// Cold start: a fresh original from a small account may get a chance at place 16. Not one from the last 3 percent.
+/// Writes who may try over the candidates, which are no longer needed, and returns how many they are.
+fn hopefuls(mut desk: int[], mut f: float[], n: int): int {
+    let limit = int(0.97 * float(n))
+    if limit == 0 { return 0 }
+    let mut key = fill(n, 0)
+    keys(f, FIRST(), key)
+    let lowest = sort.nth(key, n - limit)
+    let speaks = 1 | (pick(15, desk[VIEWER()], 16) << 1)
+    let mut c = 0
+    for i in 0..n {
+        if key[i] >= lowest && small_and_fresh(desk, i, speaks) {
+            desk[CAND() + c] = i
+            c += 1
+        }
+    }
+    return c
+}
+
+/// Everyone who may try draws once. The two luckiest are left, and of these the one with the better score is lifted.
+export fn lift_newcomer(mut desk: int[], mut f: float[], n: int) {
+    if n < 16 { return }
+    let count = hopefuls(desk, f, n)
+    let mut first = -1
+    let mut second = -1
+    let mut most = -1.0
+    let mut next = -1.0
+    for k in 0..count {
+        let i = desk[CAND() + k]
+        let row = desk[ROW() + i] & 0xFFFFFFFF
+        let luck = hope(desk, f, likes_of(row), views_of(row))
+        if luck > most {
+            second = first
+            next = most
+            first = i
+            most = luck
+        } else if luck > next {
+            second = i
+            next = luck
+        }
+    }
+    if first >= 0 { lift(f, first, second < 0? first: second, n) }
+}
+
+fn lift(mut f: float[], a: int, b: int, n: int) {
+    let lucky = f[FIRST() + b] > f[FIRST() + a] || (f[FIRST() + b] == f[FIRST() + a] && b > a)? b: a
+    let bar = sixteenth(f, n)
+    if bar > f[LAST() + lucky] { f[LAST() + lucky] = bar }
+}
+
+/// Put a score into its place among the sixteen best. The last one falls out.
+fn squeeze_in(mut ring: float[], x: float) {
+    let mut at = 15
+    for at > 0 && ring[at - 1] < x {
+        ring[at] = ring[at - 1]
+        at -= 1
+    }
+    ring[at] = x
+}
+
+/// The 16th best score, found with a ring of sixteen.
+fn sixteenth(f: float[], n: int): float {
+    let mut ring = fill(16, 0.0)
+    for i in 0..16 { ring[i] = -1.0 }
+    for i in 0..n { if f[LAST() + i] > ring[15] { squeeze_in(ring, f[LAST() + i]) } }
+    return ring[15]
+}
+
+/// Each further post by the same author counts less: 1, 0.625, 0.4375, down to 0.25.
+/// Strangers' posts, and replies and reposts, keep three quarters.
+export fn spread(top: int[], desk: int[], mut f: float[]) {
+    let mut seen = fill(4096, 0)
+    for n in 0..len(top) {
+        let i = whose(top[n])
+        let self = desk[SELF() + i]
+        let author = author_in(self)
+        let mut at = author & 4095
+        for seen[at] != 0 && seen[at] >> 12 != author { at = (at + 1) & 4095 }
+        let count = seen[at] & 4095
+        seen[at] = (author << 12) + count + 1
+        let kept = (desk[KIND() + i] & NO_UNEXPLORED()) != 0 || (self & (REPLY() | REPOST())) != 0? 0.75: 1.0
+        f[AFTER() + n] = f[LAST() + i] * (0.75 / float(1 << (count < 60? count: 60)) + 0.25) * kept
+    }
+}

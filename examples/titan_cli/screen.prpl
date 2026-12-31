@@ -1,0 +1,39 @@
+// The terminal itself: its size, its keys, and a picture that only sends rows that changed.
+use `std/fs`
+use `std/os`
+
+export type Size = { wide: int, tall: int }
+
+fn stty(words: text[]): text { return os.run(`stty`, [`-F`, `/dev/tty`, ...words]).stdout }
+
+export fn screen_size(): Size {
+    let parts = stty([`size`]).trim().split(` `)
+    let tall = int(parts.get(0) or `30`) or 30
+    let wide = int(parts.get(1) or `96`) or 96
+    return { wide: wide < 60? 60: wide, tall: tall < 16? 16: tall }
+}
+
+export fn enter() {
+    let _ = stty([`-icanon`, `-echo`, `-isig`, `min`, `0`, `time`, `0`])
+    os.stdout_write(`[?1049h[?25l[2J`)
+}
+
+export fn leave() {
+    os.stdout_write(`[0m[?25h[?1049l`)
+    let _ = stty([`sane`])
+}
+
+/// Whatever was typed since the last look. Never waits.
+export fn typed(): text { return text(fs.read(`/dev/tty`) or ``) }
+
+export type Row = { row: int, line: text }
+
+/// Send the rows that differ from the last picture. Returns only those.
+export fn show(rows: text[], before: text[]): Row[] {
+    let changed = for i in 0..len(rows) { if i >= len(before) || rows[i] != before[i] { yield { row: i, line: rows[i] } } }
+    if len(changed) > 0 {
+        let out = for c in changed { yield `[{c.row + 1};1H{c.line}` }
+        os.stdout_write(`[?2026h{out.join(``)}[?2026l`)
+    }
+    return changed
+}

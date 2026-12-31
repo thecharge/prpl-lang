@@ -1,0 +1,65 @@
+// The part that thinks. It runs as a second process, so the window never freezes.
+use `std/fs`
+use `std/json`
+use `std/map`
+use `std/time`
+
+let RULES: text = `You are Titan, a coding assistant in a terminal. Work in small steps, use the tools, and check your work by running it. Keep answers short and plain.`
+
+/// Ask the person before running something. Waits for one letter.
+fn allowed(command: text, window: text): bool {
+    let _ = send(`ask`, `run`, command)
+    for true {
+        if stopped(window) { return false }
+        if fs.exists(`.titan/reply`) {
+            let said = text(fs.read(`.titan/reply`) or `n`)
+            let _ = fs.remove(`.titan/reply`)
+            return said == `y`
+        }
+        sleep(15)
+    }
+    return false
+}
+
+fn about(name: text, args: any): text {
+    for key in [`url`, `path`, `command`] {
+        let v = map.get(args, key)
+        if v != null { return name == `search`? `"{map.get(args, `word`) or ``}" in {v}`: `{v}` }
+    }
+    return ``
+}
+
+fn step(call: Call, window: text): record {
+    let args = json.decode(call.args) or {}
+    let words = about(call.name, args)
+    let _ = send(`tool`, call.name, words)
+    let ok = call.name != `run` || allowed(words, window)
+    let start = time.utc_now_ms()
+    let done = ok? use_tool(call.name, args): { ok: false, note: `not allowed`, words: `The person said no.` }
+    if call.name == `run` && ok { let _ = send(`output`, words, done.words) }
+    let _ = send(done.ok? `done`: `failed`, `{time.utc_now_ms() - start}`, done.note)
+    let kept = len(done.words) > 24000? done.words.slice(0, 24000): done.words
+    return { role: `tool`, tool_call_id: call.id, content: kept }
+}
+
+/// Keep going until the model stops asking for tools.
+export fn work(url: text, model: text, window: text) {
+    let session = fs.safe_path(`.titan`, `session.json`) or exit `no session`
+    let mut talk = json.decode(text(fs.read(session) or `[]`)) or []
+    for turn in 0..60 {
+        let body = json.format({ model: model, stream: true, tools: specs(), messages: [{ role: `system`, content: RULES }, ...talk] })
+        let _ = send(`think`, ``, ``)
+        let got = ask(url, body, window)
+        if got.fault != `` {
+            let _ = send(`fault`, ``, got.fault)
+            stop
+        }
+        let calls = for c in got.calls { yield { id: c.id, type: `function`, function: { name: c.name, arguments: c.args } } }
+        talk = talk.push(len(calls) > 0? { role: `assistant`, content: got.words, tool_calls: calls }: { role: `assistant`, content: got.words })
+        if stopped(window) { return }
+        for c in got.calls { talk = talk.push(step(c, window)) }
+        if len(got.calls) == 0 { stop }
+    }
+    let _ = write(session, json.format(talk))
+    let _ = send(`end`, ``, ``)
+}

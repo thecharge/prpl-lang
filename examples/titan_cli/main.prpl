@@ -1,0 +1,182 @@
+// Titan: a coding assistant for the terminal. `titan [folder]` opens it.
+use `std/fs`
+use `std/json`
+use `std/mem`
+use `std/os`
+use `std/time`
+
+fn smooth(u: float): float {
+    let v = max([0.0, min([1.0, u])])
+    return v * v * (3.0 - 2.0 * v)
+}
+
+/// One picture of the splash. Its memory is gone before the next one.
+fn flash(size: Size, step: text, u: float, v: float, glow: float): int {
+    return mem.limit(8<MB>) { return len(show(splash(size, step, u, v, glow), [])) } or 0
+}
+
+/// Do the real start-up work and show it: count files, find the compiler, look for the model.
+fn load(size: Size, url: text): text {
+    let steps = [`counting files`, `finding the compiler`, `calling the model`]
+    let mut found: text[] = []
+    for i in 0..3 {
+        for f in 0..14 {
+            let _ = flash(size, steps[i], (float(i) + smooth(float(f) / 13.0)) / 3.0, 0.0, min([1.0, float(i * 14 + f) / 8.0]))
+            sleep(16)
+        }
+        if i == 0 { found = found.push(`{len(fs.walk(`.`))} files`) }
+        if i == 1 { found = found.push(os.run(`prpl`, [`--version`]).stdout.trim()) }
+        if i == 2 { found = found.push(url) }
+    }
+    for f in 0..150 {
+        let v = smooth(float(f) / 45.0)
+        let _ = flash(size, ``, 1.0, max([0.001, v]), 1.0 - smooth((float(f) - 122.0) / 26.0))
+        sleep(16)
+    }
+    return found.join(` · `)
+}
+
+fn insert(s: State, words: text): State {
+    let ch = words.chars()
+    return { ...s, typed: [...s.typed[0..s.cursor], ...ch, ...s.typed[s.cursor..len(s.typed)]], cursor: s.cursor + len(ch) }
+}
+
+fn recall(s: State, by: int): State {
+    let at = max([0, min([len(s.past), s.at + by])])
+    let words = at < len(s.past)? s.past[at].chars(): []
+    return { ...s, at: at, typed: words, cursor: len(words) }
+}
+
+fn special(s: State, key: text): State {
+    if key == `[A` { return recall(s, -1) }
+    if key == `[B` { return recall(s, 1) }
+    if key == `[C` { return { ...s, cursor: min([len(s.typed), s.cursor + 1]) } }
+    if key == `[D` { return { ...s, cursor: max([0, s.cursor - 1]) } }
+    if key == `[H` { return { ...s, cursor: 0 } }
+    if key == `[F` { return { ...s, cursor: len(s.typed) } }
+    if key == `[5~` { return { ...s, scroll: s.scroll + 8 } }
+    if key == `[6~` { return { ...s, scroll: max([0, s.scroll - 8]) } }
+    return s
+}
+
+/// Tab opens the panel, then walks through its pages, then closes it.
+fn next_page(s: State): State {
+    if !s.open { return { ...s, open: true } }
+    return s.tab == 2? { ...s, open: false, tab: 0 }: { ...s, tab: s.tab + 1 }
+}
+
+fn letter(s: State, ch: text): State {
+    if ch == `\t` { return next_page(s) }
+    if ch == `\u007f` && s.cursor > 0 { return { ...s, typed: [...s.typed[0..s.cursor - 1], ...s.typed[s.cursor..len(s.typed)]], cursor: s.cursor - 1 } }
+    if ch == `\u0015` { return { ...s, typed: [], cursor: 0 } }
+    return ch >= ` ` && ch != `\u007f`? insert(s, ch): s
+}
+
+/// Forget the last run's messages.
+fn sweep() { for name in [`events.ndjson`, `reply`, `stop`] { let _ = fs.remove(`.titan/{name}`) } }
+
+/// Start the worker: the same program, as a second process.
+fn launch(s: State, words: text, url: text): State {
+    sweep()
+    let old = json.decode(text(fs.read(`.titan/session.json`) or `[]`)) or []
+    let _ = write(`.titan/session.json`, json.format([...old, { role: `user`, content: words }]))
+    let _ = os.run(`sh`, [`-c`, `setsid "$0" "$@" </dev/null >/dev/null 2>&1 &`, fs.readlink(`/proc/self/exe`) or `titan`, `work`, url, s.model, `{os.pid()}`])
+    return { ...s, talk: s.talk.push(block(`you`, words)), typed: [], cursor: 0, past: s.past.push(words), at: len(s.past) + 1, busy: true, since: time.utc_now_ms(), scroll: 0, steps: 0 }
+}
+
+fn answer(s: State, ch: text): State {
+    if ch != `y` && ch != `n` && ch != `a` { return s }
+    let _ = write(`.titan/reply`, ch == `n`? `n`: `y`)
+    return { ...s, waits: ``, always: s.always || ch == `a` }
+}
+
+fn stop_work(s: State): State {
+    let _ = write(`.titan/stop`, `stop`)
+    return { ...s, busy: false, waits: ``, talk: s.talk.push(block(`say`, `Stopped.`)) }
+}
+
+fn press(s: State, ch: text, url: text): State {
+    if s.waits != `` { return answer(s, ch) }
+    let send_it = (ch == `\r` || ch == `\n`) && !s.busy && len(s.typed) > 0
+    return send_it? launch(s, s.typed.join(``), url): letter(s, ch)
+}
+
+fn on_keys(before: State, keys: text, url: text): State {
+    if keys == `` { return before.busy? stop_work(before): before }
+    if keys.starts_with(`[`) { return special(before, keys) }
+    let mut s = before
+    for ch in keys.chars() { s = press(s, ch, url) }
+    return s
+}
+
+/// The worker's messages file, and how much of it was read.
+type Post = { size: int, lines: int }
+
+type Heard = { s: State, lines: int }
+
+/// Take whatever the worker wrote since the last look.
+fn on_post(before: State, p: Post): Heard {
+    let lines = text(fs.read(`.titan/events.ndjson`) or ``).split(`\n`)
+    let mut s = before
+    for i in p.lines..len(lines) - 1 {
+        let m = json.decode(lines[i]) as Said or skip
+        s = hear_worker(s, m)
+        if m.kind == `ask` && s.always { s = answer(s, `y`) }
+    }
+    return { s: s, lines: len(lines) - 1 }
+}
+
+/// Draw the window and send what changed. Returns only the rows that did.
+fn draw(s: State, now: Size, glow: float, before: text[]): Row[] { return show(window(s, now, glow), before) }
+
+fn run_app(size: Size, url: text, model: text) {
+    let place = (os.cwd() or `.`).split(`/`)
+    let mut s = start(model, place[len(place) - 1])
+    let mut now = size
+    let mut post: Post = { size: 0, lines: 0 }
+    let mut before: text[] = []
+    for true {
+        let keys = typed()
+        if keys.contains(`\u0003`) { stop }
+        if keys != `` {
+            let idle = !s.busy
+            s = on_keys(s, keys, url)
+            if idle && s.busy { post = { size: 0, lines: 0 } }
+        }
+        let size_now = s.busy? fs.file_size(`.titan/events.ndjson`): -1
+        if size_now > post.size {
+            let heard = on_post(s, post)
+            s = heard.s
+            post = { size: size_now, lines: heard.lines }
+        }
+        s.beat += 1
+        s.slide = near(s.slide, s.open? 1.0: 0.0)
+        if s.beat % 60 == 0 { now = screen_size() }
+        if now.tall != len(before) { before = fill(now.tall, ``) }
+        let changed = mem.limit(24<MB>) { return draw(s, now, smooth(float(s.beat) / 24.0), before) } or exit `one picture took more than 24 MB`
+        for c in changed { before[c.row] = c.line }
+        sleep(16)
+    }
+    if s.busy { let _ = stop_work(s) }
+}
+
+/// A fifth of the way closer, and there when it is close enough.
+fn near(a: float, b: float): float { return max([a - b, b - a]) < 0.02? b: a + (b - a) * 0.2 }
+
+fn main(args: text[]) {
+    let first = args.get(0) or `.`
+    if first == `work` {
+        work(args[1], args[2], args[3])
+        return
+    }
+    os.chdir(first) or exit `there is no folder called {first}`
+    let _ = fs.mkdir_all(`.titan`)
+    let url = os.env(`TITAN_URL`) or `http://127.0.0.1:11434/v1/chat/completions`
+    let model = os.env(`TITAN_MODEL`) or `qwen3-coder`
+    let _ = write(`.titan/session.json`, `[]`)
+    let size = screen_size()
+    enter()
+    defer leave()
+    let _ = load(size, url)
+    run_app(size, url, model)
+}
