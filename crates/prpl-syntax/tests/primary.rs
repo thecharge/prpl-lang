@@ -83,3 +83,29 @@ second} {third}`";
         .next_back();
     assert_eq!(last, Some(3));
 }
+
+#[test]
+fn unicode_and_hex_escapes_decode_in_strings_and_interpolations() {
+    use prpl_syntax::ast::StrPart;
+    let source = r"let a = `\u001b[32m\x41\u0042`
+let b = `\u001b[1m{x}\x21`";
+    let parsed = prpl_syntax::parse(source, "escapes.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let Item::Stmt(Stmt::Let {
+        value: Expr::Str { parts: parts_a, .. },
+        ..
+    }) = &parsed.program.items[0]
+    else {
+        panic!()
+    };
+    assert_eq!(parts_a, &[StrPart::Literal("\x1b[32mAB".to_owned())]);
+    let Item::Stmt(Stmt::Let {
+        value: Expr::Str { parts: parts_b, .. },
+        ..
+    }) = &parsed.program.items[1]
+    else {
+        panic!()
+    };
+    assert_eq!(parts_b[0], StrPart::Literal("\x1b[1m".to_owned()));
+    assert_eq!(parts_b[2], StrPart::Literal("!".to_owned()));
+}
