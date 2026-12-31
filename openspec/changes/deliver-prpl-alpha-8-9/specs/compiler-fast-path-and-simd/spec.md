@@ -32,3 +32,19 @@ The runtime and standard library SHALL initialize `async_reactor.c` top-level ou
 #### Scenario: Async-first stdlib and pure TargetSupport::ALL modules pass differential parity
 - **WHEN** differential parity tests run across VM, C11, LLVM, Browser WASM, and fail-closed `wasm-lite`/`no_std` targets
 - **THEN** all pure modules (`path`, scalar `math`, `bits`, `fixed`, `text`, `bytes`, `iso`, `ui` tokens) match bit-for-bit across hosted and pure targets and `backend_parity.py` passes at method granularity with zero `known_open_gaps`
+
+### Requirement: Per-test C11 helper declaration reachability and `std/graph` insert complexity parity
+The C11 backend (`crates/prpl-backend-c11/src/`) SHALL compute per-test helper declaration reachability accurately across all functions in a multi-test package so compiling a test that does not directly call `dot_i8` never fails with `implicit declaration of prpl_fn_dot_i8` while preserving dead-code stripping, and `std/graph` (`crates/prpl-backend-c11/c_src/std_graph.c`) SHALL provide an indexed amortized-`O(1)` unique-owner builder (or accurately documented copy-on-write complexity) matching `docs/std/graph.md`.
+
+#### Scenario: Multi-test package with `dot_i8` compiles cleanly under `prpl test --level 3`
+- **WHEN** `prpl test --level 3` runs on a single package containing both a test calling `dot_i8` and an unrelated test on both `--mem-engine tree` and `--mem-engine slab`
+- **THEN** both tests compile and pass with zero implicit-declaration errors while dead-code stripping continues to omit unreachable helpers
+
+### Requirement: Hygienic typed record `filter().map()` fusion and `@pure @hot` wrapper lowering (`PRPL-11`, `PRPL-13`)
+The optimizer and native backends (`crates/prpl-opt/`, `crates/prpl-backend-c11/`, `crates/prpl-backend-llvm/`) SHALL:
+- perform hygienic alpha-renaming with stable binder IDs during optimized typed record `filter().map()` fusion (`rows.filter(r => r.live && r.degree >= minimum).map(r => r.id)`) so emitted C11 never references undeclared lambda binders (`prpl_v_r`), failing closed to unfused lowering on any lowering failure (never emitting invalid C), and
+- inline `@pure @hot` array wrappers across pure boundaries and safely hoist repeated loop preconditions without altering fault behavior so wrapped intrinsic calls match direct intrinsic throughput.
+
+#### Scenario: Typed record `filter().map()` fusion and `@pure @hot` wrapper match direct VM/C11/LLVM parity
+- **WHEN** regression tests compile typed record `filter().map()` pipelines (with captures, field accesses, nested lambdas, and cross-package calls) and `@pure @hot` array wrappers across VM, C11, and LLVM
+- **THEN** all backends compile cleanly with bit-exact parity and the `@pure @hot` wrapper runs within parity of the direct intrinsic comprehension

@@ -7,6 +7,13 @@ PRPL SHALL support `$0` Mesa Lavapipe GPU CI, external schema-validated `boards/
 - **WHEN** a program is built with `--board boards/raspberrypi/rp2350_pico2.toml`
 - **THEN** Flash, RAM, stack, and MMIO bounds are validated at compile time and `chip-assurance.json` is emitted with zero bundled vendor SDKs
 
+### Requirement: Fail-closed shared-library export parity and zero-copy multi-buffer typed view ABI in `prpl build --shared` (`PRPL-06`, `PRPL-12`, `SYS-ABI-01`)
+`crates/prpl-backend-c11/src/shared_abi.rs` and `shared_call.c` SHALL NEVER silently omit an `export fn` while exiting 0: beyond unary `int[] -> int[]` `prpl_v1_NAME` exports, multi-parameter typed-array `export fn` definitions (e.g., `export fn sq8_dot(a: int[], b: int[]): int`) SHALL be exported in both the generated `.h` header and `.so`/`.dylib` symbol table via a versioned checked borrow-only `prpl_view` / `prpl_status` ABI supporting `I8`/`U32`/`F32`/`I64` multi-buffer views, caller-provided output buffers, scalar returns, unboxed packed array primitives, and explicit alignment/stride/ownership/epoch validation (failing closed on invalid layouts), OR fail closed at compile time with an explicit shared-ABI diagnostic naming the unsupported export signature.
+
+#### Scenario: Multi-buffer typed-array `export fn` passes zero-copy layout validation or fails closed at build time
+- **WHEN** `prpl build --shared` compiles a module containing multi-arg typed-array `export fn` signatures and a C harness exercises valid `mmap`/caller-owned buffers plus invalid alignment/stride/overlap/bounds layouts
+- **THEN** valid calls execute without boxing/copying matching `.h` and `nm -D`, invalid layouts fail closed with explicit `prpl_status` error codes, and unsupported export signatures fail at compile time with an explicit diagnostic
+
 ### Requirement: 3-Tier zero-budget GitHub Actions GPU verification across Linux, Windows, and macOS
 `.github/workflows/gpu-ci.yml` (`workflow_dispatch`-only, 40-char SHA pinned) SHALL execute Tier 1 static/cross-ISA checks (`spirv-val`, `naga-cli` WGSL, `ptxas` `sm_52/80/89/90`, freestanding `clang-18` HIP HSACO `gfx90a/942/1100`, and `macos-15` compile-only MSL), Tier 2 deterministic software-GPU compute execution parity (Linux host-native Mesa Lavapipe, Linux headless Chromium WebGPU Dawn/SwiftShader, and Windows DX12 WARP), and SHALL provide an opt-in Tier 3 real-hardware smoke runner (`workflow_dispatch`-only self-hosted GPU or Modal Starter free tier, never `pull_request`).
 
