@@ -114,7 +114,7 @@ fn native_builds_include_package_policy_and_recover_with_unchanged_source() {
             std::fs::read(&binary).unwrap()
         };
         let plain = build();
-        let marker = b"F009: sandbox failed to set NO_NEW_PRIVS";
+        let marker = b"F011: sandbox failed to set NO_NEW_PRIVS";
         assert!(!plain.windows(marker.len()).any(|w| w == marker));
         let manifest =
             dir.write_manifest(&prpl_test_support::ManifestBuilder::new("demo", "0.1.0"));

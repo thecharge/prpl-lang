@@ -52,7 +52,7 @@ static long old_kernel(long nr, ...) { (void)nr; errno = ENOSYS; return -1; }
         let out = run_cmd_retry(&mut Command::new(&image));
         assert_eq!(out.status.code(), Some(expected));
         if !allow_write {
-            assert_eq!(out.stderr, b"F009: Landlock LSM enforcement failed\n");
+            assert_eq!(out.stderr, b"F011: Landlock LSM enforcement failed\n");
         }
     }
 }
