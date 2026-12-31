@@ -20,6 +20,7 @@ pack_cli_archive() {
   if [ "$rc" -ne 0 ]; then
     return "$rc"
   fi
+  rm -f "$stage"/*.capabilities.json
   chmod 0755 "$stage/prpl-jq" "$stage/prpl-grep" "$stage/prpl-task"
   chmod 0755 "$stage/prpl"
   cp "$OUT_DIR/prpl.1" "$stage/man/prpl.1"
