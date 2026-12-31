@@ -430,6 +430,18 @@ jobs:
           fi
           cargo build --release --locked --target "$RUST_TARGET" -p prpl-cli
 
+      - name: Persist Cargo & Z3 build cache
+        if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/${{{{ matrix.target }}}}/release/deps/
+            target/${{{{ matrix.target }}}}/release/build/
+          key: prpl-${{{{ runner.os }}}}-${{{{ matrix.target }}}}-{RUST_TOOLCHAIN_VERSION}-${{{{ hashFiles('Cargo.lock') }}}}-saved
+
       - name: Ad-hoc Mach-O code signing ($0 OSS tier)
         if: runner.os == 'macOS'
         env:
@@ -490,8 +502,9 @@ jobs:
           "$STAGE/prpl${{BIN_EXT}}" check examples/01_hello.prpl
           "$STAGE/prpl${{BIN_EXT}}" run examples/01_hello.prpl
           "$STAGE/prpl-task${{BIN_EXT}}" --version
+          "$STAGE/prpl-jq${{BIN_EXT}}" --version
           printf '{{"ok":true}}\\n' > _smoke.json
-          "$STAGE/prpl-jq${{BIN_EXT}}" '.ok' _smoke.json | grep -F 'true'
+          "$STAGE/prpl-jq${{BIN_EXT}}" -s '.[0].ok' _smoke.json | grep -F 'true'
           rm -f _smoke.json
           "$STAGE/prpl-grep${{BIN_EXT}}" 'Hello' examples/01_hello.prpl | grep -F 'Hello'
 
