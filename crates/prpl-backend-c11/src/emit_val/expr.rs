@@ -971,7 +971,9 @@ impl ValEmitter<'_> {
         }
         let saved_result = self.result_array.take();
         let saved_fmark = self.fn_arena_mark.take();
+        let saved_loop_scopes = std::mem::take(&mut self.active_loop_scopes);
         self.emit_block(&mut lam_buf, body, 1, true);
+        self.active_loop_scopes = saved_loop_scopes;
         self.fn_arena_mark = saved_fmark;
         self.result_array = saved_result;
         lam_buf.push_str("    g_prpl_call_depth = _prpl_cd;\n    return pv_null();\n}\n\n");
