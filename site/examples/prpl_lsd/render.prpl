@@ -887,7 +887,38 @@ fn try_format_uniform_long_rows(rows: record[], cfg: CliConfig, w: { u: int, g: 
     return `{head_out}\n{tail_out}`
 }
 
-@allow_mutation(`zero-copy cached long listing formatter`)
+fn format_ug_cell(r: record, cfg: CliConfig, w: { u: int, g: int, sz: int, dt: int }): text {
+    let u: text = cfg.numeric_ids? `{r.uid}`: r.user
+    let g: text = cfg.numeric_ids? `{r.gid}`: r.group
+    return `{u}{repeat_spaces(w.u - text.byte_len(u))} {g}{repeat_spaces(w.g - text.byte_len(g))}`
+}
+
+fn format_size_cell(size: int, cfg: CliConfig, width: int): text {
+    let sz = format_size(size, cfg.size_mode, cfg.size_sep_en, false)
+    return `{repeat_spaces(width - text.byte_len(sz))}{sz}`
+}
+
+fn format_date_cell(sec: int, now_sec: int, cfg: CliConfig, width: int): text {
+    let dt = format_date_str(sec, now_sec, cfg.date_mode)
+    return `{dt}{repeat_spaces(width - text.byte_len(dt))}`
+}
+
+fn step_long_cache(
+    r: record,
+    sec: int,
+    cfg: CliConfig,
+    w: { u: int, g: int, sz: int, dt: int },
+    now_sec: int,
+    c: { mode: int, uid: int, gid: int, size: int, sec: int, perm: text, ug: text, sc: text, dc: text, prefix: text },
+): { mode: int, uid: int, gid: int, size: int, sec: int, perm: text, ug: text, sc: text, dc: text, prefix: text } {
+    let perm = (r.mode == c.mode)? c.perm: native_perm_str(r)
+    let ug = (r.uid == c.uid && r.gid == c.gid)? c.ug: format_ug_cell(r, cfg, w)
+    let sc = (r.size == c.size)? c.sc: format_size_cell(r.size, cfg, w.sz)
+    let dc = (sec == c.sec)? c.dc: format_date_cell(sec, now_sec, cfg, w.dt)
+    return { mode: r.mode, uid: r.uid, gid: r.gid, size: r.size, sec: sec, perm: perm, ug: ug, sc: sc, dc: dc, prefix: `{perm} {ug} {sc} {dc} ` }
+}
+
+@allow_mutation(`zero-copy per-column cached long listing formatter`)
 fn format_native_long_rows(rows: record[], cfg: CliConfig, now_sec: int, clean: bool): text {
     if rows.len == 0 { return `` }
     let ftime_id = cfg.ftime == `atime`? 1: (cfg.ftime == `ctime`? 2: 0)
@@ -896,24 +927,14 @@ fn format_native_long_rows(rows: record[], cfg: CliConfig, now_sec: int, clean: 
         let fast = try_format_uniform_long_rows(rows, cfg, w, now_sec, ftime_id)
         if fast != `` { return fast }
     }
-    let mut last_mode = -1
-    let mut last_uid = -1
-    let mut last_gid = -1
-    let mut last_size = -1
-    let mut last_sec = -999999999
-    let mut last_prefix = ``
+    let mut cache = { mode: -1, uid: -1, gid: -1, size: -1, sec: -999999999, perm: ``, ug: ``, sc: ``, dc: ``, prefix: `` }
     let lines = for r in rows {
         let sec = native_time_by_id(r, ftime_id)
-        if r.mode != last_mode || r.uid != last_uid || r.gid != last_gid || r.size != last_size || sec != last_sec {
-            last_mode = r.mode
-            last_uid = r.uid
-            last_gid = r.gid
-            last_size = r.size
-            last_sec = sec
-            last_prefix = build_long_row_prefix(r, cfg, w, now_sec, sec)
+        if r.mode != cache.mode || r.uid != cache.uid || r.gid != cache.gid || r.size != cache.size || sec != cache.sec {
+            cache = step_long_cache(r, sec, cfg, w, now_sec, cache)
         }
         let nm = (clean && r.kind != `symlink`)? r.name: native_name_str(r, cfg, clean)
-        yield `{last_prefix}{nm}`
+        yield `{cache.prefix}{nm}`
     }
     return text.join(lines, `\n`)
 }

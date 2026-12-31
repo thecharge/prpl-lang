@@ -34,3 +34,22 @@ miso = 20
 cs = 22
 freq_hz = 12_000_000
 description = "SPI1 primary bus"
+
+[memory]
+flash_origin = 0x0800_0000
+ram_origin = 0x2000_0000
+slab_bytes = 32_768
+
+[mmio.gpioa]
+base = 0x4002_0000
+size = 0x0400
+access = "rw"
+
+[mmio.usart2]
+base = 0x4000_4400
+size = 0x0400
+access = "rw"
+
+[sim]
+runner = "qemu"
+machine = "netduinoplus2"

@@ -1,0 +1,8 @@
+//@ mode: check
+//@ level: 2
+//@ exit: 3
+fn add_untyped(a, b) {
+    return a + b
+}
+
+print(add_untyped(1, 2))

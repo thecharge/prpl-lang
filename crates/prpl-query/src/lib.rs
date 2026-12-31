@@ -3,6 +3,8 @@
 //! Reuses `prpl_stdlib::iso::uuid_v7` and works identically on native targets and `wasm32-unknown-unknown`.
 
 #[cfg(not(target_arch = "wasm32"))]
+pub mod assurance_schema;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod bidir_search;
 pub mod crate_test_cache;
 #[cfg(not(target_arch = "wasm32"))]
@@ -18,6 +20,9 @@ pub mod hypervec_analysis;
 pub mod loop_leak;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod mutate_engine;
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "unified_analyzer/ota_safety.rs"]
+pub mod ota_safety;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod packed_csr;
 pub mod pipeline;

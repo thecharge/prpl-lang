@@ -5,6 +5,7 @@
   "version": "1.0.0-alpha.8.8",
   "publisher": "radoslav-sandov",
   "license": "MIT",
+  "icon": "icon.png",
   "homepage": "https://sndv.xyz",
   "repository": {
     "type": "git",

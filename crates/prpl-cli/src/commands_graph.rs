@@ -110,6 +110,7 @@ fn dispatch_graph_sub(sub: &str, root: &Path, opts: &GraphOpts) -> u8 {
         "status" => run_status(opts),
         "verify-csr" => run_verify_csr(opts),
         "diff-facets" => run_diff_facets(root, opts),
+        "ingest-receipt" => run_ingest_receipt(opts),
         other => {
             eprintln!(cli_message!(graph_unknown), other);
             EXIT_COMPILE
@@ -285,6 +286,11 @@ macro_rules! print_json {
     ($val:expr) => {
         println!("{}", serde_json::to_string_pretty($val).unwrap_or_default());
     };
+}
+
+fn usage_err() -> u8 {
+    eprintln!(cli_message!(graph_usage));
+    EXIT_COMPILE
 }
 
 fn fail_graph(sub: &str, err: impl std::fmt::Display) -> u8 {
@@ -534,10 +540,7 @@ fn run_closure(root: &Path, opts: &GraphOpts) -> u8 {
                 println!("{digest}");
                 EXIT_OK
             }
-            Err(err) => {
-                eprintln!(cli_message!(graph_failed), "closure", err);
-                EXIT_FAIL
-            }
+            Err(err) => fail_graph("closure", err),
         };
     }
     match SqliteHyperGraph::paths_closure_digest(root, &opts.positional) {
@@ -551,8 +554,7 @@ fn run_closure(root: &Path, opts: &GraphOpts) -> u8 {
 
 fn run_cache_check(opts: &GraphOpts) -> u8 {
     if opts.positional.len() < 2 {
-        eprintln!(cli_message!(graph_usage));
-        return EXIT_COMPILE;
+        return usage_err();
     }
     let Ok(store) = SqliteHyperGraph::open(&opts.db_path) else {
         return EXIT_FAIL;
@@ -566,8 +568,7 @@ fn run_cache_check(opts: &GraphOpts) -> u8 {
 
 fn run_cache_record(opts: &GraphOpts) -> u8 {
     if opts.positional.len() < 3 {
-        eprintln!(cli_message!(graph_usage));
-        return EXIT_COMPILE;
+        return usage_err();
     }
     let Some(store) = open_store(&opts.db_path) else {
         return EXIT_INTERNAL;
@@ -659,19 +660,13 @@ fn run_clones(opts: &GraphOpts) -> u8 {
     if want_t2 {
         match store.query_type2_clones(opts.limit) {
             Ok(mut c) => clusters.append(&mut c),
-            Err(err) => {
-                eprintln!(cli_message!(graph_failed), "clones", err);
-                return EXIT_FAIL;
-            }
+            Err(err) => return fail_graph("clones", err),
         }
     }
     if want_t3 {
         match store.query_type3_clones_report(opts.min_sim, opts.limit) {
             Ok(mut rep) => clusters.append(&mut rep.clusters),
-            Err(err) => {
-                eprintln!(cli_message!(graph_failed), "clones", err);
-                return EXIT_FAIL;
-            }
+            Err(err) => return fail_graph("clones", err),
         }
     }
     if opts.json {
@@ -782,8 +777,7 @@ fn run_fuzz_targets(opts: &GraphOpts) -> u8 {
 
 fn run_fuzz_ingest(opts: &GraphOpts) -> u8 {
     let Some(path) = opts.positional.first() else {
-        eprintln!(cli_message!(graph_usage));
-        return EXIT_COMPILE;
+        return usage_err();
     };
     let Some(store) = open_store(&opts.db_path) else {
         return EXIT_INTERNAL;
@@ -807,8 +801,7 @@ fn run_fuzz_ingest(opts: &GraphOpts) -> u8 {
 
 fn run_snapshot(opts: &GraphOpts) -> u8 {
     let Some(snap_id) = opts.positional.first() else {
-        eprintln!(cli_message!(graph_usage));
-        return EXIT_COMPILE;
+        return usage_err();
     };
     let Some(store) = open_store(&opts.db_path) else {
         return EXIT_INTERNAL;
@@ -831,8 +824,7 @@ fn run_snapshot(opts: &GraphOpts) -> u8 {
 
 fn run_drift(opts: &GraphOpts) -> u8 {
     if opts.positional.len() < 2 {
-        eprintln!(cli_message!(graph_usage));
-        return EXIT_COMPILE;
+        return usage_err();
     }
     let Some(store) = open_store(&opts.db_path) else {
         return EXIT_INTERNAL;
@@ -864,8 +856,7 @@ fn run_drift(opts: &GraphOpts) -> u8 {
 
 fn run_impact(opts: &GraphOpts) -> u8 {
     let Some(target) = opts.positional.first() else {
-        eprintln!(cli_message!(graph_usage));
-        return EXIT_COMPILE;
+        return usage_err();
     };
     let Some(store) = open_store(&opts.db_path) else {
         return EXIT_INTERNAL;
@@ -953,10 +944,28 @@ fn run_verify_csr(opts: &GraphOpts) -> u8 {
     }
 }
 
+fn run_ingest_receipt(opts: &GraphOpts) -> u8 {
+    let Some(path) = opts.positional.first() else {
+        return usage_err();
+    };
+    let Some(mut store) = open_store(&opts.db_path) else {
+        return EXIT_INTERNAL;
+    };
+    let res = std::fs::read_to_string(path).and_then(|raw| {
+        prpl_query::assurance_schema::ingest_assurance_receipt_json(&mut store, &raw)
+    });
+    match res {
+        Ok(s) => {
+            print_json!(&s);
+            if s.passed { EXIT_OK } else { EXIT_FAIL }
+        }
+        Err(err) => fail_graph("ingest-receipt", format!("{path}: {err}")),
+    }
+}
+
 fn run_diff_facets(root: &Path, opts: &GraphOpts) -> u8 {
     let Some(symbol) = opts.positional.first() else {
-        eprintln!(cli_message!(graph_usage));
-        return EXIT_COMPILE;
+        return usage_err();
     };
     let Some(store) = open_store(&opts.db_path) else {
         return EXIT_INTERNAL;

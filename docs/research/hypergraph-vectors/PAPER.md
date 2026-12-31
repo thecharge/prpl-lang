@@ -2,9 +2,9 @@
 
 **Author:** Radoslav Sandov (PRPL Language Project)
 
-**Date:** December 28, 2026
+**Date:** December 31, 2026
 
-**Version:** 1.0.2
+**Version:** 1.0.3
 
 **Status:** Research Technical Report & Formal Verification Study
 
@@ -18,7 +18,7 @@
 
 Modern codebases mix many languages, runtime profiles, and native libraries. Exact graph queries catch hard bugs but miss near-duplicate patterns and cold branches. Vector search finds similar code fast but cannot prove safety. This paper presents **HyperVec**, a hybrid architecture implemented and verified in `prpl-lang`.
 
-HyperVec pairs a **hypergraph** (one edge linking many nodes) with **SQ8 quantization** (packing decimals into 8-bit integers). It adds five pillars plus **Proof-Carrying Incremental Computation**: packed CSR projections, typed evidence lattices, vector interning, and certified optimization. All indexing runs offline in SQLite with zero cloud calls. We evaluate `3,191` files (`16,219` functions, `61,170` nodes) and verify fifteen **SMT-LIB2** proofs in Z3 5.4.1 (`0.17 s`). Incremental updates take `350 ms`, and **fail-closed** (block on any exact fault) rules ensure vectors never hide safety failures.
+HyperVec pairs a **hypergraph** (one edge linking many nodes) with **SQ8 quantization** (packing decimals into 8-bit integers). It adds five pillars plus **Proof-Carrying Incremental Computation**: packed CSR projections, typed evidence lattices, vector interning, and certified optimization. Version `1.0.3` adds bidirectional search, centered SQ8 geometry, Q16.16 GBDT ranking, Lemire SIMD kernels, and regression gates. All indexing runs offline in SQLite with zero cloud calls. We evaluate `3,246` files (`16,783` functions, `107,278` nodes) and check `25` **SMT-LIB2** proofs in Z3 4.13.4 (`0.27 s`). Incremental updates take `350 ms`, and **fail-closed** rules ensure vectors never hide safety failures.
 
 > [!IMPORTANT]
 > **Core Architectural Law:** Vectors, diffusion, and fuzzers rank and triage candidates. Exact hypergraph queries, SHA-256 hashes, type checks, CBMC, and Z3 prove, cache, and block.
@@ -68,6 +68,8 @@ HyperVec builds on ten peer-reviewed research areas. Each area defines one stric
 10. **Structural Graph Intervention (P4):** Pearl [17] formalizes structural graph surgery via the $\operatorname{do}(\cdot)$ operator. HyperVec borrows this structural-cut analogy to compute deterministic reachability impact, not statistical causal inference.
 11. **Code Property Graphs & Compiled Datalog Analysis (SAST/CxAST):** Yamaguchi et al. [28] unify AST, control-flow, and data-flow graphs into Code Property Graphs (CPGs) for vulnerability discovery. Scholz et al. [29] and Jordan et al. [30] (Soufflé) compile Datalog program analyses to cache-friendly native structures. HyperVec projects its 3-table SQLite hypergraph into a revision-locked dual-orientation Packed CSR for single-pass multi-domain reachability.
 12. **Semantic Code Embeddings, Mutant Schemata & Region Memory:** Alon et al. [31] (`code2vec`) and Guo et al. [32] (`GraphCodeBERT`) embed code structure into dense vectors; HyperVec achieves offline zero-LLM similarity via 64-dim SQ8 structural vectors. Untch et al. [33] introduce mutant schemata to amortize compilation cost, while Tofte and Talpin [34] and Choi et al. [35] formalize stack-of-regions memory and escape analysis for static loop-allocation soundness.
+13. **SIMD Bitsets & `FastRange`:** Lemire and Boytsov [36] vectorize integer decoding. Chambi et al. [37] and Lemire et al. [38] introduce Roaring bitsets, and Lemire et al. [39] introduce Stream VByte. Lemire [40] removes modulo division via `FastRange`.
+14. **SIMD Parsing & Bidirectional Search:** Langdale and Lemire [41] (`simdjson`), Lemire [42] (`fast_float`), and Keiser and Lemire [43] accelerate parsing. Holte et al. [44] formalize Pohl MM search. Newman and Girvan [45], Traag et al. [46] (Leiden), and Welford [47] ground debt modularity and online variance.
 
 ---
 
@@ -287,7 +289,73 @@ Large repositories stress SQLite scans, schema upgrades, and test loops. HyperVe
 3. *(Lossless Round-Trip & Tamper Rejection)* Valid `.prplg` snapshots preserve $(N, E, I)$ losslessly. Bad magic, version, or SHA-256 aborts without mutation.
 4. *(Cross-Version Upgrade Safety)* Importing older valid snapshots ($1 \le v < V_{\text{cur}}$) upgrades atomically to $V_{\text{cur}}$ with zero data loss.
 
-**Proof Sketch.** Encoded in `QF_LIA` as `formal/smt/21_graph_migration_and_snapshot_soundness.smt2` (`proofs/15_graph_migration_and_snapshot_soundness.smt2`). Z3 5.4.1 proves the negation unsatisfiable (`unsat`, `0.01 s`).
+**Proof Sketch.** Encoded in `QF_LIA` as `formal/smt/21_graph_migration_and_snapshot_soundness.smt2` (`proofs/15_graph_migration_and_snapshot_soundness.smt2`). Z3 4.13.4 proves the negation unsatisfiable (`unsat`, `0.01 s`).
+
+### 5.7 Tiered $O(1)$-First Escalation & Bidirectional Typed-Hypergraph Witnesses (Theorems 16 & 19)
+
+Unidirectional BFS expands too many vertices on deep call graphs. HyperVec escalates queries through three strict tiers over `PackedCsrGraph` (`crates/prpl-query/src/bidir_search.rs`).
+
+- **Tier-0 $O(1)$ Pre-Filter:** `SccTopoIndex` and 128-bit `ReachBloomSummary` reject unreachable target pairs in constant time. Unreachable pairs never touch CSR adjacency lists.
+- **Tier-1 / Tier-2 Bidirectional Search:** Reachable candidates run degree-balanced Pohl MM / bidirectional Dijkstra [44]. Forward and backward frontiers expand the smaller frontier first until meeting at distance $\mu \le d_f + d_b$.
+
+**Theorem 16 (Bidirectional Witness Optimality & Tier-0 Soundness).** Let $d_f, d_b \ge 0$ be minimum frontier distances and $\mu \le d_f + d_b$ be the best meeting distance.
+1. *(Shortest-Witness Optimality)* Any unexpanded path has length $p_f + p_b \ge d_f + d_b \ge \mu$. Stopping at $\mu \le d_f + d_b$ never misses a shorter witness.
+2. *(Zero False Negatives)* Reachability implies a Bloom hit ($\text{reaches} \implies \text{bloom\_hit}$). Tier-0 rejection is strictly sound.
+
+**Proof Sketch.** Encoded in `QF_LIA` as `proofs/22_bidir_search_and_tiered_o1.smt2`. Z3 4.13.4 returns `unsat` in `0.01 s`.
+
+### 5.8 Centered `HyperVec` Geometry, Fault-Subspace Projection & SMT-Auditable Q16.16 GBDT (Theorems 17 & 18)
+
+Raw uncentered SQ8 embeddings suffer from anisotropy. Common boilerplate shifts all vectors into one narrow cone, inflating cosine scores on Proof 04's blind-spot pair.
+
+- **Stratified Welford Centering:** `crates/prpl-query/src/vector_geometry.rs` tracks per-stratum mean $\mu$ and variance $\sigma^2$ via Welford's algorithm [47] with Huber drift clamping. `centered_cosine_sq8` subtracts $\mu$ and applies a strict epsilon dead-zone guard ($\|\tilde{u}\|^2 < \epsilon^2 \implies \text{score} = 0$). Diagonal Mahalanobis residuals and fault-subspace projections ($u_f$) highlight anomalous code sites.
+- **Pure-Rust Q16.16 GBDT Ranker:** `crates/prpl-query/src/gbdt_eval.rs` trains offline on `20,820+` `run:mutant` labels using pairwise differences $(x - h, |x - h|)$. Every Q16.16 heuristic output clamps strictly to `[65536, 131072]` (`[1.0, 2.0]`), preserving Proof 03 dominance. `prpl graph export-gbdt-smt` emits `QF_LIA` trees for independent Z3 audit.
+
+**Theorem 17 & 18 (Dead-Zone Safety & GBDT Dominance Clamp).** In Q16.16 fixed-point arithmetic ($\text{SCALE} = 65536$):
+1. *(Zero-Norm Dead-Zone)* When $\epsilon^2 > 0$ and $\text{norm\_sq} < \epsilon^2$, `centered_cosine_sq8` returns `0` without division by zero.
+2. *(Strict Heuristic Clamp)* Clamped GBDT scores stay inside `[65536, 131072]`, never overlapping exact fault range `[2.5, 3.5]`.
+
+**Proof Sketch.** Encoded in `QF_LIA` as `proofs/23_centered_cosine_gbdt_relu_norm.smt2`. Z3 4.13.4 returns `unsat` in `0.01 s`.
+
+### 5.9 Deterministic `ReLU-Norm` Cross-Attention, Zero-PGO Cluster Layout, `< 10 ms` LSP & Debt Modularity (Theorems 20–22)
+
+HyperVec extends structural vectors into codegen layout, editor advisories, and modular refactoring.
+
+- **Deterministic `ReLU-Norm` Cross-Attention (`Q16.16`):** Non-negative weights $w_i = \max(0, s_i)$ replace floating-point softmax, guaranteeing bit-exact cross-platform sums with $0 \le w_i \le \sum_j w_j$ (`proofs/23_centered_cosine_gbdt_relu_norm.smt2`).
+- **Zero-PGO Cluster Layout:** `CompilerMarkers` emits `cluster_id` and `idiom_mask` into PIR. C11 and LLVM place hot clusters (`cluster_id > 0`) in `.text.hot.c<id>` and cold code (`cluster_id == 0`) in `.text.cold` with `-ffunction-sections -Wl,--gc-sections`.
+- **Incremental `< 10 ms` LSP Advisories:** `crates/prpl-lsp/src/advisory.rs` uses `SymbolFacets` early cutoff for zero work on comments. It emits cooldown-capped `HINT` diagnostics (`ADV001–ADV004`).
+- **Modularity-Monotonic Debt (`prpl graph debt`):** `crates/prpl-query/src/debt.rs` computes Newman-Girvan $\Delta Q$ [45] and Leiden conductance $\phi$ [46]. It also tracks bloat $\beta$, mixing $\delta$, and cut ratio $\gamma$ from `[graph.debt]`.
+
+**Theorem 20–22 (Hot/Cold Partitioning & SPLIT/JOIN Mutual Exclusion).** For every compiled function and module candidate:
+1. *(Exact Section Partition)* Every function belongs to exactly one section: hot iff `cluster_id > 0`, cold iff `cluster_id == 0`.
+2. *(Debt Action Mutual Exclusion)* `SPLIT` requires $\phi > \phi_{\max} \land \Delta Q > 0$, while `JOIN` requires $\phi \le \phi_{\max} \land \gamma > \gamma_{\max}$. Both never fire together.
+
+**Proof Sketch.** Encoded in `QF_LIA` as `proofs/24_cluster_layout_and_debt_modularity.smt2`. Z3 4.13.4 returns `unsat` in `0.01 s`.
+
+### 5.10 Lemire SIMD/Bitset, `FastRange`, Eisel-Lemire `fast_float` & Lossless Centered SQ8 Dot (Theorems 23–25)
+
+Version `1.0.3` adopts eight data-parallel algorithms pioneered by Daniel Lemire and collaborators [36]–[43] across Rust and ISO C11 runtimes:
+
+- **Branchless `FastRange` [40]:** Replaces 64-bit modulo with $\lfloor (x \cdot N) / 2^{64} \rfloor$ in LSH, Bloom filters, and shard routing (`prpl_fastrange64`).
+- **Roaring Hybrid Bitsets & `blsr`/`tzcnt` [37], [38]:** `std_bits.c` replaces $O(64)$ loops with hardware `popcnt`/`clz`/`ctz` and SWAR fallbacks. Clearing the lowest set bit (`m & (m - 1)`) strictly decreases the mask to `0`.
+- **Eisel-Lemire `fast_float` [42]:** `json_decimal.c` expands `prpl_inv_tens` to 651 entries ($q \in [-342, +308]$, `10.4 KiB`). A 2-ULP halfway guard falls back to `strtod` for bit-exact parsing.
+- **`simdjson` & SIMD UTF-8 [41], [43]:** `std_data.c` and `std_frame_csv.c` run branchless quote-parity structural scanning. `rt_utf8.c` validates 64-byte ASCII blocks with `PRPL_FORCE_SCALAR` parity.
+- **Lossless Centered SQ8 Dot [36], [39]:** Centered deltas $\delta \in [-255, 255]$ over $D = 64$ sum inside $[-4{,}161{,}600, +4{,}161{,}600]$. Sums fit losslessly in `int32_t` across scalar, AVX2, and ARM64 NEON.
+
+**Theorem 23–25 (`FastRange64` Bounds, `blsr` Descent & Lossless SQ8 Accumulation).** For $x \in [0, 2^{64}-1]$, $N \in [1, 2^{64}-1]$, bitmask $m > 0$, and centered deltas $d_a, d_b \in [-255, 255]$:
+1. *(FastRange64)* $0 \le \lfloor (x \cdot N) / 2^{64} \rfloor < N$.
+2. *(Strict Bitset Termination)* Clearing any set bit $2^k \le m$ yields $0 \le m - 2^k < m$.
+3. *(Zero Overflow)* $64 \cdot d_a \cdot d_b \in [-2^{31}, 2^{31}-1]$ always fits in signed 32-bit `int32_t`.
+
+**Proof Sketch.** Encoded in `QF_NIA` as `proofs/25_fastrange_roaring_eisel_lemire_sq8.smt2`. Z3 4.13.4 returns `unsat` in `0.01 s`.
+
+### 5.11 Requirements-Directed Regression Prevention & 100× SQLite Schema v2 / WAL CSR Sync
+
+HyperVec enforces structural engineering invariants before CI runs via eight automated hypergraph gates and one requirements-closure gate (`prpl graph gates --strict`):
+
+- **Requirements-Directed Closure (`gate_requirement_closure`):** Parses `# prpl-req-contract` blocks in `openspec/specs/*/spec.md` into `idx:req_inv`, `idx:req_own`, and `idx:inv_test`. Touched requirements fail closed without positive/negative tests, backend parity, and mutation kills. Gates report honest `EvidenceLevel` (`TESTED`/`BOUNDED`, never synthetic `PROVED`).
+- **Eight Structural Gates:** Gates check IR wildcard exhaustiveness, security validator dominance, and canonical `EvidenceReceipt` authority. They also enforce 8-backend parity, embedded C11 `#ifdef` safety, CI SHA pins, `ChildGuard` spawns, and telemetry budgets.
+- **SQLite Schema v2 & Federation:** `schema_v2.rs` adds 64-bit `INTEGER oid`, binary UUIDv7 BLOBs, hoisted `kind_id`, and `WITHOUT ROWID` incidence. `wal_sync.rs` applies $O(|\Delta|)$ commit deltas to `PackedCsrGraph` without rebuilds. `blob_vectors.rs` streams 64-byte SQ8 rows via `Blob::reopen`. `shard_federation.rs` federates 64 deterministic shards under `<= 512 MiB` peak RSS for 100M LoC monorepos.
 
 ---
 
@@ -423,15 +491,30 @@ We measured SQLite storage, query, and cached-test upgrades on the live `prpl-la
 | Live SQLite DB size | `285 MB` | `224 MB` | **`-21.4%`** | Dropped shadowed `incidence_by_node` index |
 | `prpl test --cached` (C11) | `224 ms` (cold) | `100 ms` (warm) | **`2.24x`** | Closure-digest receipt cache hit |
 
+### 7.8 Version `1.0.3` Lemire Kernels, Compiler Internals & Annex H Corpus Benchmarks
+
+Version `1.0.3` records checked-in performance baselines and matched cross-language harnesses under `benchmarks/`:
+
+| Benchmark / Receipt | Mechanism Verified | Checked-In Evidence / Budget |
+| :--- | :--- | :--- |
+| Packed CSR (`benchmarks/hypergraph_csr_receipt.json`) | Dual-orientation `u32` CSR + WAL delta | `107,278` nodes, `108,577` edges, `612,063` incidences; `5.71x` warm sweep (`47.23 ms` vs `269.44 ms`); `23.69 µs` 100-edge delta |
+| Interned SQ8 Clones (`benchmarks/hypervec_clones_receipt.json`) | Content-addressed SQ8 + SimHash pre-filter | `16,783` functions (`15,537` unique, `92.58%`); `26.07 ms` 1-fn (`56.9x`), `29.99 ms` 10-fn (`49.4x`) |
+| Perf Telemetry Budgets (`benchmarks/perf_baselines.toml`) | Gate #8 regression cap (`<= 10%`) | `http_ping` (`850 ms` compile, `120 µs` latency, `16 MiB` RSS); `hypergraph_csr` (`15 ms`, `32 MiB` RSS); `etl_1brc` (`250 ms`, `64 MiB` RSS) |
+| Annex H Compiler Harness (`benchmarks/hypergraph_compiler/`) | Matched C/Rust/Zig/PRPL kernels + 65k DAG planner | `eager-stream`, `fused-stream`, `full-graph-scan`, `CSR-256-queries`, and `graph_planner.py` incremental 65k-vertex DAG + `fault_probe.py` PCO checks |
+| Systems Primitives FFI (`benchmarks/systems_primitives_ffi/`) | Borrow-only `prpl_view` ABI (`I8`/`U32`/`F32`/`I64`) | Zero-copy C/C++/Python/WASM harnesses against `reference/view.c` with fail-closed alignment/overlap/bounds checks |
+| Lemire SIMD & Bitset Kernels (`std_bits.c`, `json_decimal.c`, `std_data.c`) | Hardware `popcnt`/`clz`/`ctz`, 651-entry Eisel-Lemire, `simdjson` Stage-1, SIMD UTF-8 | Bit-exact scalar/AVX2/NEON parity (`PRPL_FORCE_SCALAR`) with `>= 10x` bitset ops and `>= 5x` CSV float parsing |
+
+<!-- CHART:lemire_simd_speedups -->
+
 ---
 
 ## 8. Formal Verification (Machine-Checked Z3 Proofs)
 
-We encode fifteen core theorems in **SMT-LIB2** (a standard logic format for automated provers). Z3 (`5.4.1`, 64-bit) checks all fifteen proofs in `0.17 s` total. Exact solver logs live in `proofs/VERIFICATION_LOG.txt`.
+We encode `25` core theorems in **SMT-LIB2** (a standard logic format for automated provers). Z3 (`4.13.4`, 64-bit) checks all `25` proofs (`24 unsat`, `1 sat`) in `0.27 s` total. Exact solver logs live in `proofs/VERIFICATION_LOG.txt`.
 
 | Proof File | Logic | Plain-Language Property Verified | Z3 Result | Time |
 | :--- | :--- | :--- | :---: | :---: |
-| `01_sq8_quantization_error_bound.smt2` | `QF_NRA` | SQ8 rounding stays within `1/254`. Dot error stays below `0.064` ($d=64$) and `0.0911` ($d=128$). | **`unsat`** | `0.02 s` |
+| `01_sq8_quantization_error_bound.smt2` | `QF_NRA` | SQ8 rounding stays within `1/254`. Dot error stays below `0.064` ($d=64$) and `0.0911` ($d=128$). | **`unsat`** | `0.01 s` |
 | `02_hypergraph_closure_monotonicity.smt2` | `UFLIA` | Adding vector links never changes **transitive closure** (all reachable nodes) over `idx:dep`. | **`unsat`** | `0.01 s` |
 | `03_security_triage_fail_closed.smt2` | `QF_LRA` | **Fail-closed** triage always blocks exact faults and ranks them strictly above vector alerts. | **`unsat`** | `0.01 s` |
 | `04_similarity_non_soundness_counterexample.smt2` | `QF_NRA` | Counterexample proves $\cos(u, v) = 0.9980 > 0.99$ can still have opposite safety verdicts. | **`sat`** | `0.01 s` |
@@ -446,6 +529,21 @@ We encode fifteen core theorems in **SMT-LIB2** (a standard logic format for aut
 | `13_unified_multi_domain_analysis_soundness.smt2` | `QF_NIA` | Unified analyzer enforces revision lock, exact dominance, pre-mutation gaps, monotone spec coverage, and bounded SQ8 work ($\le 780$ pairs/bucket). | **`unsat`** | `0.02 s` |
 | `14_sqlite_keyset_and_blob_range_soundness.smt2` | `ALL` | Keyset pagination stays disjoint and complete; BLOB prefix bounds (including `0xFF` carry) are exact; WAL batches stay atomic. | **`unsat`** | `0.01 s` |
 | `15_graph_migration_and_snapshot_soundness.smt2` | `QF_LIA` | Rolling migrations stay monotonic, idempotent, and clean-sheet equivalent; `.prplg` snapshots preserve counts and reject tampering fail-closed. | **`unsat`** | `0.01 s` |
+| `16_async_reactor_safety.smt2` | `QF_LIA` | Async reactor worker pool enforces bounded concurrency, fiber wakeup monotonicity, and zero use-after-cancel. | **`unsat`** | `0.01 s` |
+| `17_http_url_header_injection.smt2` | `QF_LIA` | HTTP URL/header parser rejects CR/LF injection and host-smuggling transitions fail-closed. | **`unsat`** | `0.01 s` |
+| `18_cert_chain_and_expiry_soundness.smt2` | `QF_LIA` | Certificate chain verifier enforces strict validity windows, chain depth bounds, and fail-closed expiry rejection. | **`unsat`** | `0.01 s` |
+| `19_unified_multi_domain_analysis_soundness.smt2` | `QF_NIA` | Upstream mirror of unified multi-domain analyzer revision lock and bounded SQ8 bucket work. | **`unsat`** | `0.02 s` |
+| `20_sqlite_keyset_and_blob_range_soundness.smt2` | `ALL` | Upstream mirror of SQLite keyset pagination, BLOB prefix bijection, and atomic WAL visibility. | **`unsat`** | `0.01 s` |
+| `21_graph_migration_and_snapshot_soundness.smt2` | `QF_LIA` | Upstream mirror of rolling migration monotonicity and `.prplg` snapshot tamper rejection. | **`unsat`** | `0.01 s` |
+| `22_bidir_search_and_tiered_o1.smt2` | `QF_LIA` | Bidirectional meeting condition $\mu \le d_f + d_b$ proves shortest-witness optimality; Tier-0 Bloom has zero false negatives. | **`unsat`** | `0.01 s` |
+| `23_centered_cosine_gbdt_relu_norm.smt2` | `QF_LIA` | Centered cosine dead-zone prevents division by zero; Q16.16 GBDT clamps inside `[1.0, 2.0]`; ReLU-Norm weights stay bounded. | **`unsat`** | `0.01 s` |
+| `24_cluster_layout_and_debt_modularity.smt2` | `QF_LIA` | Hot/cold linker sections partition all functions disjointly; debt `SPLIT` and `JOIN` actions stay mutually exclusive. | **`unsat`** | `0.01 s` |
+| `25_fastrange_roaring_eisel_lemire_sq8.smt2` | `QF_NIA` | `FastRange64` stays strictly in `[0, N)`; `blsr` clears strictly down to `0`; 64-dim centered SQ8 dot fits in `int32_t`. | **`unsat`** | `0.01 s` |
+
+In addition to the `25/25` HyperVec proofs, `scripts/verify_formal.sh` checks two companion SMT suites in parallel:
+
+- **Systems Primitives Suite (`formal/smt/systems_primitives/`, `55/55`):** Checks `51 unsat` safety theorems and `4 sat` counterexamples (`A01..G03`). Obligations cover view bounds, lease epochs, arena budgets, VNNI `i8` dots, framing quotas, and wire encoding.
+- **Annex H Compiler Suite (`formal/smt/hypergraph_compiler/`, `47/47`):** Runs `15` upstream replay checks plus `32` new obligations (`H01..H09`, `S01..S11`, `G01..G12`: `25 unsat`, `7 sat`). It verifies compiler internals `P1..P10` including facet congruence, filter/map fusion, checked arithmetic, and CSR closure.
 
 ### 8.1 Fail-Closed Triage Priority Separation (Proofs 03 & 06)
 
@@ -469,9 +567,9 @@ Cosine similarity `0.9980` looks nearly identical, yet one function crashes. Exa
 
 To prevent overclaiming, every formal proof and empirical result maps to one of four strict evidence tiers.
 
-| Evidence Tier | Scope & Assumptions | Proofs (`01..15`) & Claims Mapped |
+| Evidence Tier | Scope & Assumptions | Proofs (`01..25`) & Claims Mapped |
 | :--- | :--- | :--- |
-| **Tier 1: Proved Model Properties** | Machine-checked Z3 5.4.1 theorems under stated abstract assumptions (not full source-to-SMT refinement). | Proofs `01`–`04`: unit-norm SQ8 bound, `idx:dep` closure invariance, fail-closed priority, and cosine `0.9980` counterexample. Proofs `05`–`08`: convex-aggregation contraction, fuzz mass reduction, symmetric-difference metric axioms, drift in `[0, 2]`, and reachability impact bounds. Proofs `09`–`12`: packed CSR bijection, 5-state evidence lattice, SQ8 interning, and PCO fallback. Proofs `13`–`15`: unified analysis, keyset/BLOB/WAL soundness, and rolling migration/snapshot soundness. |
+| **Tier 1: Proved Model Properties** | Machine-checked Z3 4.13.4 theorems under stated abstract assumptions (not full source-to-SMT refinement). | Proofs `01`–`15`: SQ8 bound, closure, triage, counterexample, diffusion, fuzzing, HED, cuts, CSR, evidence, interning, PCO, analysis, keyset, and migrations. Proofs `16`–`25`: async reactor, HTTP parsing, certs, bidirectional search, centered GBDT, hot/cold layout, debt exclusion, and `FastRange64`. Companion suites: `55` systems-primitive + `47` Annex H obligations. |
 | **Tier 2: Implementation Refinement & Tests** | Concrete Rust/C11 algorithms verified by unit tests, property tests, and CLI regression checks. | `cosine_sq8` quantized-norm estimator (`vector_embed.rs`), unit-weight Laplacian clamp (`hypervec_analysis.rs`), and exhaustive interned clone scan (`vectors.rs`). `PackedCsrGraph` (`packed_csr.rs`), `EvidenceLevel` with Merkle snapshot roots (`evidence.rs`), and `prpl-opt` PCO ledger (`pco.rs`). Alpha-preserving Type-2 hashing, immutable snapshots, and NaN/unknown-subject fail-closed checks. |
 | **Tier 3: Measured Corpus Behavior** | Offline JSON receipts on `prpl-lang` (`2026-12-28`); results depend on corpus size and indexer scope. | CSR (`hypergraph_csr_receipt.json`): `3,246` files, `107,278` nodes, `108,577` edges, `612,063` incidences, `308.03 ms` cold build, `23.69 µs` delta. Warm CSR sweeps run `5.71x` faster (`47.23 ms` vs `269.44 ms`), using `11.92 MiB` payload (`55.27 MiB` total). Clones (`hypervec_clones_receipt.json`): `16,783` fns (`15,537` unique, `92.58%`; `15,194` T2), `1,482.3 ms` all-pairs, `26.07 ms` (`56.9x`) or `29.99 ms` (`49.4x`) incremental. Vector DB (`scale_recall_receipt.json`): `N = 1k / 10k / 100k` achieves `recall@10 = 1.0`, `p50 = 0.357 / 2.586 / 23.376 ms`, RSS `15.1 / 25.3 / 123.9 MB`. X Algorithm (`x_algorithm_receipt.json`): `654 feeds/s` 1T (`3.1x` vs `210` Rust), `3,574 feeds/s` 8T, `39.7 MiB` vs `254 MiB` RSS. |
 | **Tier 4: Future-Work Hypotheses** | Unproved architectural projections requiring larger corpora or live CI experiments. | HNSW scaling above `20,000` functions, live AFLGo/libFuzzer CI loops, cross-repo supply-chain transfer, and full Rust-to-SMT refinement proofs. |
@@ -497,15 +595,15 @@ Every metric, chart, and Z3 proof reproduces offline from `prpl-lang`. No extern
    Extract `4,354` non-test Rust functions (`>= 12` lines) from `crates/`. Normalize identifiers to `ID` and numbers to `NUM`. Compute Type-2 hashes (`16` clusters, `43` functions) and 64-dim SQ8 vectors (`scale = 127.0`). Compare exact and SQ8 dot products across `94,830` pairs (`mean = 0.0026`, `max = 0.0171`).
 3. **Step 3 — Supply-Chain & C11 Audit (H3, P4):**
    Run `prpl graph supply-chain` to verify `247` external crates and `103` C11 sink files (`430` edges). Confirm `unsafe_code = "forbid"` in `Cargo.toml` (`0` Rust `unsafe` hits).
-4. **Step 4 — Machine-Checked SMT Proofs (Proofs 01–15):**
-   Run `scripts/verify_formal.sh` or invoke Z3 (`5.4.1`, 64-bit) directly on all fifteen files:
+4. **Step 4 — Machine-Checked SMT Proofs (Proofs 01–25):**
+   Run `scripts/verify_formal.sh` or invoke Z3 (`4.13.4`, 64-bit) directly on all `25` files:
    ```bash
    for f in docs/research/hypergraph-vectors/proofs/*.smt2; do
      echo "=== $(basename "$f") ==="
      z3 "$f"
    done
    ```
-   Proofs `01–03` and `05–15` return `unsat`. Proof `04` returns `sat` with `dot_uv = 254.0`.
+   Proofs `01–03` and `05–25` return `unsat`. Proof `04` returns `sat` with `dot_uv = 254.0`.
 5. **Step 5 — Publication Bundle & Integrity Check:**
    Run `python3 -B docs/research/hypergraph-vectors/publish_zenodo.py --build --dry-run`. This builds `PAPER.html`, `PAPER.pdf`, `SHA256SUMS.txt`, and `dist/hypervec-zenodo.zip` offline.
 
@@ -529,7 +627,10 @@ HyperVec is not a future proposal. It is implemented, integrated, and verified i
 | `crates/prpl-query/src/unified_analyzer/` | Shared-context `AnalysisContext`, TOML `AnalysisConfig`, `AnalysisStrategy` + `AnalysisRegistry` + `AnalysisPipeline`, and `evaluate_unified_gates`. | `5` strategies in `490 ms` (debug) over `127,466` nodes; `203/204` (`99.5%`) OpenSpec traceability; `7/7` unit + PRPL E2E tests pass. |
 | `crates/prpl-cli/src/commands_graph.rs` | Live CLI: `prpl graph analyze`, `clones`, `supply-chain`, `triage`, diffusion ranking, and edge-cut queries. | Fail-closed `[2.5, 3.5]` faults dominate `[1.0, 2.0]` alerts; `--json`, `--strict`, `--domain`, `--strategy`, `--config`. |
 | `crates/prpl-backend-c11/c_src/` | $O(1)$ scratch-arena rewind, `mem.limit`, zero-copy packed search, and flat-memory `map.set`. | `1.475 ms` 8k search; `5.425 ms` 100k `map.set`; `3.1x` 1T ranker (`654 feeds/s`); `100k` vector `recall@10 = 1.0`. |
-| `docs/research/hypergraph-vectors/proofs/01..15*.smt2` + `scripts/verify_formal.sh` | Automated Z3 verification gate for all fifteen HyperVec theorems and counterexample. | `15/15` proofs pass (`14 unsat`, `1 sat`) in `0.17 s`. |
+| `docs/research/hypergraph-vectors/proofs/01..25*.smt2` + `scripts/verify_formal.sh` | Automated Z3 verification gate for all `25` HyperVec theorems plus companion suites. | `25/25` proofs pass (`24 unsat`, `1 sat`) in `0.27 s`; `55/55` systems + `47/47` Annex H pass. |
+| `crates/prpl-query/src/{bidir_search,vector_geometry,gbdt_eval,debt,shard_federation}.rs` | Tier-0/Tier-2 Pohl MM search, centered Welford SQ8, Q16.16 GBDT, Newman-Girvan debt, and 64-shard federation. | Bit-exact Q16.16 inference, zero false-negative Bloom filter, and `<= 512 MiB` federated RSS. |
+| `crates/prpl-query/src/sqlite_store/{schema_v2,wal_sync,blob_vectors}.rs` | Schema v2 `INTEGER oid`, $O(|\Delta|)$ WAL CSR sync, and zero-copy `Blob::reopen` vector I/O. | Bit-exact CSR delta parity and zero per-vector SQL VDBE overhead. |
+| `crates/prpl-lsp/src/advisory.rs` | `SymbolFacets` early-cutoff `< 10 ms` LSP advisories (`ADV001–ADV004`). | Zero work on comment edits with cooldown-capped diagnostics. |
 
 ### 10.2 Explicit Non-Goals (Rejected by Formal Proof)
 
@@ -577,3 +678,15 @@ HyperVec is not a future proposal. It is implemented, integrated, and verified i
 33. R. H. Untch, A. J. Offutt, and M. J. Harrold, "Mutation Analysis Using Mutant Schemata," *ISSTA*, pp. 139–148, 1993. DOI: [10.1145/154183.154265](https://doi.org/10.1145/154183.154265).
 34. M. Tofte and J.-P. Talpin, "Implementation of the Typed Call-by-Value $\lambda$-Calculus Using a Stack of Regions," *POPL*, pp. 188–201, 1994. DOI: [10.1145/174675.177855](https://doi.org/10.1145/174675.177855).
 35. J.-D. Choi, M. Gupta, M. Serrano, V. C. Sreedhar, and S. Midkiff, "Escape Analysis for Java," *OOPSLA*, pp. 1–19, 1999. DOI: [10.1145/320384.320386](https://doi.org/10.1145/320384.320386).
+36. D. Lemire and L. Boytsov, "Decoding Billions of Integers per Second Through Vectorization," *Software: Practice and Experience*, vol. 45, no. 1, pp. 1–29, 2015. DOI: [10.1002/spe.2203](https://doi.org/10.1002/spe.2203).
+37. S. Chambi, D. Lemire, O. Kaser, and R. Godin, "Better Bitmap Performance with Roaring Bitmaps," *Software: Practice and Experience*, vol. 46, no. 5, pp. 709–719, 2016. DOI: [10.1002/spe.2325](https://doi.org/10.1002/spe.2325).
+38. D. Lemire, O. Kaser, N. Kurz, L. Deri, C. O'Hara, F. Saint-Jacques, and G. Ssi-Yan-Kai, "Roaring Bitmaps: Implementation of an Optimized Software Library," *Software: Practice and Experience*, vol. 48, no. 4, pp. 867–895, 2018. DOI: [10.1002/spe.2560](https://doi.org/10.1002/spe.2560).
+39. D. Lemire, N. Kurz, and C. Rupp, "Stream VByte: Faster Byte-Oriented Integer Compression," *Information Processing Letters*, vol. 130, pp. 1–6, 2018. DOI: [10.1016/j.ipl.2017.09.011](https://doi.org/10.1016/j.ipl.2017.09.011).
+40. D. Lemire, "Fast Random Integer Generation in an Interval," *ACM Transactions on Modeling and Computer Simulation (TOMACS)*, vol. 29, no. 1, art. 3, pp. 1–12, 2019. DOI: [10.1145/3230636](https://doi.org/10.1145/3230636).
+41. G. Langdale and D. Lemire, "Parsing Gigabytes of JSON per Second," *The VLDB Journal*, vol. 28, no. 6, pp. 941–960, 2019. DOI: [10.1007/s00778-019-00578-5](https://doi.org/10.1007/s00778-019-00578-5).
+42. D. Lemire, "Number Parsing at a Gigabyte per Second," *Software: Practice and Experience*, vol. 51, no. 8, pp. 1700–1727, 2021. DOI: [10.1002/spe.2984](https://doi.org/10.1002/spe.2984).
+43. J. Keiser and D. Lemire, "Validating UTF-8 in Less Than One Instruction per Byte," *Software: Practice and Experience*, vol. 51, no. 5, pp. 950–964, 2021. DOI: [10.1002/spe.2920](https://doi.org/10.1002/spe.2920).
+44. R. C. Holte, A. Felner, G. Sharon, N. R. Sturtevant, and J. Chen, "MM: A Bidirectional Search Algorithm That Is Guaranteed to Meet in the Middle," *Artificial Intelligence*, vol. 252, pp. 232–266, 2017. DOI: [10.1016/j.artint.2017.05.004](https://doi.org/10.1016/j.artint.2017.05.004).
+45. M. E. J. Newman and M. Girvan, "Finding and Evaluating Community Structure in Networks," *Physical Review E*, vol. 69, no. 2, art. 026113, 2004. DOI: [10.1103/PhysRevE.69.026113](https://doi.org/10.1103/PhysRevE.69.026113).
+46. V. A. Traag, L. Waltman, and N. J. van Eck, "From Louvain to Leiden: Guaranteeing Well-Connected Communities," *Scientific Reports*, vol. 9, art. 5233, 2019. DOI: [10.1038/s41598-019-41695-z](https://doi.org/10.1038/s41598-019-41695-z).
+47. B. P. Welford, "Note on a Method for Calculating Corrected Sums of Squares and Products," *Technometrics*, vol. 4, no. 3, pp. 419–420, 1962. DOI: [10.1080/00401706.1962.10490022](https://doi.org/10.1080/00401706.1962.10490022).

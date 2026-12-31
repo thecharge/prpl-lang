@@ -1,0 +1,74 @@
+==================
+Function and backtick string interpolation
+==================
+
+fn greet(name: text): text {
+    let msg = `hello {name}`
+    return msg
+}
+
+---
+
+(source_file
+  (function_declaration
+    name: (identifier)
+    parameters: (parameter_list
+      (parameter
+        pattern: (identifier)
+        type: (primitive_type)))
+    return_type: (return_type
+      type: (primitive_type))
+    body: (block
+      (let_statement
+        pattern: (identifier)
+        value: (string_literal
+          (interpolation
+            (identifier))))
+      (return_statement
+        (identifier)))))
+
+==================
+Struct and test declaration
+==================
+
+struct Point {
+    x: int,
+    y: int,
+}
+
+test `point origin` {
+    let p = Point { x: 0, y: 0 }
+    assert(p.x == 0)
+}
+
+---
+
+(source_file
+  (struct_declaration
+    name: (type_identifier)
+    body: (record_type
+      (record_field
+        name: (identifier)
+        type: (primitive_type))
+      (record_field
+        name: (identifier)
+        type: (primitive_type))))
+  (test_declaration
+    name: (string_literal)
+    body: (block
+      (let_statement
+        pattern: (identifier)
+        value: (struct_literal
+          name: (type_identifier)
+          (record_field_init
+            name: (identifier)
+            value: (integer_literal))
+          (record_field_init
+            name: (identifier)
+            value: (integer_literal))))
+      (assert_statement
+        (binary_expression
+          (field_expression
+            (identifier)
+            (identifier))
+          (integer_literal))))))

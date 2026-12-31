@@ -1,13 +1,13 @@
 Z3 Verification Log — PRPL Hypergraph & Vector Intelligence
-Binary: /tmp/titan-v2-z3-review/bin/z3
-Version: Z3 version 5.4.1 - 64 bit
-Date: 2026-12-30T06:06:00Z
+Binary: /usr/local/bin/z3
+Version: Z3 version 4.13.4 - 64 bit
+Date: 2026-12-31T15:35:28Z
 ============================================================
 
 --- 01_sq8_quantization_error_bound.smt2 ---
 unsat
  :time                         0.01
- :total-time                   0.02)
+ :total-time                   0.01)
 
 --- 02_hypergraph_closure_monotonicity.smt2 ---
 unsat
@@ -16,6 +16,7 @@ unsat
 
 --- 03_security_triage_fail_closed.smt2 ---
 unsat
+ :time                        0.00
  :total-time                  0.01)
 
 --- 04_similarity_non_soundness_counterexample.smt2 ---
@@ -50,8 +51,8 @@ unsat
 
 --- 09_packed_csr_bijection_soundness.smt2 ---
 unsat
- :time                   0.00
- :total-time             0.01)
+ :time                      0.00
+ :total-time                0.01)
 
 --- 10_evidence_lattice_fail_closed.smt2 ---
 unsat
@@ -70,14 +71,62 @@ unsat
 
 --- 13_unified_multi_domain_analysis_soundness.smt2 ---
 unsat
- :time                            0.01
+ :time                            0.02
  :total-time                      0.02)
 
 --- 14_sqlite_keyset_and_blob_range_soundness.smt2 ---
 unsat
- :time                        0.00
- :total-time                  0.01)
+ :time                0.00
+ :total-time          0.01)
 
 --- 15_graph_migration_and_snapshot_soundness.smt2 ---
 unsat
+ :time                0.00
  :total-time          0.01)
+
+--- 16_async_reactor_safety.smt2 ---
+unsat
+ :time                        0.00
+ :total-time                  0.01)
+
+--- 17_http_url_header_injection.smt2 ---
+unsat
+ :time                0.00
+ :total-time          0.01)
+
+--- 18_cert_chain_and_expiry_soundness.smt2 ---
+unsat
+ :time                        0.00
+ :total-time                  0.01)
+
+--- 19_unified_multi_domain_analysis_soundness.smt2 ---
+unsat
+ :time                            0.01
+ :total-time                      0.02)
+
+--- 20_sqlite_keyset_and_blob_range_soundness.smt2 ---
+unsat
+ :time                0.00
+ :total-time          0.01)
+
+--- 21_graph_migration_and_snapshot_soundness.smt2 ---
+unsat
+ :time                0.00
+ :total-time          0.01)
+
+--- 22_bidir_search_and_tiered_o1.smt2 ---
+unsat
+ :total-time          0.01)
+
+--- 23_centered_cosine_gbdt_relu_norm.smt2 ---
+unsat
+ :total-time          0.01)
+
+--- 24_cluster_layout_and_debt_modularity.smt2 ---
+unsat
+ :total-time          0.01)
+
+--- 25_fastrange_roaring_eisel_lemire_sq8.smt2 ---
+unsat
+ :time                            0.00
+ :total-time                      0.01)

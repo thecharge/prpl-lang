@@ -47,6 +47,16 @@ REQUIRED_PROOFS = (
     "13_unified_multi_domain_analysis_soundness.smt2",
     "14_sqlite_keyset_and_blob_range_soundness.smt2",
     "15_graph_migration_and_snapshot_soundness.smt2",
+    "16_async_reactor_safety.smt2",
+    "17_http_url_header_injection.smt2",
+    "18_cert_chain_and_expiry_soundness.smt2",
+    "19_unified_multi_domain_analysis_soundness.smt2",
+    "20_sqlite_keyset_and_blob_range_soundness.smt2",
+    "21_graph_migration_and_snapshot_soundness.smt2",
+    "22_bidir_search_and_tiered_o1.smt2",
+    "23_centered_cosine_gbdt_relu_norm.smt2",
+    "24_cluster_layout_and_debt_modularity.smt2",
+    "25_fastrange_roaring_eisel_lemire_sq8.smt2",
 )
 ZENODO_URLS = {
     "sandbox": "https://sandbox.zenodo.org/api/deposit/depositions",
@@ -672,8 +682,8 @@ def validate_artifacts() -> dict:
     if "cff-version: 1.2.0" not in cff_text or md["title"] not in cff_text:
         raise SystemExit("CITATION.cff must declare cff-version: 1.2.0 and match zenodo.json title")
     log_text = log_path.read_text(encoding="utf-8")
-    if log_text.count("\nunsat") < 14 or "\nsat" not in log_text:
-        raise SystemExit("VERIFICATION_LOG.txt missing expected 14 unsat + 1 sat Z3 results")
+    if log_text.count("\nunsat") < 24 or "\nsat" not in log_text:
+        raise SystemExit("VERIFICATION_LOG.txt missing expected 24 unsat + 1 sat Z3 results")
     return meta
 
 

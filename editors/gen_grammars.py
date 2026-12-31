@@ -14,6 +14,8 @@ TM_OUT = ROOT / "editors/textmate/prpl.tmLanguage.json"
 VSCODE_TM_OUT = ROOT / "editors/vscode-prpl/syntaxes/prpl.tmLanguage.json"
 TS_OUT = ROOT / "editors/tree-sitter/grammar.js"
 TS_HIGHLIGHTS_OUT = ROOT / "editors/tree-sitter/queries/highlights.scm"
+TS_PRPL_OUT = ROOT / "editors/tree-sitter-prpl/grammar.js"
+TS_PRPL_HIGHLIGHTS_OUT = ROOT / "editors/tree-sitter-prpl/queries/highlights.scm"
 ZED_HIGHLIGHTS_OUT = ROOT / "editors/zed/languages/prpl/highlights.scm"
 
 KEYWORDS = [
@@ -390,6 +392,8 @@ def render_textmate(rules: list[str]) -> dict:
                 "name": "string.template.prpl",
                 "begin": "`",
                 "end": "`",
+                "beginCaptures": {"0": {"name": "punctuation.definition.string.begin.prpl"}},
+                "endCaptures": {"0": {"name": "punctuation.definition.string.end.prpl"}},
                 "patterns": [
                     {"name": "constant.character.escape.prpl", "match": r"\\(?:u\{[0-9a-fA-F]+\}|.)"},
                     {
@@ -399,10 +403,20 @@ def render_textmate(rules: list[str]) -> dict:
                         "beginCaptures": {"0": {"name": "punctuation.section.embedded.begin.prpl"}},
                         "endCaptures": {"0": {"name": "punctuation.section.embedded.end.prpl"}},
                         "patterns": [
+                            {"include": "#nested_braces"},
                             {"include": "#strings"}, {"include": "#numbers"},
                             {"include": "#keywords"}, {"include": "#types"}, {"include": "#operators"},
                         ],
                     },
+                ],
+            },
+            "nested_braces": {
+                "begin": r"\{",
+                "end": r"\}",
+                "patterns": [
+                    {"include": "#nested_braces"},
+                    {"include": "#strings"}, {"include": "#numbers"},
+                    {"include": "#keywords"}, {"include": "#types"}, {"include": "#operators"},
                 ],
             },
             "numbers": {
@@ -531,6 +545,8 @@ def main() -> int:
         (VSCODE_TM_OUT, tm_json),
         (TS_OUT, ts),
         (TS_HIGHLIGHTS_OUT, highlights),
+        (TS_PRPL_OUT, ts),
+        (TS_PRPL_HIGHLIGHTS_OUT, highlights),
         (ZED_HIGHLIGHTS_OUT, highlights),
     ]
 

@@ -1,0 +1,9 @@
+$UI_DIR/warning_loop_alloc.prpl: E018: this value changes without a reason (line 4)
+The mutation gate is error at this level.
+Fix: Add @allow_mutation("reason") on the line before.
+$UI_DIR/warning_loop_alloc.prpl: W003: each round of this loop keeps a new value of a in memory (line 6)
+A loop assigning a new record, list, or text to an outer let mut keeps older copies alive.
+Fix: Update fields in place or limit memory with mem.limit.
+$UI_DIR/warning_loop_alloc.prpl: W003: loop replaces outer mutable container 'a' (line 6)
+Reassigning an outer container in a loop allocates repeatedly.
+Fix: Use Ring<T> or Buf<T> for bounded loop accumulation.

@@ -1,0 +1,8 @@
+//@ mode: check
+//@ exit: 3
+type Port = int(1, 65535)
+
+fn main() {
+    let p: Port = 70000
+    print(p)
+}

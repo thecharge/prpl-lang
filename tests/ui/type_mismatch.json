@@ -1,0 +1,11 @@
+[
+  {
+    "code": "E005",
+    "severity": "error",
+    "file": "$UI_DIR/type_mismatch.prpl",
+    "line": 7,
+    "message": "type mismatch in call to 'add': expected `int`, got `text`",
+    "why": "Expected `int`, got `text` (check `Data` boundary or `mut` invariance).",
+    "fix": "Pass a value matching the parameter type."
+  }
+]

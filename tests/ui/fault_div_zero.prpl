@@ -1,0 +1,6 @@
+//@ mode: run-vm
+//@ exit: 2
+fn main() {
+    let denom = 0
+    print(div(10, denom))
+}

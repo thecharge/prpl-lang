@@ -1,0 +1,8 @@
+//@ mode: check
+//@ level: 3
+//@ exit: 3
+let mut a = []
+for x in [1] {
+    a = [x]
+}
+print(a.len)

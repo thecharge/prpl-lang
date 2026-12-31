@@ -236,49 +236,116 @@ def verify_model_loop(prpl_bin: Path, model: str, skills_ctx: str, max_turns: in
     }
 
 
-def main(argv: list[str] | None = None) -> int:
-    """Entry point for gate-agent-skills."""
-    args = sys.argv[1:] if argv is None else argv
-    profile = "1b"
+def _resolve_profile_model(spec: str, installed: list[str], strict_1b: bool) -> tuple[str, str]:
+    """Resolve a profile token ('1b', '3b') or explicit Ollama model tag."""
+    low = spec.strip().lower()
+    if low == "1b":
+        picked = _pick_1b_model(installed, strict_1b)
+        if picked:
+            return picked, "1b-class"
+        return _pick_fallback_model("1b", installed)
+    if low == "3b":
+        matched = _match_preferred(PROFILE_3B_CANDIDATES, installed)
+        if matched:
+            return matched, "3b-class"
+        return _pick_fallback_model("3b", installed)
+    return spec.strip(), classify_model_size(spec.strip())
+
+
+def _parse_cli_args(args: list[str]) -> tuple[list[str], bool]:
+    """Parse --models, --profile, and --strict-1b flags into (profiles, strict_1b)."""
     strict_1b = "--strict-1b" in args
+    if "--models" in args:
+        idx = args.index("--models")
+        if idx + 1 < len(args):
+            raw = [tok.strip() for tok in args[idx + 1].split(",") if tok.strip()]
+            if raw:
+                return raw, strict_1b
+    profile = "1b"
     if "--profile" in args:
         idx = args.index("--profile")
         if idx + 1 < len(args):
             profile = args[idx + 1]
+    return [profile], strict_1b
 
-    try:
-        prpl_bin = resolve_prpl_bin()
-        model, model_class, installed = pick_small_model(profile=profile, strict_1b=strict_1b)
-        skills_ctx = load_skills_context()
-        receipt = verify_model_loop(prpl_bin, model, skills_ctx, max_turns=3)
-    except (RuntimeError, urllib.error.URLError, TimeoutError) as exc:
-        print(f"FAIL gate-agent-skills: {exc}", file=sys.stderr)
-        return 1
 
-    receipt["requested_profile"] = profile
+def _evaluate_profile(
+    prpl_bin: Path,
+    spec: str,
+    installed: list[str],
+    skills_ctx: str,
+    strict_1b: bool,
+) -> dict:
+    """Run the verify loop for one model profile ('1b', '3b', or explicit tag)."""
+    override = os.environ.get("PRPL_AGENT_SKILL_MODEL", "").strip()
+    if override and spec in ("1b", "3b"):
+        model, model_class = override, classify_model_size(override)
+    else:
+        model, model_class = _resolve_profile_model(spec, installed, strict_1b)
+    receipt = verify_model_loop(prpl_bin, model, skills_ctx, max_turns=3)
+    receipt["requested_profile"] = spec
     receipt["model_class"] = model_class
-    receipt["installed_models"] = installed
     receipt["turn1_zero_shot_passed"] = bool(
         receipt["history"]
         and receipt["history"][0]["check_rc"] == 0
         and receipt["history"][0]["test_rc"] == 0
     )
+    receipt["turn1_zero_shot_rate"] = 1.0 if receipt["turn1_zero_shot_passed"] else 0.0
+    return receipt
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Entry point for gate-agent-skills (supports --profile and --models 1b,3b)."""
+    args = sys.argv[1:] if argv is None else argv
+    profiles, strict_1b = _parse_cli_args(args)
+
+    try:
+        prpl_bin = resolve_prpl_bin()
+        installed = list_installed_models()
+        skills_ctx = load_skills_context()
+        results = [
+            _evaluate_profile(prpl_bin, spec, installed, skills_ctx, strict_1b)
+            for spec in profiles
+        ]
+    except (RuntimeError, urllib.error.URLError, TimeoutError) as exc:
+        print(f"FAIL gate-agent-skills: {exc}", file=sys.stderr)
+        return 1
+
+    all_passed = all(r["passed"] for r in results)
+    if len(results) == 1:
+        receipt = dict(results[0])
+        receipt["installed_models"] = installed
+    else:
+        receipt = {
+            "passed": all_passed,
+            "requested_profiles": profiles,
+            "installed_models": installed,
+            "profiles": {r["requested_profile"]: r for r in results},
+            "turn1_zero_shot_rates": {
+                r["requested_profile"]: r["turn1_zero_shot_rate"] for r in results
+            },
+        }
 
     RECEIPT_PATH.parent.mkdir(parents=True, exist_ok=True)
     RECEIPT_PATH.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
 
-    status = "PASS" if receipt["passed"] else "FAIL"
-    print(
-        f"{status} gate-agent-skills: profile={profile} model={receipt['model']} "
-        f"model_class={model_class} turns={receipt['turns']} "
-        f"turn1_zero_shot={receipt['turn1_zero_shot_passed']} "
-        f"total_ms={receipt['total_ms']} receipt={RECEIPT_PATH.relative_to(ROOT)}"
-    )
-    if not receipt["passed"]:
-        last = receipt["history"][-1]
-        print(f"Last check_rc={last['check_rc']} test_rc={last['test_rc']}\n{last['check_out']}\n{last['test_out']}", file=sys.stderr)
-        return 1
-    return 0
+    for r in results:
+        status = "PASS" if r["passed"] else "FAIL"
+        print(
+            f"{status} gate-agent-skills: profile={r['requested_profile']} model={r['model']} "
+            f"model_class={r['model_class']} turns={r['turns']} "
+            f"turn1_zero_shot={r['turn1_zero_shot_passed']} "
+            f"turn1_rate={r['turn1_zero_shot_rate']:.2f} "
+            f"total_ms={r['total_ms']} receipt={RECEIPT_PATH.relative_to(ROOT)}"
+        )
+        if not r["passed"]:
+            last = r["history"][-1]
+            print(
+                f"Last check_rc={last['check_rc']} test_rc={last['test_rc']}\n"
+                f"{last['check_out']}\n{last['test_out']}",
+                file=sys.stderr,
+            )
+    return 0 if all_passed else 1
 
 
 if __name__ == "__main__":

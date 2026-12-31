@@ -9,6 +9,7 @@ pub mod child_guard;
 pub mod conformance;
 pub mod engine_parity;
 pub mod expression_tree;
+pub mod prpl_smith;
 
 pub use child_guard::ChildGuard;
 

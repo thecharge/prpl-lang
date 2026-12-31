@@ -1,0 +1,20 @@
+[
+  {
+    "code": "E001",
+    "severity": "error",
+    "file": "$UI_DIR/parser_double_quote.prpl",
+    "line": 4,
+    "message": "unsupported quote delimiter",
+    "why": "PRPL uses backticks (`...`) for all single-line and multiline text literals.",
+    "fix": "Replace double or single quotes with backticks (`...`)."
+  },
+  {
+    "code": "E001",
+    "severity": "error",
+    "file": "$UI_DIR/parser_double_quote.prpl",
+    "line": 4,
+    "message": "expected expression",
+    "why": "Found '\"double quotes are rejected in PRPL\"' where an expression was needed.",
+    "fix": "Write a value, name, call, or literal."
+  }
+]

@@ -1,0 +1,28 @@
+{
+  "grammars": [
+    {
+      "name": "prpl",
+      "camelcase": "Prpl",
+      "scope": "source.prpl",
+      "file-types": ["prpl"],
+      "highlights": "queries/highlights.scm",
+      "indents": "queries/indents.scm",
+      "locals": "queries/locals.scm",
+      "tags": "queries/tags.scm"
+    }
+  ],
+  "metadata": {
+    "version": "1.0.0-alpha.8.9",
+    "license": "MIT",
+    "description": "Tree-sitter grammar for PRPL",
+    "authors": [
+      {
+        "name": "Radoslav Sandov",
+        "url": "https://sndv.xyz"
+      }
+    ],
+    "links": {
+      "repository": "https://github.com/thecharge/tree-sitter-prpl"
+    }
+  }
+}

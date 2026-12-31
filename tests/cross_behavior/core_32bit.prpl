@@ -1,0 +1,20 @@
+// Cross-target 32-bit-clean behavioral parity suite (Task 14.3):
+// 64-bit ints, IEEE-754 floats, functions, loops.
+fn mix64(x: int): int {
+    let scaled = x * 7 - 3
+    let wide = x * 1000000007
+    return scaled + (wide % 97)
+}
+
+let big_a = 9007199254740991
+let big_b = -9007199254740991
+print(div(big_a, 13))
+print(big_a % 13)
+print(big_a + big_b)
+print(mix64(42))
+
+let mut acc = 0
+for i in 1..25 {
+    acc += i * i
+}
+print(acc)

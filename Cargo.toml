@@ -19,6 +19,7 @@ members = [
     "crates/prpl-backend-llvm",
     "crates/prpl-backend-cranelift",
     "crates/prpl-backend-gpu",
+    "crates/prpl-backend-hdl",
     "crates/prpl-backend-smt",
     "crates/prpl-backend-wasm-lite",
     "crates/prpl-interop",
@@ -62,6 +63,7 @@ prpl-backend-c11 = { path = "crates/prpl-backend-c11", version = "1.0.0-alpha.8.
 prpl-backend-llvm = { path = "crates/prpl-backend-llvm", version = "1.0.0-alpha.8.8" }
 prpl-backend-cranelift = { path = "crates/prpl-backend-cranelift", version = "1.0.0-alpha.8.8" }
 prpl-backend-gpu = { path = "crates/prpl-backend-gpu", version = "1.0.0-alpha.8.8" }
+prpl-backend-hdl = { path = "crates/prpl-backend-hdl", version = "1.0.0-alpha.8.8" }
 prpl-backend-smt = { path = "crates/prpl-backend-smt", version = "1.0.0-alpha.8.8" }
 prpl-backend-wasm-lite = { path = "crates/prpl-backend-wasm-lite", version = "1.0.0-alpha.8.8" }
 prpl-opt = { path = "crates/prpl-opt", version = "1.0.0-alpha.8.8" }

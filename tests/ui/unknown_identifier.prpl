@@ -1,0 +1,5 @@
+//@ mode: check
+//@ exit: 3
+fn main() {
+    print(undeclared_symbol_xyz)
+}

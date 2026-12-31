@@ -1,0 +1,42 @@
+// Cross-target behavioral parity suite (Task 14.3):
+// 64-bit ints, IEEE-754 floats, records, closures, mem.limit, std/json, std/crypto, std/sort.
+use `std/crypto`
+use `std/json`
+use `std/mem`
+use `std/sort`
+
+fn eval_record(x: int): int {
+    let scale = (v) => v * 7 - 3
+    let r = { lo: scale(x), hi: x * 1000000007 }
+    return r.lo + (r.hi % 97)
+}
+
+let big_a = 9007199254740991
+let big_b = -9007199254740991
+let q = div(big_a, 13)
+let r = big_a % 13
+print(`int64={q}:{r}:{big_a + big_b}`)
+
+let flt = (355.0 / 113.0) - 3.0
+print(`flt={flt > 0.1415 && flt < 0.1416}`)
+
+print(`rec={eval_record(42)}`)
+
+let sorted_idx = sort.argsort([30, 10, 20, 10])
+print(`sort={sorted_idx}`)
+
+let digest = crypto.hmac_sha256(`prpl-cross-key`, `cross-target-payload`)
+print(`hmac={digest}`)
+
+let encoded = json.format({ k: 42, ok: true })
+let decoded = json.decode(encoded) or { k: 0, ok: false }
+print(`json={encoded}:{decoded.k}`)
+
+let bounded = mem.limit(4<MB>) {
+    let mut acc = 0
+    for i in 1..25 {
+        acc += i * i
+    }
+    return acc
+}
+print(`mem={bounded}`)

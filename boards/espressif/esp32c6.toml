@@ -34,3 +34,22 @@ miso = 21
 cs = 18
 freq_hz = 10_000_000
 description = "Primary SPI2 peripheral bus"
+
+[memory]
+flash_origin = 0x4200_0000
+ram_origin = 0x4080_0000
+slab_bytes = 32_768
+
+[mmio.gpio]
+base = 0x6009_1000
+size = 0x1000
+access = "rw"
+
+[mmio.uart0]
+base = 0x6000_0000
+size = 0x1000
+access = "rw"
+
+[sim]
+runner = "qemu"
+machine = "virt"

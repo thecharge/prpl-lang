@@ -1,0 +1,6 @@
+$UI_DIR/level2_missing_types.prpl: E001: expected ':' (line 4)
+Found ',' instead of ':'.
+Fix: Add ':' here.
+$UI_DIR/level2_missing_types.prpl: E001: expected type name (line 4)
+Found ',' instead of a name.
+Fix: Write a valid type name name.

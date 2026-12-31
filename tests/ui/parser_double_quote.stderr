@@ -1,0 +1,6 @@
+$UI_DIR/parser_double_quote.prpl: E001: unsupported quote delimiter (line 4)
+PRPL uses backticks (`...`) for all single-line and multiline text literals.
+Fix: Replace double or single quotes with backticks (`...`).
+$UI_DIR/parser_double_quote.prpl: E001: expected expression (line 4)
+Found '"double quotes are rejected in PRPL"' where an expression was needed.
+Fix: Write a value, name, call, or literal.

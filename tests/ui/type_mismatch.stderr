@@ -1,0 +1,3 @@
+$UI_DIR/type_mismatch.prpl: E005: type mismatch in call to 'add': expected `int`, got `text` (line 7)
+Expected `int`, got `text` (check `Data` boundary or `mut` invariance).
+Fix: Pass a value matching the parameter type.

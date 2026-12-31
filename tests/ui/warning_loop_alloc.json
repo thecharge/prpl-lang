@@ -1,0 +1,29 @@
+[
+  {
+    "code": "E018",
+    "severity": "error",
+    "file": "$UI_DIR/warning_loop_alloc.prpl",
+    "line": 4,
+    "message": "this value changes without a reason",
+    "why": "The mutation gate is error at this level.",
+    "fix": "Add @allow_mutation(\"reason\") on the line before."
+  },
+  {
+    "code": "W003",
+    "severity": "warning",
+    "file": "$UI_DIR/warning_loop_alloc.prpl",
+    "line": 6,
+    "message": "each round of this loop keeps a new value of a in memory",
+    "why": "A loop assigning a new record, list, or text to an outer let mut keeps older copies alive.",
+    "fix": "Update fields in place or limit memory with mem.limit."
+  },
+  {
+    "code": "W003",
+    "severity": "warning",
+    "file": "$UI_DIR/warning_loop_alloc.prpl",
+    "line": 6,
+    "message": "loop replaces outer mutable container 'a'",
+    "why": "Reassigning an outer container in a loop allocates repeatedly.",
+    "fix": "Use Ring<T> or Buf<T> for bounded loop accumulation."
+  }
+]

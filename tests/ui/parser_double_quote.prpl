@@ -1,0 +1,6 @@
+//@ mode: check
+//@ exit: 3
+fn main() {
+    let msg = "double quotes are rejected in PRPL"
+    print(msg)
+}

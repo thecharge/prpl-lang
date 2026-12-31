@@ -1,0 +1,286 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://prpl.sndv.xyz/schemas/pkg.schema.json",
+  "title": "PRPL Package Manifest (pkg.toml)",
+  "description": "JSON Schema (Draft 2020-12) for PRPL pkg.toml package and workspace manifests.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "package": {
+      "type": "object",
+      "description": "Core package identity and publishing metadata.",
+      "properties": {
+        "name": { "type": "string", "pattern": "^(@[a-z0-9-]+/)?[a-z][a-z0-9_-]*$" },
+        "version": { "type": "string", "description": "SemVer 2.0.0 package version." },
+        "edition": { "type": "string" },
+        "prpl": { "type": "string", "description": "Compatible PRPL toolchain version range." },
+        "level": { "type": "integer", "enum": [1, 2, 3], "description": "Progressive verification level (1, 2, or 3)." },
+        "entry": { "type": "string", "description": "Relative path to package entry .prpl file." },
+        "description": { "type": "string" },
+        "license": { "type": "string", "description": "SPDX license expression." },
+        "authors": { "type": "array", "items": { "type": "string" } },
+        "repository": { "type": "string", "format": "uri" },
+        "homepage": { "type": "string", "format": "uri" },
+        "keywords": { "type": "array", "items": { "type": "string" } },
+        "readme": { "type": "string" },
+        "include": { "type": "array", "items": { "type": "string" } },
+        "exclude": { "type": "array", "items": { "type": "string" } },
+        "publish": { "type": "boolean" }
+      }
+    },
+    "release": {
+      "type": "object",
+      "description": "Release branch, channel, tag, and changelog policy.",
+      "properties": {
+        "branch": { "type": "string" },
+        "channel": { "type": "string", "enum": ["stable", "beta", "alpha", "nightly"] },
+        "tag_prefix": { "type": "string" },
+        "changelog": { "type": "string" }
+      }
+    },
+    "licenses": {
+      "type": "object",
+      "description": "Transitive dependency license policy.",
+      "properties": {
+        "allow": { "type": "array", "items": { "type": "string" } },
+        "deny": { "type": "array", "items": { "type": "string" } },
+        "require_spdx": { "type": "boolean" }
+      }
+    },
+    "memory": {
+      "type": "object",
+      "description": "Package memory-engine and arena contract.",
+      "properties": {
+        "backend": { "type": "string", "enum": ["tree", "slab", "embedded"] },
+        "engine": { "type": "string", "enum": ["tree", "slab"] },
+        "limit_bytes": { "type": "integer", "minimum": 0 },
+        "strict_arena": { "type": "boolean" }
+      }
+    },
+    "capabilities": {
+      "type": "object",
+      "description": "Fail-closed OS and runtime capability grants.",
+      "properties": {
+        "fs": { "type": "string", "enum": ["none", "read", "write", "read-write"] },
+        "net": { "type": "string", "enum": ["none", "client", "server", "all"] },
+        "env": { "type": "string", "enum": ["none", "read", "write", "all"] },
+        "process": { "type": "boolean" },
+        "ffi": { "type": "boolean" },
+        "clock": { "type": "boolean" },
+        "random": { "type": "boolean" },
+        "gpu": { "type": "boolean" }
+      }
+    },
+    "ntp": {
+      "type": "object",
+      "description": "Optional host-first NTP wall-clock sampling policy.",
+      "properties": {
+        "host": { "type": "string" },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "timeout_ms": { "type": "integer", "minimum": 1 },
+        "enabled": { "type": "boolean" }
+      }
+    },
+    "compliance": {
+      "type": "object",
+      "description": "Static compliance gate overrides.",
+      "properties": {
+        "level": { "type": "integer", "enum": [1, 2, 3] },
+        "max_file_lines": { "type": "integer", "minimum": 1 },
+        "max_fn_lines": { "type": "integer", "minimum": 1 },
+        "max_complexity": { "type": "integer", "minimum": 1 },
+        "max_nesting": { "type": "integer", "minimum": 1 },
+        "forbid_unused": { "type": "boolean" }
+      }
+    },
+    "security": {
+      "type": "object",
+      "description": "Post-quantum and CNSA 2.0 cryptographic agility profile.",
+      "additionalProperties": false,
+      "properties": {
+        "crypto_profile": {
+          "type": "string",
+          "enum": ["standard", "pqc-hybrid", "pqc-cnsa2"],
+          "description": "Cryptographic policy profile enforced at compile time."
+        }
+      }
+    },
+    "quality": {
+      "type": "object",
+      "description": "Quality profile thresholds and architectural layer rules.",
+      "properties": {
+        "profile": { "type": "string" },
+        "layers": { "type": "array", "items": { "type": "object" } }
+      }
+    },
+    "graph": {
+      "type": "object",
+      "description": "Hypergraph analysis and technical debt advisor configuration.",
+      "properties": {
+        "debt": {
+          "type": "object",
+          "properties": {
+            "max_conductance": { "type": "number", "minimum": 0, "maximum": 1 },
+            "min_modularity_gain": { "type": "number" },
+            "max_cut_ratio": { "type": "number", "minimum": 0, "maximum": 1 },
+            "max_closure_bloat": { "type": "number", "minimum": 0 }
+          }
+        }
+      }
+    },
+    "lsp": {
+      "type": "object",
+      "description": "Incremental LSP advisory configuration.",
+      "properties": {
+        "advisories": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "cooldown_ms": { "type": "integer", "minimum": 0 },
+            "max_per_file": { "type": "integer", "minimum": 0 }
+          }
+        }
+      }
+    },
+    "dependencies": {
+      "type": "object",
+      "description": "Direct package dependencies.",
+      "additionalProperties": {
+        "oneOf": [
+          { "type": "string" },
+          {
+            "type": "object",
+            "properties": {
+              "version": { "type": "string" },
+              "path": { "type": "string" },
+              "git": { "type": "string" },
+              "rev": { "type": "string" },
+              "tag": { "type": "string" },
+              "branch": { "type": "string" },
+              "registry": { "type": "string" },
+              "optional": { "type": "boolean" },
+              "capabilities": { "type": "object" }
+            }
+          }
+        ]
+      }
+    },
+    "freeze": {
+      "type": "array",
+      "description": "Audited direct or transitive version freezes.",
+      "items": {
+        "type": "object",
+        "required": ["package", "version", "reason"],
+        "properties": {
+          "package": { "type": "string" },
+          "version": { "type": "string" },
+          "reason": { "type": "string" },
+          "expires": { "type": "string" }
+        }
+      }
+    },
+    "registries": {
+      "type": "object",
+      "description": "Public, private, or air-gapped registry endpoints.",
+      "additionalProperties": {
+        "oneOf": [
+          { "type": "string" },
+          {
+            "type": "object",
+            "required": ["url"],
+            "properties": {
+              "url": { "type": "string" },
+              "scope": { "type": "string" },
+              "trusted_pubkeys": { "type": "array", "items": { "type": "string" } },
+              "require_signature": { "type": "boolean" },
+              "rekor_verify": { "type": "boolean" },
+              "rekor_url": { "type": "string", "format": "uri" }
+            }
+          }
+        ]
+      }
+    },
+    "mirrors": {
+      "type": "object",
+      "description": "Air-gapped or enterprise URL mirror rewrites.",
+      "additionalProperties": { "type": "string" }
+    },
+    "auth": {
+      "type": "object",
+      "description": "Environment-variable authentication bindings (env var names only).",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "token_env": { "type": "string" },
+          "header": { "type": "string" },
+          "scheme": { "type": "string" }
+        }
+      }
+    },
+    "build": {
+      "type": "object",
+      "description": "Default backend and compilation settings.",
+      "properties": {
+        "backend": { "type": "string", "enum": ["vm", "c11", "llvm", "cranelift", "wasm", "wasm-lite", "gpu"] },
+        "opt_level": { "type": "integer", "minimum": 0, "maximum": 3 },
+        "target": { "type": "string" },
+        "board": { "type": "string" },
+        "profile": { "type": "string", "enum": ["default", "safety-c11", "pqc-hybrid", "pqc-cnsa2"] },
+        "fips": { "type": "boolean" },
+        "shared": { "type": "boolean" },
+        "lto": { "type": "boolean" }
+      }
+    },
+    "spell": {
+      "type": "object",
+      "description": "Built-in spell checker dictionary and exclusion settings.",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "dictionary": { "type": "string" },
+        "ignore": { "type": "array", "items": { "type": "string" } },
+        "exclude": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "mutation": {
+      "type": "object",
+      "description": "Mutation testing exclusion settings.",
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["file", "line", "reason"],
+            "additionalProperties": false,
+            "properties": {
+              "file": { "type": "string" },
+              "line": { "type": "integer", "minimum": 1 },
+              "reason": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    },
+    "ui": {
+      "type": "object",
+      "description": "Design system DTCG tokens and UI template asset settings.",
+      "additionalProperties": false,
+      "properties": {
+        "assets_dir": { "type": "string" },
+        "tokens": { "type": "string" },
+        "theme": { "type": "string", "enum": ["dark", "light"] },
+        "contrast": { "type": "string", "enum": ["standard", "more"] },
+        "refresh_sec": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "workspace": {
+      "type": "object",
+      "description": "Monorepo workspace member configuration.",
+      "properties": {
+        "members": { "type": "array", "items": { "type": "string" } },
+        "exclude": { "type": "array", "items": { "type": "string" } },
+        "default_members": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}

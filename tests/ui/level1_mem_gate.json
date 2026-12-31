@@ -1,0 +1,11 @@
+[
+  {
+    "code": "E030",
+    "severity": "error",
+    "file": "$UI_DIR/level1_mem_gate.prpl",
+    "line": 4,
+    "message": "'use `std/mem`' requires PRPL Level 2",
+    "why": "This file runs at Level 1.",
+    "fix": "Set level = 2 in pkg.toml."
+  }
+]

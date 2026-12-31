@@ -1,0 +1,11 @@
+[
+  {
+    "code": "E005",
+    "severity": "error",
+    "file": "$UI_DIR/refinement_out_of_range.prpl",
+    "line": 6,
+    "message": "type mismatch in `let` binding: expected `int(1, 65535)`, got `int(70000, 70000)`",
+    "why": "Expected `int(1, 65535)`, got `int(70000, 70000)` (strict type and `mut` invariance apply).",
+    "fix": "Convert the value explicitly or match the declared type."
+  }
+]

@@ -1,0 +1,15 @@
+[
+  {
+    "code": "E002",
+    "severity": "error",
+    "file": "$UI_DIR/unknown_identifier.prpl",
+    "line": 4,
+    "span": {
+      "start": 50,
+      "end": 71
+    },
+    "message": "unknown name 'undeclared_symbol_xyz'",
+    "why": "No value or function has this name in scope.",
+    "fix": "Declare it with let or check the spelling."
+  }
+]

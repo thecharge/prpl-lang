@@ -1,0 +1,11 @@
+[
+  {
+    "code": "E016",
+    "severity": "error",
+    "file": "$UI_DIR/level3_capability_gate.prpl",
+    "line": 8,
+    "message": "tainted data reaches sensitive sink 'os.run'",
+    "why": "External data stays tainted across as validation until sanitized.",
+    "fix": "Use a sink-specific sanitizer like db.query_with, os.run, fs.safe_path, or html.escape."
+  }
+]

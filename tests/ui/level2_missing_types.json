@@ -1,0 +1,20 @@
+[
+  {
+    "code": "E001",
+    "severity": "error",
+    "file": "$UI_DIR/level2_missing_types.prpl",
+    "line": 4,
+    "message": "expected ':'",
+    "why": "Found ',' instead of ':'.",
+    "fix": "Add ':' here."
+  },
+  {
+    "code": "E001",
+    "severity": "error",
+    "file": "$UI_DIR/level2_missing_types.prpl",
+    "line": 4,
+    "message": "expected type name",
+    "why": "Found ',' instead of a name.",
+    "fix": "Write a valid type name name."
+  }
+]

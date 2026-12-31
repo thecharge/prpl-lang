@@ -13,7 +13,7 @@ set cpo&vim
 " Keywords
 syntax keyword prplKeyword      use export type struct enum fn extern const let mut test prove proof contract
 syntax keyword prplConditional  if else match is
-syntax keyword prplRepeat       for in while cap skip stop
+syntax keyword prplRepeat       for in while forever cap skip stop
 syntax keyword prplControl      return yield defer exit assert or as xor
 syntax keyword prplBoolean      true false
 syntax keyword prplConstant     null auto

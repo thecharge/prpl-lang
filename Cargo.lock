@@ -1335,6 +1335,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "prpl-backend-hdl"
+version = "1.0.0-alpha.8.8"
+dependencies = [
+ "prpl-syntax",
+ "serde",
+ "serde_json",
+ "sha2",
+ "toml",
+]
+
+[[package]]
 name = "prpl-backend-llvm"
 version = "1.0.0-alpha.8.8"
 dependencies = [

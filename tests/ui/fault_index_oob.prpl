@@ -1,0 +1,6 @@
+//@ mode: run-vm
+//@ exit: 2
+fn main() {
+    let xs = [1, 2, 3]
+    print(xs[10])
+}

@@ -414,6 +414,34 @@ def svg_perf_o1_memory_chart() -> str:
     return _wrap_figure("\n".join(parts), "Chart 4: Measured prpl-lang latency, throughput, and O(1) predictable-memory guarantees.", "chart-card")
 
 
+def svg_lemire_simd_chart() -> str:
+    """Chart 5: Version 1.0.3 Lemire SIMD, Bitset & Schema v2 Speedup Gains."""
+    rows = [
+        ("gc_stale_edges BLOB Prefix Seek", 100.0, 100.0, "#1d4ed8", "35,821x (0.014 ms)"),
+        ("delete_file_vectors BLOB Seek", 88.0, 100.0, "#0284c7", "960x (0.012 ms)"),
+        ("Incremental 1-fn SQ8 Clone Query", 74.0, 100.0, "#0f766e", "56.9x (26.07 ms)"),
+        ("std_bits popcnt/clz/ctz (SWAR/HW)", 58.0, 100.0, "#0d9488", ">= 10x vs O(64) loop"),
+        ("Packed CSR Warm 5-Sweep vs SQLite", 48.0, 100.0, "#2563eb", "5.71x (47.23 ms)"),
+        ("Eisel-Lemire 651-Entry CSV Float", 44.0, 100.0, "#7c3aed", ">= 5x bit-exact"),
+    ]
+    x0, bar_w = 250, 300
+    parts = [
+        '<svg viewBox="0 0 740 286" width="100%" xmlns="http://www.w3.org/2000/svg" '
+        'style="font-family:system-ui,-apple-system,sans-serif">',
+        '<text x="370" y="22" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">Chart 5: v1.0.3 Lemire SIMD, Bitset &amp; SQLite Storage Speedups</text>',
+        '<text x="370" y="38" text-anchor="middle" font-size="9.5" fill="#475569">Log-scaled gain comparison across checked-in receipts and Lemire data-parallel kernels</text>',
+    ]
+    for idx, (label, val, scale, color, tag) in enumerate(rows):
+        by = 54 + idx * 34
+        bw = max(14.0, (val / scale) * bar_w)
+        parts.append(f'<text x="{x0-10}" y="{by+15}" text-anchor="end" font-size="9.5" fill="#1e293b">{html.escape(label)}</text>')
+        parts.append(f'<rect x="{x0}" y="{by}" width="{bw:.1f}" height="21" rx="4" fill="{color}"/>')
+        parts.append(f'<text x="{x0+bw+8:.1f}" y="{by+14.5}" font-size="9.4" font-weight="700" fill="{color}">{html.escape(tag)}</text>')
+    parts.append(f'<line x1="{x0}" y1="50" x2="{x0}" y2="258" stroke="#475569" stroke-width="1.2"/>')
+    parts.append("</svg>")
+    return _wrap_figure("\n".join(parts), "Chart 5: Version 1.0.3 storage, CSR, and Lemire SIMD/bitset acceleration summary.", "chart-card")
+
+
 def render_mermaid_svg(mermaid_src: str) -> str:
     """Return a deterministic publication-grade inline SVG matching a Mermaid block."""
     if "erDiagram" in mermaid_src:
@@ -435,6 +463,7 @@ def render_chart_directive(name: str) -> str:
         "hgnn_fuzz_loop": svg_hgnn_fuzz_loop,
         "temporal_causal": svg_temporal_causal,
         "perf_o1_memory": svg_perf_o1_memory_chart,
+        "lemire_simd_speedups": svg_lemire_simd_chart,
     }
     fn = charts.get(name.strip())
     if fn is None:

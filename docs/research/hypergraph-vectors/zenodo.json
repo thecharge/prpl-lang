@@ -3,17 +3,17 @@
     "title": "HyperVec: Hybrid Exact Hypergraphs and Quantized Structural Vectors for Language-Agnostic Code Analysis and Fail-Closed Verification",
     "upload_type": "publication",
     "publication_type": "technicalnote",
-    "publication_date": "2026-12-28",
+    "publication_date": "2026-12-31",
     "creators": [
       {
         "name": "Sandov, Radoslav",
         "affiliation": "PRPL Language Project"
       }
     ],
-    "description": "HyperVec is a language-agnostic static and dynamic analysis architecture that pairs an embedded 3-table UUIDv7 SQLite hypergraph with deterministic, offline 8-bit scalar quantized (SQ8) structural vector embeddings for polyglot codebases and compilers. We evaluate six foundational hypotheses, five extended pillars—unit-weight hypergraph Laplacian diffusion with [0, 1] clamp, closed-loop directed greybox fuzzing, a labeled-edge symmetric-difference temporal metric with SQ8 vector drift, structural graph-intervention reachability impact, and O(1) predictable-memory guarantees—and a Proof-Carrying Incremental Computation extension (dual-orientation packed CSR projection, 5-state typed evidence lattice with Merkle snapshot roots, SQ8 vector dictionary interning, proof-carrying optimization, unified multi-domain analysis, O(1) BLOB range-seek keyset storage, and backend-agnostic rolling migrations with portable .prplg snapshots) empirically on the polyglot prpl-lang repository (3,191 files, 16,219 functions, 61,170 nodes, 117,454 hyperedges). We separate claims into four evidence tiers and check fifteen SMT-LIB2 model theorems and counterexamples in Z3 5.4.1 (14 unsat, 1 sat counterexample) in 0.17 s total.",
+    "description": "HyperVec is a language-agnostic static and dynamic analysis architecture that pairs an embedded 3-table UUIDv7 SQLite hypergraph with deterministic, offline 8-bit scalar quantized (SQ8) structural vector embeddings for polyglot codebases and compilers. Version 1.0.3 evaluates six foundational hypotheses, five extended pillars, Proof-Carrying Incremental Computation, tiered O(1) bidirectional Pohl MM search, centered Welford SQ8 geometry with Q16.16 GBDT ranking, deterministic ReLU-Norm cross-attention, zero-PGO hot/cold cluster layout, Newman-Girvan/Leiden technical debt analysis, eight Lemire SIMD/bitset/FastRange/fast_float/simdjson kernels, requirements-directed regression gates, and SQLite Schema v2 / WAL CSR sync / 64-shard federation empirically on prpl-lang (3,246 files, 16,783 functions, 107,278 nodes, 108,577 hyperedges). We separate claims into four evidence tiers and check twenty-five SMT-LIB2 model theorems and counterexamples in Z3 4.13.4 (24 unsat, 1 sat counterexample) in 0.27 s total, plus 55 systems-primitive and 47 Annex H hypergraph-compiler obligations.",
     "access_right": "open",
     "license": "cc-by-4.0",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "language": "eng",
     "keywords": [
       "language-agnostic static analysis",
@@ -43,6 +43,6 @@
         "resource_type": "other"
       }
     ],
-    "notes": "Includes PAPER.md, standalone PAPER.html/PAPER.pdf, fifteen Z3 5.4.1 verified SMT-LIB2 proof files (proofs/01..15*.smt2: 14 unsat + 1 sat), VERIFICATION_LOG.txt, CITATION.cff, and SHA256SUMS.txt."
+    "notes": "Includes PAPER.md, standalone PAPER.html/PAPER.pdf, twenty-five Z3 4.13.4 verified SMT-LIB2 proof files (proofs/01..25*.smt2: 24 unsat + 1 sat), VERIFICATION_LOG.txt, CITATION.cff, and SHA256SUMS.txt."
   }
 }

@@ -22,6 +22,14 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// Pluggable external `boards/<vendor>/<board>.toml` manifest loader (`Task 9.2`).
+#[path = "embedded_boards.rs"]
+pub mod boards;
+pub use boards::{
+    BoardManifest, MmioWindow, SimRunnerSpec, compile_embedded_for_board, generate_linker_script,
+    load_board_manifest, resolve_board_manifest_path,
+};
+
 /// Supported bare-metal embedded MCU architectures (`R-BLD-3`).
 ///
 /// Covers Raspberry Pi RP2040 (`ArmCortexM0Plus`), STM32F4 (`ArmCortexM4`),

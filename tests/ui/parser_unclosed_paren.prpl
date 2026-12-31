@@ -1,0 +1,5 @@
+//@ mode: check
+//@ exit: 3
+fn broken(x: int): int {
+    return (x + 1
+}

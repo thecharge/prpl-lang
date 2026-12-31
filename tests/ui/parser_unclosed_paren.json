@@ -1,0 +1,11 @@
+[
+  {
+    "code": "E001",
+    "severity": "error",
+    "file": "$UI_DIR/parser_unclosed_paren.prpl",
+    "line": 5,
+    "message": "expected ')'",
+    "why": "Found '}' instead of ')'.",
+    "fix": "Add ')' here."
+  }
+]

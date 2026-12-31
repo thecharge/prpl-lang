@@ -15,6 +15,15 @@ ROOT = Path(__file__).resolve().parents[2]
 PRPL_BIN = Path(os.environ.get("PRPL_BIN", str(ROOT / "target/debug/prpl")))
 ZIG_BIN_DIR = Path("/home/thecharge/.local/bin")
 EXAMPLE_PROGRAM = ROOT / "tests/language/bit_patterns.prpl"
+CROSS_BEHAVIOR_SUITE = ROOT / "tests/cross_behavior/suite.prpl"
+CROSS_BEHAVIOR_32BIT = ROOT / "tests/cross_behavior/core_32bit.prpl"
+
+# (triple, qemu_user_binary, expected_format, expected_machine, suite_path)
+QEMU_BEHAVIOR_TARGETS = [
+    ("aarch64-linux-musl", "qemu-aarch64", "ELF64", 183, CROSS_BEHAVIOR_SUITE),
+    ("armv7-linux-musleabihf", "qemu-arm", "ELF32", 40, CROSS_BEHAVIOR_32BIT),
+    ("riscv64-linux-musl", "qemu-riscv64", "ELF64", 243, CROSS_BEHAVIOR_SUITE),
+]
 
 # (triple, suffix, expected_format, expected_machine, machine_name)
 LINKABLE_TARGETS = [
@@ -208,6 +217,97 @@ class CrossTargetTests(unittest.TestCase):
         self.assertNotEqual(res.returncode, 0, "invalid target must fail closed")
         self.assertFalse(out.exists(), "invalid target must not emit output file")
         self.assertTrue(res.stderr.strip(), "invalid target must report an error")
+
+    def test_cross_behavior_suite_parity_and_qemu_execution(self):
+        self.assertTrue(CROSS_BEHAVIOR_SUITE.is_file(), f"missing {CROSS_BEHAVIOR_SUITE}")
+        vm_run = subprocess.run(
+            [str(PRPL_BIN), "run", "--vm", "--level", "2", str(CROSS_BEHAVIOR_SUITE)],
+            env=self.env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        self.assertEqual(vm_run.returncode, 0, f"VM suite failed:\n{vm_run.stderr}")
+        expected_stdout = vm_run.stdout
+
+        host_out = self.work / "behavior_x86_64-linux-musl"
+        host_build = subprocess.run(
+            [
+                str(PRPL_BIN),
+                "build",
+                "--level",
+                "2",
+                "--target",
+                "x86_64-linux-musl",
+                "-o",
+                str(host_out),
+                str(CROSS_BEHAVIOR_SUITE),
+            ],
+            env=self.env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        self.assertEqual(host_build.returncode, 0, f"x86_64 build failed:\n{host_build.stderr}")
+        host_run = subprocess.run([str(host_out)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(host_run.returncode, 0, host_run.stderr)
+        self.assertEqual(host_run.stdout, expected_stdout, "x86_64-linux-musl != VM")
+
+        qemu_executed = []
+        qemu_absent = []
+        for triple, qemu_bin, exp_fmt, exp_machine, suite_path in QEMU_BEHAVIOR_TARGETS:
+            with self.subTest(target=triple):
+                vm_ref = expected_stdout
+                if suite_path != CROSS_BEHAVIOR_SUITE:
+                    vm_sub = subprocess.run(
+                        [str(PRPL_BIN), "run", "--vm", "--level", "2", str(suite_path)],
+                        env=self.env,
+                        capture_output=True,
+                        text=True,
+                        timeout=60,
+                    )
+                    self.assertEqual(vm_sub.returncode, 0, f"VM {suite_path} failed:\n{vm_sub.stderr}")
+                    vm_ref = vm_sub.stdout
+                out = self.work / f"behavior_{triple}"
+                build = subprocess.run(
+                    [
+                        str(PRPL_BIN),
+                        "build",
+                        "--level",
+                        "2",
+                        "--target",
+                        triple,
+                        "-o",
+                        str(out),
+                        str(suite_path),
+                    ],
+                    env=self.env,
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                )
+                self.assertEqual(build.returncode, 0, f"{triple} build failed:\n{build.stderr}")
+                hdr = parse_binary_header(out.read_bytes())
+                self.assertEqual(hdr["format"], exp_fmt, f"{triple}: {hdr}")
+                self.assertEqual(hdr["machine"], exp_machine, f"{triple}: {hdr}")
+                qemu_path = shutil.which(qemu_bin)
+                if qemu_path:
+                    qrun = subprocess.run(
+                        [qemu_path, str(out)],
+                        capture_output=True,
+                        text=True,
+                        timeout=30,
+                    )
+                    self.assertEqual(qrun.returncode, 0, f"{qemu_bin} failed:\n{qrun.stderr}")
+                    self.assertEqual(qrun.stdout, vm_ref, f"{triple} != VM")
+                    qemu_executed.append(triple)
+                else:
+                    qemu_absent.append(f"{triple} ({qemu_bin} not installed)")
+
+        print(
+            f"\nCross-behavior parity: x86_64-linux-musl == VM verified; "
+            f"QEMU executed={qemu_executed}; QEMU absent={qemu_absent}"
+        )
 
 
 class PackagingManifestTests(unittest.TestCase):

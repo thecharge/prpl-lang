@@ -59,6 +59,16 @@
       "name": "string.template.prpl",
       "begin": "`",
       "end": "`",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.begin.prpl"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.end.prpl"
+        }
+      },
       "patterns": [
         {
           "name": "constant.character.escape.prpl",
@@ -80,6 +90,9 @@
           },
           "patterns": [
             {
+              "include": "#nested_braces"
+            },
+            {
               "include": "#strings"
             },
             {
@@ -95,6 +108,30 @@
               "include": "#operators"
             }
           ]
+        }
+      ]
+    },
+    "nested_braces": {
+      "begin": "\\{",
+      "end": "\\}",
+      "patterns": [
+        {
+          "include": "#nested_braces"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#keywords"
+        },
+        {
+          "include": "#types"
+        },
+        {
+          "include": "#operators"
         }
       ]
     },

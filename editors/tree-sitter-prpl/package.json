@@ -1,0 +1,33 @@
+{
+  "name": "tree-sitter-prpl",
+  "version": "1.0.0-alpha.8.9",
+  "description": "Tree-sitter grammar for the PRPL programming language",
+  "keywords": [
+    "incremental",
+    "parsing",
+    "tree-sitter",
+    "prpl"
+  ],
+  "homepage": "https://prpl.sndv.xyz",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/thecharge/tree-sitter-prpl"
+  },
+  "license": "MIT",
+  "author": {
+    "name": "Radoslav Sandov",
+    "url": "https://sndv.xyz"
+  },
+  "tree-sitter": [
+    {
+      "scope": "source.prpl",
+      "file-types": [
+        "prpl"
+      ],
+      "highlights": "queries/highlights.scm",
+      "indents": "queries/indents.scm",
+      "locals": "queries/locals.scm",
+      "tags": "queries/tags.scm"
+    }
+  ]
+}
