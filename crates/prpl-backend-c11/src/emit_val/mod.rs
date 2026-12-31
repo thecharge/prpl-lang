@@ -790,6 +790,7 @@ impl<'a> ValEmitter<'a> {
         }
         if let Some(usig) = self.unboxed_sigs.get(&f.name) {
             if !self.separate_units.contains(&f.name) {
+                features::emit_cluster_section_attr(out, f);
                 unboxed::emit_native_body(
                     out,
                     f,
@@ -820,6 +821,7 @@ impl<'a> ValEmitter<'a> {
         } else {
             fn_c_signature_linked(f, is_ov, self.shard_boxed_fns)
         };
+        features::emit_cluster_section_attr(out, f);
         let _ = writeln!(out, "{sig} {{");
         let _ = writeln!(out, "    size_t _prpl_cd = prpl_call_enter(1);");
         let saved_locals = std::mem::take(&mut self.local_vars);

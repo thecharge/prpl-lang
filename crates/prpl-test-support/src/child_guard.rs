@@ -37,6 +37,20 @@ impl ChildGuard {
             .map(Self::new)
     }
 
+    /// Pipe stdin, stdout, and stderr and spawn `cmd`.
+    pub fn spawn_with_stdin(cmd: &mut Command) -> io::Result<Self> {
+        cmd.stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map(Self::new)
+    }
+
+    /// Borrow the child's piped stdin handle, if available.
+    pub fn stdin_mut(&mut self) -> Option<&mut std::process::ChildStdin> {
+        self.child.as_mut().and_then(|child| child.stdin.as_mut())
+    }
+
     /// Return the OS-assigned process identifier if the child is still managed.
     #[must_use]
     pub fn id(&self) -> Option<u32> {

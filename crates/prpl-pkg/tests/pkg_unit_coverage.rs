@@ -183,7 +183,7 @@ fn manifest_licenses_and_fetch_error_paths_emit_normative_codes() {
                 ..DetailedDep::default()
             },
             ws.path(),
-            &BTreeMap::new(),
+            &BTreeMap::<String, String>::new(),
             ws.path(),
         )
         .unwrap_err()
@@ -195,7 +195,7 @@ fn manifest_licenses_and_fetch_error_paths_emit_normative_codes() {
             "x",
             &DetailedDep::default(),
             ws.path(),
-            &BTreeMap::new(),
+            &BTreeMap::<String, String>::new(),
             ws.path()
         )
         .unwrap_err()

@@ -2,9 +2,15 @@
 //! `[registries]`, and `git` (`branch`/`tag`/`rev`/`release` + monorepo `subdir`)
 //! pinned to exact commit SHA, `tree_sha256`, and `artifact_sha256`.
 
+pub mod protocol;
 mod registry;
 mod signature;
 
+pub use protocol::{
+    RegistryEntryRef, RekorBundle, SparseIndexEntry, hydrate_from_mirror_tarball,
+    parse_sparse_index, rekor_leaf_hash, resolve_keyring_token, resolve_sparse_index_version,
+    select_sparse_entry, sparse_index_path, verify_rekor_bundle,
+};
 pub use signature::{VerifiedRelease, canonical_release_payload, verify_release_signature};
 
 use crate::manifest::{AuthEnvConfig, DetailedDep};
@@ -234,11 +240,11 @@ pub fn fetch_dependency(
 }
 
 /// Fetch a dependency with explicit offline, `[mirrors]`, and safe env-var `[auth]` options.
-pub fn fetch_dependency_with_options(
+pub fn fetch_dependency_with_options<R: RegistryEntryRef>(
     name: &str,
     spec: &DetailedDep,
     base_dir: &Path,
-    registries: &BTreeMap<String, String>,
+    registries: &BTreeMap<String, R>,
     cache_dir: &Path,
     opts: &FetchOptions,
 ) -> crate::PkgResult<FetchedDep> {
@@ -266,37 +272,82 @@ pub fn fetch_dependency_with_options(
     Ok(fetched)
 }
 
-fn fetch_registry_dep(
+fn fetch_registry_dep<R: RegistryEntryRef>(
     name: &str,
     ver: &str,
     spec: &DetailedDep,
-    registries: &BTreeMap<String, String>,
+    registries: &BTreeMap<String, R>,
     cache_dir: &Path,
     opts: &FetchOptions,
 ) -> crate::PkgResult<FetchedDep> {
     validate_safe_dep_name(name)?;
     validate_safe_semver(ver)?;
-    let reg_name = spec.registry.as_deref().unwrap_or("default");
-    let raw_reg = registries.get(reg_name).ok_or_else(|| {
-        Box::new(prpl_diag::dependencies::unknown_registry(
-            "pkg.toml", 1, reg_name, name,
-        ))
-    })?;
-    let reg_root = rewrite_mirror(raw_reg, &opts.mirrors);
+    let (reg_name, reg_cfg) =
+        protocol::resolve_registry_for_dep(name, spec.registry.as_deref(), registries)?;
+    let merged_opts = protocol::merge_registry_fetch_options(&reg_name, &reg_cfg, opts);
+    if let Some(hydrated) = try_offline_mirror_dep(name, ver, &reg_cfg, cache_dir, &merged_opts)? {
+        return Ok(hydrated);
+    }
+    let reg_root = rewrite_mirror(&reg_cfg.url, &merged_opts.mirrors);
     if has_embedded_url_credentials(&reg_root) {
         return Err(Box::new(prpl_diag::dependencies::registry_credentials(
-            "pkg.toml", 1, reg_name,
+            "pkg.toml", 1, &reg_name,
         )));
     }
     if reg_root.starts_with("https://") || reg_root.starts_with("http://") {
-        return fetch_https_registry_dep(name, ver, reg_name, &reg_root, cache_dir, opts);
+        return fetch_https_registry_dep(
+            name,
+            ver,
+            &reg_name,
+            &reg_root,
+            &reg_cfg,
+            cache_dir,
+            &merged_opts,
+        );
     }
-    let pkg_dir = Path::new(&reg_root).join(name).join(ver);
+    fetch_local_registry_dep(name, ver, &reg_root, &reg_cfg.url, cache_dir)
+}
+
+fn try_offline_mirror_dep(
+    name: &str,
+    ver: &str,
+    reg_cfg: &crate::manifest::RegistryConfig,
+    cache_dir: &Path,
+    opts: &FetchOptions,
+) -> crate::PkgResult<Option<FetchedDep>> {
+    if !opts.offline {
+        return Ok(None);
+    }
+    let mirror_path = reg_cfg
+        .mirror_tarball
+        .clone()
+        .or_else(|| std::env::var(prpl_constants::env::MIRROR_TARBALL).ok());
+    if let Some(mirror) = mirror_path.filter(|s| !s.is_empty()) {
+        return Ok(Some(protocol::hydrate_from_mirror_tarball(
+            name,
+            ver,
+            Path::new(&mirror),
+            reg_cfg,
+            cache_dir,
+        )?));
+    }
+    Ok(None)
+}
+
+fn fetch_local_registry_dep(
+    name: &str,
+    ver: &str,
+    reg_root: &str,
+    raw_url: &str,
+    cache_dir: &Path,
+) -> crate::PkgResult<FetchedDep> {
+    let pkg_dir = Path::new(reg_root).join(name).join(ver);
     let verified = signature::verify_local_registry_release(name, ver, &pkg_dir)?;
+    let safe_name = name.replace('/', "_");
     let (root_dir, tree_sha256, artifact_sha256) = if signature::is_packed_local_release(&pkg_dir) {
         let archive_path = pkg_dir.join("artifact.tar.gz");
         let key = short_hash(&format!("{reg_root}:{name}:{ver}"));
-        let staged_dir = cache_dir.join(format!("reg_{name}_{ver}_{key}"));
+        let staged_dir = cache_dir.join(format!("reg_{safe_name}_{ver}_{key}"));
         registry::stage(&staged_dir, |dir| {
             extract_registry_tarball(name, ver, &archive_path, dir)
         })?;
@@ -321,7 +372,7 @@ fn fetch_registry_dep(
     Ok(FetchedDep {
         root_dir,
         source: FetchedSource::Registry {
-            registry: sanitize_url_for_storage(raw_reg),
+            registry: sanitize_url_for_storage(raw_url),
             version: ver.to_owned(),
         },
         tree_sha256,
@@ -334,11 +385,13 @@ fn fetch_https_registry_dep(
     ver: &str,
     reg_name: &str,
     reg_url: &str,
+    reg_cfg: &crate::manifest::RegistryConfig,
     cache_dir: &Path,
     opts: &FetchOptions,
 ) -> crate::PkgResult<FetchedDep> {
     let key = short_hash(&format!("{reg_url}:{name}:{ver}"));
-    let pkg_dir = cache_dir.join(format!("reg_{name}_{ver}_{key}"));
+    let safe_name = name.replace('/', "_");
+    let pkg_dir = cache_dir.join(format!("reg_{safe_name}_{ver}_{key}"));
     if !(opts.offline && pkg_dir.is_dir()) {
         if opts.offline {
             return Err(Box::new(prpl_diag::dependencies::offline_registry(
@@ -346,7 +399,7 @@ fn fetch_https_registry_dep(
             )));
         }
         registry::stage(&pkg_dir, |dir| {
-            download_https_registry_tarball(name, ver, reg_name, reg_url, dir, opts)
+            download_https_registry_tarball(name, ver, reg_name, reg_url, reg_cfg, dir, opts)
         })?;
     }
     let tree_sha256 = hash_tree_sha256(&pkg_dir)?;
@@ -386,14 +439,25 @@ fn escape_curl_value(raw: &str) -> crate::PkgResult<String> {
 }
 
 fn build_curl_config(url: &str, reg_name: &str, opts: &FetchOptions) -> crate::PkgResult<String> {
+    build_curl_config_with_keyring(url, reg_name, None, opts)
+}
+
+fn build_curl_config_with_keyring(
+    url: &str,
+    reg_name: &str,
+    keyring_service: Option<&str>,
+    opts: &FetchOptions,
+) -> crate::PkgResult<String> {
     use std::fmt::Write as _;
     let auth_cfg = opts.auth.get(reg_name).or_else(|| opts.auth.get("default"));
     let safe_url = escape_curl_value(url)?;
     let mut cfg = format!("url = \"{safe_url}\"\n");
-    if let Some(tok) = resolve_secret_env(
+    let token = resolve_secret_env(
         auth_cfg.and_then(|a| a.token_env.as_deref()),
         prpl_constants::env::REGISTRY_TOKEN,
-    ) {
+    )
+    .or_else(|| keyring_service.and_then(protocol::resolve_keyring_token));
+    if let Some(tok) = token {
         if !url.starts_with("https://") && !registry::loopback_http(url) {
             return Err(Box::new(prpl_diag::dependencies::insecure_registry(
                 "pkg.toml", 1, reg_name,
@@ -432,6 +496,7 @@ fn download_https_registry_tarball(
     ver: &str,
     reg_name: &str,
     reg_url: &str,
+    reg_cfg: &crate::manifest::RegistryConfig,
     pkg_dir: &Path,
     opts: &FetchOptions,
 ) -> crate::PkgResult<()> {
@@ -440,7 +505,8 @@ fn download_https_registry_tarball(
         "{}/{name}/{ver}/artifact.tar.gz",
         reg_url.trim_end_matches('/')
     );
-    let cfg_stdin = build_curl_config(&url, reg_name, opts)?;
+    let cfg_stdin =
+        build_curl_config_with_keyring(&url, reg_name, reg_cfg.keyring_service.as_deref(), opts)?;
     let proto_arg = if url.starts_with("https://") {
         "=https"
     } else {
@@ -491,25 +557,16 @@ fn download_https_registry_tarball(
             stderr.trim(),
         )));
     }
-    let sig_url = format!(
-        "{}/{name}/{ver}/signature.json",
-        reg_url.trim_end_matches('/')
-    );
-    let sig_path = pkg_dir.join("signature.json");
-    let sig_ok = registry::fetch_optional_https_file(&sig_url, reg_name, &sig_path, opts)?;
-    let verified = signature::verify_downloaded_https_release(
+    protocol::verify_and_extract_https_release(
         name,
         ver,
+        reg_name,
+        reg_url,
+        reg_cfg,
         &archive_path,
-        sig_ok.then_some(sig_path.as_path()),
-    )?;
-    extract_registry_tarball(name, ver, &archive_path, pkg_dir)?;
-    if let Some(v) = verified {
-        let _ = fs::remove_file(&archive_path);
-        let _ = fs::remove_file(&sig_path);
-        signature::verify_extracted_tree(name, ver, pkg_dir, &v.tree_sha256)?;
-    }
-    Ok(())
+        pkg_dir,
+        opts,
+    )
 }
 
 fn validate_tar_entry_path(name: &str, ver: &str, entry_path: &str) -> crate::PkgResult<()> {
@@ -620,15 +677,26 @@ fn compute_registry_artifact_hash(pkg_dir: &Path, fallback_tree_hash: &str) -> S
 }
 
 fn validate_safe_dep_name(name: &str) -> crate::PkgResult<()> {
-    if name.is_empty()
-        || name.starts_with('-')
-        || name.contains("..")
-        || name.contains('/')
-        || name.contains('\\')
-        || !name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
-    {
+    let valid_seg = |seg: &str| {
+        !seg.is_empty()
+            && !seg.starts_with('-')
+            && !seg.contains("..")
+            && seg
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+    };
+    if let Some((scope, pkg)) = name.split_once('/') {
+        if let Some(org) = scope.strip_prefix('@')
+            && valid_seg(org)
+            && valid_seg(pkg)
+        {
+            return Ok(());
+        }
+        return Err(Box::new(prpl_diag::dependencies::invalid_name(
+            "pkg.toml", 1, name,
+        )));
+    }
+    if !valid_seg(name) {
         return Err(Box::new(prpl_diag::dependencies::invalid_name(
             "pkg.toml", 1, name,
         )));
@@ -907,54 +975,5 @@ fn hex_lower(bytes: &[u8]) -> String {
     out
 }
 
-#[test]
-fn curl_settings_reject_line_boundaries_and_nul_before_escaping() {
-    for value in ["a\nb", "a\rb", "a\0b"] {
-        assert!(escape_curl_value(value).is_err());
-    }
-    assert_eq!(escape_curl_value(r#"a"b\c"#).unwrap(), r#"a\"b\\c"#);
-}
-
 #[cfg(test)]
 mod transport_tests;
-
-#[test]
-fn archive_paths_and_cache_keys_preserve_package_identity() {
-    for path in ["", "file\0name", "/root", "\\root", "../other"] {
-        assert!(validate_tar_entry_path("demo", "1.0", path).is_err());
-    }
-    assert!(validate_tar_entry_path("demo", "1.0", "src/main.prpl").is_ok());
-    assert_eq!(
-        short_hash("abc"),
-        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-    );
-}
-
-#[test]
-fn registry_archive_restores_a_directory_and_its_regular_files() {
-    let dir = tempfile::tempdir().unwrap();
-    let src = dir.path().join("src");
-    let dst = dir.path().join("out");
-    let archive = dir.path().join("demo.tar.gz");
-    fs::create_dir(&src).unwrap();
-    fs::create_dir(&dst).unwrap();
-    fs::write(src.join("main.prpl"), "print(42)").unwrap();
-    assert!(
-        Command::new("tar")
-            .current_dir(dir.path())
-            .args(["-czf", "demo.tar.gz", "src"])
-            .status()
-            .unwrap()
-            .success()
-    );
-    let names = list_archive("demo", "1.0", archive.to_str().unwrap(), "-tzf").unwrap();
-    assert_eq!(names, b"src/\nsrc/main.prpl\n");
-    extract_registry_tarball("demo", "1.0", &archive, &dst).unwrap();
-    assert_eq!(
-        fs::read_to_string(dst.join("src/main.prpl")).unwrap(),
-        "print(42)"
-    );
-    fs::write(&archive, "invalid").unwrap();
-    assert!(list_archive("demo", "1.0", archive.to_str().unwrap(), "-tzf").is_err());
-    assert!(extract_registry_tarball("demo", "1.0", &archive, &dst).is_err());
-}

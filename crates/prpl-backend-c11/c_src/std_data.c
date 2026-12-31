@@ -144,6 +144,8 @@ static void pv_json_utf8(prpl_sbuf_t *out, unsigned code) {
     sb_append_n(out, (const char *)bytes, n);
 }
 
+static PRPL_TLS const char *pv_json_scan_end = NULL;
+
 /* Passing a null buffer validates skipped strings without allocating. */
 static bool pv_json_string(const char **p, prpl_sbuf_t *out) {
     if (**p != '"')
@@ -151,12 +153,11 @@ static bool pv_json_string(const char **p, prpl_sbuf_t *out) {
     ++*p;
     const char *start = *p;
     while (**p != '"') {
+        *p = pv_simd_json_scan_str_plain(*p, pv_json_scan_end);
+        if (**p == '"')
+            break;
         if ((unsigned char)**p < 0x20)
             return false;
-        if (**p != '\\') {
-            ++*p;
-            continue;
-        }
         if (out)
             sb_append_n(out, start, (size_t)(*p - start));
         ++*p;
@@ -553,7 +554,10 @@ static prpl_val_t pv_parse_json(prpl_val_t v) {
     if (!pv_json_source_text(v))
         return pv_err("ValidationError", PRPL_MSG_EXPECTED_JSON_TEXT);
     const char *p = v.as.s;
+    const char *prev_end = pv_json_scan_end;
+    pv_json_scan_end = p + pv_text_bytes(v);
     prpl_val_t result = pv_json_parse_val_depth(&p, 0);
+    pv_json_scan_end = prev_end;
     if (result.tag == PV_ERR)
         return result;
     pv_json_skip_ws(&p);

@@ -129,6 +129,13 @@ impl ManifestBuilder {
         self
     }
 
+    /// Override package SPDX license expression.
+    #[must_use]
+    pub fn license(mut self, license: &str) -> Self {
+        license.clone_into(&mut self.license);
+        self
+    }
+
     /// Override package description.
     #[must_use]
     pub fn description(mut self, desc: &str) -> Self {

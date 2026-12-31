@@ -480,9 +480,10 @@ fn llvm_tier2_o3_lto_simd_matches_vm_bit_for_bit() {
     let rep = compile_native_o3_simd(&pir, &bin_path, &LlvmOptConfig::default())
         .expect("compile tier2 -O3 -flto");
     assert!(rep.flags.iter().any(|f| f == "-O3"));
+    // Task 5.3: single-TU builds skip monolithic -flto; multi-TU uses -flto=thin.
     assert!(
-        rep.flags.iter().any(|f| f == "-flto" || f == "-flto=thin"),
-        "expected -flto or -flto=thin: {:?}",
+        !rep.flags.iter().any(|f| f == "-flto"),
+        "monolithic -flto must not be used: {:?}",
         rep.flags
     );
     assert!(rep.flags.iter().any(|f| f == "-fvectorize"));

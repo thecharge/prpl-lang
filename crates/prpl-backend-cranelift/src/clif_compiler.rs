@@ -26,6 +26,23 @@ pub struct CompiledCraneliftArtifact {
     pub object_bytes: Vec<u8>,
 }
 
+/// Deterministic zero-PGO cluster ordering key for Cranelift codegen (`Task 6.7`):
+/// hot functions grouped contiguously by `cluster_id`, then warm/neutral, then cold.
+/// Uses stable sort so functions within the same tier/cluster preserve source order.
+pub(crate) const fn cluster_layout_key(f: &PirFn) -> (u8, u32) {
+    if let Some(cid) = f.markers.cluster_id
+        && !f.markers.is_cold
+    {
+        (0, cid)
+    } else if f.markers.is_hot || f.markers.inferred_hot {
+        (0, u32::MAX)
+    } else if f.markers.is_cold || f.markers.inferred_cold {
+        (2, u32::MAX)
+    } else {
+        (1, u32::MAX)
+    }
+}
+
 /// Compile the functions of an integer PIR module in `module` to real native host
 /// machine code via Cranelift (`ObjectModule`), verifying every CLIF function.
 pub fn compile_module_with_cranelift(
@@ -58,10 +75,11 @@ fn compile_fns_with_cranelift(functions: &[PirFn]) -> Result<CompiledCraneliftAr
     let mut obj_mod = ObjectModule::new(obj_builder);
 
     let mut func_ids: BTreeMap<String, FuncId> = BTreeMap::new();
-    let eligible: Vec<&PirFn> = functions
+    let mut eligible: Vec<&PirFn> = functions
         .iter()
         .filter(|f| is_cranelift_eligible(f))
         .collect();
+    eligible.sort_by_key(|f| cluster_layout_key(f));
 
     for f in &eligible {
         let mut sig = obj_mod.make_signature();
@@ -175,7 +193,20 @@ fn stmt_eligible(s: &PirStmt) -> bool {
         } => expr_eligible(start) && expr_eligible(end) && body.iter().all(stmt_eligible),
         PirStmt::While { cond, body } => expr_eligible(cond) && body.iter().all(stmt_eligible),
         PirStmt::Forever { body } => body.iter().all(stmt_eligible),
-        _ => false,
+        PirStmt::LetPattern { .. }
+        | PirStmt::LoadCsv { .. }
+        | PirStmt::AssignTarget { .. }
+        | PirStmt::ForRecordList { .. }
+        | PirStmt::ForEach { .. }
+        | PirStmt::CapFor { .. }
+        | PirStmt::Skip
+        | PirStmt::Stop
+        | PirStmt::Defer { .. }
+        | PirStmt::Yield { .. }
+        | PirStmt::MemLimit { .. }
+        | PirStmt::Print { .. }
+        | PirStmt::Assert { .. }
+        | PirStmt::Exit { .. } => false,
     }
 }
 
@@ -189,7 +220,34 @@ fn expr_eligible(e: &PirExpr) -> bool {
             op, left, right, ..
         } => !matches!(op, BinOp::Pow) && expr_eligible(left) && expr_eligible(right),
         PirExpr::Call { args, .. } => args.iter().all(expr_eligible),
-        _ => false,
+        PirExpr::Word { .. }
+        | PirExpr::Float(_)
+        | PirExpr::Decimal(_)
+        | PirExpr::Null
+        | PirExpr::Text(_)
+        | PirExpr::Format { .. }
+        | PirExpr::Var(_, _)
+        | PirExpr::List { .. }
+        | PirExpr::RecordLit { .. }
+        | PirExpr::CheckContract { .. }
+        | PirExpr::CheckRecord { .. }
+        | PirExpr::Ternary { .. }
+        | PirExpr::Range { .. }
+        | PirExpr::Field { .. }
+        | PirExpr::FieldExpr { .. }
+        | PirExpr::ListLen { .. }
+        | PirExpr::MethodCall { .. }
+        | PirExpr::IndirectCall { .. }
+        | PirExpr::Index { .. }
+        | PirExpr::Slice { .. }
+        | PirExpr::As { .. }
+        | PirExpr::Quantity { .. }
+        | PirExpr::CheckRange { .. }
+        | PirExpr::Is { .. }
+        | PirExpr::OrElse { .. }
+        | PirExpr::Lambda { .. }
+        | PirExpr::Spread { .. }
+        | PirExpr::ForExpr { .. } => false,
     }
 }
 

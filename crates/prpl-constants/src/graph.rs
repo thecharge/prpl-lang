@@ -201,3 +201,31 @@ pub const EDGE_RUN_FUZZ_TRACE: &str = "run:fuzz_trace";
 pub const DEFAULT_DIFFUSION_ALPHA: f32 = 0.5;
 /// Default iteration count for normalized hypergraph Laplacian diffusion (`18.6`).
 pub const DEFAULT_DIFFUSION_STEPS: usize = 8;
+
+/// Edge kind for requirement-to-invariant contracts (`idx:req_inv`, Gate #9).
+pub const EDGE_IDX_REQ_INV: &str = "idx:req_inv";
+/// Edge kind for requirement-to-code ownership mappings (`idx:req_own`, Gate #9).
+pub const EDGE_IDX_REQ_OWN: &str = "idx:req_own";
+/// Edge kind for invariant-to-test polarity links (`idx:inv_test`, Gate #9).
+pub const EDGE_IDX_INV_TEST: &str = "idx:inv_test";
+/// Edge kind for requirements closure verification runs (`run:req_closure`, Gate #9).
+pub const EDGE_RUN_REQ_CLOSURE: &str = "run:req_closure";
+/// Contract block marker inside `openspec/specs/*/spec.md` (`Gate #9`).
+pub const REQ_CONTRACT_MARKER: &str = "# prpl-req-contract";
+/// Required canonical backend count for full requirement closure parity (`Gate #9`).
+pub const REQ_REQUIRED_BACKENDS: usize = 8;
+/// Mandatory safety control categories for requirement closure (`Gate #9`).
+pub const REQ_REQUIRED_CONTROLS: &[&str] = &["adversarial", "oom", "concurrency"];
+
+/// `SQLite` Schema v2 metadata table name (`Task 4.2`).
+pub const TABLE_GRAPH_META: &str = "graph_meta";
+/// `SQLite` Schema v2 monotonic revision key in `graph_meta` (`Task 4.2`).
+pub const META_KEY_REV_SEQ: &str = "rev_seq";
+/// `SQLite` Schema v2 schema version key in `graph_meta` (`Task 4.2`).
+pub const META_KEY_SCHEMA_V2: &str = "schema_v2";
+/// `SQLite` Schema v2 packed vector table name for `Blob::reopen` I/O (`Task 4.4`).
+pub const TABLE_NODE_VECTORS_V2: &str = "node_vectors_v2";
+/// `SQLite` Schema v2 vector BLOB column name for `Blob::reopen` I/O (`Task 4.4`).
+pub const COL_QVEC: &str = "qvec";
+/// Fixed byte length of a 16-byte binary `UUIDv7` BLOB in Schema v2 (`Task 4.2`).
+pub const UUIDV7_BLOB_LEN: usize = 16;

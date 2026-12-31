@@ -158,6 +158,29 @@ run_stage_async_reactor() {
     fi
 }
 
+run_stage_sqlite_hypergraph_formal() {
+    if (( has_local_solvers )); then
+        local out
+        out="$(z3 -smt2 "$root/formal/z3/sqlite_hypergraph_proofs.smt2")"
+        test "$(printf '%s\n' "$out" | grep -c '^unsat$')" -eq 5 || { echo "FAIL: sqlite_hypergraph_proofs.smt2: $out" >&2; exit 1; }
+    else
+        docker run --rm --network none --label "$release_label" \
+            -v "$root:/workspace:ro" "$toolchain_image" \
+            bash -c 'set -euo pipefail; out="$(z3 -smt2 /workspace/formal/z3/sqlite_hypergraph_proofs.smt2)"; test "$(printf "%s\n" "$out" | grep -c "^unsat$")" -eq 5'
+    fi
+    if (( has_local_quint )); then
+        quint typecheck "$root/formal/quint/sqlite_wal_csr_sync.qnt"
+        quint test --main=sqlite_wal_csr_sync "$root/formal/quint/sqlite_wal_csr_sync.qnt"
+        quint verify --main=sqlite_wal_csr_sync --invariant=inv_all --max-steps=8 --verbosity=1 \
+            "$root/formal/quint/sqlite_wal_csr_sync.qnt" | grep -F '[ok] No violation found'
+    else
+        docker run --rm --network none --label "$release_label" \
+            -v "$root:/workspace:ro" "$toolchain_image" \
+            bash -c 'set -euo pipefail; cd /tmp; quint typecheck /workspace/formal/quint/sqlite_wal_csr_sync.qnt; quint test --main=sqlite_wal_csr_sync /workspace/formal/quint/sqlite_wal_csr_sync.qnt; quint verify --main=sqlite_wal_csr_sync --invariant=inv_all --max-steps=8 --verbosity=1 /workspace/formal/quint/sqlite_wal_csr_sync.qnt | grep -F "[ok] No violation found"'
+    fi
+    echo "SQLite hypergraph Z3 (5/5 UNSAT) & Quint WAL CSR sync verified."
+}
+
 run_stage_adapter >"$log_dir/adapter.log" 2>&1 & pid_adapter=$!
 run_stage_alethe >"$log_dir/alethe.log" 2>&1 & pid_alethe=$!
 run_stage_smt18 >"$log_dir/smt18.log" 2>&1 & pid_smt18=$!
@@ -166,9 +189,10 @@ run_stage_smt_hypergraph_compiler >"$log_dir/smt_hypergraph.log" 2>&1 & pid_smt_
 python3 -B formal/ir-val/validate_refinement.py >"$log_dir/alive2.log" 2>&1 & pid_alive2=$!
 python3 -B formal/quint/verify_quint.py >"$log_dir/quint.log" 2>&1 & pid_quint=$!
 run_stage_async_reactor >"$log_dir/async_reactor.log" 2>&1 & pid_async=$!
+run_stage_sqlite_hypergraph_formal >"$log_dir/sqlite_formal.log" 2>&1 & pid_sqlite_formal=$!
 
-stages=(adapter alethe smt18 smt_sysprim smt_hypergraph alive2 quint async_reactor)
-pids=("$pid_adapter" "$pid_alethe" "$pid_smt18" "$pid_smt_sysprim" "$pid_smt_hypergraph" "$pid_alive2" "$pid_quint" "$pid_async")
+stages=(adapter alethe smt18 smt_sysprim smt_hypergraph alive2 quint async_reactor sqlite_formal)
+pids=("$pid_adapter" "$pid_alethe" "$pid_smt18" "$pid_smt_sysprim" "$pid_smt_hypergraph" "$pid_alive2" "$pid_quint" "$pid_async" "$pid_sqlite_formal")
 status=0
 for i in "${!stages[@]}"; do
     name="${stages[$i]}"

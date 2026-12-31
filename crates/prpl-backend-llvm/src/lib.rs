@@ -435,8 +435,8 @@ impl LlvmOptConfig {
         flags.push(if self.opt_level_3 { "-O3" } else { "-O2" }.to_owned());
         self.add_hardening_flags(&mut flags, std::env::consts::OS);
         self.add_release_flags(&mut flags, std::env::consts::OS);
-        if self.lto {
-            flags.push(if multi_tu { "-flto=thin" } else { "-flto" }.to_owned());
+        if self.lto && multi_tu {
+            flags.push("-flto=thin".to_owned());
         }
         if self.simd_vectorize {
             flags.push("-fvectorize".to_owned());

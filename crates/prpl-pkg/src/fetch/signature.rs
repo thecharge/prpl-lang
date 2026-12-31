@@ -291,15 +291,27 @@ pub(crate) fn missing_signature_error(name: &str, ver: &str) -> Box<Diagnostic> 
     )
 }
 
-/// Verify a downloaded HTTPS registry tarball against an optional downloaded `signature.json`.
-pub(crate) fn verify_downloaded_https_release(
+/// Public helper for sibling `fetch::protocol` error construction.
+pub(crate) fn sig_error_public(name: &str, ver: &str, why: &str, detail: &str) -> Box<Diagnostic> {
+    sig_error(name, ver, why, detail)
+}
+
+/// Verify a downloaded HTTPS registry tarball against an optional `signature.json`,
+/// honoring both `[registries.<name>]` pinned keys and `PRPL_TRUSTED_PUBKEYS`.
+pub(crate) fn verify_downloaded_https_release_with_policy(
     name: &str,
     ver: &str,
     archive_path: &Path,
     sig_path: Option<&Path>,
+    pinned_pubkeys: &[String],
+    require_sig: bool,
 ) -> crate::PkgResult<Option<VerifiedRelease>> {
-    let trusted = env_trusted_pubkeys();
-    let required = env_requires_signature();
+    let mut merged_keys = pinned_pubkeys.to_vec();
+    if let Some(env_keys) = env_trusted_pubkeys() {
+        merged_keys.extend(env_keys);
+    }
+    let trusted = (!merged_keys.is_empty()).then_some(merged_keys);
+    let required = require_sig || env_requires_signature() || trusted.is_some();
     let Some(sig_file) = sig_path else {
         if required {
             return Err(missing_signature_error(name, ver));
@@ -325,6 +337,17 @@ pub(crate) fn verify_downloaded_https_release(
         required,
     )?;
     Ok(Some(verified))
+}
+
+/// Verify a downloaded HTTPS registry tarball against an optional downloaded `signature.json`.
+#[allow(dead_code)]
+pub(crate) fn verify_downloaded_https_release(
+    name: &str,
+    ver: &str,
+    archive_path: &Path,
+    sig_path: Option<&Path>,
+) -> crate::PkgResult<Option<VerifiedRelease>> {
+    verify_downloaded_https_release_with_policy(name, ver, archive_path, sig_path, &[], false)
 }
 
 /// Verify a local directory registry release (`signature.json` + `artifact.tar.gz`) if present or required.

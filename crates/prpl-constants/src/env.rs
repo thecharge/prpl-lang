@@ -52,6 +52,12 @@ environment! {
     TRUSTED_PUBKEYS;
     /// Require valid Ed25519 `signature.json` verification on package lock/fetch.
     REQUIRE_SIGNATURE;
+    /// Optional Sigstore/Rekor transparency log base URL for release verification.
+    REKOR_URL;
+    /// Optional directory containing OS/local keyring secret files for private registries.
+    KEYRING_DIR;
+    /// Optional path to an air-gapped offline registry mirror tarball.
+    MIRROR_TARBALL;
     /// Directory containing static OpenSSL 3 libraries for static-musl TLS linking.
     STATIC_OPENSSL_DIR;
     /// Directory containing static mbedTLS libraries for static-musl TLS linking.

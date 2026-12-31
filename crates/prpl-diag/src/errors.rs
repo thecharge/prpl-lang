@@ -248,6 +248,20 @@ define_templates! {
     api_surface_mismatch => "API surface mismatch",
     sbom_mismatch => "SBOM mismatch",
     execute_command => "exec failed: {}",
+    graph_fix_missing_db => "missing value for --db",
+    graph_fix_unknown_flag => "unknown flag `{}`",
+    graph_fix_missing_target => "target path does not exist: {}",
+    graph_fix_open_db => "open {}: {}",
+    graph_fix_read_file => "read {}: {}",
+    graph_fix_write_file => "write {}: {}",
+    quality_format_value => "--format requires a value",
+    quality_profile_value => "--profile requires a value",
+    quality_unknown_profile => "unknown --profile `{}`",
+    quality_semver_baseline_path => "--semver-baseline requires a path",
+    quality_output_path => "--output requires a path",
+    quality_unknown_flag => "unknown flag `{}`",
+    quality_read_baseline => "cannot read baseline {}: {}",
+    quality_invalid_baseline => "invalid baseline ApiSurface JSON: {}",
 
     // prpl-interop
     missing_schema_column => "missing required column '{}' for PRPL schema '{}'",
@@ -309,12 +323,20 @@ define_templates! {
     return_value => "return value v{} out of range",
     exit_value => "exit value v{} out of range",
 
+    // prpl-pkg
+    sparse_index_utf8 => "invalid UTF-8 index: {}",
+    sparse_index_json => "invalid sparse index JSON: {}",
+    sparse_index_versions => "invalid sparse index versions array: {}",
+    sparse_index_ndjson => "invalid NDJSON index entry: {}",
+
     // prpl-query
     schemata_test_build_failed => "schemata test build failed for crate `{}`",
     worker_lock_poisoned => "worker lock poisoned: {}",
     graph_missing_root => "repository root '{}' does not exist",
     graph_missing_include => "include path '{}' does not exist",
     graph_io_with_path => "failed to {} '{}': {}",
+    wal_sync_mutex_poisoned => "wal sync mutex poisoned",
+    csr_node_ordinal_overflow => "CSR node ordinal overflow",
 
     // prpl-stdlib
     empty_multipart_boundary => "empty multipart boundary",

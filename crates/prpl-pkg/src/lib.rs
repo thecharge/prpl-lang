@@ -28,9 +28,12 @@ pub use contracts::{
     validate_memory_contract,
 };
 pub use fetch::{
-    FetchOptions, FetchedDep, FetchedSource, VerifiedRelease, canonical_release_payload,
-    fetch_dependency, fetch_dependency_with_options, has_embedded_url_credentials,
-    hash_tree_sha256, sanitize_url_for_storage, scrub_credentials, verify_release_signature,
+    FetchOptions, FetchedDep, FetchedSource, RegistryEntryRef, RekorBundle, SparseIndexEntry,
+    VerifiedRelease, canonical_release_payload, fetch_dependency, fetch_dependency_with_options,
+    has_embedded_url_credentials, hash_tree_sha256, hydrate_from_mirror_tarball,
+    parse_sparse_index, rekor_leaf_hash, resolve_keyring_token, resolve_sparse_index_version,
+    sanitize_url_for_storage, scrub_credentials, select_sparse_entry, sparse_index_path,
+    verify_rekor_bundle, verify_release_signature,
 };
 pub use graph_check::check_package_graph;
 pub use licenses::{
@@ -46,10 +49,12 @@ pub use lockfile::{
     build_locked_package, diff_lockfiles, upgrade_lockfile, verify_frozen_lockfile,
 };
 pub use manifest::{
-    AuthEnvConfig, Author, BuildConfig, Capabilities, ComplianceConfig, DepSpec, DetailedDep,
-    FreezeRule, LicenseException, LicensePolicy, Manifest, MemoryContract, PackageMeta,
-    PointerBits, Provenance, ReleasePolicy, ValidationContext, WorkspaceConfig, branch_matches,
-    check_plain_english_sentences, load_manifest, parse_manifest, validate_manifest,
+    ArchitectureConfig, ArchitectureRule, AuthEnvConfig, Author, BuildConfig, Capabilities,
+    ComplianceConfig, DepSpec, DetailedDep, FreezeRule, LicenseException, LicensePolicy, Manifest,
+    MemoryContract, PackageMeta, PointerBits, Provenance, QualityConfig, QualityProfile,
+    RegistryConfig, RegistrySpec, ReleasePolicy, ResolvedQualityThresholds, ValidationContext,
+    WorkspaceConfig, branch_matches, check_plain_english_sentences, load_manifest, parse_manifest,
+    validate_manifest,
 };
 pub use resolver::{
     ActiveFreeze, LoadedWorkspace, PackageIndex, RegistryRelease, Resolution, ResolvedPackage,

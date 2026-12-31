@@ -180,4 +180,9 @@ define_templates! {
     cranelift_tempdir => "error: failed to create temporary object directory: {}",
     cranelift_write_object => "error: failed to write Cranelift object {}: {}",
     cranelift_rt_archive => "error: failed to prepare libprpl_rt.a: {}",
+    graph_fix_error => "error: prpl graph fix: {}",
+    quality_error => "error: {}",
+    quality_diag_error => "error[{}]: {}",
+    quality_unknown_format => "error: unknown --format `{}` (expected text, json, sarif, or html)",
+    quality_write_error => "error: cannot write {}: {}",
 }

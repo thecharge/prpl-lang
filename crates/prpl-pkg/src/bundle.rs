@@ -26,7 +26,7 @@ struct DepTarget {
 
 #[derive(Debug, Clone, Default)]
 struct PkgFetchConfig {
-    registries: BTreeMap<String, String>,
+    registries: BTreeMap<String, crate::manifest::RegistrySpec>,
     mirrors: BTreeMap<String, String>,
     auth: BTreeMap<String, AuthEnvConfig>,
 }
@@ -74,7 +74,7 @@ struct BundleCtx<'a> {
     registry_dir: Option<PathBuf>,
     cache_dir: PathBuf,
     offline: bool,
-    root_registries: BTreeMap<String, String>,
+    root_registries: BTreeMap<String, crate::manifest::RegistrySpec>,
     root_mirrors: BTreeMap<String, String>,
     root_auth: BTreeMap<String, AuthEnvConfig>,
 }
@@ -725,7 +725,10 @@ impl BundleCtx<'_> {
         self.resolve_legacy_registry_dir(dep)
     }
 
-    fn effective_registries(&self, fetch_cfg: &PkgFetchConfig) -> BTreeMap<String, String> {
+    fn effective_registries(
+        &self,
+        fetch_cfg: &PkgFetchConfig,
+    ) -> BTreeMap<String, crate::manifest::RegistrySpec> {
         let mut regs = self.root_registries.clone();
         regs.extend(fetch_cfg.registries.clone());
         regs
@@ -735,7 +738,7 @@ impl BundleCtx<'_> {
         &self,
         dep: &DepTarget,
         cur_dir: &Path,
-        registries: &BTreeMap<String, String>,
+        registries: &BTreeMap<String, crate::manifest::RegistrySpec>,
         fetch_cfg: &PkgFetchConfig,
     ) -> Option<PathBuf> {
         let mut spec = dep.detailed.clone();
@@ -808,7 +811,10 @@ impl BundleCtx<'_> {
     }
 }
 
-fn should_fetch_dep(dep: &DepTarget, registries: &BTreeMap<String, String>) -> bool {
+fn should_fetch_dep(
+    dep: &DepTarget,
+    registries: &BTreeMap<String, crate::manifest::RegistrySpec>,
+) -> bool {
     if dep.detailed.git.is_some() {
         return true;
     }

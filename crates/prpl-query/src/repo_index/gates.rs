@@ -383,7 +383,8 @@ fn run_regression_gates(
     gate_ci_workflow_contracts(store, violations)?;
     gate_test_spawn_raii(store, violations)?;
     gate_c11_lock_blocking_io(store, violations)?;
-    super::gate_perf_telemetry_budget(store, root, violations)
+    super::gate_perf_telemetry_budget(store, root, violations)?;
+    super::gate_requirement_closure(store, None, violations)
 }
 
 /// Gate #1: fail closed on silent `_ => {}` / `false` / `Ok(())` IR enum match fallthroughs.

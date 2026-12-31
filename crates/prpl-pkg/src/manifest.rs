@@ -9,7 +9,10 @@ use std::path::Path;
 pub use prpl_config::manifest::{
     AuthEnvConfig, Author, BuildConfig, Capabilities, ComplianceConfig, DepSpec, DetailedDep,
     FreezeRule, LicenseException, LicensePolicy, Manifest, MemoryContract, PackageMeta,
-    PointerBits, Provenance, ReleasePolicy, WorkspaceConfig,
+    PointerBits, Provenance, RegistryConfig, RegistrySpec, ReleasePolicy, WorkspaceConfig,
+};
+pub use prpl_config::quality::{
+    ArchitectureConfig, ArchitectureRule, QualityConfig, QualityProfile, ResolvedQualityThresholds,
 };
 
 /// Context passed when validating publish/release metadata.
@@ -63,7 +66,7 @@ fn validate_sources(
     file: &str,
     repository: Option<&str>,
     homepage: Option<&str>,
-    registries: &BTreeMap<String, String>,
+    registries: &BTreeMap<String, RegistrySpec>,
     mirrors: &BTreeMap<String, String>,
     dependencies: &BTreeMap<String, DepSpec>,
     auth: &BTreeMap<String, AuthEnvConfig>,
@@ -74,8 +77,8 @@ fn validate_sources(
     if let Some(url) = homepage {
         check_url(file, "package.homepage", url)?;
     }
-    for (name, url) in registries {
-        check_url(file, &format!("registries.{name}"), url)?;
+    for (name, spec) in registries {
+        validate_registry_spec(file, name, spec)?;
     }
     for (from_url, to_url) in mirrors {
         check_url(file, "mirrors.key", from_url)?;
@@ -95,6 +98,31 @@ fn validate_sources(
         }
     }
     validate_auth_environment(auth, file)
+}
+
+fn validate_registry_spec(file: &str, name: &str, spec: &RegistrySpec) -> crate::PkgResult<()> {
+    check_url(file, &format!("registries.{name}"), spec.url())?;
+    let RegistrySpec::Config(cfg) = spec else {
+        return Ok(());
+    };
+    if let Some(rekor) = &cfg.rekor_url {
+        check_url(file, &format!("registries.{name}.rekor_url"), rekor)?;
+    }
+    for (sub, opt) in [
+        ("token_env", &cfg.token_env),
+        ("tls_cert_env", &cfg.tls_cert_env),
+        ("tls_key_env", &cfg.tls_key_env),
+        ("tls_ca_env", &cfg.tls_ca_env),
+    ] {
+        if let Some(var_name) = opt
+            && !is_valid_env_var_name(var_name)
+        {
+            return Err(Box::new(prpl_diag::manifest::invalid_auth_variable(
+                file, 1, name, sub,
+            )));
+        }
+    }
+    Ok(())
 }
 
 fn validate_auth_environment(

@@ -270,6 +270,40 @@ fn has_sci_import(imports: &[(String, String)]) -> bool {
     })
 }
 
+fn has_crypto_import(imports: &[(String, String)]) -> bool {
+    imports.iter().any(|(p, _)| {
+        matches!(
+            p.as_str(),
+            "std/crypto" | "std/encoding" | "std/cert" | "std/jwt" | "std/paseto" | "std/iso"
+        )
+    })
+}
+
+fn has_time_import(imports: &[(String, String)]) -> bool {
+    imports
+        .iter()
+        .any(|(p, _)| matches!(p.as_str(), "std/time" | "std/iso"))
+}
+
+fn has_protocols_import(imports: &[(String, String)]) -> bool {
+    imports.iter().any(|(p, _)| {
+        matches!(
+            p.as_str(),
+            "std/ble"
+                | "std/wifi"
+                | "std/mqtt"
+                | "std/coap"
+                | "std/quic"
+                | "std/grpc"
+                | "std/rpc"
+                | "std/hid"
+                | "std/usb"
+                | "std/sdio"
+                | "std/ram"
+        )
+    })
+}
+
 pub(super) fn std_runtime_features(module: &PirModule) -> StdRuntimeFeatures {
     let imports = &module.imports;
     let has_stage = module
@@ -313,6 +347,7 @@ pub(super) fn std_runtime_features(module: &PirModule) -> StdRuntimeFeatures {
         (regex_fs, StdRuntimeFeatures::REGEX_FS),
         (grep, StdRuntimeFeatures::GREP),
         (needs_zone_data(module), StdRuntimeFeatures::ZONES),
+        (has_time_import(imports), StdRuntimeFeatures::TIME),
         (imported("std/frame"), StdRuntimeFeatures::FRAME),
         (imported("std/plot"), StdRuntimeFeatures::PLOT),
         (imported("std/integrate"), StdRuntimeFeatures::INTEGRATE),
@@ -325,6 +360,11 @@ pub(super) fn std_runtime_features(module: &PirModule) -> StdRuntimeFeatures {
         (imported("std/graph"), StdRuntimeFeatures::GRAPH),
         (has_sci_import(imports), StdRuntimeFeatures::SCI),
         (imported("std/gpu"), StdRuntimeFeatures::GPU),
+        (has_crypto_import(imports), StdRuntimeFeatures::CRYPTO),
+        (imported("std/pqc"), StdRuntimeFeatures::PQC),
+        (imported("std/compress"), StdRuntimeFeatures::COMPRESS),
+        (imported("std/ui"), StdRuntimeFeatures::UI),
+        (has_protocols_import(imports), StdRuntimeFeatures::PROTOCOLS),
     ];
     let bits = features
         .into_iter()
@@ -495,6 +535,23 @@ pub(crate) fn reachable_fn_indices(
         let _ = collector.block(&module.functions[idx].body);
     }
     collector.reachable
+}
+
+/// Emit ELF `.text.hot.c<id>` / `.text.cold` section attribute for zero-PGO cluster layout (`Task 6.7`).
+pub(super) fn emit_cluster_section_attr(out: &mut String, f: &prpl_pir::PirFn) {
+    use std::fmt::Write as _;
+    if let Some(cid) = f.markers.cluster_id
+        && !f.markers.is_cold
+    {
+        let _ = writeln!(
+            out,
+            "#if defined(__linux__) && !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD) && (defined(__GNUC__) || defined(__clang__))\n__attribute__((section(\".text.hot.c{cid}\")))\n#endif"
+        );
+    } else if f.markers.is_cold || f.markers.inferred_cold {
+        out.push_str(
+            "#if defined(__linux__) && !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD) && (defined(__GNUC__) || defined(__clang__))\n__attribute__((section(\".text.cold\")))\n#endif\n",
+        );
+    }
 }
 
 #[cfg(test)]

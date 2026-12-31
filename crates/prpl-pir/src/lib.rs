@@ -207,6 +207,24 @@ pub struct CompilerMarkers {
     pub inferred_cold: bool,
     /// Per-parameter proven read-only non-escaping borrow flags (zero `pv_share`/`pv_clone`).
     pub readonly_params: Vec<bool>,
+    /// Zero-PGO hot/cold call-graph cluster identifier (`Task 6.7`).
+    /// `Some(id)` places the function in `.text.hot.c<id>`; `None` with cold markers uses `.text.cold`.
+    pub cluster_id: Option<u32>,
+    /// Bitmask of detected compiler idioms (loops, SIMD/packed ops, pure leaf, recursion, cold I/O).
+    pub idiom_mask: u32,
+}
+
+impl CompilerMarkers {
+    /// Function contains one or more loop constructs.
+    pub const IDIOM_LOOP: u32 = 1 << 0;
+    /// Function invokes packed/SIMD dot or matrix operations.
+    pub const IDIOM_SIMD_PACKED: u32 = 1 << 1;
+    /// Function is classified as cold / error-exit path.
+    pub const IDIOM_IO_COLD: u32 = 1 << 2;
+    /// Function is a pure leaf with zero callees.
+    pub const IDIOM_PURE_LEAF: u32 = 1 << 3;
+    /// Function participates in direct or mutual recursion (SCC size > 1 or self-call).
+    pub const IDIOM_RECURSIVE: u32 = 1 << 4;
 }
 
 /// Lowered function in PIR.

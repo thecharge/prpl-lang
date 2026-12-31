@@ -481,6 +481,138 @@ impl QueryFactory {
         WHERE n0.key >= ?1 AND n0.key < ?2
         GROUP BY i0.edge_id";
 
+    /// Check whether a named table exists in `sqlite_master`.
+    pub const SQL_TABLE_EXISTS: &str =
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?1";
+
+    /// Initialize a `graph_meta` integer key if absent (`Schema v2`).
+    pub const SQL_V2_META_INIT: &str = "INSERT OR IGNORE INTO graph_meta(k, v) VALUES(?1, ?2)";
+
+    /// Read a `graph_meta` integer key (`Schema v2`).
+    pub const SQL_V2_META_GET: &str = "SELECT v FROM graph_meta WHERE k = ?1";
+
+    /// Atomically increment a `graph_meta` integer key (`Schema v2`).
+    pub const SQL_V2_META_BUMP: &str =
+        "INSERT INTO graph_meta(k, v) VALUES(?1, 1) ON CONFLICT(k) DO UPDATE SET v = v + 1";
+
+    /// Read all v1 `nodes(id, key)` ordered by `id` for v1->v2 migration.
+    pub const SQL_V1_ALL_NODES: &str = "SELECT id, key FROM nodes ORDER BY id ASC";
+
+    /// Read all v1 `edges(id, samples, total_ns)` ordered by `id` for v1->v2 migration.
+    pub const SQL_V1_ALL_EDGES: &str = "SELECT id, samples, total_ns FROM edges ORDER BY id ASC";
+
+    /// Read slot-0 node IDs for v1 edges to hoist `kind_id` onto `edges_v2`.
+    pub const SQL_V1_EDGE_SLOT0_NODES: &str =
+        "SELECT edge_id, node_id FROM incidence WHERE position = 0";
+
+    /// Read all v1 `incidence(edge_id, node_id, position)` for v1->v2 migration.
+    pub const SQL_V1_ALL_INCIDENCES: &str =
+        "SELECT edge_id, node_id, position FROM incidence ORDER BY edge_id ASC, position ASC";
+
+    /// Read all v1 `node_vectors` rows for v1->v2 migration.
+    pub const SQL_V1_ALL_VECTORS: &str = "SELECT node_id, vec_kind, dim, qvec, body_t2_hash FROM node_vectors ORDER BY node_id ASC, vec_kind ASC";
+
+    /// Insert a node into Schema v2 `nodes_v2(uuid, key)`.
+    pub const SQL_V2_INSERT_NODE: &str = "INSERT OR IGNORE INTO nodes_v2(uuid, key) VALUES(?1, ?2)";
+
+    /// Resolve a Schema v2 node `oid` by its exact BLOB `key`.
+    pub const SQL_V2_NODE_OID_BY_KEY: &str = "SELECT oid FROM nodes_v2 WHERE key = ?1";
+
+    /// Preload all Schema v2 `(key, oid)` pairs for `V2BatchWriter` interning.
+    pub const SQL_V2_PRELOAD_NODES: &str = "SELECT key, oid FROM nodes_v2";
+
+    /// Read current maximum `oid` from `nodes_v2` or `edges_v2`.
+    pub const SQL_V2_MAX_NODE_OID: &str = "SELECT COALESCE(MAX(oid), 0) FROM nodes_v2";
+
+    /// Read current maximum `oid` from `edges_v2`.
+    pub const SQL_V2_MAX_EDGE_OID: &str = "SELECT COALESCE(MAX(oid), 0) FROM edges_v2";
+
+    /// Insert an edge into Schema v2 `edges_v2(uuid, kind_id, samples, total_ns)`.
+    pub const SQL_V2_INSERT_EDGE: &str =
+        "INSERT OR IGNORE INTO edges_v2(uuid, kind_id, samples, total_ns) VALUES(?1, ?2, ?3, ?4)";
+
+    /// Resolve a Schema v2 edge `oid` by its 16-byte binary `uuid`.
+    pub const SQL_V2_EDGE_OID_BY_UUID: &str = "SELECT oid FROM edges_v2 WHERE uuid = ?1";
+
+    /// Insert an incidence row into Schema v2 `incidence_v2(edge_oid, position, node_oid)`.
+    pub const SQL_V2_INSERT_INCIDENCE: &str =
+        "INSERT OR IGNORE INTO incidence_v2(edge_oid, position, node_oid) VALUES(?1, ?2, ?3)";
+
+    /// Upsert a vector row into Schema v2 `node_vectors_v2`.
+    pub const SQL_V2_UPSERT_VECTOR: &str = "INSERT OR REPLACE INTO node_vectors_v2(node_oid, vec_kind, dim, qvec, body_t2_hash) \
+         VALUES(?1, ?2, ?3, ?4, ?5)";
+
+    /// Reserve a 64-byte `zeroblob` vector slot in `node_vectors_v2` for `Blob::reopen` writes.
+    pub const SQL_V2_RESERVE_VECTOR_SLOT: &str = "INSERT OR REPLACE INTO node_vectors_v2(node_oid, vec_kind, dim, qvec, body_t2_hash) \
+         VALUES(?1, ?2, ?3, zeroblob(64), ?4)";
+
+    /// Look up `vec_rowid` for `(node_oid, vec_kind)` in `node_vectors_v2`.
+    pub const SQL_V2_VECTOR_ROWID: &str =
+        "SELECT vec_rowid FROM node_vectors_v2 WHERE node_oid = ?1 AND vec_kind = ?2";
+
+    /// Load Schema v2 vector metadata `(vec_rowid, node_oid, key, body_t2_hash)` for `Blob::reopen`.
+    pub const SQL_V2_VECTOR_META_BY_KIND: &str = "
+        SELECT v.vec_rowid, v.node_oid, CAST(n.key AS TEXT), v.body_t2_hash
+        FROM node_vectors_v2 v
+        CROSS JOIN nodes_v2 n ON n.oid = v.node_oid
+        WHERE v.vec_kind = ?1
+        ORDER BY v.vec_rowid ASC";
+
+    /// Load v1 vector metadata `(rowid, node_rowid, key, body_t2_hash)` for `Blob::reopen`.
+    pub const SQL_V1_VECTOR_META_BY_KIND: &str = "
+        SELECT v.rowid, n.rowid, CAST(n.key AS TEXT), v.body_t2_hash
+        FROM node_vectors v
+        CROSS JOIN nodes n ON n.id = v.node_id
+        WHERE v.vec_kind = ?1
+        ORDER BY v.rowid ASC";
+
+    /// Canonical edge signatures for v1 tables (used in v1->v2 parity verification).
+    pub const SQL_V1_EDGE_SIGNATURES: &str = "
+        SELECT GROUP_CONCAT(CAST(n.key AS TEXT), '|' ORDER BY i.position)
+        FROM incidence i
+        CROSS JOIN nodes n ON n.id = i.node_id
+        GROUP BY i.edge_id";
+
+    /// Canonical edge signatures for v2 tables (used in v1->v2 parity verification).
+    pub const SQL_V2_EDGE_SIGNATURES: &str = "
+        SELECT GROUP_CONCAT(CAST(n.key AS TEXT), '|' ORDER BY i.position)
+        FROM incidence_v2 i
+        CROSS JOIN nodes_v2 n ON n.oid = i.node_oid
+        GROUP BY i.edge_oid";
+
+    /// Look up a single v1 node `(id, key)` by `SQLite` `rowid` for `O(|delta|)` WAL sync.
+    pub const SQL_NODE_BY_ROWID: &str = "SELECT id, CAST(key AS TEXT) FROM nodes WHERE rowid = ?1";
+
+    /// Look up a single v1 edge `(id, samples, total_ns)` by `SQLite` `rowid` for `O(|delta|)` WAL sync.
+    pub const SQL_EDGE_BY_ROWID: &str = "SELECT id, samples, total_ns FROM edges WHERE rowid = ?1";
+
+    /// Load `(node_id, node_key, position)` incidences for one `edge_id` during WAL sync.
+    pub const SQL_INCIDENCE_FOR_EDGE: &str = "
+        SELECT i.node_id, CAST(n.key AS TEXT), i.position
+        FROM incidence i
+        CROSS JOIN nodes n ON n.id = i.node_id
+        WHERE i.edge_id = ?1
+        ORDER BY i.position ASC";
+
+    /// Check whether a v1 `edge_id` still exists in `edges` during WAL delete sync.
+    pub const SQL_EDGE_EXISTS_BY_ID: &str = "SELECT COUNT(*) FROM edges WHERE id = ?1";
+
+    /// Query 4-slot `(slot1, slot2, slot3, slot4)` edges by slot-0 kind without joining `edges`.
+    pub const SQL_FOUR_SLOT_EDGES_BY_KIND: &str = "
+        SELECT CAST(n1.key AS TEXT), CAST(n2.key AS TEXT),
+               CAST(n3.key AS TEXT), CAST(n4.key AS TEXT)
+        FROM nodes n0
+        CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+        CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
+        CROSS JOIN nodes n1 ON n1.id = i1.node_id
+        CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
+        CROSS JOIN nodes n2 ON n2.id = i2.node_id
+        CROSS JOIN incidence i3 ON i3.edge_id = i0.edge_id AND i3.position = 3
+        CROSS JOIN nodes n3 ON n3.id = i3.node_id
+        CROSS JOIN incidence i4 ON i4.edge_id = i0.edge_id AND i4.position = 4
+        CROSS JOIN nodes n4 ON n4.id = i4.node_id
+        WHERE n0.key = ?1";
+
     /// Prepare a cached statement from any named `QueryFactory` SQL constant.
     pub fn prepare<'conn>(
         conn: &'conn Connection,

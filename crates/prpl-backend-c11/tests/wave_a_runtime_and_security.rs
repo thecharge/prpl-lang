@@ -52,7 +52,21 @@ static long old_kernel(long nr, ...) { (void)nr; errno = ENOSYS; return -1; }
         let out = run_cmd_retry(&mut Command::new(&image));
         assert_eq!(out.status.code(), Some(expected));
         if !allow_write {
-            assert_eq!(out.stderr, b"F011: Landlock LSM enforcement failed\n");
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            assert!(
+                stderr.starts_with("F011: Landlock LSM enforcement failed"),
+                "expected F011 Landlock diagnostic, got: {stderr}"
+            );
+            assert!(
+                stderr.contains("abi=-1")
+                    && stderr.contains("syscall=landlock_create_ruleset(VERSION)")
+                    && stderr.contains("errno="),
+                "expected ABI/syscall/errno details, got: {stderr}"
+            );
+            assert!(
+                stderr.contains("prpl run --backend c11"),
+                "expected driver-vs-standalone note, got: {stderr}"
+            );
         }
     }
 }

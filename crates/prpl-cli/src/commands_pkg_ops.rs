@@ -709,11 +709,16 @@ fn run_native_profile(path: &Path, args: &[String], work_dir: &Path) -> u8 {
     if bcode != 0 {
         return bcode;
     }
+    let otel_mode = find_flag_value(args, "--otel").unwrap_or("stream");
+    let otel_out = find_flag_value(args, "--otel-out");
     let t0 = std::time::Instant::now();
-    let run = Command::new(&bin)
-        .current_dir(work_dir)
-        .env(prpl_constants::env::OTEL_MODE, "stream")
-        .output();
+    let mut cmd = Command::new(&bin);
+    cmd.current_dir(work_dir)
+        .env(prpl_constants::env::OTEL_MODE, otel_mode);
+    if let Some(out_path) = otel_out {
+        cmd.env(prpl_constants::env::OTEL_OUT, out_path);
+    }
+    let run = cmd.output();
     let wall_us = u64::try_from(t0.elapsed().as_micros()).unwrap_or(u64::MAX);
     let Ok(out) = run else {
         eprintln!(cli_message!(profile_execution));

@@ -15,6 +15,8 @@ pub mod mutate_engine;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod packed_csr;
 pub mod pipeline;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod quality_metrics;
 pub mod red_green;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod release_plan;

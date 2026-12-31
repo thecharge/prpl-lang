@@ -4,19 +4,23 @@
 //! recursive CTE dirty-set queries, closure digests, gate/mutant caching, and stale-edge unloading.
 
 mod batch_writer;
+pub mod blob_vectors;
 mod cache;
 pub mod migrations;
 mod pagination;
 mod queries;
 mod query_factory;
 mod schema;
+pub mod schema_v2;
 pub mod snapshot;
 mod vectors;
+pub mod wal_sync;
 
 pub use batch_writer::{
     BATCH_EDGE_CHUNK_SIZE, BATCH_INCIDENCE_CHUNK_SIZE, BATCH_NODE_CHUNK_SIZE, BatchWriteStats,
-    HypergraphBatchWriter,
+    FxHashMap, HypergraphBatchWriter, V2BatchWriter,
 };
+pub use blob_vectors::{Sq8Slab, load_fn_vector_slab, load_v1_vector_slab, write_vectors_blob};
 pub use cache::MutantRunRecord;
 pub use pagination::{
     DEFAULT_PAGE_SIZE, KeysetCursor, KeysetPage, MAX_PAGE_SIZE, MutSitePageRow, VectorPageRow,
@@ -28,7 +32,12 @@ pub use schema::{
     SQLITE_MMAP_SIZE_BYTES, SQLITE_WAL_AUTOCHECKPOINT_PAGES, SqliteStorageConfig,
     blob_prefix_bounds,
 };
+pub use schema_v2::{
+    V2MigrationStats, V2ParityReport, blob16_to_uuid_str, ensure_schema_v2, migrate_v1_to_v2,
+    read_rev_seq, uuid_str_to_blob16, verify_v1_v2_parity,
+};
 pub use vectors::{CloneCluster, SupplyChainReport, TriageEntry, Type3CloneReport};
+pub use wal_sync::{WalCsrSync, WalSyncStats};
 
 use crate::graph::HyperGraph;
 use prpl_constants::graph::SQLITE_BUSY_TIMEOUT_MS;
@@ -147,6 +156,41 @@ impl SqliteHyperGraph {
     #[must_use]
     pub fn conn(&self) -> &Connection {
         &self.conn
+    }
+
+    /// Access the mutable `rusqlite::Connection` for Schema v2 migrations and `Blob::reopen` writes.
+    #[must_use]
+    pub fn conn_mut(&mut self) -> &mut Connection {
+        &mut self.conn
+    }
+
+    /// Create a Schema v2 `FxHashMap` + 64-row multi-row `INSERT` batch writer (`Task 4.2`).
+    pub fn v2_batch_writer(&mut self) -> rusqlite::Result<V2BatchWriter<'_>> {
+        let chunk = self.config.batch_chunk_size;
+        V2BatchWriter::new(&mut self.conn, chunk)
+    }
+
+    /// Atomically migrate all v1 hypergraph rows into Schema v2 tables (`Task 4.2`).
+    pub fn migrate_to_v2(&mut self) -> io::Result<V2MigrationStats> {
+        schema_v2::migrate_v1_to_v2(&mut self.conn)
+    }
+
+    /// Verify lossless parity between v1 and Schema v2 hypergraph tables (`Task 4.2`).
+    pub fn verify_v1_v2_parity(&self) -> io::Result<V2ParityReport> {
+        schema_v2::verify_v1_v2_parity(&self.conn)
+    }
+
+    /// Stream SQ8 vectors into Schema v2 `node_vectors_v2` via `Blob::reopen` (`Task 4.4`).
+    pub fn write_vectors_blob(
+        &mut self,
+        records: &[crate::vector_embed::NodeVectorRecord],
+    ) -> io::Result<Vec<i64>> {
+        blob_vectors::write_vectors_blob(&mut self.conn, records)
+    }
+
+    /// Stream SQ8 vectors from Schema v2 `node_vectors_v2` into [`Sq8Slab`] via `Blob::reopen` (`Task 4.4`).
+    pub fn load_fn_vector_slab(&self, vec_kind: &str) -> io::Result<Sq8Slab> {
+        blob_vectors::load_fn_vector_slab(&self.conn, vec_kind)
     }
 
     /// Create a high-throughput `BEGIN IMMEDIATE` batch writer backed by this store.

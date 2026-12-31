@@ -15,6 +15,7 @@ const TOP_KEYS: &[&str] = &[
     "mutation",
     "ntp",
     "package",
+    "quality",
     "registries",
     "release",
     "spell",
@@ -110,6 +111,36 @@ const AUTH_KEYS: &[&str] = &[
     "tls_key_env",
     "token_env",
 ];
+const REGISTRY_KEYS: &[&str] = &[
+    "keyring_service",
+    "mirror_tarball",
+    "rekor_url",
+    "rekor_verify",
+    "require_signature",
+    "scope",
+    "tls_ca_env",
+    "tls_cert_env",
+    "tls_key_env",
+    "token_env",
+    "trusted_pubkeys",
+    "url",
+];
+const QUALITY_KEYS: &[&str] = &[
+    "architecture",
+    "max_cognitive_complexity",
+    "max_cyclomatic_complexity",
+    "max_dead_exports",
+    "max_duplication_pct",
+    "max_escape_hatch_density",
+    "max_nesting",
+    "max_sqale_rating",
+    "max_unused_deps",
+    "min_maintainability_index",
+    "pedantic_lints",
+    "profile",
+];
+const ARCH_KEYS: &[&str] = &["deny_cycles", "layers", "rules"];
+const ARCH_RULE_KEYS: &[&str] = &["allow", "deny", "from", "reason"];
 const BUILD_KEYS: &[&str] = &["backend", "board", "drivers"];
 const SPELL_KEYS: &[&str] = &[
     "check_comments",
@@ -219,6 +250,20 @@ fn check_sections(
     for &(name, keys) in SIMPLE_TABLES {
         check_opt_table(src, file, root, name, keys)?;
     }
+    check_nested_subtables(src, file, root)?;
+    check_opt_array_tables(src, file, root, "freeze", "freeze", FREEZE_KEYS)?;
+    check_dep_map(src, file, root.get("dependencies"), "dependencies")?;
+    check_auth_map(src, file, root.get("auth"))?;
+    check_registries_map(src, file, root.get("registries"))?;
+    check_quality_section(src, file, root.get("quality"))?;
+    check_workspace_section(src, file, root.get("workspace"))
+}
+
+fn check_nested_subtables(
+    src: &str,
+    file: &str,
+    root: &toml::map::Map<String, toml::Value>,
+) -> crate::PkgResult<()> {
     if let Some(pkg) = root.get("package").and_then(toml::Value::as_table) {
         check_opt_table(src, file, pkg, "provenance", PROVENANCE_KEYS)?;
         check_opt_array_tables(src, file, pkg, "authors", "package.authors", AUTHOR_KEYS)?;
@@ -251,10 +296,7 @@ fn check_sections(
             MUTATION_EXCLUDE_KEYS,
         )?;
     }
-    check_opt_array_tables(src, file, root, "freeze", "freeze", FREEZE_KEYS)?;
-    check_dep_map(src, file, root.get("dependencies"), "dependencies")?;
-    check_auth_map(src, file, root.get("auth"))?;
-    check_workspace_section(src, file, root.get("workspace"))
+    Ok(())
 }
 
 fn check_workspace_section(
@@ -308,6 +350,45 @@ fn check_auth_map(src: &str, file: &str, value: Option<&toml::Value>) -> crate::
         if let Some(tbl) = spec.as_table() {
             check_keys(src, file, &format!("auth.{name}"), tbl, AUTH_KEYS)?;
         }
+    }
+    Ok(())
+}
+
+fn check_registries_map(
+    src: &str,
+    file: &str,
+    value: Option<&toml::Value>,
+) -> crate::PkgResult<()> {
+    let Some(regs) = value.and_then(toml::Value::as_table) else {
+        return Ok(());
+    };
+    for (name, spec) in regs {
+        if let Some(tbl) = spec.as_table() {
+            check_keys(src, file, &format!("registries.{name}"), tbl, REGISTRY_KEYS)?;
+        }
+    }
+    Ok(())
+}
+
+fn check_quality_section(
+    src: &str,
+    file: &str,
+    value: Option<&toml::Value>,
+) -> crate::PkgResult<()> {
+    let Some(q) = value.and_then(toml::Value::as_table) else {
+        return Ok(());
+    };
+    check_keys(src, file, "quality", q, QUALITY_KEYS)?;
+    if let Some(arch) = q.get("architecture").and_then(toml::Value::as_table) {
+        check_keys(src, file, "quality.architecture", arch, ARCH_KEYS)?;
+        check_opt_array_tables(
+            src,
+            file,
+            arch,
+            "rules",
+            "quality.architecture.rules",
+            ARCH_RULE_KEYS,
+        )?;
     }
     Ok(())
 }

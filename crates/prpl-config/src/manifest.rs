@@ -14,7 +14,7 @@ pub struct RuntimeSettings {
     pub dependencies: BTreeMap<String, DepSpec>,
     /// Validate source declarations before any dependency resolution.
     #[serde(default)]
-    pub registries: BTreeMap<String, String>,
+    pub registries: BTreeMap<String, RegistrySpec>,
     /// Optional source rewrites.
     #[serde(default)]
     pub mirrors: BTreeMap<String, String>,
@@ -32,6 +32,9 @@ pub struct RuntimeSettings {
     /// Local compliance checks.
     #[serde(default)]
     pub compliance: ComplianceOverrides,
+    /// Optional `[quality]` profile and architectural layer rules.
+    #[serde(default)]
+    pub quality: crate::quality::QualityConfig,
     /// Optional `[mutation]` configuration.
     #[serde(default)]
     pub mutation: Option<MutationConfig>,
@@ -92,15 +95,18 @@ pub struct Manifest {
     /// Optional `[compliance]` static gate configuration.
     #[serde(default)]
     pub compliance: ComplianceOverrides,
+    /// Optional `[quality]` profile thresholds and architectural layer rules.
+    #[serde(default)]
+    pub quality: crate::quality::QualityConfig,
     /// Direct dependencies declared under `[dependencies]`.
     #[serde(default)]
     pub dependencies: BTreeMap<String, DepSpec>,
     /// Audited direct or transitive version freezes under `[[freeze]]`.
     #[serde(default)]
     pub freeze: Vec<FreezeRule>,
-    /// Named private/public registry endpoints under `[registries]`.
+    /// Named private/public registry endpoints under `[registries]` or `[registries.<name>]`.
     #[serde(default)]
-    pub registries: BTreeMap<String, String>,
+    pub registries: BTreeMap<String, RegistrySpec>,
     /// Optional air-gapped or enterprise URL mirror rewrites under `[mirrors]`.
     #[serde(default)]
     pub mirrors: BTreeMap<String, String>,
@@ -161,6 +167,81 @@ pub struct MutationExclude {
     pub line: usize,
     /// Mandatory plain-English reason for exclusion.
     pub reason: String,
+}
+
+/// Registry declaration under `[registries]` (either a bare URL/path string or a
+/// structured `[registries.<name>]` table with pinned trust roots, mTLS, and scopes).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum RegistrySpec {
+    /// Simple registry URL or local directory path (`local = "../registry"`).
+    Url(String),
+    /// Structured public/private/air-gapped registry table (`[registries.<name>]`).
+    Config(Box<RegistryConfig>),
+}
+
+impl RegistrySpec {
+    /// Return the primary registry URL or directory path.
+    #[must_use]
+    pub fn url(&self) -> &str {
+        match self {
+            Self::Url(u) => u.as_str(),
+            Self::Config(c) => c.url.as_str(),
+        }
+    }
+
+    /// Convert to a normalized `RegistryConfig`.
+    #[must_use]
+    pub fn to_config(&self) -> RegistryConfig {
+        match self {
+            Self::Url(u) => RegistryConfig {
+                url: u.clone(),
+                ..RegistryConfig::default()
+            },
+            Self::Config(c) => (**c).clone(),
+        }
+    }
+}
+
+/// Structured `[registries.<name>]` table for Public HTTPS, Private HTTPS, and Air-Gapped
+/// registries (Tasks 15.7–15.8).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RegistryConfig {
+    /// Registry base HTTPS URL or local filesystem path.
+    pub url: String,
+    /// Optional package scope routed to this registry (e.g. `"@acme"`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<String>,
+    /// Pinned Ed25519 trust-root public keys (64-hex or `ed25519:<hex>`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trusted_pubkeys: Vec<String>,
+    /// Require valid Ed25519 signature verification on every release.
+    #[serde(default)]
+    pub require_signature: bool,
+    /// Enable optional Sigstore/Rekor transparency log verification.
+    #[serde(default)]
+    pub rekor_verify: bool,
+    /// Optional Sigstore/Rekor transparency log URL override.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rekor_url: Option<String>,
+    /// Environment variable NAME holding a Bearer token (never a raw token!).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub token_env: Option<String>,
+    /// Optional OS keyring service name for Bearer token lookup.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keyring_service: Option<String>,
+    /// Environment variable NAME holding client mTLS certificate path.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tls_cert_env: Option<String>,
+    /// Environment variable NAME holding client mTLS private key path.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tls_key_env: Option<String>,
+    /// Environment variable NAME holding custom CA bundle path.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tls_ca_env: Option<String>,
+    /// Optional air-gapped offline mirror tarball path (`--offline` hydration).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mirror_tarball: Option<String>,
 }
 
 /// Safe environment-variable authentication configuration (`[auth.<name>]`).

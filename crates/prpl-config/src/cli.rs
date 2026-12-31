@@ -62,6 +62,10 @@ fn requires_value(command: &str, flag: &str) -> bool {
             | ("publish", "--registry" | "--branch")
             | ("version", "--set" | "--pre" | "--baseline")
             | ("spell", "--dict" | "--exclude")
+            | (
+                "quality",
+                "--format" | "--semver-baseline" | "--profile" | "--output"
+            )
             | ("graph", "--db" | "--base" | "--jobs" | "--min-score")
     )
 }
@@ -206,6 +210,12 @@ pub const CLI_COMMANDS: &[CliCommandSpec] = &[
         name: "mutate",
         usage: "prpl mutate <file.prpl>",
         summary: "Run mutation testing with E044 exclusion audit",
+        group: CommandGroup::Verify,
+    },
+    CliCommandSpec {
+        name: "quality",
+        usage: "prpl quality [--gate] [--format text|json|sarif|html] [--profile standard|strict|enterprise|safety] [--semver-baseline <surface.json>] [--output <file>] [dir]",
+        summary: "Compute complexity, SQALE debt, duplication, architecture, supply-chain, and quality gate scorecards",
         group: CommandGroup::Verify,
     },
     CliCommandSpec {

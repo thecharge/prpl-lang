@@ -87,7 +87,7 @@ fn git_hydration_caches_locks_verifies_offline_and_detects_new_release() {
         "mathkit",
         &dep_spec,
         app_ws.path(),
-        &BTreeMap::new(),
+        &BTreeMap::<String, String>::new(),
         &cache_dir,
     )
     .expect("fetch v1.0.0 into .prpl-cache");
@@ -160,7 +160,7 @@ fn verify_offline_cache(
         "mathkit",
         dep_spec,
         app_ws.path(),
-        &BTreeMap::new(),
+        &BTreeMap::<String, String>::new(),
         cache_dir,
         &offline_opts,
     )
@@ -202,7 +202,7 @@ fn verify_upstream_upgrade(
         "mathkit",
         dep_spec,
         app_ws.path(),
-        &BTreeMap::new(),
+        &BTreeMap::<String, String>::new(),
         cache_dir,
     )
     .expect("fetch newly tagged v1.1.0");

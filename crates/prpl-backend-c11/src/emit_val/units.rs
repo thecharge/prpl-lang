@@ -226,6 +226,7 @@ pub(crate) fn emit_units(module: &PirModule) -> Result<NativeUnits, String> {
         unboxed::consts::used_tables_in_fn(function, &emitter.module_consts, &mut unit_tables);
         unboxed::consts::emit_extern_decls(&mut source, &emitter.module_consts, &unit_tables);
         let sig = &emitter.unboxed_sigs[&function.name];
+        super::features::emit_cluster_section_attr(&mut source, function);
         unboxed::emit_native_body(
             &mut source,
             function,

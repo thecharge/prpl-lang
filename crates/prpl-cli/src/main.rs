@@ -23,6 +23,7 @@ mod commands_graph_analyze;
 mod commands_graph_migrate;
 mod commands_otlp;
 mod commands_pkg_ops;
+mod commands_quality;
 mod commands_spell;
 mod commands_test_doc;
 
@@ -86,6 +87,7 @@ const HANDLERS: &[(&str, Handler)] = &[
     ("profile", commands_pkg_ops::cmd_profile),
     ("prove", commands_test_doc::cmd_prove),
     ("publish", commands_dev::cmd_publish),
+    ("quality", commands_quality::cmd_quality),
     ("repl", |_| commands_dev::cmd_repl()),
     ("resume", commands_dev::cmd_resume),
     ("run", commands_core::cmd_run),

@@ -134,9 +134,11 @@ static bool pv_csv_finish(pv_csv_reader *r, bool newline) {
     return true;
 }
 
-static void pv_csv_byte(pv_csv_reader *r, const char *ch) {
+static void pv_csv_bytes(pv_csv_reader *r, const char *ch, size_t n) {
+    if (n == 0u)
+        return;
     if ((r->row == 0) != r->filling)
-        sb_append_n(&r->cell, ch, 1);
+        sb_append_n(&r->cell, ch, n);
     r->started = true;
 }
 
@@ -150,32 +152,44 @@ static bool pv_csv_delimiter(pv_csv_reader *r, char ch) {
 }
 
 static bool pv_csv_feed(pv_csv_reader *r, const char *s) {
-    for (; *s; ++s) {
+    const char *end = s + strlen(s);
+    while (*s) {
         if (r->skip_lf) {
             r->skip_lf = false;
-            if (*s == '\n')
+            if (*s == '\n') {
+                ++s;
                 continue;
+            }
         }
         if (r->quoted) {
             if (*s == '"') {
                 r->quoted = false;
                 r->closed = true;
-            } else
-                pv_csv_byte(r, s);
+                ++s;
+            } else {
+                const char *next = pv_simd_csv_scan_quoted(s, end);
+                pv_csv_bytes(r, s, (size_t)(next - s));
+                s = next;
+            }
         } else if (*s == '"') {
             if (r->closed)
-                pv_csv_byte(r, s);
+                pv_csv_bytes(r, s, 1u);
             else if (r->started)
                 return false;
             r->started = r->quoted = true;
             r->closed = false;
+            ++s;
         } else if (*s == ',' || *s == '\r' || *s == '\n') {
             if (!pv_csv_delimiter(r, *s))
                 return false;
-        } else if (r->closed)
+            ++s;
+        } else if (r->closed) {
             return false;
-        else
-            pv_csv_byte(r, s);
+        } else {
+            const char *next = pv_simd_csv_scan_plain(s, end);
+            pv_csv_bytes(r, s, (size_t)(next - s));
+            s = next;
+        }
     }
     return true;
 }

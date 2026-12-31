@@ -64,7 +64,10 @@ pub fn compile_native_object(module: &PirModule) -> Result<NativeObjectArtifact,
     let mut fb_ctx = FunctionBuilderContext::new();
     let mut ctx = obj_mod.make_context();
 
-    for func in &module.functions {
+    let mut ordered_fns: Vec<&prpl_pir::PirFn> = module.functions.iter().collect();
+    ordered_fns.sort_by_key(|f| crate::clif_compiler::cluster_layout_key(f));
+
+    for func in ordered_fns {
         let fid = func_ids[&func.name];
         ctx.func.signature = obj_mod
             .declarations()
@@ -144,7 +147,10 @@ fn declare_user_functions(
 ) -> Result<(BTreeMap<String, FuncId>, FnSigMap), String> {
     let mut func_ids = BTreeMap::new();
     let mut func_sigs = BTreeMap::new();
-    for func in &module.functions {
+    let mut ordered_fns: Vec<&prpl_pir::PirFn> = module.functions.iter().collect();
+    ordered_fns.sort_by_key(|f| crate::clif_compiler::cluster_layout_key(f));
+
+    for func in ordered_fns {
         let mut sig = obj_mod.make_signature();
         let mut param_tys = Vec::with_capacity(func.params.len());
         for (_, pty) in &func.params {

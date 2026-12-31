@@ -95,7 +95,20 @@ impl InspectCtx<'_> {
                     ));
                 }
             }
-            _ => {}
+            Item::Use { .. }
+            | Item::TestDecl(_)
+            | Item::ProveDecl(_)
+            | Item::Stmt(
+                Stmt::Assign { .. }
+                | Stmt::If { .. }
+                | Stmt::Return { .. }
+                | Stmt::Yield { .. }
+                | Stmt::Defer { .. }
+                | Stmt::Exit { .. }
+                | Stmt::Skip { .. }
+                | Stmt::Stop { .. }
+                | Stmt::Expr { .. },
+            ) => {}
         }
     }
 
@@ -337,7 +350,10 @@ fn collect_fn_ast_meta(
                 message: Some(expr),
                 ..
             } => collect_expr_ast_meta(expr, mutations, sources, sinks, waits),
-            _ => {}
+            Stmt::Return { value: None, .. }
+            | Stmt::Exit { message: None, .. }
+            | Stmt::Skip { .. }
+            | Stmt::Stop { .. } => {}
         }
     }
 }
@@ -388,11 +404,25 @@ fn collect_expr_ast_meta(
             collect_expr_ast_meta(right, mutations, sources, sinks, waits);
         }
         Expr::For { body, .. } => collect_fn_ast_meta(body, mutations, sources, sinks, waits),
-        _ => {}
+        Expr::Int { .. }
+        | Expr::WideInt { .. }
+        | Expr::Float { .. }
+        | Expr::Decimal { .. }
+        | Expr::Bool { .. }
+        | Expr::Null { .. }
+        | Expr::Str { .. }
+        | Expr::Ident { .. }
+        | Expr::List { .. }
+        | Expr::Record { .. }
+        | Expr::Ternary { .. }
+        | Expr::Range { .. }
+        | Expr::Is { .. }
+        | Expr::Index { .. }
+        | Expr::Lambda { .. } => {}
     }
 }
 
-fn count_complexity(block: &Block) -> usize {
+pub(super) fn count_complexity(block: &Block) -> usize {
     let mut c = 0usize;
     for s in &block.stmts {
         match s {
@@ -424,7 +454,11 @@ fn count_complexity(block: &Block) -> usize {
             | Stmt::Return {
                 value: Some(expr), ..
             } => c += count_expr_complexity(expr),
-            _ => {}
+            Stmt::Return { value: None, .. }
+            | Stmt::Defer { .. }
+            | Stmt::Exit { .. }
+            | Stmt::Skip { .. }
+            | Stmt::Stop { .. } => {}
         }
     }
     c
@@ -536,13 +570,20 @@ fn first_mutation_in_block(block: &Block) -> Option<usize> {
                     return Some(l);
                 }
             }
-            _ => {}
+            Stmt::Let { .. }
+            | Stmt::Expr { .. }
+            | Stmt::Return { .. }
+            | Stmt::Yield { .. }
+            | Stmt::Defer { .. }
+            | Stmt::Exit { .. }
+            | Stmt::Skip { .. }
+            | Stmt::Stop { .. } => {}
         }
     }
     None
 }
 
-fn measure_nesting(block: &Block, depth: usize) -> usize {
+pub(super) fn measure_nesting(block: &Block, depth: usize) -> usize {
     let mut best = depth;
     for s in &block.stmts {
         match s {
@@ -570,7 +611,15 @@ fn measure_nesting(block: &Block, depth: usize) -> usize {
                 expr: Expr::For { body, .. },
                 ..
             } => best = best.max(measure_nesting(body, depth + 1)),
-            _ => {}
+            Stmt::Let { .. }
+            | Stmt::Assign { .. }
+            | Stmt::Expr { .. }
+            | Stmt::Return { .. }
+            | Stmt::Yield { .. }
+            | Stmt::Defer { .. }
+            | Stmt::Exit { .. }
+            | Stmt::Skip { .. }
+            | Stmt::Stop { .. } => {}
         }
     }
     best

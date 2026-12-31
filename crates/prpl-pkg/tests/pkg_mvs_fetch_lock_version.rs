@@ -152,7 +152,7 @@ fn source_fetchers_support_path_and_mock_private_registry() {
             ..DetailedDep::default()
         },
         ws.path(),
-        &BTreeMap::new(),
+        &BTreeMap::<String, String>::new(),
         &cache,
     )
     .expect("path fetch");
@@ -208,7 +208,7 @@ fn source_fetcher_supports_git_branch_release_and_monorepo_subdir() {
             ..DetailedDep::default()
         },
         ws.path(),
-        &BTreeMap::new(),
+        &BTreeMap::<String, String>::new(),
         &cache,
     )
     .expect("git branch+subdir");
@@ -227,7 +227,7 @@ fn source_fetcher_supports_git_branch_release_and_monorepo_subdir() {
             ..DetailedDep::default()
         },
         ws.path(),
-        &BTreeMap::new(),
+        &BTreeMap::<String, String>::new(),
         &cache,
     )
     .expect("git latest-stable");
@@ -242,7 +242,7 @@ fn source_fetcher_supports_git_branch_release_and_monorepo_subdir() {
             ..DetailedDep::default()
         },
         ws.path(),
-        &BTreeMap::new(),
+        &BTreeMap::<String, String>::new(),
         &cache,
     )
     .expect("git rc");
@@ -654,7 +654,7 @@ fn private_repo_supports_mirrors_and_offline_cache() {
         "privlib",
         &spec,
         cache.path(),
-        &BTreeMap::new(),
+        &BTreeMap::<String, String>::new(),
         cache.path(),
         &online_opts,
     )
@@ -670,7 +670,7 @@ fn private_repo_supports_mirrors_and_offline_cache() {
         "privlib",
         &spec,
         cache.path(),
-        &BTreeMap::new(),
+        &BTreeMap::<String, String>::new(),
         cache.path(),
         &offline_opts,
     )

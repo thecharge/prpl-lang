@@ -284,6 +284,289 @@ fn check_call_crossed(
     }
 }
 
+/// A machine-applicable source fix produced by a pedantic lint (Task 15.13).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct LintFix {
+    /// 1-based line number to rewrite.
+    pub line: usize,
+    /// Exact substring on that line to replace.
+    pub old_text: String,
+    /// Replacement substring.
+    pub new_text: String,
+    /// Short plain-English explanation.
+    pub message: String,
+}
+
+/// One pedantic lint finding with optional machine-applicable `--fix` (Task 15.13).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct PedanticFinding {
+    /// Lint rule code (`P001`..`P006`).
+    pub code: String,
+    /// Category (`"correctness"`, `"style"`, `"performance"`).
+    pub category: String,
+    /// Source file path.
+    pub file: String,
+    /// 1-based line number.
+    pub line: usize,
+    /// Human-readable lint message.
+    pub message: String,
+    /// Optional safe machine-applicable fix.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fix: Option<LintFix>,
+}
+
+/// Run pedantic correctness, style, and performance lints mapped to `[quality]` profiles (Task 15.13).
+#[must_use]
+pub fn check_pedantic_lints(
+    program: &Program,
+    source: &str,
+    file: &str,
+    profile: prpl_config::quality::QualityProfile,
+) -> Vec<PedanticFinding> {
+    let strict_style = !matches!(profile, prpl_config::quality::QualityProfile::Standard);
+    let lines: Vec<&str> = source.lines().collect();
+    let mut findings = Vec::new();
+    for item in &program.items {
+        if let Some(fd) = unwrap_fn_decl(item) {
+            check_fn_pedantic(fd, &lines, file, strict_style, &mut findings);
+        } else if let Item::Stmt(stmt) = item {
+            check_stmt_pedantic(stmt, &lines, file, strict_style, &mut findings);
+        }
+    }
+    findings
+}
+
+/// Apply all machine-applicable [`LintFix`] suggestions to `source` deterministically (Task 15.13).
+#[must_use]
+pub fn apply_lint_fixes(source: &str, findings: &[PedanticFinding]) -> String {
+    let had_trailing_nl = source.ends_with('\n');
+    let mut lines: Vec<String> = source.lines().map(ToOwned::to_owned).collect();
+    for f in findings {
+        if let Some(fix) = &f.fix
+            && fix.line >= 1
+            && fix.line <= lines.len()
+        {
+            let slot = &mut lines[fix.line - 1];
+            if slot.contains(&fix.old_text) {
+                *slot = slot.replacen(&fix.old_text, &fix.new_text, 1);
+            }
+        }
+    }
+    let mut out = lines.join("\n");
+    if had_trailing_nl {
+        out.push('\n');
+    }
+    out
+}
+
+fn check_fn_pedantic(
+    fd: &FnDecl,
+    lines: &[&str],
+    file: &str,
+    strict_style: bool,
+    out: &mut Vec<PedanticFinding>,
+) {
+    let used_idents = collect_used_idents(&fd.body.stmts);
+    for stmt in &fd.body.stmts {
+        if let Stmt::Let {
+            pat: Pattern::Ident(name),
+            line,
+            ..
+        } = stmt
+            && !name.starts_with('_')
+            && !used_idents.contains(name)
+        {
+            let fix = lines.get(line.saturating_sub(1)).and_then(|src_line| {
+                let old = format!("let {name}");
+                src_line.contains(&old).then(|| LintFix {
+                    line: *line,
+                    old_text: old,
+                    new_text: format!("let _{name}"),
+                    message: format!("Prefix unused binding `{name}` with `_`."),
+                })
+            });
+            out.push(PedanticFinding {
+                code: "P005".to_owned(),
+                category: "correctness".to_owned(),
+                file: file.to_owned(),
+                line: *line,
+                message: format!("Unused local binding `{name}`."),
+                fix,
+            });
+        }
+        check_stmt_pedantic(stmt, lines, file, strict_style, out);
+    }
+}
+
+fn collect_used_idents(stmts: &[Stmt]) -> BTreeSet<String> {
+    use prpl_syntax::AstVisitor;
+    struct IdentCollector(BTreeSet<String>);
+    impl AstVisitor for IdentCollector {
+        fn visit_expr(&mut self, expr: &Expr) {
+            if let Expr::Ident { name, .. } = expr {
+                self.0.insert(name.clone());
+            }
+            prpl_syntax::walk_expr(self, expr);
+        }
+    }
+    let mut c = IdentCollector(BTreeSet::new());
+    for s in stmts {
+        c.visit_stmt(s);
+    }
+    c.0
+}
+
+fn check_stmt_pedantic(
+    stmt: &Stmt,
+    lines: &[&str],
+    file: &str,
+    strict_style: bool,
+    out: &mut Vec<PedanticFinding>,
+) {
+    if let Stmt::If {
+        then_block,
+        else_branch,
+        line,
+        ..
+    } = stmt
+    {
+        if then_block.stmts.is_empty() {
+            out.push(PedanticFinding {
+                code: "P004".to_owned(),
+                category: "style".to_owned(),
+                file: file.to_owned(),
+                line: *line,
+                message: "Empty `if` branch has no effect.".to_owned(),
+                fix: None,
+            });
+        }
+        if strict_style
+            && let Some(prpl_syntax::ast::ElseBranch::Block(eb)) = else_branch
+            && is_bool_return_block(then_block, true)
+            && is_bool_return_block(eb, false)
+        {
+            out.push(PedanticFinding {
+                code: "P006".to_owned(),
+                category: "style".to_owned(),
+                file: file.to_owned(),
+                line: *line,
+                message:
+                    "Simplify `if cond { return true } else { return false }` to `return cond`."
+                        .to_owned(),
+                fix: None,
+            });
+        }
+    }
+    let mut v = ExprPedantic { lines, file, out };
+    prpl_syntax::walk_stmt(&mut v, stmt);
+}
+
+struct ExprPedantic<'a> {
+    lines: &'a [&'a str],
+    file: &'a str,
+    out: &'a mut Vec<PedanticFinding>,
+}
+
+impl prpl_syntax::AstVisitor for ExprPedantic<'_> {
+    fn visit_expr(&mut self, expr: &Expr) {
+        check_expr_pedantic(expr, self.lines, self.file, self.out);
+        prpl_syntax::walk_expr(self, expr);
+    }
+}
+
+fn is_bool_return_block(block: &prpl_syntax::ast::Block, expected: bool) -> bool {
+    matches!(
+        block.stmts.as_slice(),
+        [Stmt::Return {
+            value: Some(Expr::Bool { value, .. }),
+            ..
+        }] if *value == expected
+    )
+}
+
+fn check_expr_pedantic(expr: &Expr, lines: &[&str], file: &str, out: &mut Vec<PedanticFinding>) {
+    use prpl_syntax::ast::BinOp;
+    let Expr::Binary {
+        op,
+        left,
+        right,
+        line,
+    } = expr
+    else {
+        return;
+    };
+    // P001: redundant boolean comparison (`x == true` / `x == false`)
+    if matches!(op, BinOp::Eq | BinOp::Ne)
+        && let (Expr::Ident { name, .. }, Expr::Bool { value, .. }) =
+            (left.as_ref(), right.as_ref())
+    {
+        let op_str = if *op == BinOp::Eq { "==" } else { "!=" };
+        let old = format!("{name} {op_str} {value}");
+        let negate = (*op == BinOp::Eq) != *value;
+        let replacement = if negate {
+            format!("!{name}")
+        } else {
+            name.clone()
+        };
+        let fix = lines
+            .get(line.saturating_sub(1))
+            .filter(|l| l.contains(&old))
+            .map(|_| LintFix {
+                line: *line,
+                old_text: old.clone(),
+                new_text: replacement.clone(),
+                message: format!("Replace `{old}` with `{replacement}`."),
+            });
+        out.push(PedanticFinding {
+            code: "P001".to_owned(),
+            category: "style".to_owned(),
+            file: file.to_owned(),
+            line: *line,
+            message: format!("Redundant boolean comparison `{old}`; use `{replacement}`."),
+            fix,
+        });
+    }
+    // P002: self-comparison (`x == x`, `x != x`, `x < x`, `x > x`)
+    if matches!(op, BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Gt)
+        && let (Expr::Ident { name: a, .. }, Expr::Ident { name: b, .. }) =
+            (left.as_ref(), right.as_ref())
+        && a == b
+    {
+        out.push(PedanticFinding {
+            code: "P002".to_owned(),
+            category: "correctness".to_owned(),
+            file: file.to_owned(),
+            line: *line,
+            message: format!("Self-comparison on `{a}` is always constant."),
+            fix: None,
+        });
+    }
+    // P003: identity arithmetic (`x + 0`, `x * 1`)
+    if let (Expr::Ident { name, .. }, Expr::Int { value, .. }) = (left.as_ref(), right.as_ref())
+        && ((*op == BinOp::Add && *value == 0) || (*op == BinOp::Mul && *value == 1))
+    {
+        let op_str = if *op == BinOp::Add { "+" } else { "*" };
+        let old = format!("{name} {op_str} {value}");
+        let fix = lines
+            .get(line.saturating_sub(1))
+            .filter(|l| l.contains(&old))
+            .map(|_| LintFix {
+                line: *line,
+                old_text: old.clone(),
+                new_text: name.clone(),
+                message: format!("Simplify `{old}` to `{name}`."),
+            });
+        out.push(PedanticFinding {
+            code: "P003".to_owned(),
+            category: "performance".to_owned(),
+            file: file.to_owned(),
+            line: *line,
+            message: format!("Identity arithmetic `{old}` can be simplified to `{name}`."),
+            fix,
+        });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -3,6 +3,9 @@
 //! Replaces external Python hypergraph, stage-cache, standards, and mutation scripts
 //! with native Rust execution backed directly by `prpl_query::SqliteHyperGraph`.
 
+#[path = "commands_graph_fix.rs"]
+mod commands_graph_fix;
+
 use prpl_constants::graph::{
     DEFAULT_CLONE_MIN_SIM, DEFAULT_DIFFUSION_ALPHA, DEFAULT_DIFFUSION_STEPS,
     DEFAULT_MIN_MUTATION_SCORE, DEFAULT_MUTATION_JOBS, EXIT_COMPILE, EXIT_FAIL, EXIT_INTERNAL,
@@ -62,6 +65,9 @@ pub fn cmd_graph(args: &[String]) -> u8 {
     let root = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     if sub == "analyze" {
         return crate::commands_graph_analyze::cmd_graph_analyze(&root, rest);
+    }
+    if sub == "fix" {
+        return commands_graph_fix::cmd_graph_fix(&root, rest);
     }
     if sub == "receipt" {
         return crate::commands_graph_migrate::cmd_graph_receipt(rest);

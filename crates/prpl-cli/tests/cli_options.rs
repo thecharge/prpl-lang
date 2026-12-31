@@ -174,6 +174,10 @@ fn examples() -> Vec<(&'static str, &'static str)> {
         ("audit --json", "packages_audited"),
         ("audit --sbom", "CycloneDX"),
         (
+            "quality --gate --format json --profile standard --semver-baseline surface.json --output quality.json",
+            "",
+        ),
+        (
             "spell --check --dict words.txt --exclude vendor main.prpl",
             "Spell check passed",
         ),
@@ -208,6 +212,10 @@ fn every_documented_option_runs_on_its_owning_command() {
         assert!(output.contains(expected), "{line}: {output}");
         if args[0] == "init" {
             work.write_file("hello/words.txt", "greeting\n");
+            work.write_file(
+                "hello/surface.json",
+                &serde_json::to_string(&prpl_pkg::versioning::ApiSurface::default()).unwrap(),
+            );
             work.write_file("named_test.prpl", "test `greet` {\n    assert(true)\n}\n");
             work.write_file(
                 "proof.prpl",
@@ -239,6 +247,7 @@ fn every_documented_option_runs_on_its_owning_command() {
         "flame",
         "run.jsonl",
         "profile.jsonl",
+        "quality.json",
     ] {
         assert!(
             dir.join(name)

@@ -2,8 +2,16 @@
 //! passes (`E016`–`E019`, `E021`, `E022`, `E035`, `E036`, `S-CMP-1..6`, `S-SEC-1..5`, `S-TOOL-3`).
 
 mod gpu;
-mod metrics;
+/// Built-in complexity, Halstead, Maintainability Index, and SQALE technical debt metrics.
+pub mod metrics;
+/// Cognitive complexity, Halstead, Maintainability Index, and SQALE technical debt engine.
+pub mod quality_engine;
 mod source_secrets;
+pub use quality_engine::{
+    FunctionQualityMetrics, HalsteadMetrics, ProgramQualityMetrics, SqaleDebt,
+    analyze_program_quality, compute_cognitive_complexity, compute_halstead,
+    compute_maintainability_index, compute_sqale_debt,
+};
 pub use source_secrets::source_has_secret;
 mod security;
 

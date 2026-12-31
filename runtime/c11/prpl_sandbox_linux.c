@@ -11,7 +11,7 @@
 int prpl_sandbox_apply_linux(prpl_sandbox_caps_t caps) {
     if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0)
         return -1;
-    if (!caps.allow_fs_write && prpl_oci_apply_landlock_ro() != 0)
+    if (!caps.allow_fs_write && prpl_oci_apply_landlock_ro(NULL) != 0)
         return -1;
     return prpl_apply_seccomp(caps.allow_net, caps.allow_fs_write, caps.allow_exec);
 }

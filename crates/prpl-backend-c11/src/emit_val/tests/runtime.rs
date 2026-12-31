@@ -31,7 +31,7 @@ fn runtime_dependencies_are_combined_once_for_shared_imports() {
         ("std/frame", Flags::FRAME),
         ("std/plot", Flags::PLOT),
         ("std/bpe", Flags::BPE),
-        ("std/iso", Flags::REGISTRY),
+        ("std/iso", Flags::REGISTRY | Flags::TIME | Flags::CRYPTO),
         ("std/integrate", Flags::INTEGRATE),
         ("std/optimize", Flags::OPTIMIZE),
         ("std/fs", Flags::REGEX_FS),
@@ -70,8 +70,8 @@ print(encoded)",
     assert!(sorted.contains("static prpl_val_t pv_std_sort("));
     for code in [&data, &sorted] {
         assert!(code.contains("static prpl_val_t pv_std_bits("));
-        assert!(code.contains("static prpl_val_t pv_std_time("));
-        assert!(code.contains("static prpl_val_t pv_std_iso("));
+        assert!(!code.contains("static prpl_val_t pv_std_time("));
+        assert!(!code.contains("static prpl_val_t pv_std_iso("));
         assert!(!code.contains("pv_std_frame("));
         assert!(!code.contains("pv_frame_quartile("));
     }

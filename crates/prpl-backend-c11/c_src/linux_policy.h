@@ -34,11 +34,24 @@
 #define LANDLOCK_ACCESS_FS_TRUNCATE (UINT64_C(1) << 14)
 #endif
 
-static int prpl_oci_apply_landlock_ro(void) {
+struct prpl_landlock_diag {
+    int abi;
+    const char *syscall_name;
+    int err;
+};
+
+static int prpl_oci_apply_landlock_ro(struct prpl_landlock_diag *diag) {
 #if defined(__NR_landlock_create_ruleset) && defined(__NR_landlock_restrict_self)
+    errno = 0;
     int abi = (int)syscall(__NR_landlock_create_ruleset, NULL, 0u, LANDLOCK_CREATE_RULESET_VERSION);
-    if (abi < 1)
+    if (abi < 1) {
+        if (diag != NULL) {
+            diag->abi = abi;
+            diag->syscall_name = "landlock_create_ruleset(VERSION)";
+            diag->err = errno != 0 ? errno : ENOSYS;
+        }
         return -1;
+    }
     struct landlock_ruleset_attr attr;
     memset(&attr, 0, sizeof(attr));
     attr.handled_access_fs = LANDLOCK_ACCESS_FS_WRITE_FILE | LANDLOCK_ACCESS_FS_REMOVE_DIR |
@@ -50,15 +63,42 @@ static int prpl_oci_apply_landlock_ro(void) {
         attr.handled_access_fs |= LANDLOCK_ACCESS_FS_REFER;
     if (abi >= 3)
         attr.handled_access_fs |= LANDLOCK_ACCESS_FS_TRUNCATE;
+    errno = 0;
     int fd = (int)syscall(__NR_landlock_create_ruleset, &attr, sizeof(attr), 0u);
-    if (fd < 0)
+    if (fd < 0) {
+        if (diag != NULL) {
+            diag->abi = abi;
+            diag->syscall_name = "landlock_create_ruleset";
+            diag->err = errno != 0 ? errno : EPERM;
+        }
         return -1;
+    }
+    errno = 0;
     int rc = (int)syscall(__NR_landlock_restrict_self, fd, 0u);
     int saved = errno;
     close(fd);
     errno = saved;
-    return rc == 0 ? 0 : -1;
+    if (rc != 0) {
+        if (diag != NULL) {
+            diag->abi = abi;
+            diag->syscall_name = "landlock_restrict_self";
+            diag->err = saved != 0 ? saved : EPERM;
+        }
+        return -1;
+    }
+    if (diag != NULL) {
+        diag->abi = abi;
+        diag->syscall_name = "landlock_restrict_self";
+        diag->err = 0;
+    }
+    return 0;
 #else
+    if (diag != NULL) {
+        diag->abi = -1;
+        diag->syscall_name = "landlock_create_ruleset";
+        diag->err = ENOSYS;
+    }
+    errno = ENOSYS;
     return -1;
 #endif
 }

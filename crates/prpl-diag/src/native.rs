@@ -328,7 +328,7 @@ runtime_messages! {
 runtime_messages! {
     SANDBOX_HEADER;
     SANDBOX_PRIVILEGES => "F011: sandbox failed to set NO_NEW_PRIVS\n",
-    SANDBOX_LANDLOCK => "F011: Landlock LSM enforcement failed\n",
+    SANDBOX_LANDLOCK => "F011: Landlock LSM enforcement failed (abi=%d, syscall=%s, errno=%d [%s]; standalone native binaries and `prpl profile --native` enforce strict fail-closed Landlock before main(), whereas `prpl run --backend c11` runs driver-managed without an embedded sandbox constructor; run on a Landlock-enabled kernel without an outer sandbox blocking landlock_* syscalls)\n",
     SANDBOX_SECCOMP => "F011: seccomp-bpf enforcement failed (errno=%d)\n",
 }
 

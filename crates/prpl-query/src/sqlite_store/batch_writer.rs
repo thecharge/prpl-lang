@@ -3,11 +3,58 @@
 //! Eliminates per-edge autocommit storms and correlated `(SELECT id FROM nodes WHERE key = ?)`
 //! subqueries while keeping `#![forbid(unsafe_code)]` 100% intact.
 
-use super::SqliteHyperGraph;
+use super::schema_v2::{bump_rev_seq, ensure_schema_v2, uuid_str_to_blob16};
+use super::{QueryFactory, SqliteHyperGraph};
 use crate::graph::HyperGraph;
+use prpl_constants::graph::UUIDV7_BLOB_LEN;
 use prpl_stdlib::iso::uuid_v7;
 use rusqlite::{Connection, Transaction, TransactionBehavior, params_from_iter};
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
+
+/// Fast non-cryptographic `FxHasher` (`#![forbid(unsafe_code)]`) for internal node-OID interning.
+#[derive(Default)]
+pub struct FxHasher {
+    hash: u64,
+}
+
+impl FxHasher {
+    const K: u64 = 0x517c_c1b7_2722_0a95;
+
+    #[inline]
+    fn add_to_hash(&mut self, word: u64) {
+        self.hash = (self.hash.rotate_left(5) ^ word).wrapping_mul(Self::K);
+    }
+}
+
+impl Hasher for FxHasher {
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.hash
+    }
+
+    #[inline]
+    fn write(&mut self, mut bytes: &[u8]) {
+        while bytes.len() >= 8 {
+            let mut chunk = [0u8; 8];
+            chunk.copy_from_slice(&bytes[..8]);
+            self.add_to_hash(u64::from_ne_bytes(chunk));
+            bytes = &bytes[8..];
+        }
+        if bytes.len() >= 4 {
+            let mut chunk = [0u8; 4];
+            chunk.copy_from_slice(&bytes[..4]);
+            self.add_to_hash(u64::from(u32::from_ne_bytes(chunk)));
+            bytes = &bytes[4..];
+        }
+        for &b in bytes {
+            self.add_to_hash(u64::from(b));
+        }
+    }
+}
+
+/// Fast `FxHashMap` type alias backed by pure-Rust [`FxHasher`].
+pub type FxHashMap<K, V> = HashMap<K, V, BuildHasherDefault<FxHasher>>;
 
 /// Number of node rows inserted per multi-row `INSERT OR IGNORE` statement.
 pub const BATCH_NODE_CHUNK_SIZE: usize = 64;
@@ -49,11 +96,11 @@ pub struct BatchWriteStats {
     pub incidences_written: usize,
 }
 
-/// Safe, `BEGIN IMMEDIATE` batched writer with an in-memory `node_key -> id` cache.
+/// Safe, `BEGIN IMMEDIATE` batched writer with an in-memory `FxHashMap` `node_key -> id` cache.
 pub struct HypergraphBatchWriter<'a> {
     conn: &'a mut Connection,
     chunk_size: usize,
-    node_cache: HashMap<Vec<u8>, String>,
+    node_cache: FxHashMap<Vec<u8>, String>,
     pending_nodes: Vec<(String, Vec<u8>)>,
     pending_edges: Vec<(String, i64, i64)>,
     pending_incidences: Vec<(String, String, i64)>,
@@ -64,7 +111,7 @@ impl<'a> HypergraphBatchWriter<'a> {
     /// using the store's configured `batch_chunk_size`.
     pub fn new(store: &'a mut SqliteHyperGraph) -> rusqlite::Result<Self> {
         let chunk_size = store.config().batch_chunk_size.max(MIN_CHUNK_SIZE);
-        let mut node_cache = HashMap::new();
+        let mut node_cache = FxHashMap::default();
         {
             let mut stmt = store.conn.prepare("SELECT key, id FROM nodes")?;
             let rows = stmt.query_map([], |r| {
@@ -272,4 +319,192 @@ fn build_multi_insert_sql(prefix: &str, cols: usize, rows: usize) -> String {
         sql.push(')');
     }
     sql
+}
+
+const V2_NODE_COLS: usize = 3;
+const V2_EDGE_COLS: usize = 5;
+const V2_INC_COLS: usize = 3;
+
+/// High-throughput Schema v2 `BEGIN IMMEDIATE` batch writer using an `FxHashMap` node-OID
+/// interner and 64-row multi-row `INSERT` chunks (`Task 4.2`).
+pub struct V2BatchWriter<'a> {
+    conn: &'a mut Connection,
+    chunk_size: usize,
+    next_node_oid: i64,
+    next_edge_oid: i64,
+    node_oids: FxHashMap<Vec<u8>, i64>,
+    pending_nodes: Vec<(i64, [u8; UUIDV7_BLOB_LEN], Vec<u8>)>,
+    pending_edges: Vec<(i64, [u8; UUIDV7_BLOB_LEN], i64, i64, i64)>,
+    pending_incidences: Vec<(i64, i64, i64)>,
+}
+
+impl<'a> V2BatchWriter<'a> {
+    /// Create a Schema v2 batch writer pre-hydrated with existing `(key -> oid)` mappings.
+    pub fn new(conn: &'a mut Connection, chunk_size: usize) -> rusqlite::Result<Self> {
+        ensure_schema_v2(conn)?;
+        let mut node_oids = FxHashMap::default();
+        {
+            let mut stmt = QueryFactory::prepare(conn, QueryFactory::SQL_V2_PRELOAD_NODES)?;
+            let rows = stmt.query_map([], |r| {
+                Ok((
+                    r.get::<_, Vec<u8>>(PRELOAD_KEY_COL)?,
+                    r.get::<_, i64>(PRELOAD_ID_COL)?,
+                ))
+            })?;
+            for row in rows {
+                let (key, oid) = row?;
+                node_oids.insert(key, oid);
+            }
+        }
+        let max_node: i64 = conn.query_row(QueryFactory::SQL_V2_MAX_NODE_OID, [], |r| r.get(0))?;
+        let max_edge: i64 = conn.query_row(QueryFactory::SQL_V2_MAX_EDGE_OID, [], |r| r.get(0))?;
+        Ok(Self {
+            conn,
+            chunk_size: chunk_size.max(MIN_CHUNK_SIZE),
+            next_node_oid: max_node + 1,
+            next_edge_oid: max_edge + 1,
+            node_oids,
+            pending_nodes: Vec::new(),
+            pending_edges: Vec::new(),
+            pending_incidences: Vec::new(),
+        })
+    }
+
+    /// Intern `key` in the `FxHashMap` cache and return its 64-bit `oid`.
+    pub fn intern_node(&mut self, key: &str) -> i64 {
+        let bytes = key.as_bytes();
+        if let Some(&existing) = self.node_oids.get(bytes) {
+            return existing;
+        }
+        let oid = self.next_node_oid;
+        self.next_node_oid += 1;
+        let uuid = uuid_str_to_blob16(&uuid_v7());
+        let key_vec = bytes.to_vec();
+        self.node_oids.insert(key_vec.clone(), oid);
+        self.pending_nodes.push((oid, uuid, key_vec));
+        oid
+    }
+
+    /// Queue a Schema v2 hyperedge with hoisted `kind_id` (slot-0 node `oid`) and return its `oid`.
+    pub fn queue_edge(&mut self, keys: &[&str], samples: u64, total_ns: u64) -> i64 {
+        let edge_oid = self.next_edge_oid;
+        self.next_edge_oid += 1;
+        let uuid = uuid_str_to_blob16(&uuid_v7());
+        let mut kind_id = 0i64;
+        for (pos, key) in keys.iter().enumerate() {
+            let n_oid = self.intern_node(key);
+            if pos == 0 {
+                kind_id = n_oid;
+            }
+            self.pending_incidences
+                .push((edge_oid, i64::try_from(pos).unwrap_or(0), n_oid));
+        }
+        self.pending_edges.push((
+            edge_oid,
+            uuid,
+            kind_id,
+            i64::try_from(samples).unwrap_or(i64::MAX),
+            i64::try_from(total_ns).unwrap_or(i64::MAX),
+        ));
+        edge_oid
+    }
+
+    /// Atomically flush all queued Schema v2 rows in 64-row chunks and bump `graph_meta.rev_seq`.
+    pub fn flush(&mut self) -> rusqlite::Result<BatchWriteStats> {
+        let stats = BatchWriteStats {
+            nodes_written: self.pending_nodes.len(),
+            edges_written: self.pending_edges.len(),
+            incidences_written: self.pending_incidences.len(),
+        };
+        if stats.nodes_written + stats.edges_written == 0 {
+            return Ok(stats);
+        }
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        flush_v2_nodes_chunked(&tx, &self.pending_nodes, self.chunk_size)?;
+        flush_v2_edges_chunked(&tx, &self.pending_edges, self.chunk_size)?;
+        flush_v2_incidences_chunked(&tx, &self.pending_incidences, self.chunk_size)?;
+        let _ = bump_rev_seq(&tx)?;
+        tx.commit()?;
+
+        self.pending_nodes.clear();
+        self.pending_edges.clear();
+        self.pending_incidences.clear();
+        Ok(stats)
+    }
+}
+
+fn flush_v2_nodes_chunked(
+    tx: &Transaction<'_>,
+    rows: &[(i64, [u8; UUIDV7_BLOB_LEN], Vec<u8>)],
+    chunk_size: usize,
+) -> rusqlite::Result<()> {
+    for chunk in rows.chunks(chunk_size) {
+        let sql = build_multi_insert_sql(
+            "INSERT OR IGNORE INTO nodes_v2(oid, uuid, key) VALUES ",
+            V2_NODE_COLS,
+            chunk.len(),
+        );
+        let mut stmt = tx.prepare_cached(&sql)?;
+        let mut bind_vals: Vec<&dyn rusqlite::ToSql> =
+            Vec::with_capacity(chunk.len() * V2_NODE_COLS);
+        for (oid, uuid, key) in chunk {
+            bind_vals.push(oid);
+            bind_vals.push(uuid);
+            bind_vals.push(key);
+        }
+        stmt.execute(params_from_iter(bind_vals))?;
+    }
+    Ok(())
+}
+
+fn flush_v2_edges_chunked(
+    tx: &Transaction<'_>,
+    rows: &[(i64, [u8; UUIDV7_BLOB_LEN], i64, i64, i64)],
+    chunk_size: usize,
+) -> rusqlite::Result<()> {
+    for chunk in rows.chunks(chunk_size) {
+        let sql = build_multi_insert_sql(
+            "INSERT OR REPLACE INTO edges_v2(oid, uuid, kind_id, samples, total_ns) VALUES ",
+            V2_EDGE_COLS,
+            chunk.len(),
+        );
+        let mut stmt = tx.prepare_cached(&sql)?;
+        let mut bind_vals: Vec<&dyn rusqlite::ToSql> =
+            Vec::with_capacity(chunk.len() * V2_EDGE_COLS);
+        for (oid, uuid, kind_id, samples, total_ns) in chunk {
+            bind_vals.push(oid);
+            bind_vals.push(uuid);
+            bind_vals.push(kind_id);
+            bind_vals.push(samples);
+            bind_vals.push(total_ns);
+        }
+        stmt.execute(params_from_iter(bind_vals))?;
+    }
+    Ok(())
+}
+
+fn flush_v2_incidences_chunked(
+    tx: &Transaction<'_>,
+    rows: &[(i64, i64, i64)],
+    chunk_size: usize,
+) -> rusqlite::Result<()> {
+    for chunk in rows.chunks(chunk_size) {
+        let sql = build_multi_insert_sql(
+            "INSERT OR IGNORE INTO incidence_v2(edge_oid, position, node_oid) VALUES ",
+            V2_INC_COLS,
+            chunk.len(),
+        );
+        let mut stmt = tx.prepare_cached(&sql)?;
+        let mut bind_vals: Vec<&dyn rusqlite::ToSql> =
+            Vec::with_capacity(chunk.len() * V2_INC_COLS);
+        for (e_oid, pos, n_oid) in chunk {
+            bind_vals.push(e_oid);
+            bind_vals.push(pos);
+            bind_vals.push(n_oid);
+        }
+        stmt.execute(params_from_iter(bind_vals))?;
+    }
+    Ok(())
 }

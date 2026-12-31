@@ -307,6 +307,10 @@ impl ModuleFacts {
                 f.markers.inferred_hot = ff.is_auto_hot;
                 f.markers.inferred_cold = ff.is_auto_cold;
                 f.markers.readonly_params.clone_from(&ff.readonly_params);
+                let is_hot = f.markers.is_hot || ff.is_auto_hot;
+                let is_cold = (f.markers.is_cold || ff.is_auto_cold) && !is_hot;
+                f.markers.cluster_id = is_hot.then(|| u32::try_from(ff.scc_id).unwrap_or(u32::MAX));
+                f.markers.idiom_mask = compute_idiom_mask(f, ff, is_cold);
             }
         }
     }
@@ -755,6 +759,66 @@ fn strongconnect(st: &mut TarjanState<'_>, v: &str) {
         }
         st.sccs.push(comp);
     }
+}
+
+fn compute_idiom_mask(f: &PirFn, ff: &FnFacts, is_cold: bool) -> u32 {
+    #[derive(Default)]
+    struct IdiomScanner {
+        has_loop: bool,
+        has_call: bool,
+        has_simd: bool,
+    }
+    impl Visitor for IdiomScanner {
+        type Break = std::convert::Infallible;
+        fn stmt(&mut self, stmt: &PirStmt) -> Result<(), Self::Break> {
+            if matches!(
+                stmt,
+                PirStmt::ForRange { .. }
+                    | PirStmt::ForEach { .. }
+                    | PirStmt::While { .. }
+                    | PirStmt::Forever { .. }
+            ) {
+                self.has_loop = true;
+            }
+            walk_stmt(self, stmt)
+        }
+        fn expr(&mut self, expr: &PirExpr) -> Result<(), Self::Break> {
+            if let PirExpr::Call { callee, .. } = expr {
+                self.has_call = true;
+                if matches!(
+                    callee.as_str(),
+                    "dot_i8" | "norm2_i8" | "matmul" | "simd_dot" | "centered_sq8_dot"
+                ) {
+                    self.has_simd = true;
+                }
+            } else if let PirExpr::MethodCall { method, .. } = expr {
+                self.has_call = true;
+                if matches!(method.as_str(), "dot_i8" | "matmul" | "simd_dot") {
+                    self.has_simd = true;
+                }
+            }
+            walk_expr(self, expr)
+        }
+    }
+    let mut scan = IdiomScanner::default();
+    let Ok(()) = scan.block(&f.body);
+    let mut mask = 0u32;
+    if scan.has_loop {
+        mask |= prpl_pir::CompilerMarkers::IDIOM_LOOP;
+    }
+    if ff.is_pure && !scan.has_call {
+        mask |= prpl_pir::CompilerMarkers::IDIOM_PURE_LEAF;
+    }
+    if is_cold {
+        mask |= prpl_pir::CompilerMarkers::IDIOM_IO_COLD;
+    }
+    if ff.is_recursive {
+        mask |= prpl_pir::CompilerMarkers::IDIOM_RECURSIVE;
+    }
+    if scan.has_simd {
+        mask |= prpl_pir::CompilerMarkers::IDIOM_SIMD_PACKED;
+    }
+    mask
 }
 
 #[cfg(test)]

@@ -9,6 +9,7 @@ mod gates;
 mod metrics;
 mod parity_matrix;
 mod perf_telemetry;
+mod req_closure;
 mod rust_ast;
 mod sec_boundary;
 mod walker;
@@ -20,6 +21,10 @@ pub use gates::{
 };
 pub use parity_matrix::{CANONICAL_BACKENDS, gate_backend_parity_matrix, record_parity_run};
 pub use perf_telemetry::{gate_perf_telemetry_budget, record_perf_run};
+pub use req_closure::{
+    ReqContract, emit_contract_edges, gate_requirement_closure, index_test_annotations,
+    parse_req_contracts, record_req_closure_run,
+};
 pub use sec_boundary::gate_security_boundary_dominance;
 
 use crate::graph::HyperGraph;
@@ -170,7 +175,8 @@ fn index_repo_manifests(pass: &mut IndexPass<'_>) -> io::Result<()> {
     walker::index_stride_and_formal(pass.store, pass.root, &mut pass.batch)?;
     walker::index_supply_chain(pass.store, pass.root, &mut pass.batch)?;
     parity_matrix::index_parity_matrix(pass.store, pass.root, &mut pass.batch)?;
-    perf_telemetry::index_perf_baselines(pass.store, pass.root, &mut pass.batch)
+    perf_telemetry::index_perf_baselines(pass.store, pass.root, &mut pass.batch)?;
+    req_closure::index_req_contracts(pass.store, pass.root, &mut pass.batch)
 }
 
 fn flush_index_pass(pass: &mut IndexPass<'_>) -> io::Result<()> {
@@ -233,6 +239,7 @@ fn process_disk_file(pass: &mut IndexPass<'_>, path: &Path) -> io::Result<()> {
     sec_boundary::index_file(&mut pass.batch, &pass.sec_policy, &rel, &file_key, &bytes);
     c11_pp::index_file(&mut pass.batch, &rel, &file_key, &bytes);
     perf_telemetry::index_file(&mut pass.batch, &pass.perf_cfg, &rel, &file_key, &bytes);
+    req_closure::index_test_annotations(&mut pass.batch, &file_key, &bytes);
     pass.summary.updated += 1;
     Ok(())
 }

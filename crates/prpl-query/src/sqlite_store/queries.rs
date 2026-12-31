@@ -38,6 +38,24 @@ impl SqliteHyperGraph {
         Ok(out)
     }
 
+    /// Return distinct repo-relative file keys referenced by `idx:c11_sink` or `idx:security` edges.
+    pub fn query_sink_files(&self) -> rusqlite::Result<Vec<String>> {
+        let mut out = BTreeSet::new();
+        let mut stmt = QueryFactory::prepare(&self.conn, QueryFactory::SQL_TWO_SLOT_EDGES_BY_KIND)?;
+        for kind in [
+            prpl_constants::graph::EDGE_IDX_C11_SINK,
+            prpl_constants::graph::EDGE_IDX_SECURITY,
+        ] {
+            let rows = stmt.query_map(params![kind.as_bytes()], |r| r.get::<_, String>(0))?;
+            for fkey in rows {
+                let fkey = fkey?;
+                let rel = fkey.strip_prefix("file:").unwrap_or(&fkey);
+                out.insert(rel.to_string());
+            }
+        }
+        Ok(out.into_iter().collect())
+    }
+
     /// Compute transitive dirty set of crates/units affected by `changed_keys` via `PackedCsrGraph` (`Task 6.4`).
     pub fn query_affected(&self, changed_keys: &[String]) -> rusqlite::Result<Vec<String>> {
         let csr = PackedCsrGraph::from_sqlite(self)

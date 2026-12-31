@@ -4,8 +4,10 @@ __attribute__((constructor)) static void prpl_oci_enforce_sandbox_before_main(vo
         fprintf(stderr, PRPL_MSG_SANDBOX_PRIVILEGES);
         _exit(2);
     }
-    if (!PRPL_SANDBOX_ALLOW_FS_WRITE && prpl_oci_apply_landlock_ro() != 0) {
-        fprintf(stderr, PRPL_MSG_SANDBOX_LANDLOCK);
+    struct prpl_landlock_diag ll_diag = {-1, "landlock_create_ruleset", 0};
+    if (!PRPL_SANDBOX_ALLOW_FS_WRITE && prpl_oci_apply_landlock_ro(&ll_diag) != 0) {
+        fprintf(stderr, PRPL_MSG_SANDBOX_LANDLOCK, ll_diag.abi, ll_diag.syscall_name, ll_diag.err,
+                strerror(ll_diag.err));
         _exit(2);
     }
     if (prpl_apply_seccomp(PRPL_SANDBOX_ALLOW_NET, PRPL_SANDBOX_ALLOW_FS_WRITE,
