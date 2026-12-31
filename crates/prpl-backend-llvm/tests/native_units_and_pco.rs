@@ -7,7 +7,8 @@ fn native_flags_distinguish_single_tu_and_multi_tu_lto() {
     let cfg = LlvmOptConfig::default();
     let single = cfg.native_flags_for_units(false);
     let multi = cfg.native_flags_for_units(true);
-    assert!(!single.iter().any(|f| f == "-flto" || f == "-flto=thin"));
+    assert!(single.iter().any(|f| f == "-flto"));
+    assert!(!single.iter().any(|f| f == "-flto=thin"));
     assert!(multi.iter().any(|f| f == "-flto=thin"));
     assert!(!multi.iter().any(|f| f == "-flto"));
 }
