@@ -18,6 +18,6 @@ Installers:
       - RelativeFilePath: prpl-v1.0.0-alpha.8.8-windows-x86_64\prpl.exe
         PortableCommandAlias: prpl
     InstallerUrl: https://github.com/thecharge/prpl-lang/releases/download/v1.0.0-alpha.8.8/prpl-v1.0.0-alpha.8.8-windows-x86_64.zip
-    InstallerSha256: REPLACE_WITH_WINDOWS_X86_64_SHA256
+    InstallerSha256: ED8C914358026AF8307F0B1D63539332A3846FF6D7078BD19FA7344627E6E09B
 ManifestType: singleton
 ManifestVersion: 1.6.0
