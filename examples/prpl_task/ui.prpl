@@ -197,7 +197,8 @@ fn read_optional_file(path: text): text {
     if path.len == 0 || !fs.is_file(path) {
         return ``
     }
-    return read(path) as text or ``
+    let safe_p = safe_output_path(path) or return ``
+    return read(safe_p) as text or ``
 }
 
 fn load_pkg_ui_config(pkg_path: text, self_bin: text): UiConfig {
@@ -271,7 +272,7 @@ fn dtcg_dim(root: any, path: text, fallback: text): text {
 
 fn load_dtcg_doc(tokens_path: text): any {
     if tokens_path.len > 0 && fs.is_file(tokens_path) {
-        let raw = read(tokens_path) as text or ``
+        let raw = read_optional_file(tokens_path)
         let parsed = json.decode(raw) or null
         if parsed != null {
             return parsed
@@ -446,8 +447,8 @@ fn render_ui_node(node: UiNode): text {
 }
 
 fn load_ui_asset_text(assets_dir: text, filename: text): text {
-    let path = `{assets_dir}/{filename}`
-    if fs.is_file(path) {
+    let path = fs.safe_path(assets_dir, filename) or ``
+    if path.len > 0 && fs.is_file(path) {
         let content = read(path) as text or ``
         if content.len > 0 {
             return content

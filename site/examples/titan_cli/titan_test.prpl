@@ -204,8 +204,8 @@ test `12.7 verifier detects failure for re-entry and emits SHA-256 verified rece
     let rcpt_path = `{root}/.titan/receipts/{pass_r.id}.json`
     assert(verify_receipt_file(rcpt_path))
 
-    let tampered = text(fs.read(rcpt_path) or ``).replace(`"passed":true`, `"passed":false`)
     let safe_rcpt = fs.safe_path(`{root}/.titan/receipts`, `{pass_r.id}.json`) or exit `bad rcpt path`
+    let tampered = text(fs.read(safe_rcpt) or ``).replace(`"passed":true`, `"passed":false`)
     let _ = write(safe_rcpt, tampered)
     assert(!verify_receipt_file(rcpt_path))
 }
@@ -263,7 +263,7 @@ test `12.10 hierarchical AGENTS.md loader, SKILL.md discovery, slash palette, an
     assert(sl.known && sl.name == `mode` && sl.arg == `auto-edit`)
 
     let hook_out = json.format({ allow: false, message: `denied by policy` })
-    let deny_hook: HookSpec = { event: `PreToolUse`, command: `sh`, args: [`-c`, `echo '{hook_out}'`], timeout_ms: 5000, max_payload_bytes: 4096 }
+    let deny_hook: HookSpec = { event: `PreToolUse`, command: `echo`, args: [hook_out], timeout_ms: 5000, max_payload_bytes: 4096 }
     let blocked = dispatch_hooks(root, [deny_hook], `PreToolUse`, { tool: `run` }, false)
     assert(!blocked.allow && blocked.message == `denied by policy` && blocked.ran == 1)
     let safe_skip = dispatch_hooks(root, [deny_hook], `PreToolUse`, { tool: `run` }, true)
@@ -285,8 +285,8 @@ test `12.11 LSP registry auto-detection, stub stdio diagnostics feed, root jail,
     let lsp_body = json.format({ jsonrpc: `2.0`, id: 2, result: { items: [{ severity: 1, message: `bad token` }] } })
     let stub: LspSpec = {
         lang: `stub`,
-        command: `sh`,
-        args: [`-c`, `printf 'Content-Length: {byte_len(lsp_body)}\r\n\r\n{lsp_body}'`],
+        command: `printf`,
+        args: [`Content-Length: {byte_len(lsp_body)}\r\n\r\n{lsp_body}`],
         extensions: [`.prpl`],
         root_markers: [],
     }

@@ -456,6 +456,11 @@ fn scan_python_script(content: text, ctx: record): bool {
     return true
 }
 
+fn safe_read_script(path: text): text? {
+    let safe_p = safe_output_path(path) or return null
+    return read(safe_p) as text or return null
+}
+
 fn scan_script_file(path: text, force_scan: bool, ctx: record): bool {
     if ctx.depth > 16 {
         return false
@@ -466,7 +471,7 @@ fn scan_script_file(path: text, force_scan: bool, ctx: record): bool {
     }
     board.put(ctx.visited, norm, `1`)
     board.put(ctx.seen, hash_source_path(path), `1`)
-    let content = read(path) as text or return false
+    let content = safe_read_script(path) or return false
     let next_ctx = { ...ctx, script_dir: path_parent_dir(path), depth: ctx.depth + 1 }
     if text.ends_with(path, `.py`) || is_python_shebang(content) {
         return scan_python_script(content, next_ctx)

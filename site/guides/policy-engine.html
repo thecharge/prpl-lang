@@ -12,7 +12,7 @@
 <body data-prefix="../" data-section="Guides">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.8.8</span></a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.8.9</span></a>
     <nav aria-label="Sections">
       <a href="../README.html">Start</a><a href="../language/index.html">Learn</a><a href="../PRPL-Syntax.html">Reference</a><a href="../docs.html" aria-current="location">Guides</a><a href="../examples/README.html">Examples</a><a href="../benchmarks.html">Performance</a>
       <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
@@ -225,11 +225,11 @@
 <h1 id="hypergraph-policy-engine-guide">Hypergraph Policy Engine Guide</h1>
 <p>PRPL separates policy rules from compiler source code.</p>
 <p>Every rule lives in external TOML packs or sandboxed <code>.prpl</code> scripts.</p>
-<p>The Rust engine executes generic evaluators with zero hardcoded domain checks.</p>
-<p>You can author, override, and test custom rules without recompiling <code>prpl</code>.</p>
+<p>The Rust engine runs generic evaluators with zero hardcoded domain checks.</p>
+<p>You can author, test, and override rules without recompiling <code>prpl</code>.</p>
 <p>---</p>
 <h2 id="1-quick-start">1. Quick Start</h2>
-<p>List all loaded policy packs and active rules:</p>
+<p>List loaded policy packs and active rules:</p>
 <div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> graph policy list
 <span class="tok-kw">prpl</span> graph policy list <span class="tok-op">--json</span></code></pre></div>
 <p>Run embedded self-tests across all policy packs:</p>
@@ -263,18 +263,19 @@ baseline_file = &quot;security/release_baseline.json&quot;</code></pre></div>
 <p>Locked rules (<code>locked = true</code>) resist weakening, unlocking, or removal across every tier.</p>
 <p>---</p>
 <h2 id="3-built-in-off-codebase-policy-packs">3. Built-In Off-Codebase Policy Packs</h2>
-<p>PRPL ships seven off-codebase packs under <code>policies/</code>:</p>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Pack File</th><th>Pack ID</th><th>Focus</th></tr></thead><tbody><tr><td><code>policies/root-security.toml</code></td><td><code>prpl.security.stride</code></td><td>STRIDE controls, C11 unsafe APIs, <code>#![forbid(unsafe_code)]</code>, PRPL crypto script</td></tr><tr><td><code>policies/monotonic-ratchet.toml</code></td><td><code>prpl.ratchet.monotonic</code></td><td>Live benchmark and mutation ratchets against <code>security/release_baseline.json</code></td></tr><tr><td><code>policies/fuzz-resilience.toml</code></td><td><code>prpl.fuzz.resilience</code></td><td>Fuzz target presence, crash traces, and OOM framing bounds</td></tr><tr><td><code>policies/mutation-assurance.toml</code></td><td><code>prpl.mutation.assurance</code></td><td>Workspace crate mutation freshness and <code>&gt;= 80%</code> kill score</td></tr><tr><td><code>policies/quality-architecture.toml</code></td><td><code>prpl.quality.architecture</code></td><td>Function complexity, length, clone clusters, <code>QueryFactory</code>, fail-closed scripts</td></tr><tr><td><code>policies/quantity-coverage.toml</code></td><td><code>prpl.quantity.coverage</code></td><td>Indexed files, indexed functions, parse failures, unit-test freshness</td></tr><tr><td><code>policies/optimization-soundness.toml</code></td><td><code>prpl.optimization.soundness</code></td><td>C11 portability guards, non-vacuous HDL SVA, formal proofs, <code>prpl-opt</code></td></tr></tbody></table></div>
+<p>PRPL ships eight off-codebase packs under <code>policies/</code>:</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Pack File</th><th>Pack ID</th><th>Focus</th></tr></thead><tbody><tr><td><code>policies/root-security.toml</code></td><td><code>prpl.security.stride</code></td><td>STRIDE controls, C11 unsafe APIs, <code>#![forbid(unsafe_code)]</code>, PRPL crypto script</td></tr><tr><td><code>policies/monotonic-ratchet.toml</code></td><td><code>prpl.ratchet.monotonic</code></td><td>Live benchmark and mutation ratchets against <code>security/release_baseline.json</code></td></tr><tr><td><code>policies/fuzz-resilience.toml</code></td><td><code>prpl.fuzz.resilience</code></td><td>Fuzz targets, crash traces, and OOM framing bounds</td></tr><tr><td><code>policies/mutation-assurance.toml</code></td><td><code>prpl.mutation.assurance</code></td><td>Workspace crate mutation freshness and <code>&gt;= 80%</code> kill score</td></tr><tr><td><code>policies/quality-architecture.toml</code></td><td><code>prpl.quality.architecture</code></td><td>Function complexity, length, clone clusters, <code>QueryFactory</code>, fail-closed scripts</td></tr><tr><td><code>policies/quantity-coverage.toml</code></td><td><code>prpl.quantity.coverage</code></td><td>Indexed files, indexed functions, parse failures, unit-test freshness</td></tr><tr><td><code>policies/optimization-soundness.toml</code></td><td><code>prpl.optimization.soundness</code></td><td>C11 portability guards, non-vacuous HDL SVA, formal proofs, <code>prpl-opt</code></td></tr><tr><td><code>policies/compliance-supply-chain.toml</code></td><td><code>prpl.compliance.supply_chain</code></td><td>Zero-copyleft <code>deny.toml</code>, CycloneDX 1.6 CBOM, STRIDE registry, formal floor</td></tr></tbody></table></div>
 <p>---</p>
 <h2 id="4-read-only-hypergraph-sql-views">4. Read-Only Hypergraph SQL Views</h2>
-<p>Every <code>hql</code> and <code>prpl</code> rule can query twelve read-only SQL views.</p>
+<p>Every <code>hql</code> and <code>prpl</code> rule queries eighteen read-only SQL views.</p>
 <p>The engine enforces <code>PRAGMA query_only = ON</code> and a strict VM step budget.</p>
 <p>Write keywords (<code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code>, <code>DROP</code>, <code>ALTER</code>, <code>ATTACH</code>, <code>PRAGMA</code>) fail closed.</p>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>View</th><th>Columns</th><th>Description</th></tr></thead><tbody><tr><td><code>v_files</code></td><td><code>node_id, path, language, lines, parse_failed</code></td><td>Indexed source files and line counts</td></tr><tr><td><code>v_functions</code></td><td><code>node_id, file, name, language, line_start, line_end, lines, cyclomatic, cognitive</code></td><td>Indexed functions across PRPL and host languages</td></tr><tr><td><code>v_edges</code></td><td><code>edge_id, kind, label, meta_json</code></td><td>All hyperedges with sample and timing metadata</td></tr><tr><td><code>v_calls</code></td><td><code>caller_id, caller_name, callee_id, callee_name, file</code></td><td>Static function call edges</td></tr><tr><td><code>v_imports</code></td><td><code>source_file, target_module</code></td><td>Module imports and crate dependencies</td></tr><tr><td><code>v_receipts</code></td><td><code>receipt_id, kind, subject, status, digest, score_pct, elapsed_ms, recorded_at</code></td><td>Cached gate execution receipts</td></tr><tr><td><code>v_mutants</code></td><td><code>crate_name, closure_digest, status, killed, survived, kill_pct, is_fresh</code></td><td>Per-crate mutation freshness and kill scores</td></tr><tr><td><code>v_unit_tests</code></td><td><code>crate_name, closure_digest, status, is_fresh</code></td><td>Per-crate unit-test freshness</td></tr><tr><td><code>v_stride</code></td><td><code>control_id, file, title</code></td><td>Indexed STRIDE security controls</td></tr><tr><td><code>v_formal</code></td><td><code>artifact_id, path, kind</code></td><td>Indexed formal proof artifacts</td></tr><tr><td><code>v_clones</code></td><td><code>edge_id, signature, member_count</code></td><td>Type-2 structural clone clusters</td></tr><tr><td><code>v_parse_failures</code></td><td><code>path, language, detail</code></td><td>Files with parse errors</td></tr></tbody></table></div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>View</th><th>Columns</th><th>Description</th></tr></thead><tbody><tr><td><code>v_files</code></td><td><code>node_id, path, language, lines, parse_failed</code></td><td>Indexed source files and line counts</td></tr><tr><td><code>v_functions</code></td><td><code>node_id, file, name, language, line_start, line_end, lines, cyclomatic, cognitive</code></td><td>Indexed functions across PRPL and host languages</td></tr><tr><td><code>v_edges</code></td><td><code>edge_id, kind, label, meta_json</code></td><td>All hyperedges with sample and timing metadata</td></tr><tr><td><code>v_calls</code></td><td><code>caller_id, caller_name, callee_id, callee_name, file</code></td><td>Static function call edges</td></tr><tr><td><code>v_imports</code></td><td><code>source_file, target_module</code></td><td>Module imports and crate dependencies</td></tr><tr><td><code>v_receipts</code></td><td><code>receipt_id, kind, subject, status, digest, score_pct, elapsed_ms, recorded_at</code></td><td>Cached gate execution receipts</td></tr><tr><td><code>v_mutants</code></td><td><code>crate_name, closure_digest, status, killed, survived, kill_pct, is_fresh</code></td><td>Per-crate mutation freshness and kill scores</td></tr><tr><td><code>v_unit_tests</code></td><td><code>crate_name, closure_digest, status, is_fresh</code></td><td>Per-crate unit-test freshness</td></tr><tr><td><code>v_stride</code></td><td><code>control_id, file, title</code></td><td>Indexed STRIDE security controls</td></tr><tr><td><code>v_formal</code></td><td><code>artifact_id, path, kind</code></td><td>Indexed formal proof artifacts</td></tr><tr><td><code>v_clones</code></td><td><code>edge_id, signature, member_count</code></td><td>Type-2 structural clone clusters</td></tr><tr><td><code>v_parse_failures</code></td><td><code>path, language, detail</code></td><td>Files with parse errors</td></tr><tr><td><code>v_vectors</code></td><td><code>node_id, kind, dim, norm, tier1_hash, tier2_hash, updated_at</code></td><td>Quantized HyperVec embeddings and structural hashes</td></tr><tr><td><code>v_opt_candidates</code></td><td><code>node_id, file, name, language, lines, cyclomatic, fan_in, fan_out, has_vector, tier2_hash, clone_cluster_size, opt_score</code></td><td>Ranked compiler and PRPL optimization candidates</td></tr><tr><td><code>v_c11_sinks</code></td><td><code>edge_id, file, sink, line</code></td><td>Indexed C11 memory and boundary sinks</td></tr><tr><td><code>v_ir_matches</code></td><td><code>edge_id, file, match_info, is_wildcard</code></td><td>Rust IR enum match exhaustiveness records</td></tr><tr><td><code>v_test_spawns</code></td><td><code>edge_id, file, spawn_info, is_guarded</code></td><td>Test subprocess spawn <code>ChildGuard</code> records</td></tr><tr><td><code>v_fn_allocs</code></td><td><code>edge_id, file, function_name, alloc_kind, line</code></td><td>Heap allocation sites inside PRPL functions</td></tr></tbody></table></div>
+<p>Planned views extend this schema to <code>v_hdl_sva</code>, <code>v_pkg_manifests</code>, and <code>v_taint_sinks</code>.</p>
 <p>---</p>
 <h2 id="5-generic-evaluators">5. Generic Evaluators</h2>
 <h3 id="5-1-evaluator-hql">5.1 <code>evaluator = &quot;hql&quot;</code></h3>
-<p>Runs any read-only <code>SELECT</code> or <code>WITH</code> query over <code>v_*</code> views or base tables.</p>
+<p>Runs one read-only <code>SELECT</code> or <code>WITH</code> query over <code>v_*</code> views or base tables.</p>
 <ul>
 <li><code>sql</code>: Required read-only SQL query string.</li>
 <li><code>expect</code>: <code>&quot;empty&quot;</code> (default) or <code>&quot;non_empty&quot;</code>.</li>
@@ -282,33 +283,24 @@ baseline_file = &quot;security/release_baseline.json&quot;</code></pre></div>
 <li><code>max_scan_steps</code>: Optional <code>SQLite</code> progress step budget.</li>
 <li><code>finding_template</code>: Optional format string using <code>{column}</code> placeholders.</li>
 </ul>
-<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[[policy]]
-id = &quot;MUT-001&quot;
-domain = &quot;mutation&quot;
-languages = [&quot;rust&quot;]
-evaluator = &quot;hql&quot;
-mode = &quot;enforce&quot;
-stoppable = true
-locked = true
-stage = &quot;release&quot;
-params = { sql = &quot;SELECT crate_name, kill_pct, is_fresh FROM v_mutants WHERE is_fresh = 0 OR kill_pct &lt; 80&quot;, expect = &quot;empty&quot;, finding_template = &quot;{crate_name}: kill_pct={kill_pct}% fresh={is_fresh}&quot; }</code></pre></div>
 <h3 id="5-2-evaluator-prpl">5.2 <code>evaluator = &quot;prpl&quot;</code></h3>
 <p>Runs a user-authored <code>.prpl</code> script inside the sandboxed PRPL VM (<code>sandbox_fs = true</code>).</p>
 <ul>
-<li><code>script</code>: Relative path to a <code>.prpl</code> script (resolved from the pack directory).</li>
+<li><code>script</code>: Relative path to a <code>.prpl</code> script inside the pack root.</li>
 <li><code>hql</code>: Optional read-only query passed as <code>{&quot;rows&quot;: [...]}</code> in <code>args[0]</code>.</li>
 <li><code>receipt_file</code>: Optional JSON file passed as <code>{&quot;receipt&quot;: ...}</code> in <code>args[0]</code>.</li>
 <li><code>max_steps</code>: Optional VM step cap.</li>
 </ul>
 <p>The script prints one JSON verdict object to stdout:</p>
 <div class="code-block"><div class="code-bar"><span>json</span></div><pre><code class="lang-json">{&quot;verdict&quot;:&quot;pass&quot;,&quot;summary&quot;:&quot;verified&quot;,&quot;findings&quot;:[]}</code></pre></div>
+<p>Symlink escapes outside the pack root fail closed with <code>verdict = &quot;error&quot;</code>.</p>
 <h3 id="5-3-evaluator-metric-ratchet">5.3 <code>evaluator = &quot;metric_ratchet&quot;</code></h3>
 <p>Compares a live integer metric against <code>security/release_baseline.json</code> using exact <code>u128</code> basis points.</p>
 <p>Missing live metrics always fail closed with <code>Error</code>.</p>
 <ul>
 <li><code>direction</code>: <code>&quot;higher_is_better&quot;</code> or <code>&quot;lower_is_better&quot;</code>.</li>
 <li><code>tolerance_bps</code>: Allowed drift in basis points (<code>0</code> under <code>--strict</code>).</li>
-<li>Live source: <code>receipt_file</code> + <code>json_pointer</code> (with optional <code>filter_field</code>, <code>filter_equals</code>, <code>value_pointer</code>, <code>aggregate</code>), or <code>hql</code>.</li>
+<li>Live source: <code>receipt_file</code> + <code>json_pointer</code> (with optional filter and aggregate), or <code>hql</code>.</li>
 </ul>
 <h3 id="5-4-evaluator-pattern">5.4 <code>evaluator = &quot;pattern&quot;</code></h3>
 <p>Scans workspace files with zero hardcoded Rust check names.</p>
@@ -324,35 +316,264 @@ params = { sql = &quot;SELECT crate_name, kill_pct, is_fresh FROM v_mutants WHER
 <h3 id="5-5-evaluator-external-plugin">5.5 <code>evaluator = &quot;external_plugin&quot;</code></h3>
 <p>External plugins stay disabled by default for untrusted policy packs.</p>
 <p>Pass <code>--allow-plugins</code> to opt in explicitly.</p>
-<p>The runner rejects shell interpreters (<code>sh</code>, <code>bash</code>, <code>cmd</code>, <code>powershell</code>), strips secret env vars, and enforces <code>timeout_ms</code>.</p>
+<p>The runner rejects shell interpreters (<code>sh</code>, <code>bash</code>, <code>cmd</code>, <code>powershell</code>), strips secrets, and enforces <code>timeout_ms</code>.</p>
 <p>---</p>
-<h2 id="6-testing-custom-policies-prpl-graph-policy-test">6. Testing Custom Policies (<code>prpl graph policy test</code>)</h2>
-<p>Add <code>[[test]]</code> blocks directly inside any <code>.toml</code> pack:</p>
-<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[[test]]
-name = &quot;flag_large_file&quot;
-policy_id = &quot;EXP-HQL-001&quot;
-fixture_sql = &quot;INSERT INTO nodes(id, key) VALUES(&#x27;n0&#x27;, X&#x27;6964783a66696c65&#x27;), (&#x27;n1&#x27;, CAST(&#x27;file:src/big.rs&#x27; AS BLOB)), (&#x27;n2&#x27;, CAST(&#x27;lang:rust&#x27; AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES(&#x27;e1&#x27;, 1500, 0); INSERT INTO incidence(edge_id, node_id, position) VALUES(&#x27;e1&#x27;,&#x27;n0&#x27;,0),(&#x27;e1&#x27;,&#x27;n1&#x27;,1),(&#x27;e1&#x27;,&#x27;n2&#x27;,2);&quot;
+<h2 id="6-authoring-recipes-across-all-four-domains">6. Authoring Recipes Across All Four Domains</h2>
+<p>Every recipe below is copy-pasteable and testable with <code>prpl graph policy test</code>.</p>
+<h3 id="6-1-memory-peak-rss-ratchet-and-prpl-allocation-script">6.1 Memory: Peak RSS Ratchet and PRPL Allocation Script</h3>
+<p>Combine a <code>metric_ratchet</code> RSS ceiling with a sandboxed PRPL script (<code>policies/rules/check_memory_budget.prpl</code>).</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcG9saWNpZXMvcnVsZXMvY2hlY2tfbWVtb3J5X2J1ZGdldC5wcnBsCnVzZSBgc3RkL2pzb25gCgpmbiBtYWluKGFyZ3M6IGxpc3QgPCB0ZXh0ID4pOiBpbnQgewogICAgaWYgYXJncy5sZW4gPT0gMCB7CiAgICAgICAgcHJpbnQoanNvbi5mb3JtYXQoeyB2ZXJkaWN0OiBgZXJyb3JgLCBzdW1tYXJ5OiBgbWlzc2luZyBKU09OIHBvbGljeSBpbnB1dGAsIGZpbmRpbmdzOiBbXSB9KSkKICAgICAgICByZXR1cm4gMAogICAgfQogICAgbGV0IHBheWxvYWQgPSBhcmdzWzBdCiAgICBpZiBwYXlsb2FkLmNvbnRhaW5zKGBVTkJPVU5ERURfQUxMT0NgKSB7CiAgICAgICAgcHJpbnQoanNvbi5mb3JtYXQoewogICAgICAgICAgICB2ZXJkaWN0OiBgZmFpbGAsCiAgICAgICAgICAgIHN1bW1hcnk6IGB1bmJvdW5kZWQgYWxsb2NhdGlvbiBvciBSU1MgY2VpbGluZyBicmVhY2ggZGV0ZWN0ZWRgLAogICAgICAgICAgICBmaW5kaW5nczogW2BVTkJPVU5ERURfQUxMT0NgXQogICAgICAgIH0pKQogICAgICAgIHJldHVybiAwCiAgICB9CiAgICBwcmludChqc29uLmZvcm1hdCh7IHZlcmRpY3Q6IGBwYXNzYCwgc3VtbWFyeTogYG1lbW9yeSBidWRnZXQgdmVyaWZpZWRgLCBmaW5kaW5nczogW10gfSkpCiAgICByZXR1cm4gMAp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// policies/rules/check_memory_budget.prpl</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/json`</span>
+
+<span class="tok-kw">fn</span> main(args: list <span class="tok-op">&lt;</span> <span class="tok-ty">text</span> <span class="tok-op">&gt;</span>): <span class="tok-ty">int</span> {
+    <span class="tok-kw">if</span> args.len <span class="tok-op">==</span> <span class="tok-num">0</span> {
+        <span class="tok-bi">print</span>(json.format({ verdict: <span class="tok-str">`error`</span>, summary: <span class="tok-str">`missing JSON policy input`</span>, findings: [] }))
+        <span class="tok-kw">return</span> <span class="tok-num">0</span>
+    }
+    <span class="tok-kw">let</span> payload <span class="tok-op">=</span> args[<span class="tok-num">0</span>]
+    <span class="tok-kw">if</span> payload.contains(<span class="tok-str">`UNBOUNDED_ALLOC`</span>) {
+        <span class="tok-bi">print</span>(json.format({
+            verdict: <span class="tok-str">`fail`</span>,
+            summary: <span class="tok-str">`unbounded allocation or RSS ceiling breach detected`</span>,
+            findings: [<span class="tok-str">`UNBOUNDED_ALLOC`</span>]
+        }))
+        <span class="tok-kw">return</span> <span class="tok-num">0</span>
+    }
+    <span class="tok-bi">print</span>(json.format({ verdict: <span class="tok-str">`pass`</span>, summary: <span class="tok-str">`memory budget verified`</span>, findings: [] }))
+    <span class="tok-kw">return</span> <span class="tok-num">0</span>
+}</code></pre></div>
+<p>Pair the script with an RSS ratchet and self-tests:</p>
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[[policy]]
+id = &quot;MEM-001&quot;
+domain = &quot;memory&quot;
+threat_ids = [&quot;D-01&quot;, &quot;D-06&quot;]
+languages = [&quot;*&quot;]
+evaluator = &quot;metric_ratchet&quot;
+mode = &quot;enforce&quot;
+stoppable = true
+locked = true
+stage = &quot;all&quot;
+baseline_ref = &quot;gateway_peak_rss_kib&quot;
+params = { direction = &quot;lower_is_better&quot;, tolerance_bps = 500, receipt_file = &quot;benchmarks/gateway/comparison.json&quot;, json_pointer = &quot;/runs&quot;, filter_field = &quot;engine&quot;, filter_equals = &quot;prpl&quot;, value_pointer = &quot;/peak_kib&quot;, aggregate = &quot;max&quot; }
+
+[[policy]]
+id = &quot;MEM-002&quot;
+domain = &quot;memory&quot;
+threat_ids = [&quot;D-06&quot;]
+languages = [&quot;prpl&quot;, &quot;rust&quot;]
+evaluator = &quot;prpl&quot;
+mode = &quot;enforce&quot;
+stoppable = true
+locked = true
+stage = &quot;all&quot;
+params = { script = &quot;rules/check_memory_budget.prpl&quot;, hql = &quot;SELECT path FROM v_files LIMIT 20&quot; }
+
+[[test]]
+name = &quot;mem001_halts_on_rss_regression&quot;
+policy_id = &quot;MEM-001&quot;
+fixture_files = { &quot;security/release_baseline.json&quot; = &quot;{\&quot;metrics\&quot;:{\&quot;gateway_peak_rss_kib\&quot;:1104.0}}&quot;, &quot;benchmarks/gateway/comparison.json&quot; = &quot;{\&quot;runs\&quot;:[{\&quot;engine\&quot;:\&quot;prpl\&quot;,\&quot;peak_kib\&quot;:3456.0}]}&quot; }
 expect_verdict = &quot;fail&quot;
-expect_decision = &quot;allow&quot;</code></pre></div>
-<p>Each test runs in an isolated in-memory hypergraph with all twelve <code>v_*</code> views initialized.</p>
-<p>Use <code>fixture_files</code> for <code>pattern</code>, <code>metric_ratchet</code>, and <code>prpl</code> workspace fixtures.</p>
-<p>Use <code>fixture_metrics</code> for mock live metrics.</p>
-<p>Run <code>prpl graph policy test &lt;path&gt;</code> to verify every rule before rollout.</p>
+expect_decision = &quot;halt&quot;</code></pre></div>
+<h3 id="6-2-performance-throughput-and-cold-compile-ratchets">6.2 Performance: Throughput and Cold Compile Ratchets</h3>
+<p>Guard throughput (<code>higher_is_better</code>) and compile latency (<code>lower_is_better</code>) against regressions:</p>
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[[policy]]
+id = &quot;PERF-001&quot;
+domain = &quot;performance&quot;
+threat_ids = []
+languages = [&quot;*&quot;]
+evaluator = &quot;metric_ratchet&quot;
+mode = &quot;enforce&quot;
+stoppable = true
+locked = true
+stage = &quot;all&quot;
+baseline_ref = &quot;gateway_8kib_rps&quot;
+params = { direction = &quot;higher_is_better&quot;, tolerance_bps = 500, receipt_file = &quot;benchmarks/gateway/comparison.json&quot;, json_pointer = &quot;/runs&quot;, filter_field = &quot;engine&quot;, filter_equals = &quot;prpl&quot;, value_pointer = &quot;/summary/rate&quot;, aggregate = &quot;median&quot; }
+
+[[policy]]
+id = &quot;PERF-003&quot;
+domain = &quot;performance&quot;
+threat_ids = []
+languages = [&quot;*&quot;]
+evaluator = &quot;metric_ratchet&quot;
+mode = &quot;enforce&quot;
+stoppable = true
+locked = true
+stage = &quot;all&quot;
+baseline_ref = &quot;w1_cold_compile_ms&quot;
+params = { direction = &quot;lower_is_better&quot;, tolerance_bps = 0, receipt_file = &quot;benchmarks/lang_bench_360/perf_receipt.json&quot;, json_pointer = &quot;/perf_2/w1_cold_compile_ms&quot; }
+
+[[test]]
+name = &quot;perf001_halts_on_rps_drop&quot;
+policy_id = &quot;PERF-001&quot;
+fixture_files = { &quot;security/release_baseline.json&quot; = &quot;{\&quot;metrics\&quot;:{\&quot;gateway_8kib_rps\&quot;:6386.0}}&quot;, &quot;benchmarks/gateway/comparison.json&quot; = &quot;{\&quot;runs\&quot;:[{\&quot;engine\&quot;:\&quot;prpl\&quot;,\&quot;summary\&quot;:{\&quot;rate\&quot;:5119.0}}]}&quot; }
+expect_verdict = &quot;fail&quot;
+expect_decision = &quot;halt&quot;</code></pre></div>
+<h3 id="6-3-security-unsafe-c11-ban-and-secret-zeroization-script">6.3 Security: Unsafe C11 Ban and Secret Zeroization Script</h3>
+<p>Combine static <code>pattern</code> rules with a PRPL script (<code>policies/rules/check_crypto_zeroize.prpl</code>) over <code>v_stride</code>:</p>
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[[policy]]
+id = &quot;SEC-002&quot;
+domain = &quot;security&quot;
+threat_ids = [&quot;T-01&quot;, &quot;T-02&quot;, &quot;T-03&quot;, &quot;E-02&quot;]
+languages = [&quot;c11&quot;]
+evaluator = &quot;pattern&quot;
+mode = &quot;enforce&quot;
+stoppable = true
+locked = true
+stage = &quot;all&quot;
+params = { paths = [&quot;crates/prpl-backend-c11/c_src&quot;], extensions = [&quot;c&quot;, &quot;h&quot;], ignore_comments = true, word_boundary = true, forbid_any = [&quot;strcpy(&quot;, &quot;sprintf(&quot;, &quot;strcat(&quot;, &quot;gets(&quot;, &quot;system(&quot;, &quot;popen(&quot;] }
+
+[[policy]]
+id = &quot;SEC-007&quot;
+domain = &quot;security&quot;
+threat_ids = [&quot;I-02&quot;, &quot;I-04&quot;]
+languages = [&quot;prpl&quot;, &quot;rust&quot;, &quot;c11&quot;]
+evaluator = &quot;prpl&quot;
+mode = &quot;enforce&quot;
+stoppable = true
+locked = true
+stage = &quot;all&quot;
+params = { script = &quot;rules/check_crypto_zeroize.prpl&quot;, hql = &quot;SELECT control_id, file FROM v_stride LIMIT 20&quot; }
+
+[[test]]
+name = &quot;sec002_blocks_strcpy&quot;
+policy_id = &quot;SEC-002&quot;
+fixture_files = { &quot;crates/prpl-backend-c11/c_src/bad.c&quot; = &quot;void f(char *a, char *b) { strcpy(a, b); }\n&quot; }
+expect_verdict = &quot;fail&quot;
+expect_decision = &quot;halt&quot;</code></pre></div>
+<h3 id="6-4-compliance-zero-copyleft-mutation-freshness-and-formal-proofs">6.4 Compliance: Zero Copyleft, Mutation Freshness, and Formal Proofs</h3>
+<p>Enforce licensing, mutation kill scores, and formal proof coverage with <code>pattern</code> and <code>hql</code>:</p>
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[[policy]]
+id = &quot;COMP-001&quot;
+domain = &quot;compliance&quot;
+threat_ids = [&quot;T-03&quot;, &quot;E-03&quot;]
+languages = [&quot;rust&quot;]
+evaluator = &quot;pattern&quot;
+mode = &quot;enforce&quot;
+stoppable = true
+locked = true
+stage = &quot;all&quot;
+params = { paths = [&quot;deny.toml&quot;], require_exists = true, ignore_comments = true, require_all = [&quot;wildcards = \&quot;deny\&quot;&quot;, &quot;\&quot;MIT\&quot;&quot;, &quot;\&quot;Apache-2.0\&quot;&quot;], forbid_any = [&quot;GPL-&quot;, &quot;AGPL-&quot;, &quot;LGPL-&quot;] }
+
+[[policy]]
+id = &quot;MUT-001&quot;
+domain = &quot;mutation&quot;
+threat_ids = [&quot;R-02&quot;, &quot;T-03&quot;]
+languages = [&quot;rust&quot;]
+evaluator = &quot;hql&quot;
+mode = &quot;enforce&quot;
+stoppable = true
+locked = true
+stage = &quot;release&quot;
+params = { sql = &quot;SELECT crate_name, status, kill_pct, is_fresh FROM v_mutants WHERE is_fresh = 0 OR kill_pct &lt; 80 ORDER BY crate_name&quot;, expect = &quot;empty&quot;, finding_template = &quot;{crate_name}: status={status} kill_pct={kill_pct}% fresh={is_fresh}&quot; }
+
+[[policy]]
+id = &quot;COMP-004&quot;
+domain = &quot;compliance&quot;
+threat_ids = [&quot;R-01&quot;, &quot;R-04&quot;]
+languages = [&quot;*&quot;]
+evaluator = &quot;hql&quot;
+mode = &quot;enforce&quot;
+stoppable = true
+locked = true
+stage = &quot;all&quot;
+params = { sql = &quot;SELECT artifact_id, path, kind FROM v_formal&quot;, min_rows = 20, finding_template = &quot;formal artifact {path} ({kind})&quot; }</code></pre></div>
+<h3 id="6-5-recursive-call-chain-tracing-with-recursive">6.5 Recursive Call-Chain Tracing (<code>WITH RECURSIVE</code>)</h3>
+<p>Use <code>WITH RECURSIVE ... AS MATERIALIZED</code> over <code>v_calls</code> to trace full callstacks.</p>
+<p>Always cap recursion depth and guard cycles with <code>instr(call_path, &#x27;|&#x27; || callee || &#x27;|&#x27;) = 0</code>.</p>
+<p><code>SEC-CHAIN-001</code> catches multi-hop handler chains reaching <code>os.run</code> or <code>fs.read</code> without <code>fs.safe_path</code>:</p>
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[[policy]]
+id = &quot;SEC-CHAIN-001&quot;
+domain = &quot;security&quot;
+threat_ids = [&quot;T-01&quot;, &quot;E-01&quot;, &quot;E-02&quot;]
+languages = [&quot;prpl&quot;, &quot;rust&quot;, &quot;c11&quot;, &quot;*&quot;]
+evaluator = &quot;hql&quot;
+mode = &quot;enforce&quot;
+stoppable = true
+locked = true
+stage = &quot;all&quot;
+params = { sql = &quot;WITH RECURSIVE chain(entry_fn, curr_fn, file, depth, sanitized, call_path) AS MATERIALIZED (SELECT caller_name, callee_name, file, 1, CASE WHEN callee_name IN (&#x27;fs.safe_path&#x27;, &#x27;dispatch_allowed_cmd&#x27;) THEN 1 ELSE 0 END, &#x27;|&#x27; || caller_name || &#x27;|&#x27; || callee_name || &#x27;|&#x27; FROM v_calls WHERE caller_name LIKE &#x27;%handler%&#x27; UNION ALL SELECT ch.entry_fn, c.callee_name, c.file, ch.depth + 1, CASE WHEN ch.sanitized = 1 OR c.callee_name IN (&#x27;fs.safe_path&#x27;, &#x27;dispatch_allowed_cmd&#x27;) THEN 1 ELSE 0 END, ch.call_path || c.callee_name || &#x27;|&#x27; FROM chain ch JOIN v_calls c ON c.caller_name = ch.curr_fn WHERE ch.depth &lt; 12 AND instr(ch.call_path, &#x27;|&#x27; || c.callee_name || &#x27;|&#x27;) = 0) SELECT entry_fn, curr_fn AS sink_fn, file, depth, call_path FROM chain WHERE curr_fn IN (&#x27;os.run&#x27;, &#x27;os.run_opts&#x27;, &#x27;fs.read&#x27;, &#x27;read&#x27;) AND sanitized = 0 LIMIT 50&quot;, expect = &quot;empty&quot;, finding_template = &quot;unsanitized taint chain {entry_fn} -&gt; {sink_fn} (depth={depth}, path={call_path})&quot; }</code></pre></div>
+<h3 id="6-6-optimization-point-enumeration-v-opt-candidates-and-v-vectors">6.6 Optimization-Point Enumeration (<code>v_opt_candidates</code> and <code>v_vectors</code>)</h3>
+<p>Query <code>v_opt_candidates</code> and <code>v_vectors</code> to rank compiler and PRPL optimization points.</p>
+<p><code>OPT-CHAIN-001</code> flags deep call chains (<code>depth &gt;= 6</code>) and high fan-in hot paths.</p>
+<p><code>OPT-VEC-001</code> joins <code>v_opt_candidates</code> with <code>v_vectors</code> to surface clone and fusion clusters:</p>
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[[policy]]
+id = &quot;OPT-VEC-001&quot;
+domain = &quot;optimization&quot;
+threat_ids = []
+languages = [&quot;prpl&quot;, &quot;rust&quot;, &quot;c11&quot;, &quot;*&quot;]
+evaluator = &quot;hql&quot;
+mode = &quot;warn&quot;
+stoppable = false
+locked = false
+stage = &quot;all&quot;
+params = { sql = &quot;SELECT o.file AS file, o.name AS name, v.kind AS kind, v.dim AS dim, v.tier2_hash AS tier2_hash, o.clone_cluster_size AS cluster_size, o.opt_score AS opt_score FROM v_opt_candidates o JOIN v_vectors v ON v.node_id = o.node_id WHERE o.clone_cluster_size &gt;= 2 OR o.opt_score &gt;= 150 ORDER BY o.clone_cluster_size DESC, o.opt_score DESC LIMIT 50&quot;, expect = &quot;empty&quot;, finding_template = &quot;hypervec opt/clone candidate {file}::{name} (kind={kind}, dim={dim}, cluster={cluster_size}, score={opt_score})&quot; }</code></pre></div>
+<h3 id="6-7-real-world-regression-case-studies-caught-permanently">6.7 Real-World Regression Case Studies Caught Permanently</h3>
+<p>Every built-in pack encodes concrete defects discovered and fixed during PRPL <code>v1.0.0-alpha.8.8</code> to <code>8.9</code>:</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Concrete Defect Fixed in PRPL</th><th>Root Cause</th><th>Permanent Policy Guard</th></tr></thead><tbody><tr><td>Native loop wrong output (<code>collect_mutated_vars</code>)</td><td>Wildcard <code>_ =&gt; {}</code> skipped <code>While</code> and <code>Forever</code> IR nodes</td><td><code>OPT-IR-001</code> (<code>v_ir_matches</code> wildcard check)</td></tr><tr><td>Gateway RSS bloat (<code>1,104 -&gt; 3,456 KiB</code>, <code>3.13x</code>)</td><td>Conditional <code>http.serve_tls</code> forced dynamic glibc linking</td><td><code>MEM-001</code> + <code>MEM-OPT-001</code> (<code>module_requires_tls_unconditionally</code>)</td></tr><tr><td>IEEE-754 subnormal <code>math.log(5e-324)</code> failure</td><td>Single-TU LLVM <code>-flto</code> flag dropped from codegen</td><td><code>OPT-LTO-001</code> (<code>-flto</code> / <code>-flto=thin</code> guard)</td></tr><tr><td><code>prpl-task</code> 385 helper-process regression</td><td>Unbounded helper spawns and unguarded child handles</td><td><code>QUAL-SPAWN-001</code> (<code>v_test_spawns</code>) + <code>O1-001</code></td></tr><tr><td><code>examples/titan_cli</code> &amp; <code>opencode_server</code> taint</td><td>Multi-hop <code>handler -&gt; helper -&gt; os.run</code> bypassed <code>fs.safe_path</code></td><td><code>SEC-CHAIN-001</code> (<code>WITH RECURSIVE</code> over <code>v_calls</code>)</td></tr><tr><td>Hybrid <code>ed25519+mldsa87</code> unpinned PQC key</td><td><code>verify_mldsa87_fields</code> accepted unpinned trust roots</td><td><code>SEC-PQC-PIN-001</code> (<code>has_pqc_trusted_keys</code>, <code>enforce_pinned_pubkey</code>)</td></tr><tr><td><code>prpl-backend-hdl</code> vacuous SVA proofs</td><td>Error path fell back to constant <code>1&#x27;b1</code> assertion</td><td><code>OPT-003</code> (forbids <code>unwrap_or(&quot;1&#x27;b1&quot;)</code>)</td></tr><tr><td>Fail-open <code>prpl update</code> &amp; <code>build_pages.py</code></td><td>Swallowed hypergraph errors and silent <code>except ValueError:</code></td><td><code>SEC-OTA-FAILCLOSED-001</code> + <code>QUAL-001</code></td></tr></tbody></table></div>
+<h3 id="6-8-regression-prevention-o-1-bounds-and-meta-policy-guards">6.8 Regression Prevention, <code>O(1)</code> Bounds, and Meta-Policy Guards</h3>
+<p>Built-in packs map five engineering regression classes to deterministic off-codebase rules:</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Category</th><th>Policy IDs</th><th>Covered Invariants</th></tr></thead><tbody><tr><td>Optimizer and IR</td><td><code>OPT-IR-001</code>, <code>OPT-LTO-001</code>, <code>OPT-CHAIN-001</code>, <code>OPT-VEC-001</code>, <code>O1-001</code></td><td>IR wildcards, LTO subnormals, deep chains, vector clusters, <code>query_plan_guard</code></td></tr><tr><td>Runtime and Memory</td><td><code>MEM-001</code>, <code>MEM-OPT-001</code>, <code>OPT-ALLOC-001</code>, <code>OPT-001</code>, <code>QUAL-SPAWN-001</code></td><td>Gateway RSS, conditional TLS, framing caps, allocations, <code>ChildGuard</code> spawns</td></tr><tr><td>Security and Sandbox</td><td><code>SEC-CHAIN-001</code>, <code>SEC-C11-SINK-001</code>, <code>SEC-PQC-PIN-001</code>, <code>SEC-OTA-FAILCLOSED-001</code>, <code>SEC-SANDBOX-001</code></td><td>Taint chains, C11 sinks, PQC pinning, OTA fail-closed, VM <code>sandbox_fs</code></td></tr><tr><td>Hardware (HDL/FPGA)</td><td><code>OPT-003</code>, <code>OPT-004</code>, <code>OPT-005</code></td><td>Non-vacuous <code>1&#x27;b1</code> SVA, SMT2 proofs, Quint state invariants</td></tr><tr><td>Release and Compliance</td><td><code>COMP-LANG-001</code>, <code>COMP-META-001</code>, <code>COMP-VER-001</code>, <code>QUAL-001</code>, <code>QUAL-SQL-001</code></td><td>Language matrix, <code>taint = &quot;off&quot;</code> ban, manifest drift, <code>QueryFactory</code> hygiene</td></tr></tbody></table></div>
+<h3 id="6-9-related-research-and-industry-standards">6.9 Related Research and Industry Standards</h3>
+<p>PRPL&#x27;s policy engine builds on proven academic and industry designs:</p>
+<ul>
+<li><strong>Google Tricorder</strong> (Sadowski et al., ICSE 2015, DOI <code>10.1109/ICSE.2015.76</code>): Actionable, low-noise analyzer ecosystems embedded in developer workflows.</li>
+<li><strong>GitHub CodeQL and Meta Pysa</strong>: Declarative Datalog code-as-data queries and interprocedural taint call-chain tracking.</li>
+<li><strong>LLVM Optimization Remarks and Alive2</strong> (Lopes et al., PLDI 2021): Bounded SMT translation validation and compiler optimization diagnostics.</li>
+<li><strong>AWS Cedar and OPA/Rego</strong> (Cutler et al., OOPSLA 2024, <code>arXiv:2403.04651</code>): Formally analyzable, fail-closed policy languages decoupled from host code.</li>
+<li><strong>NIST SP 800-218 (SSDF v1.1) and OpenSSF SLSA v1.0</strong>: Verifiable software supply-chain provenance and deterministic release gates.</li>
+</ul>
+<h3 id="6-10-custom-user-policy-authoring">6.10 Custom User Policy Authoring</h3>
+<p>Place custom packs in your repository <code>policies/</code> folder or pass <code>--overlay &lt;file.toml&gt;</code>.</p>
+<p>Follow four steps for every new rule:</p>
+<ol>
+<li>Pick an evaluator (<code>hql</code>, <code>prpl</code>, <code>metric_ratchet</code>, <code>pattern</code>, or <code>external_plugin</code>).</li>
+<li>Scope <code>languages</code> and <code>stage</code> (<code>all</code>, <code>commit</code>, <code>release</code>).</li>
+<li>Set <code>mode = &quot;enforce&quot;</code>, <code>stoppable = true</code>, and <code>locked = true</code> for security controls.</li>
+<li>Add positive and negative <code>[[test]]</code> blocks, then run <code>prpl graph policy test policies/</code>.</li>
+</ol>
 <p>---</p>
-<h2 id="7-overriding-built-in-packs">7. Overriding Built-In Packs</h2>
-<p>Pass an experiment overlay via <code>--overlay</code>:</p>
+<h2 id="7-testing-custom-policies-prpl-graph-policy-test">7. Testing Custom Policies (<code>prpl graph policy test</code>)</h2>
+<p>Add <code>[[test]]</code> blocks inside any <code>.toml</code> policy pack.</p>
+<p>Each test runs in an isolated in-memory hypergraph with all eighteen <code>v_*</code> views initialized.</p>
+<ul>
+<li>Use <code>fixture_sql</code> for <code>hql</code> and <code>prpl</code> hypergraph rows.</li>
+<li>Use <code>fixture_files</code> for <code>pattern</code>, <code>metric_ratchet</code>, and <code>prpl</code> workspace fixtures.</li>
+<li>Use <code>fixture_metrics</code> for mock live metrics.</li>
+</ul>
+<p>Run every self-test before rollout:</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> graph policy test policies/ <span class="tok-op">--json</span>
+<span class="tok-kw">prpl</span> graph policy test policies/example-experiment-overlay.toml <span class="tok-op">--json</span></code></pre></div>
+<p>---</p>
+<h2 id="8-overriding-built-in-packs-safely">8. Overriding Built-In Packs Safely</h2>
+<p>Pass an experiment overlay via <code>--overlay</code> or <code>PRPL_POLICY_OVERLAY</code>:</p>
 <div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> graph policy check <span class="tok-op">--overlay</span> policies/example-experiment-overlay.toml</code></pre></div>
-<p>Toggle an unlocked rule inside an overlay file:</p>
+<p>Toggle an unlocked rule inside a local overlay file:</p>
 <div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> graph policy disable QUAL-003 <span class="tok-op">--overlay</span> policies/local-overlay.toml
 <span class="tok-kw">prpl</span> graph policy enable QUAL-003 <span class="tok-op">--overlay</span> policies/local-overlay.toml</code></pre></div>
-<p>Attempting to disable or remove a locked rule fails closed.</p>
+<p>Inspect the effective mode and overlay chain for any rule:</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> graph policy explain SEC-001 <span class="tok-op">--overlay</span> policies/local-overlay.toml</code></pre></div>
+<p>Attempting to weaken, disable, or remove a locked rule fails closed.</p>
+<p>The engine keeps <code>mode = &quot;enforce&quot;</code>, <code>stoppable = true</code>, and <code>locked = true</code>.</p>
+<p>---</p>
+<h2 id="9-responding-to-a-new-cve-or-new-problem-tier-5-step-playbook">9. Responding to a New CVE or New Problem Tier (5-Step Playbook)</h2>
+<p>Maintainers and PRPL users can block a new CVE without waiting for a compiler release.</p>
+<ol>
+<li><strong>Author an off-codebase advisory pack:</strong> Create <code>advisories/CVE-YYYY-NNNN.toml</code> with <code>hql</code> (<code>WITH RECURSIVE</code> over <code>v_calls</code>, <code>v_imports</code>, and <code>v_vectors</code>) or a sandboxed <code>.prpl</code> script.</li>
+<li><strong>Prove detection with embedded tests:</strong> Add positive and negative <code>[[test]]</code> cases for vulnerable and patched call chains, then run <code>prpl graph policy test advisories/CVE-YYYY-NNNN.toml</code>.</li>
+<li><strong>Enumerate blast radius first:</strong> Deploy the pack in <code>mode = &quot;audit&quot;</code> or <code>&quot;warn&quot;</code> to list every affected call chain across repositories.</li>
+<li><strong>Lock enforcement in the Root Pack:</strong> Promote the rule to <code>mode = &quot;enforce&quot;</code>, <code>stoppable = true</code>, and <code>locked = true</code> under <code>PRPL_ROOT_POLICY_DIR</code> or <code>--root-policy-dir</code>. No project overlay can disable or weaken a locked root rule.</li>
+<li><strong>Pin deterministically in CI:</strong> Record the pack SHA-256 alongside <code>prpl audit --cbom</code> and <code>prpl lock --check</code> so every downstream pipeline enforces it forever.</li>
+</ol>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> graph policy test advisories/CVE-YYYY-NNNN.toml <span class="tok-op">--json</span>
+<span class="tok-kw">prpl</span> graph policy check <span class="tok-op">--root-policy-dir</span> advisories/ <span class="tok-op">--strict</span>
+<span class="tok-kw">prpl</span> audit <span class="tok-op">--cbom</span> &amp;&amp; prpl lock <span class="tok-op">--check</span></code></pre></div>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/packaging-install.html"><span class="dir">← Previous</span><span class="title">Packaging and Clean-Host Install Guide</span></a><a class="next" href="../guides/pqc-and-cnsa2.html"><span class="dir">Next →</span><span class="title">Post-Quantum Cryptography and CNSA 2.0 Guide</span></a></nav>
       <footer class="site-footer">
-        <div>PRPL v1.0.0-alpha.8.8 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.8" target="_blank" rel="noopener">Releases</a> · MIT License</div>
+        <div>PRPL v1.0.0-alpha.8.9 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.9" target="_blank" rel="noopener">Releases</a> · MIT License</div>
         <p class="site-disclaimer"><strong>Alpha Software Notice:</strong> PRPL is active alpha software under development; syntax, APIs, and binary formats may evolve before v1.0.0. Provided &ldquo;as is&rdquo; under the MIT License without warranty. <strong>Independent Project &amp; Trademark Disclaimer:</strong> PRPL is an independent open-source programming language by Radoslav Sandov and is not affiliated with, endorsed by, or sponsored by the prpl Foundation, Purple Innovation, or any other third-party organization, product, or brand using &ldquo;PRPL&rdquo; or &ldquo;prpl&rdquo;. All third-party trademarks belong to their respective owners.</p>
       </footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-quick-start">1. Quick Start</a></li><li class="lvl2"><a href="#2-four-tier-off-codebase-discovery">2. Four-Tier Off-Codebase Discovery</a></li><li class="lvl2"><a href="#3-built-in-off-codebase-policy-packs">3. Built-In Off-Codebase Policy Packs</a></li><li class="lvl2"><a href="#4-read-only-hypergraph-sql-views">4. Read-Only Hypergraph SQL Views</a></li><li class="lvl2"><a href="#5-generic-evaluators">5. Generic Evaluators</a></li><li class="lvl3"><a href="#5-1-evaluator-hql">5.1 evaluator = &quot;hql&quot;</a></li><li class="lvl3"><a href="#5-2-evaluator-prpl">5.2 evaluator = &quot;prpl&quot;</a></li><li class="lvl3"><a href="#5-3-evaluator-metric-ratchet">5.3 evaluator = &quot;metric_ratchet&quot;</a></li><li class="lvl3"><a href="#5-4-evaluator-pattern">5.4 evaluator = &quot;pattern&quot;</a></li><li class="lvl3"><a href="#5-5-evaluator-external-plugin">5.5 evaluator = &quot;external_plugin&quot;</a></li><li class="lvl2"><a href="#6-testing-custom-policies-prpl-graph-policy-test">6. Testing Custom Policies (prpl graph policy test)</a></li><li class="lvl2"><a href="#7-overriding-built-in-packs">7. Overriding Built-In Packs</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-quick-start">1. Quick Start</a></li><li class="lvl2"><a href="#2-four-tier-off-codebase-discovery">2. Four-Tier Off-Codebase Discovery</a></li><li class="lvl2"><a href="#3-built-in-off-codebase-policy-packs">3. Built-In Off-Codebase Policy Packs</a></li><li class="lvl2"><a href="#4-read-only-hypergraph-sql-views">4. Read-Only Hypergraph SQL Views</a></li><li class="lvl2"><a href="#5-generic-evaluators">5. Generic Evaluators</a></li><li class="lvl3"><a href="#5-1-evaluator-hql">5.1 evaluator = &quot;hql&quot;</a></li><li class="lvl3"><a href="#5-2-evaluator-prpl">5.2 evaluator = &quot;prpl&quot;</a></li><li class="lvl3"><a href="#5-3-evaluator-metric-ratchet">5.3 evaluator = &quot;metric_ratchet&quot;</a></li><li class="lvl3"><a href="#5-4-evaluator-pattern">5.4 evaluator = &quot;pattern&quot;</a></li><li class="lvl3"><a href="#5-5-evaluator-external-plugin">5.5 evaluator = &quot;external_plugin&quot;</a></li><li class="lvl2"><a href="#6-authoring-recipes-across-all-four-domains">6. Authoring Recipes Across All Four Domains</a></li><li class="lvl3"><a href="#6-1-memory-peak-rss-ratchet-and-prpl-allocation-script">6.1 Memory: Peak RSS Ratchet and PRPL Allocation Script</a></li><li class="lvl3"><a href="#6-2-performance-throughput-and-cold-compile-ratchets">6.2 Performance: Throughput and Cold Compile Ratchets</a></li><li class="lvl3"><a href="#6-3-security-unsafe-c11-ban-and-secret-zeroization-script">6.3 Security: Unsafe C11 Ban and Secret Zeroization Script</a></li><li class="lvl3"><a href="#6-4-compliance-zero-copyleft-mutation-freshness-and-formal-proofs">6.4 Compliance: Zero Copyleft, Mutation Freshness, and Formal Proofs</a></li><li class="lvl3"><a href="#6-5-recursive-call-chain-tracing-with-recursive">6.5 Recursive Call-Chain Tracing (WITH RECURSIVE)</a></li><li class="lvl3"><a href="#6-6-optimization-point-enumeration-v-opt-candidates-and-v-vectors">6.6 Optimization-Point Enumeration (v_opt_candidates and v_vectors)</a></li><li class="lvl3"><a href="#6-7-real-world-regression-case-studies-caught-permanently">6.7 Real-World Regression Case Studies Caught Permanently</a></li><li class="lvl3"><a href="#6-8-regression-prevention-o-1-bounds-and-meta-policy-guards">6.8 Regression Prevention, O(1) Bounds, and Meta-Policy Guards</a></li><li class="lvl3"><a href="#6-9-related-research-and-industry-standards">6.9 Related Research and Industry Standards</a></li><li class="lvl3"><a href="#6-10-custom-user-policy-authoring">6.10 Custom User Policy Authoring</a></li><li class="lvl2"><a href="#7-testing-custom-policies-prpl-graph-policy-test">7. Testing Custom Policies (prpl graph policy test)</a></li><li class="lvl2"><a href="#8-overriding-built-in-packs-safely">8. Overriding Built-In Packs Safely</a></li><li class="lvl2"><a href="#9-responding-to-a-new-cve-or-new-problem-tier-5-step-playbook">9. Responding to a New CVE or New Problem Tier (5-Step Playbook)</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
   <script src="../assets/explore.js" defer></script>

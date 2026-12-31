@@ -555,8 +555,9 @@ fn repo_7_packs_discover_and_pass_self_tests() {
         overlays: vec![repo_root.join("policies/example-experiment-overlay.toml")],
     };
     let engine = PolicyEngine::load_from_discovery(&cfg).unwrap();
-    // 7 base packs + 1 overlay pack = 8 packs loaded.
-    assert_eq!(engine.packs().len(), 8);
+    // 8 base packs + 1 overlay pack = 9 packs loaded.
+    assert_eq!(engine.packs().len(), 9);
+    assert!(engine.explain("COMP-001").unwrap().rule.locked);
     assert!(engine.explain("SEC-001").unwrap().rule.locked);
     assert!(engine.explain("PERF-001").unwrap().rule.locked);
     assert!(engine.explain("FUZZ-001").unwrap().rule.locked);

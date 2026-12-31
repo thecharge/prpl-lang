@@ -254,13 +254,18 @@ fn verify_algorithm(
                 ));
             }
             verify_ed25519_doc(doc, name, ver, payload, trusted_pubkeys)?;
+            // Pin ML-DSA-87 whenever any PQC (non-32-byte-Ed25519) key is configured in
+            // `trusted_pubkeys`, preventing substitution of an unpinned ML-DSA-87 keypair.
+            let pqc_trusted = has_pqc_trusted_keys(trusted_pubkeys)
+                .then_some(trusted_pubkeys)
+                .flatten();
             verify_mldsa87_fields(
                 doc.pqc_public_key.as_deref(),
                 doc.pqc_signature.as_deref(),
                 name,
                 ver,
                 payload,
-                None,
+                pqc_trusted,
             )
         }
         "mldsa87" => {
@@ -376,6 +381,13 @@ fn verify_hmac_sha256_doc(
         ));
     }
     Ok(())
+}
+
+fn has_pqc_trusted_keys(trusted_pubkeys: Option<&[String]>) -> bool {
+    trusted_pubkeys.is_some_and(|keys| {
+        keys.iter()
+            .any(|k| decode_hex_fixed::<32>(k.trim()).is_none())
+    })
 }
 
 fn enforce_pinned_pubkey(

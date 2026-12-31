@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "release": "v1.0.0-alpha.8.8",
+  "release": "v1.0.0-alpha.8.9",
   "pillars": {
     "memory": {
       "default_complexity": "O(1)",

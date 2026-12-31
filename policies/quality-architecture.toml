@@ -56,6 +56,30 @@ locked = false
 stage = "all"
 params = { sql = "SELECT signature, member_count FROM v_clones WHERE member_count > 4 ORDER BY member_count DESC LIMIT 25", expect = "empty", finding_template = "clone cluster {signature} ({member_count} members)" }
 
+[[policy]]
+id = "QUAL-SQL-001"
+domain = "quality"
+threat_ids = ["T-01"]
+languages = ["rust"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates/prpl-query/src/sqlite_store/views.rs"], require_exists = true, ignore_comments = true, require_all = ["PRAGMA query_only = ON;", "stmt.readonly()"] }
+
+[[policy]]
+id = "QUAL-SPAWN-001"
+domain = "quality"
+threat_ids = ["D-01"]
+languages = ["rust"]
+evaluator = "hql"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { sql = "SELECT file, spawn_info FROM v_test_spawns WHERE is_guarded = 0 LIMIT 50", expect = "empty", finding_template = "unguarded test spawn in {file}: {spawn_info}" }
+
 [[test]]
 name = "qual001_blocks_silent_value_error"
 policy_id = "QUAL-001"
@@ -76,3 +100,31 @@ policy_id = "QUAL-003"
 fixture_sql = "INSERT INTO nodes(id, key) VALUES('n0', X'6964783a666e'), ('n1', CAST('file:crates/demo/src/lib.rs' AS BLOB)), ('n2', CAST('fn:crates/demo/src/lib.rs::huge' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 22, 120); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','n0',0),('e1','n1',1),('e1','n2',2);"
 expect_verdict = "fail"
 expect_decision = "warn"
+
+[[test]]
+name = "qual_sql001_halts_when_readonly_guards_removed"
+policy_id = "QUAL-SQL-001"
+fixture_files = { "crates/prpl-query/src/sqlite_store/views.rs" = "fn run() {}\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "qual_sql001_passes_when_readonly_guards_present"
+policy_id = "QUAL-SQL-001"
+fixture_files = { "crates/prpl-query/src/sqlite_store/views.rs" = "const P: &str = \"PRAGMA query_only = ON;\"; fn ok(stmt: S) -> bool { stmt.readonly() }\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "qual_spawn001_halts_on_unguarded_test_spawn"
+policy_id = "QUAL-SPAWN-001"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('k', X'6964783a746573745f737061776e'), ('f', CAST('file:tests/server.rs' AS BLOB)), ('s', CAST('test_spawn:line:88:unguarded' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1',1,0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','k',0),('e1','f',1),('e1','s',2);"
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "qual_spawn001_allows_guarded_test_spawn"
+policy_id = "QUAL-SPAWN-001"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('k', X'6964783a746573745f737061776e'), ('f', CAST('file:tests/server.rs' AS BLOB)), ('s', CAST('test_spawn:line:88:guarded' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1',1,0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','k',0),('e1','f',1),('e1','s',2);"
+expect_verdict = "pass"
+expect_decision = "allow"

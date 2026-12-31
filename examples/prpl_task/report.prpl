@@ -51,7 +51,8 @@ fn start_report(path: text, args: text[]): record {
     let id = text.slice(crypto.sha256(`{folder}:{time.utc_now_ns()}`), 0, 32)
     let out_dir = path_dirname(path)
     if out_dir.len > 0 {
-        let _ = fs.mkdir_all(out_dir)
+        let safe_dir = fs.safe_path(out_dir, `.`) or exit msg_open_report_failed()
+        let _ = fs.mkdir_all(safe_dir)
     }
     let pending = { status: `OPEN`, trace_id: id, directory: folder }
     let safe_path = safe_output_path(path) or exit msg_open_report_failed()
@@ -142,24 +143,35 @@ fn end_task_step(step: record, outcome: text, code: int, meta: TaskMeta) {
     write(target, json.format(row), `atomic`) or exit msg_write_span_failed()
 }
 
+fn read_span_row(f: text, root_id: text, code: int): text {
+    let safe_f = safe_output_path(f) or exit msg_read_span_failed()
+    let body = read(safe_f) as text or exit msg_read_span_failed()
+    let span = json.decode(body) or exit msg_invalid_span()
+    assert(span.trace_id == root_id, `incomplete task trace`)
+    if span.status == `OPEN` {
+        assert(code != 0, `incomplete task trace`)
+        let closed = { ...span, status: `ERROR`, attributes: { outcome: `CANCELLED`, exit_code: code, task_status: `cancelled` } }
+        return json.format(closed)
+    }
+    return body
+}
+
+fn cleanup_span_dir(folder: text) {
+    let safe_folder = fs.safe_path(folder, `.`) or ``
+    if safe_folder.len > 0 {
+        let _ = fs.remove_all(safe_folder)
+    }
+}
+
 fn finish_report_status(path: text, root: record, code: int, outcome: text) {
     end_step(root, outcome, code)
     if path.len == 0 {
         return
     }
     let rows = for f in fs.walk(root.folder, `*.json`, true, true) {
-        let body = read(f) as text or exit msg_read_span_failed()
-        let span = json.decode(body) or exit msg_invalid_span()
-        assert(span.trace_id == root.id, `incomplete task trace`)
-        if span.status == `OPEN` {
-            assert(code != 0, `incomplete task trace`)
-            let closed = { ...span, status: `ERROR`, attributes: { outcome: `CANCELLED`, exit_code: code, task_status: `cancelled` } }
-            yield json.format(closed)
-        } else {
-            yield body
-        }
+        yield read_span_row(f, root.id, code)
     }
-    let _ = fs.remove_all(root.folder)
+    cleanup_span_dir(root.folder)
     if rows.len == 0 {
         exit msg_incomplete_report()
     }
@@ -379,7 +391,8 @@ fn write_ui_html_path(path: text, html: text, use_atomic: bool) {
     }
     let dir = path_dirname(path)
     if dir.len > 0 {
-        let _ = fs.mkdir_all(dir)
+        let safe_dir = fs.safe_path(dir, `.`) or return
+        let _ = fs.mkdir_all(safe_dir)
     }
     let safe_dst = safe_output_path(path) or return
     if use_atomic {
@@ -412,7 +425,8 @@ fn span_record_to_entry(span: record): DashboardEntry? {
 }
 
 fn merge_one_span_file(path: text, merged: Board<text>) {
-    let raw = read(path) as text or ``
+    let safe_p = safe_output_path(path) or return
+    let raw = read(safe_p) as text or ``
     let span = json.decode(raw) or null
     if !is_rec(span) {
         return

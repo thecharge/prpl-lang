@@ -381,12 +381,24 @@ Policies with `mode = off` skip evaluation with `SKIP`. Advisory or non-stoppabl
 
 #### Pluggable Evaluators (Zero Hardcoding)
 
-The engine eliminates hardcoded checks by dispatching each policy to one of four pluggable evaluator classes:
+The engine eliminates hardcoded checks by dispatching each policy to one of five pluggable evaluators:
 
-- **`GraphQuery`:** Runs indexed SQLite hypergraph and packed-CSR queries over structural, dataflow, taint, and sandbox-boundary invariants. It verifies exact incidence paths instead of fragile text regexes.
-- **`MetricRatchet`:** Enforces monotonic non-regression against `baseline_ref` release receipts. It guards peak RSS, throughput, p99 latency, compile latency, mutation score, and STRIDE posture. Lower-is-better metrics need $m_{\text{curr}} \le m_{\text{base}} \cdot (1 + \epsilon)$, and higher-is-better metrics need $m_{\text{curr}} \ge m_{\text{base}} - \epsilon$.
-- **`StaticInvariant`:** Checks cross-target ABI parity, portable C11 `#ifdef` bounds, and formal non-vacuity across Z3 and CBMC ledgers. It rejects vacuous `unsat` axioms and synthetic `PROVED` claims.
-- **`ExternalPlugin`:** Invokes isolated, schema-validated custom evaluators over read-only hypergraph snapshots and receipt JSON. Plugins return typed findings and cannot weaken fail-closed lattice rules.
+- **`hql`:** Runs read-only `SELECT` and `WITH RECURSIVE ... AS MATERIALIZED` queries over eighteen SQL views. Views cover files, functions, edges, calls, imports, receipts, mutants, unit tests, STRIDE, formal proofs, clones, and parse failures. Six specialized views add `v_vectors`, `v_opt_candidates`, `v_c11_sinks`, `v_ir_matches`, `v_test_spawns`, and `v_fn_allocs`. Recursive call-chain queries trace multi-hop taint paths from handlers to sinks (`os.run`, `fs.read`) and enumerate deep hot-path optimization candidates. Joining `v_opt_candidates` with `v_vectors` ranks clone, fusion, and inlining targets directly inside the hypergraph. Planned views extend coverage to `v_hdl_sva`, `v_pkg_manifests`, and `v_taint_sinks`.
+- **`prpl`:** Executes user-authored `.prpl` policy scripts inside the sandboxed PRPL VM (`sandbox_fs = true`) over read-only HQL rows and receipt JSON. Symlink escapes outside the policy pack root fail closed with `verdict = error`.
+- **`metric_ratchet`:** Enforces monotonic non-regression against `baseline_ref` release receipts using exact `u128` basis points. Missing live metrics always fail closed with `error`. Lower-is-better metrics need $m_{\text{curr}} \le m_{\text{base}} \cdot (1 + \epsilon)$, and higher-is-better metrics need $m_{\text{curr}} \ge m_{\text{base}} - \epsilon$.
+- **`pattern`:** Scans workspace files with zero hardcoded Rust check names. It enforces `O(1)` `query_plan_guard` checks, framing caps, conditional TLS guards, and LTO flags. It also enforces PQC trust-root pinning, fail-closed OTA paths, language compliance matrices, and `taint = "off"` meta-guards.
+- **`external_plugin`:** Stays disabled by default for untrusted packs and requires explicit `--allow-plugins` opt-in. The runner rejects shell interpreters (`sh`, `bash`, `cmd`, `powershell`), strips environment secrets, and enforces strict timeouts.
+
+#### Sandboxed Execution and Injection Hardening
+
+Every `hql` query passes through a four-layer read-only defense before execution:
+
+1. **Lexical SQL validator:** Strips comments and string literals and rejects stacked statements (`;`). It blocks `INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, `ATTACH`, `PRAGMA`, and `LOAD_EXTENSION`.
+2. **Read-only handle:** Opens `SQLITE_OPEN_READ_ONLY` connections and enforces `PRAGMA query_only = ON`.
+3. **Engine statement check:** Rejects any prepared statement where `SQLite` reports `stmt.readonly() == false`.
+4. **Bounded VM budget:** Installs a `progress_handler` step cap so recursive queries cannot exhaust CPU or memory.
+
+File and script evaluators canonicalize paths against workspace and pack roots, rejecting `..` traversal and symlink escapes fail closed.
 
 #### Language-Agnostic Governance
 
@@ -402,6 +414,18 @@ Every frontend lowers source units into the same 3-table UUIDv7 hypergraph schem
 | `ci,packaging` | `SUP-SHA-PIN` | `ExternalPlugin` | `enforce` / `true` | Full 40-hex commit SHA pins and SBOM receipts |
 
 Supporting a new language requires only a parser adapter and declarative registry entries.
+
+#### Empirical Regression Case Studies and Related Work
+
+Every built-in policy pack encodes real regressions caught and fixed during `prpl-lang` qualification:
+
+- **IR soundness (`OPT-IR-001`):** Catches `_ => {}` wildcards after `collect_mutated_vars` skipped `While` and `Forever` nodes.
+- **Memory bloat (`MEM-001`, `MEM-OPT-001`):** Prevents `examples/gateway/server.prpl` conditional TLS from triggering a `3.13x` glibc RSS jump (`1,104` to `3,456 KiB`).
+- **Compiler accuracy (`OPT-LTO-001`):** Preserves single-TU `-flto` so IEEE-754 subnormal `math.log(5e-324)` remains exact.
+- **Process and `O(1)` bounds (`QUAL-SPAWN-001`, `O1-001`):** Stops `prpl-task` helper-process leaks (`385` spawns) and `SCAN incidence` regressions.
+- **Security and HDL (`SEC-CHAIN-001`, `SEC-PQC-PIN-001`, `OPT-003`):** Catches multi-hop `titan_cli` taint chains, unpinned `ed25519+mldsa87` keys, and vacuous `1'b1` SVA fallbacks.
+
+This design synthesizes five industry and academic foundations. Google Tricorder (Sadowski et al., ICSE 2015) motivates low-noise workflow-integrated analyzers. GitHub CodeQL and Meta Pysa inspire declarative call-chain and taint queries over typed code graphs. LLVM Optimization Remarks and Alive2 (Lopes et al., PLDI 2021) inform compiler optimization diagnostics and SMT soundness. AWS Cedar (Cutler et al., OOPSLA 2024) and OPA/Rego show formally analyzable, decoupled policy evaluation. NIST SP 800-218 (SSDF v1.1) and OpenSSF SLSA v1.0 anchor verifiable supply-chain receipts.
 
 #### Threat-Model Closure (STRIDE to Stoppable Receipts)
 

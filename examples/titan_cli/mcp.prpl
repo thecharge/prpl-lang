@@ -45,11 +45,23 @@ export fn mcp_parse_response(tool_name: text, stdout: text): McpResult {
     return { ok: false, tool: tool_name, output: ``, error: `empty MCP response` }
 }
 
+fn run_prpl_mcp(bin: text, root: text, req: text, timeout_ms: int): record {
+    let args = [`mcp`, `--root`, root]
+    let opts = { stdin: req, timeout_ms: timeout_ms }
+    if bin == `./target/release/prpl` { return os.run_opts(`./target/release/prpl`, args, opts) }
+    if bin == `../../target/release/prpl` { return os.run_opts(`../../target/release/prpl`, args, opts) }
+    if bin == `./target/debug/prpl` { return os.run_opts(`./target/debug/prpl`, args, opts) }
+    if bin == `../../target/debug/prpl` { return os.run_opts(`../../target/debug/prpl`, args, opts) }
+    if fs.is_file(`./target/release/prpl`) { return os.run_opts(`./target/release/prpl`, args, opts) }
+    if fs.is_file(`../../target/release/prpl`) { return os.run_opts(`../../target/release/prpl`, args, opts) }
+    return os.run_opts(`prpl`, args, opts)
+}
+
 /// Invoke a tool on `prpl mcp --root <dir>` over NDJSON stdio.
 fn mcp_call(prpl_bin: text, root: text, tool_name: text, arguments: record, timeout_ms: int): McpResult {
     let req = `{mcp_build_request(1, tool_name, arguments)}\n`
     let bin = prpl_bin == ``? resolve_prpl_bin(): prpl_bin
-    let res = os.run_opts(bin, [`mcp`, `--root`, root], { stdin: req, timeout_ms: timeout_ms })
+    let res = run_prpl_mcp(bin, root, req, timeout_ms)
     if res.stdout.trim() == `` {
         let msg = res.stderr.trim() == ``? `mcp exit {res.exit}`: res.stderr.trim()
         return { ok: false, tool: tool_name, output: ``, error: msg }
@@ -61,7 +73,7 @@ fn mcp_call(prpl_bin: text, root: text, tool_name: text, arguments: record, time
 export fn mcp_list_tools(prpl_bin: text, root: text): text[] {
     let req = `{json.format({ jsonrpc: `2.0`, id: 1, method: `tools/list`, params: {} })}\n`
     let bin = prpl_bin == ``? resolve_prpl_bin(): prpl_bin
-    let res = os.run_opts(bin, [`mcp`, `--root`, root], { stdin: req, timeout_ms: 15000 })
+    let res = run_prpl_mcp(bin, root, req, 15000)
     let parsed = mcp_parse_response(`tools/list`, res.stdout)
     if !parsed.ok { return [] }
     let doc = json.decode(parsed.output) or return []

@@ -151,8 +151,10 @@ fn read_page_tool(root: text, url: text): Done {
     let parts = http.url_parse(url) or return bad(`not an address`)
     if parts.scheme != `http` && parts.scheme != `https` { return bad(`unsupported scheme`) }
     let path = parts.path == `/` || parts.path == ``? `/index.html`: parts.path
-    let kept = `{root}/.titan/pages/{parts.host}{path}`
-    if fs.is_file(kept) {
+    let pages_root = `{root}/.titan/pages`
+    let rel_kept = `{parts.host}{path}`
+    let kept = fs.safe_path(pages_root, rel_kept) or ``
+    if kept != `` && fs.is_file(kept) {
         let words = strip_tags(text(fs.read(kept) or ``))
         let capped = len(words) > MAX_PAGE_BYTES? words.slice(0, MAX_PAGE_BYTES): words
         return { ok: true, note: `{div(len(capped), 1024)} KB, saved copy`, words: capped }
@@ -201,7 +203,9 @@ fn search_tool(root: text, pattern: text, path: text, glob: text): Done {
     let mut hits: text[] = []
     let mut matched_files = 0
     for name in files {
-        let content = text(fs.read(name) or skip)
+        let rel = name.starts_with(`{whole}/`)? name.slice(len(whole) + 1, len(name)): name
+        let safe_name = fs.safe_path(whole, rel) or skip
+        let content = text(fs.read(safe_name) or skip)
         if !regex.is_match(pattern, content) { skip }
         matched_files += 1
         let lines = content.split(`\n`)
@@ -234,10 +238,34 @@ fn change_tool(root: text, path: text, old: text, new_s: text): Done {
     return { ok: true, note: `line {len(parts[0].split(`\n`))}`, words: `changed` }
 }
 
+fn run_dev_tool_cmd(cmd: text, args: text[], opts: record): record {
+    if cmd == `prpl` { return os.run_opts(`prpl`, args, opts) }
+    if cmd == `./target/release/prpl` { return os.run_opts(`./target/release/prpl`, args, opts) }
+    if cmd == `git` { return os.run_opts(`git`, args, opts) }
+    if cmd == `cargo` { return os.run_opts(`cargo`, args, opts) }
+    if cmd == `rustc` { return os.run_opts(`rustc`, args, opts) }
+    if cmd == `make` { return os.run_opts(`make`, args, opts) }
+    if cmd == `go` { return os.run_opts(`go`, args, opts) }
+    if cmd == `zig` { return os.run_opts(`zig`, args, opts) }
+    return { exit: 126, stdout: ``, stderr: `command not in allowlist: {cmd}` }
+}
+
+fn run_util_tool_cmd(cmd: text, args: text[], opts: record): record {
+    if cmd == `echo` { return os.run_opts(`echo`, args, opts) }
+    if cmd == `printf` { return os.run_opts(`printf`, args, opts) }
+    if cmd == `true` { return os.run_opts(`true`, args, opts) }
+    if cmd == `false` { return os.run_opts(`false`, args, opts) }
+    if cmd == `ls` { return os.run_opts(`ls`, args, opts) }
+    if cmd == `cat` { return os.run_opts(`cat`, args, opts) }
+    if cmd == `rg` { return os.run_opts(`rg`, args, opts) }
+    if cmd == `grep` { return os.run_opts(`grep`, args, opts) }
+    return run_dev_tool_cmd(cmd, args, opts)
+}
+
 export fn run_tool(root: text, command: text): Done {
     let words = tokenize_argv(command)
     if len(words) == 0 { return bad(`empty command`) }
-    let got = os.run_opts(words[0], words[1..len(words)], { cwd: root, timeout_ms: 600000 })
+    let got = run_util_tool_cmd(words[0], words[1..len(words)], { cwd: root, timeout_ms: 600000 })
     let out = (got.stdout + got.stderr).trim()
     return { ok: got.exit == 0, note: got.exit == 0? ``: `exit {got.exit}`, words: out }
 }

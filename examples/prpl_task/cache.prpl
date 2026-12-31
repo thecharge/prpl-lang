@@ -149,6 +149,17 @@ fn resolve_prpl_bin(): text {
     return `prpl`
 }
 
+fn run_prpl_bin(args: text[]): record {
+    let bin = resolve_prpl_bin()
+    if bin == `./target/release/prpl` { return os.run(`./target/release/prpl`, args) }
+    if bin == `../../target/release/prpl` { return os.run(`../../target/release/prpl`, args) }
+    if bin == `./target/debug/prpl` { return os.run(`./target/debug/prpl`, args) }
+    if bin == `../../target/debug/prpl` { return os.run(`../../target/debug/prpl`, args) }
+    if fs.is_file(`./target/release/prpl`) { return os.run(`./target/release/prpl`, args) }
+    if fs.is_file(`../../target/release/prpl`) { return os.run(`../../target/release/prpl`, args) }
+    return os.run(`prpl`, args)
+}
+
 fn hypergraph_sources_digest(sources: text[], vars: any, dir: text): text {
     if sources.len == 0 {
         return ``
@@ -157,8 +168,7 @@ fn hypergraph_sources_digest(sources: text[], vars: any, dir: text): text {
     if !expanded.all_matched || expanded.files.len == 0 {
         return ``
     }
-    let prpl_bin = resolve_prpl_bin()
-    let res = os.run(prpl_bin, [`graph`, `closure`, ...expanded.files])
+    let res = run_prpl_bin([`graph`, `closure`, ...expanded.files])
     return res.exit == 0? text.trim(res.stdout): ``
 }
 
@@ -475,9 +485,8 @@ fn receipt_canonical_digest(r: record): text {
     if local.len == 64 {
         return local
     }
-    let prpl_bin = resolve_prpl_bin()
     let payload = json.format(r)
-    let res = os.run(prpl_bin, [`graph`, `receipt`, `compute-key`, payload])
+    let res = run_prpl_bin([`graph`, `receipt`, `compute-key`, payload])
     if res.exit == 0 {
         let out = text.trim(res.stdout)
         if out.len == 64 {
@@ -491,8 +500,7 @@ fn verify_receipt_authority(path: text, expected_digest: text): bool {
     if expected_digest.len != 64 {
         return false
     }
-    let prpl_bin = resolve_prpl_bin()
-    let res = os.run(prpl_bin, [`graph`, `receipt`, `verify`, path, expected_digest])
+    let res = run_prpl_bin([`graph`, `receipt`, `verify`, path, expected_digest])
     return res.exit == 0
 }
 
@@ -601,8 +609,7 @@ fn check_hypergraph_up_to_date(task_name: text, sum: text): bool {
     if sum.len == 0 {
         return false
     }
-    let prpl_bin = resolve_prpl_bin()
-    let res = os.run(prpl_bin, [`graph`, `cache-check`, task_name, sum])
+    let res = run_prpl_bin([`graph`, `cache-check`, task_name, sum])
     return res.exit == 0
 }
 
@@ -610,9 +617,8 @@ fn save_hypergraph_result(task_name: text, sum: text, elapsed_ns: int) {
     if sum.len == 0 {
         return
     }
-    let prpl_bin = resolve_prpl_bin()
     for _ in 0..3 {
-        let res = os.run(prpl_bin, [`graph`, `cache-record`, task_name, sum, `ok`, `1`, `{elapsed_ns}`])
+        let res = run_prpl_bin([`graph`, `cache-record`, task_name, sum, `ok`, `1`, `{elapsed_ns}`])
         if res.exit == 0 {
             return
         }

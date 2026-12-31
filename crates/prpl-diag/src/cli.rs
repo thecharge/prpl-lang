@@ -69,6 +69,7 @@ define_templates! {
     fips_profile_rejected => "FIPS mode (`--fips` / `PRPL_FIPS=1`) rejects incompatible profile `{}`.",
     ota_read_error => "Cannot read {} {}: {}",
     ota_json_error => "Invalid {} JSON {}: {}",
+    ota_strategy_error => "OTA safety strategy check failed ({}): {}",
     integrity_checksum => "NodeError.CorruptCheckpoint: integrity_sha256 mismatch in {}",
     invalid_package => "E050: invalid package name '{}'",
     invalid_parent => "NodeError.CorruptCheckpoint: {} missing valid 64-hex frozen parent_sha256",

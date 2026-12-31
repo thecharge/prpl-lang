@@ -2,7 +2,7 @@
 
 ;; Author: Radoslav Sandov <https://sndv.xyz>
 ;; URL: https://github.com/thecharge/prpl-lang
-;; Version: 1.0.0-alpha.8.8
+;; Version: 1.0.0-alpha.8.9
 ;; Package-Requires: ((emacs "29.1"))
 ;; Keywords: languages
 

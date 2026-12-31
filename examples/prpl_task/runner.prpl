@@ -29,6 +29,25 @@ fn build_effective_hermetic_env(declared: Board<text>): Board<text> {
     return eff
 }
 
+fn run_script_via(shell: text, script: text): record {
+    let dir = os.run(`mktemp`, [`-d`])
+    if dir.exit != 0 {
+        return { exit: 1, stdout: ``, stderr: `mktemp failed` }
+    }
+    let tmp_dir = text.trim(dir.stdout)
+    let script_path = fs.safe_path(tmp_dir, `run.sh`) or ``
+    if script_path.len == 0 {
+        return { exit: 1, stdout: ``, stderr: `invalid script path` }
+    }
+    let _ = write(script_path, script)
+    let res = shell == `bash`? os.run(`bash`, [script_path]): os.run(`sh`, [script_path])
+    let safe_dir = fs.safe_path(tmp_dir, `.`) or ``
+    if safe_dir.len > 0 {
+        let _ = fs.remove_all(safe_dir)
+    }
+    return res
+}
+
 fn run_shell_hermetic(cmd: text, dir: text, env_map: Board<text>, hermetic: bool): record {
     if hermetic {
         let pairs = for k in sort(board.keys(env_map)) {
@@ -38,7 +57,7 @@ fn run_shell_hermetic(cmd: text, dir: text, env_map: Board<text>, hermetic: bool
         let body = dir.len > 0? `cd {shell_literal(dir)} && {cmd}`: cmd
         return os.run(`env`, [`-i`, ...pairs, `sh`, `-c`, body])
     }
-    return os.run(`sh`, [`-c`, build_shell_cmd(cmd, dir, env_map)])
+    return run_script_via(`sh`, build_shell_cmd(cmd, dir, env_map))
 }
 
 @span(`task.variable`)
@@ -104,7 +123,8 @@ fn load_dotenv_file(path: text, env_map: Board<text>) {
     if !fs.is_file(path) {
         return
     }
-    let raw = read(path) as text or return
+    let safe_p = safe_output_path(path) or return
+    let raw = read(safe_p) as text or return
     for line in raw.lines {
         let trimmed = text.trim(line)
         if trimmed.len > 0 && !text.starts_with(trimmed, `#`) && text.contains(trimmed, `=`) {
@@ -314,7 +334,7 @@ fn build_parallel_wave_cmd(names: text[], opts: CliOptions, parent: record): tex
 
 fn run_parallel_wave(names: text[], opts: CliOptions, parent: record): record {
     let parallel_command = build_parallel_wave_cmd(names, opts, parent)
-    let pr = os.run(`bash`, [`-c`, parallel_command])
+    let pr = run_script_via(`bash`, parallel_command)
     if pr.stdout != null && pr.stdout.len > 0 {
         print(pr.stdout)
     }

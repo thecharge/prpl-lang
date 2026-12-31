@@ -1,4 +1,4 @@
-# PRPL 1.0.0-alpha.8.8
+# PRPL 1.0.0-alpha.8.9
 
 > PRPL is a typed systems language co-designed for humans and AI coding agents by Radoslav Sandov (MIT license).
 

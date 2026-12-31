@@ -134,13 +134,26 @@ fn decode_lsp_reply(lang: text, method: text, stdout: text, stderr: text, exit_c
     return lsp_err(lang, method, err_msg)
 }
 
+fn run_lsp_cmd(cmd: text, args: text[], opts: record): record {
+    if cmd == `prpl` { return os.run_opts(`prpl`, args, opts) }
+    if cmd == `rust-analyzer` { return os.run_opts(`rust-analyzer`, args, opts) }
+    if cmd == `typescript-language-server` { return os.run_opts(`typescript-language-server`, args, opts) }
+    if cmd == `pyright-langserver` { return os.run_opts(`pyright-langserver`, args, opts) }
+    if cmd == `gopls` { return os.run_opts(`gopls`, args, opts) }
+    if cmd == `clangd` { return os.run_opts(`clangd`, args, opts) }
+    if cmd == `zls` { return os.run_opts(`zls`, args, opts) }
+    if cmd == `ocamllsp` { return os.run_opts(`ocamllsp`, args, opts) }
+    if cmd == `printf` { return os.run_opts(`printf`, args, opts) }
+    return { exit: 126, stdout: ``, stderr: `LSP server command not in allowlist: {cmd}` }
+}
+
 /// Execute a lazy root-jailed one-shot LSP JSON-RPC stdio exchange against a server spec.
 export fn lsp_request(spec: LspSpec, root: text, rel_path: text, tool: text, line: int, col: int, timeout_ms: int): LspResult {
     let method = lsp_method_for_tool(tool)
     let canon_root = fs.canonicalize(root) or return lsp_err(spec.lang, method, `invalid root`)
     let safe = fs.safe_path(canon_root, rel_path) or return lsp_err(spec.lang, method, `path outside root jail`)
     let payload = build_lsp_payload(canon_root, `file://{safe}`, method, line, col)
-    let res = os.run_opts(spec.command, spec.args, { cwd: canon_root, stdin: payload, timeout_ms: timeout_ms })
+    let res = run_lsp_cmd(spec.command, spec.args, { cwd: canon_root, stdin: payload, timeout_ms: timeout_ms })
     return decode_lsp_reply(spec.lang, method, res.stdout, res.stderr, res.exit)
 }
 

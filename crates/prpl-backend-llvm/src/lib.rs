@@ -413,8 +413,8 @@ impl LlvmOptConfig {
 
     /// Compiler flags tuned for single-TU (`multi_tu == false`) or sharded multi-TU builds.
     ///
-    /// Single-TU builds skip `-flto` because `-O3` already sees the entire module in one TU.
-    /// Multi-TU builds use parallel `-flto=thin` for cross-TU inlining without monolithic LTO latency.
+    /// When `self.lto` is enabled, single-TU builds pass `-flto` and multi-TU builds pass
+    /// parallel `-flto=thin` for cross-TU inlining without monolithic LTO latency.
     #[must_use]
     pub fn native_flags_for_units(&self, multi_tu: bool) -> Vec<String> {
         let mut flags = vec![

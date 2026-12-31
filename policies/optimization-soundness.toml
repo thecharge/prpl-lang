@@ -91,6 +91,90 @@ locked = true
 stage = "all"
 params = { paths = ["crates/prpl-opt/src"], require_exists = true, extensions = ["rs"], require_scope = "any_file", require = "pub fn" }
 
+[[policy]]
+id = "OPT-CHAIN-001"
+domain = "optimization"
+threat_ids = []
+languages = ["prpl", "rust", "c11", "*"]
+evaluator = "hql"
+mode = "warn"
+stoppable = false
+locked = false
+stage = "all"
+params = { sql = "WITH RECURSIVE calls AS MATERIALIZED (SELECT caller_name, callee_name, MIN(file) AS file FROM v_calls GROUP BY caller_name, callee_name), chain(root_fn, curr_fn, file, depth, call_path) AS MATERIALIZED (SELECT caller_name, callee_name, file, 1, '|' || caller_name || '|' || callee_name || '|' FROM calls WHERE caller_name NOT IN (SELECT callee_name FROM calls) UNION ALL SELECT ch.root_fn, c.callee_name, CASE WHEN c.file != '' THEN c.file ELSE ch.file END, ch.depth + 1, ch.call_path || c.callee_name || '|' FROM chain ch JOIN calls c ON c.caller_name = ch.curr_fn WHERE ch.depth < 6 AND instr(ch.call_path, '|' || c.callee_name || '|') = 0) SELECT ch.root_fn AS root_fn, ch.curr_fn AS target_fn, ch.file AS file, ch.depth AS depth, ch.call_path AS call_path FROM chain ch WHERE ch.depth >= 6 ORDER BY depth DESC LIMIT 50", max_scan_steps = 500000, expect = "empty", finding_template = "deep call-chain opt candidate {root_fn} -> {target_fn} in {file} (depth={depth}, path={call_path})" }
+
+[[policy]]
+id = "OPT-VEC-001"
+domain = "optimization"
+threat_ids = []
+languages = ["prpl", "rust", "c11", "*"]
+evaluator = "hql"
+mode = "warn"
+stoppable = false
+locked = false
+stage = "all"
+params = { sql = "SELECT COALESCE(CAST(n.key AS TEXT), v.node_id) AS name, v.kind AS kind, v.dim AS dim, v.tier2_hash AS tier2_hash, c.member_count AS cluster_size FROM v_vectors v JOIN v_clones c ON c.signature = v.tier2_hash LEFT JOIN nodes n ON n.id = v.node_id WHERE c.member_count >= 2 ORDER BY c.member_count DESC LIMIT 50", max_scan_steps = 500000, expect = "empty", finding_template = "hypervec opt/clone candidate {name} (kind={kind}, dim={dim}, cluster={cluster_size})" }
+
+[[policy]]
+id = "OPT-LTO-001"
+domain = "optimization"
+threat_ids = ["D-03"]
+languages = ["rust", "llvm"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates/prpl-backend-llvm/src/lib.rs"], require_exists = true, ignore_comments = true, require_all = ["-flto=thin", "-flto"] }
+
+[[policy]]
+id = "OPT-IR-001"
+domain = "optimization"
+threat_ids = ["T-01"]
+languages = ["rust"]
+evaluator = "hql"
+mode = "warn"
+stoppable = false
+locked = false
+stage = "all"
+params = { sql = "SELECT file, match_info FROM v_ir_matches WHERE is_wildcard = 1 AND (file LIKE 'crates/prpl-opt/%' OR file LIKE 'crates/prpl-pir/%') LIMIT 50", expect = "empty", finding_template = "IR wildcard match in {file}: {match_info}" }
+
+[[policy]]
+id = "OPT-ALLOC-001"
+domain = "optimization"
+threat_ids = []
+languages = ["prpl", "*"]
+evaluator = "hql"
+mode = "warn"
+stoppable = false
+locked = false
+stage = "all"
+params = { sql = "SELECT file, function_name, alloc_kind, COUNT(*) AS alloc_count FROM v_fn_allocs GROUP BY file, function_name, alloc_kind HAVING COUNT(*) >= 4 ORDER BY alloc_count DESC LIMIT 50", expect = "empty", finding_template = "hot allocation opt candidate {file}::{function_name} ({alloc_kind} x{alloc_count})" }
+
+[[policy]]
+id = "O1-001"
+domain = "optimization"
+threat_ids = ["D-01", "D-06"]
+languages = ["rust"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates/prpl-query/tests/query_plan_guard.rs"], require_exists = true, ignore_comments = true, require_all = ["SCAN incidence", "TEMP B-TREE", "KeysetCursor"] }
+
+[[policy]]
+id = "MEM-OPT-001"
+domain = "memory"
+threat_ids = ["D-01", "D-06"]
+languages = ["rust"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates/prpl-cli/src/commands_build/tls.rs", "crates/prpl-lsp/src/dap.rs", "crates/prpl-query/src/sqlite_store/snapshot/codec.rs", "crates/prpl-vm/src/builtins_rt/fs_regex/ops.rs"], require_exists = true, ignore_comments = true, require_scope = "any_file", require_all = ["module_requires_tls_unconditionally", "MAX_DAP_FRAME_BYTES", "MAX_SECTION_ITEMS", "MAX_FS_READ_BYTES"] }
+
 [[test]]
 name = "opt001_blocks_unguarded_int128"
 policy_id = "OPT-001"
@@ -116,5 +200,96 @@ expect_decision = "halt"
 name = "opt006_requires_formal_artifacts"
 policy_id = "OPT-006"
 fixture_sql = "INSERT INTO nodes(id, key) VALUES('n0', X'6964783a666f726d616c'), ('n1', CAST('file:formal/smt/a.smt2' AS BLOB)), ('n2', CAST('proof:smt2' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 1, 0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','n0',0),('e1','n1',1),('e1','n2',2);"
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "opt_chain001_enumerates_deep_6hop_call_chain"
+policy_id = "OPT-CHAIN-001"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('k', X'6964783a63616c6c'), ('f0', CAST('decl_raw:f0' AS BLOB)), ('f1', CAST('callee:f1' AS BLOB)), ('c1', CAST('decl_raw:f1' AS BLOB)), ('f2', CAST('callee:f2' AS BLOB)), ('c2', CAST('decl_raw:f2' AS BLOB)), ('f3', CAST('callee:f3' AS BLOB)), ('c3', CAST('decl_raw:f3' AS BLOB)), ('f4', CAST('callee:f4' AS BLOB)), ('c4', CAST('decl_raw:f4' AS BLOB)), ('f5', CAST('callee:f5' AS BLOB)), ('c5', CAST('decl_raw:f5' AS BLOB)), ('f6', CAST('callee:f6' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1',1,0),('e2',1,0),('e3',1,0),('e4',1,0),('e5',1,0),('e6',1,0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','k',0),('e1','f0',1),('e1','f1',2),('e2','k',0),('e2','c1',1),('e2','f2',2),('e3','k',0),('e3','c2',1),('e3','f3',2),('e4','k',0),('e4','c3',1),('e4','f4',2),('e5','k',0),('e5','c4',1),('e5','f5',2),('e6','k',0),('e6','c5',1),('e6','f6',2);"
+expect_verdict = "fail"
+expect_decision = "warn"
+
+[[test]]
+name = "opt_chain001_passes_shallow_call_chain"
+policy_id = "OPT-CHAIN-001"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('k', X'6964783a63616c6c'), ('f0', CAST('decl_raw:entry' AS BLOB)), ('f1', CAST('callee:leaf' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1',1,0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','k',0),('e1','f0',1),('e1','f1',2);"
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "opt_vec001_enumerates_vector_clone_opt_candidates"
+policy_id = "OPT-VEC-001"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('kfn', X'6964783a666e'), ('fi', CAST('file:src/hot.prpl' AS BLOB)), ('fn1', CAST('fn:hot_a' AS BLOB)), ('fn2', CAST('fn:hot_b' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1',5,30),('e2',5,30); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','kfn',0),('e1','fi',1),('e1','fn1',2),('e2','kfn',0),('e2','fi',1),('e2','fn2',2); INSERT INTO node_vectors(node_id, vec_kind, dim, qvec, body_t2_hash) VALUES('fn1','fn_struct',64,X'0102030405060708','hash_dup_1'),('fn2','fn_struct',64,X'0102030405060708','hash_dup_1');"
+expect_verdict = "fail"
+expect_decision = "warn"
+
+[[test]]
+name = "opt_vec001_passes_unique_low_score_vectors"
+policy_id = "OPT-VEC-001"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('kfn', X'6964783a666e'), ('fi', CAST('file:src/clean.prpl' AS BLOB)), ('fn1', CAST('fn:small_fn' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1',2,10); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','kfn',0),('e1','fi',1),('e1','fn1',2); INSERT INTO node_vectors(node_id, vec_kind, dim, qvec, body_t2_hash) VALUES('fn1','fn_struct',64,X'0102030405060708','hash_unique_1');"
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "opt_lto001_halts_when_lto_flags_missing"
+policy_id = "OPT-LTO-001"
+fixture_files = { "crates/prpl-backend-llvm/src/lib.rs" = "fn flags() -> Vec<String> { vec![\"-O3\".to_owned()] }\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "opt_lto001_passes_when_lto_flags_preserved"
+policy_id = "OPT-LTO-001"
+fixture_files = { "crates/prpl-backend-llvm/src/lib.rs" = "fn flags(m: bool) -> String { if m { \"-flto=thin\" } else { \"-flto\" }.to_owned() }\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "opt_ir001_flags_wildcard_match_in_prpl_opt"
+policy_id = "OPT-IR-001"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('k', X'6964783a69725f6d61746368'), ('f', CAST('file:crates/prpl-opt/src/pass.rs' AS BLOB)), ('m', CAST('ir_match:PirStmt:line:42:wildcard' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1',1,0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','k',0),('e1','f',1),('e1','m',2);"
+expect_verdict = "fail"
+expect_decision = "warn"
+
+[[test]]
+name = "opt_ir001_passes_explicit_ir_match"
+policy_id = "OPT-IR-001"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('k', X'6964783a69725f6d61746368'), ('f', CAST('file:crates/prpl-opt/src/pass.rs' AS BLOB)), ('m', CAST('ir_match:PirStmt:line:42:explicit' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1',1,0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','k',0),('e1','f',1),('e1','m',2);"
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "opt_alloc001_enumerates_repeated_fn_allocs"
+policy_id = "OPT-ALLOC-001"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('k', X'6964783a666e5f616c6c6f63'), ('f', CAST('file:src/hot.prpl' AS BLOB)), ('fn', CAST('fn:src/hot.prpl::loop_fn' AS BLOB)), ('a', CAST('alloc_kind:record' AS BLOB)), ('l1', CAST('line:10' AS BLOB)), ('l2', CAST('line:11' AS BLOB)), ('l3', CAST('line:12' AS BLOB)), ('l4', CAST('line:13' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1',1,0),('e2',1,0),('e3',1,0),('e4',1,0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','k',0),('e1','f',1),('e1','fn',2),('e1','a',3),('e1','l1',4),('e2','k',0),('e2','f',1),('e2','fn',2),('e2','a',3),('e2','l2',4),('e3','k',0),('e3','f',1),('e3','fn',2),('e3','a',3),('e3','l3',4),('e4','k',0),('e4','f',1),('e4','fn',2),('e4','a',3),('e4','l4',4);"
+expect_verdict = "fail"
+expect_decision = "warn"
+
+[[test]]
+name = "o1_001_halts_when_query_plan_guard_missing_checks"
+policy_id = "O1-001"
+fixture_files = { "crates/prpl-query/tests/query_plan_guard.rs" = "fn test_noop() {}\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "o1_001_passes_when_query_plan_guard_complete"
+policy_id = "O1-001"
+fixture_files = { "crates/prpl-query/tests/query_plan_guard.rs" = "const F: &[&str] = &[\"SCAN incidence\", \"TEMP B-TREE\"]; fn k(_: KeysetCursor) {}\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "mem_opt001_halts_when_caps_missing"
+policy_id = "MEM-OPT-001"
+fixture_files = { "crates/prpl-cli/src/commands_build/tls.rs" = "fn t() {}\n", "crates/prpl-lsp/src/dap.rs" = "fn d() {}\n", "crates/prpl-query/src/sqlite_store/snapshot/codec.rs" = "fn c() {}\n", "crates/prpl-vm/src/builtins_rt/fs_regex/ops.rs" = "fn o() {}\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "mem_opt001_passes_when_tls_and_caps_present"
+policy_id = "MEM-OPT-001"
+fixture_files = { "crates/prpl-cli/src/commands_build/tls.rs" = "fn module_requires_tls_unconditionally() -> bool { false }\n", "crates/prpl-lsp/src/dap.rs" = "const MAX_DAP_FRAME_BYTES: usize = 1;\n", "crates/prpl-query/src/sqlite_store/snapshot/codec.rs" = "const MAX_SECTION_ITEMS: usize = 1;\n", "crates/prpl-vm/src/builtins_rt/fs_regex/ops.rs" = "const MAX_FS_READ_BYTES: usize = 1;\n" }
 expect_verdict = "pass"
 expect_decision = "allow"

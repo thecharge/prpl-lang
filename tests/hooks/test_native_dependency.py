@@ -79,9 +79,9 @@ class NativeDependencyIdentityTest(unittest.TestCase):
         cargo_toml = self.workspace / "Cargo.toml"
         cargo_lock = self.workspace / "Cargo.lock"
         original_toml = cargo_toml.read_text(encoding="utf-8")
-        self.assertIn('version = "1.0.0-alpha.8.8"', original_toml)
+        self.assertIn('version = "1.0.0-alpha.8.9"', original_toml)
 
-        bumped_toml = original_toml.replace("1.0.0-alpha.8.8", "1.0.0-alpha.8.9")
+        bumped_toml = original_toml.replace("1.0.0-alpha.8.9", "1.0.0-alpha.8.10")
         bumped_toml = bumped_toml.replace(
             'authors = ["Radoslav Sandov"]',
             'authors = ["Updated Author"]\ndescription = "Metadata-only change"\nreadme = "README.md"',
@@ -97,8 +97,8 @@ class NativeDependencyIdentityTest(unittest.TestCase):
         cargo_toml.write_text(bumped_toml, encoding="utf-8")
 
         bumped_lock = cargo_lock.read_text(encoding="utf-8").replace(
-            'version = "1.0.0-alpha.8.8"',
             'version = "1.0.0-alpha.8.9"',
+            'version = "1.0.0-alpha.8.10"',
         )
         cargo_lock.write_text(bumped_lock, encoding="utf-8")
 

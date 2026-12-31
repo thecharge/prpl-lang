@@ -40,7 +40,7 @@ const FORBIDDEN_SQL_KEYWORDS: &[&str] = &[
     "LOAD_EXTENSION",
 ];
 
-/// DDL creating all 12 read-only hypergraph policy views (`CREATE VIEW IF NOT EXISTS`).
+/// DDL creating all 18 read-only hypergraph policy views (`CREATE VIEW IF NOT EXISTS`).
 pub const SQL_CREATE_POLICY_VIEWS: &str = r#"
 CREATE VIEW IF NOT EXISTS v_files AS
 SELECT
@@ -326,9 +326,125 @@ CROSS JOIN nodes n1 ON n1.id = i1.node_id
 CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
 CROSS JOIN nodes n2 ON n2.id = i2.node_id
 WHERE n0.key = X'6964783a70617273655f6661696c';
+
+CREATE VIEW IF NOT EXISTS v_vectors AS
+SELECT
+    nv.node_id AS node_id,
+    nv.vec_kind AS kind,
+    nv.dim AS dim,
+    length(nv.qvec) AS norm,
+    hex(substr(nv.qvec, 1, 8)) AS tier1_hash,
+    nv.body_t2_hash AS tier2_hash,
+    nv.node_id AS updated_at
+FROM node_vectors nv;
+
+CREATE VIEW IF NOT EXISTS v_opt_candidates AS
+WITH
+    fan_in_by_name AS (
+        SELECT callee_name AS fn_name, COUNT(*) AS cnt
+        FROM v_calls
+        GROUP BY callee_name
+    ),
+    fan_out_by_id AS (
+        SELECT caller_id AS node_id, COUNT(*) AS cnt
+        FROM v_calls
+        GROUP BY caller_id
+    ),
+    vec_by_node AS (
+        SELECT node_id, MIN(tier2_hash) AS tier2_hash
+        FROM v_vectors
+        GROUP BY node_id
+    ),
+    t2_clusters AS (
+        SELECT tier2_hash, COUNT(*) AS cluster_size
+        FROM v_vectors
+        WHERE tier2_hash != ''
+        GROUP BY tier2_hash
+    )
+SELECT
+    f.node_id AS node_id,
+    f.file AS file,
+    f.name AS name,
+    f.language AS language,
+    f.lines AS lines,
+    f.cyclomatic AS cyclomatic,
+    COALESCE(fi.cnt, 0) AS fan_in,
+    COALESCE(fo.cnt, 0) AS fan_out,
+    CASE WHEN vn.node_id IS NOT NULL THEN 1 ELSE 0 END AS has_vector,
+    COALESCE(vn.tier2_hash, '') AS tier2_hash,
+    COALESCE(tc.cluster_size, 0) AS clone_cluster_size,
+    (f.cyclomatic * 2 + f.lines + COALESCE(fi.cnt, 0) * 10) AS opt_score
+FROM v_functions f
+LEFT JOIN fan_in_by_name fi ON fi.fn_name = f.name
+LEFT JOIN fan_out_by_id fo ON fo.node_id = f.node_id
+LEFT JOIN vec_by_node vn ON vn.node_id = f.node_id
+LEFT JOIN t2_clusters tc ON tc.tier2_hash = vn.tier2_hash;
+
+CREATE VIEW IF NOT EXISTS v_c11_sinks AS
+SELECT
+    i0.edge_id AS edge_id,
+    CASE WHEN substr(CAST(n1.key AS TEXT), 1, 5) = 'file:' THEN substr(CAST(n1.key AS TEXT), 6) ELSE CAST(n1.key AS TEXT) END AS file,
+    CASE WHEN substr(CAST(n2.key AS TEXT), 1, 5) = 'sink:' THEN substr(CAST(n2.key AS TEXT), 6) ELSE CAST(n2.key AS TEXT) END AS sink,
+    CASE WHEN substr(CAST(n3.key AS TEXT), 1, 5) = 'line:' THEN CAST(substr(CAST(n3.key AS TEXT), 6) AS INTEGER) ELSE 0 END AS line
+FROM nodes n0
+CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
+CROSS JOIN nodes n1 ON n1.id = i1.node_id
+CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
+CROSS JOIN nodes n2 ON n2.id = i2.node_id
+LEFT JOIN incidence i3 ON i3.edge_id = i0.edge_id AND i3.position = 3
+LEFT JOIN nodes n3 ON n3.id = i3.node_id
+WHERE n0.key = X'6964783a6331315f73696e6b';
+
+CREATE VIEW IF NOT EXISTS v_ir_matches AS
+SELECT
+    i0.edge_id AS edge_id,
+    CASE WHEN substr(CAST(n1.key AS TEXT), 1, 5) = 'file:' THEN substr(CAST(n1.key AS TEXT), 6) ELSE CAST(n1.key AS TEXT) END AS file,
+    CASE WHEN substr(CAST(n2.key AS TEXT), 1, 9) = 'ir_match:' THEN substr(CAST(n2.key AS TEXT), 10) ELSE CAST(n2.key AS TEXT) END AS match_info,
+    CASE WHEN substr(CAST(n2.key AS TEXT), -9) = ':wildcard' THEN 1 ELSE 0 END AS is_wildcard
+FROM nodes n0
+CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
+CROSS JOIN nodes n1 ON n1.id = i1.node_id
+CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
+CROSS JOIN nodes n2 ON n2.id = i2.node_id
+WHERE n0.key = X'6964783a69725f6d61746368';
+
+CREATE VIEW IF NOT EXISTS v_test_spawns AS
+SELECT
+    i0.edge_id AS edge_id,
+    CASE WHEN substr(CAST(n1.key AS TEXT), 1, 5) = 'file:' THEN substr(CAST(n1.key AS TEXT), 6) ELSE CAST(n1.key AS TEXT) END AS file,
+    CASE WHEN substr(CAST(n2.key AS TEXT), 1, 11) = 'test_spawn:' THEN substr(CAST(n2.key AS TEXT), 12) ELSE CAST(n2.key AS TEXT) END AS spawn_info,
+    CASE WHEN substr(CAST(n2.key AS TEXT), -8) = ':guarded' THEN 1 ELSE 0 END AS is_guarded
+FROM nodes n0
+CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
+CROSS JOIN nodes n1 ON n1.id = i1.node_id
+CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
+CROSS JOIN nodes n2 ON n2.id = i2.node_id
+WHERE n0.key = X'6964783a746573745f737061776e';
+
+CREATE VIEW IF NOT EXISTS v_fn_allocs AS
+SELECT
+    i0.edge_id AS edge_id,
+    CASE WHEN substr(CAST(n1.key AS TEXT), 1, 5) = 'file:' THEN substr(CAST(n1.key AS TEXT), 6) ELSE CAST(n1.key AS TEXT) END AS file,
+    CASE WHEN substr(CAST(n2.key AS TEXT), 1, 3) = 'fn:' THEN substr(CAST(n2.key AS TEXT), 4) ELSE CAST(n2.key AS TEXT) END AS function_name,
+    CASE WHEN substr(CAST(n3.key AS TEXT), 1, 11) = 'alloc_kind:' THEN substr(CAST(n3.key AS TEXT), 12) ELSE CAST(n3.key AS TEXT) END AS alloc_kind,
+    CASE WHEN substr(CAST(n4.key AS TEXT), 1, 5) = 'line:' THEN CAST(substr(CAST(n4.key AS TEXT), 6) AS INTEGER) ELSE 0 END AS line
+FROM nodes n0
+CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
+CROSS JOIN nodes n1 ON n1.id = i1.node_id
+CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
+CROSS JOIN nodes n2 ON n2.id = i2.node_id
+LEFT JOIN incidence i3 ON i3.edge_id = i0.edge_id AND i3.position = 3
+LEFT JOIN nodes n3 ON n3.id = i3.node_id
+LEFT JOIN incidence i4 ON i4.edge_id = i0.edge_id AND i4.position = 4
+LEFT JOIN nodes n4 ON n4.id = i4.node_id
+WHERE n0.key = X'6964783a666e5f616c6c6f63';
 "#;
 
-/// Ensure all 12 read-only policy views exist on `conn`.
+/// Ensure all 18 read-only policy views exist on `conn`.
 pub(super) fn ensure_policy_views(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute_batch(SQL_CREATE_POLICY_VIEWS)
 }

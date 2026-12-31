@@ -33,3 +33,41 @@ policy_id = "MUT-001"
 fixture_sql = "INSERT INTO nodes(id, key) VALUES('nc1', CAST('crate:prpl-demo' AS BLOB)), ('n0', X'72756e3a67617465'), ('n1', CAST('gate:mut_bundle:prpl-demo' AS BLOB)), ('n2', CAST('input:abc123' AS BLOB)), ('n4', CAST('status:ok' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 10, 1000000); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','n0',0),('e1','n1',1),('e1','n2',2),('e1','n4',4);"
 expect_verdict = "pass"
 expect_decision = "allow"
+
+[[policy]]
+id = "SHIFT-LEFT-001"
+domain = "mutation"
+threat_ids = ["T-03"]
+languages = ["rust", "prpl"]
+evaluator = "hql"
+mode = "audit"
+stoppable = false
+locked = false
+stage = "all"
+params = { sql = "SELECT file, name, lines, cyclomatic FROM v_functions WHERE lines >= 40 AND cyclomatic >= 8 AND file NOT LIKE '%tests/%' AND file NOT LIKE '%_tests.rs' AND file NOT LIKE '%_test.prpl' AND name != 'main' AND node_id NOT IN (SELECT callee_id FROM v_calls) ORDER BY cyclomatic DESC, lines DESC LIMIT 25", expect = "empty", finding_template = "{file}::{name} (lines={lines}, cyclomatic={cyclomatic}, 0 indexed callers)" }
+
+[[policy]]
+id = "SHIFT-LEFT-002"
+domain = "mutation"
+threat_ids = ["R-02"]
+languages = ["rust"]
+evaluator = "hql"
+mode = "warn"
+stoppable = false
+locked = false
+stage = "commit"
+params = { sql = "SELECT crate_name, status, kill_pct FROM v_mutants WHERE is_fresh = 0 ORDER BY crate_name", expect = "empty", finding_template = "stale mutant footprint: {crate_name} (status={status}, kill_pct={kill_pct}%)" }
+
+[[test]]
+name = "shift_left_002_warns_before_running_mutants_when_crate_stale"
+policy_id = "SHIFT-LEFT-002"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('nc1', CAST('crate:prpl-demo' AS BLOB));"
+expect_verdict = "fail"
+expect_decision = "warn"
+
+[[test]]
+name = "shift_left_002_passes_when_crate_fresh"
+policy_id = "SHIFT-LEFT-002"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('nc1', CAST('crate:prpl-demo' AS BLOB)), ('n0', X'72756e3a67617465'), ('n1', CAST('gate:mut_bundle:prpl-demo' AS BLOB)), ('n2', CAST('input:abc123' AS BLOB)), ('n4', CAST('status:ok' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 10, 1000000); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','n0',0),('e1','n1',1),('e1','n2',2),('e1','n4',4);"
+expect_verdict = "pass"
+expect_decision = "allow"

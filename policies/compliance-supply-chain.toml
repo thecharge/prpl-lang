@@ -1,0 +1,171 @@
+# Off-codebase compliance and supply-chain assurance policy pack.
+# Enforces zero-copyleft licensing, CycloneDX 1.6 CBOM presence, STRIDE registry
+# completeness, and formal proof corpus floors across the hypergraph.
+
+[pack]
+pack_id = "prpl.compliance.supply_chain"
+version = "1.0.0"
+schema_version = 1
+languages = ["rust", "prpl", "*"]
+description = "Zero-copyleft licensing, CycloneDX 1.6 CBOM, STRIDE registry, and formal proof corpus gates."
+
+[[policy]]
+id = "COMP-001"
+domain = "compliance"
+threat_ids = ["T-03", "E-03"]
+languages = ["rust"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["deny.toml"], require_exists = true, ignore_comments = true, require_all = ["wildcards = \"deny\"", "\"MIT\"", "\"Apache-2.0\""], forbid_any = ["GPL-", "AGPL-", "LGPL-"] }
+
+[[policy]]
+id = "COMP-002"
+domain = "compliance"
+threat_ids = ["R-03"]
+languages = ["rust"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates/prpl-cli/src/commands_audit/cbom.rs"], require_exists = true, require_all = ["CycloneDX", "ML-KEM-1024", "CBOM_RULES"] }
+
+[[policy]]
+id = "COMP-003"
+domain = "compliance"
+threat_ids = ["S-01", "T-01", "R-01", "I-01", "D-01", "E-01"]
+languages = ["*"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["security/stride.toml"], require_exists = true, require_all = ["[Spoofing]", "[Tampering]", "[Repudiation]", "[\"Information disclosure\"]", "[\"Denial of service\"]", "[\"Elevation of privilege\"]"] }
+
+[[policy]]
+id = "COMP-004"
+domain = "compliance"
+threat_ids = ["R-01", "R-04"]
+languages = ["*"]
+evaluator = "hql"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { sql = "SELECT artifact_id, path, kind FROM v_formal", min_rows = 20, finding_template = "formal artifact {path} ({kind})" }
+
+[[policy]]
+id = "COMP-VER-001"
+domain = "compliance"
+threat_ids = ["T-03", "R-03"]
+languages = ["python", "*"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["scripts/render_package_manifests.py"], require_exists = true, ignore_comments = true, require_all = ["load_distribution", "--check"] }
+
+[[policy]]
+id = "COMP-LANG-001"
+domain = "compliance"
+threat_ids = ["R-01"]
+languages = ["prpl", "*"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["docs/compliance/language-matrix.md", "tests/language/provider_matrix.tsv"], require_exists = true, require_scope = "any_file", require_all = ["std/", "c11", "llvm", "vm"] }
+
+[[policy]]
+id = "COMP-META-001"
+domain = "compliance"
+threat_ids = ["E-01", "T-01"]
+languages = ["prpl", "*"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["examples"], extensions = ["toml"], ignore_comments = true, forbid_any = ["taint = \"off\""] }
+
+[[test]]
+name = "comp001_blocks_copyleft_license_in_deny_toml"
+policy_id = "COMP-001"
+fixture_files = { "deny.toml" = "[licenses]\nallow = [\"MIT\", \"Apache-2.0\", \"GPL-3.0-only\"]\n[bans]\nwildcards = \"deny\"\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "comp001_passes_clean_permissive_deny_toml"
+policy_id = "COMP-001"
+fixture_files = { "deny.toml" = "[licenses]\nallow = [\"MIT\", \"Apache-2.0\"]\n[bans]\nwildcards = \"deny\"\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "comp002_blocks_missing_cbom_emitter"
+policy_id = "COMP-002"
+fixture_files = { "crates/prpl-cli/src/commands_audit/cbom.rs" = "// empty stub\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "comp003_blocks_incomplete_stride_registry"
+policy_id = "COMP-003"
+fixture_files = { "security/stride.toml" = "[Spoofing]\ntest_s1 = \"ok\"\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "comp004_halts_when_formal_corpus_below_floor"
+policy_id = "COMP-004"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('n0', X'6964783a666f726d616c'), ('n1', CAST('file:formal/smt/a.smt2' AS BLOB)), ('n2', CAST('proof:smt2' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 1, 0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','n0',0),('e1','n1',1),('e1','n2',2);"
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "comp_ver001_halts_when_manifest_drift_checker_missing"
+policy_id = "COMP-VER-001"
+fixture_files = { "scripts/render_package_manifests.py" = "print('noop')\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "comp_ver001_passes_when_manifest_drift_checker_present"
+policy_id = "COMP-VER-001"
+fixture_files = { "scripts/render_package_manifests.py" = "dist = load_distribution()\nflag = '--check'\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "comp_lang001_halts_when_compliance_matrix_incomplete"
+policy_id = "COMP-LANG-001"
+fixture_files = { "docs/compliance/language-matrix.md" = "# empty\n", "tests/language/provider_matrix.tsv" = "module\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "comp_lang001_passes_when_compliance_matrix_populated"
+policy_id = "COMP-LANG-001"
+fixture_files = { "docs/compliance/language-matrix.md" = "| std/io | c11 | llvm | vm |\n", "tests/language/provider_matrix.tsv" = "std/io\tc11\tllvm\tvm\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "comp_meta001_halts_on_example_taint_off"
+policy_id = "COMP-META-001"
+fixture_files = { "examples/bad/pkg.toml" = "[security]\ntaint = \"off\"\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "comp_meta001_passes_clean_example_pkg"
+policy_id = "COMP-META-001"
+fixture_files = { "examples/good/pkg.toml" = "[package]\nname = \"good\"\n" }
+expect_verdict = "pass"
+expect_decision = "allow"

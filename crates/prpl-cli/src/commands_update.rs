@@ -57,23 +57,24 @@ fn default_host_state(bundle: &OtaBundleManifest) -> OtaHostState {
     }
 }
 
-fn run_ota_strategy_check(host: &OtaHostState, bundle: &OtaBundleManifest) -> usize {
-    let Ok(dir) = tempfile::tempdir() else {
-        return 0;
-    };
+fn fail_ota_strategy(stage: &str, err: impl std::fmt::Display) -> u8 {
+    eprintln!(prpl_diag::cli_message!(ota_strategy_error), stage, err);
+    3u8
+}
+
+fn run_ota_strategy_check(host: &OtaHostState, bundle: &OtaBundleManifest) -> Result<usize, u8> {
+    let dir = tempfile::tempdir().map_err(|err| fail_ota_strategy("tempdir", err))?;
     let db_path = dir.path().join("ota.sqlite");
-    let Ok(store) = SqliteHyperGraph::open(&db_path) else {
-        return 0;
-    };
-    if record_ota_bundle_edges(&store, host, bundle).is_err() {
-        return 0;
-    }
-    let Ok(ctx) = AnalysisContext::build(&store, dir.path()) else {
-        return 0;
-    };
-    OtaSafetyStrategy
+    let store = SqliteHyperGraph::open(&db_path)
+        .map_err(|err| fail_ota_strategy("hypergraph open", err))?;
+    record_ota_bundle_edges(&store, host, bundle)
+        .map_err(|err| fail_ota_strategy("hypergraph edges", err))?;
+    let ctx = AnalysisContext::build(&store, dir.path())
+        .map_err(|err| fail_ota_strategy("analysis context", err))?;
+    let findings = OtaSafetyStrategy
         .evaluate(&ctx, &AnalysisConfig::default())
-        .map_or(0, |f| f.len())
+        .map_err(|err| fail_ota_strategy("strategy evaluate", err))?;
+    Ok(findings.len())
 }
 
 /// Entry point for `prpl update [--verify <manifest.json>] [--host <host.json>] [--json]`.
@@ -121,7 +122,10 @@ pub(crate) fn cmd_update(args: &[String]) -> u8 {
     };
 
     let plan = plan_atomic_ab_update(&host, &bundle, true);
-    let strategy_findings = run_ota_strategy_check(&host, &bundle);
+    let strategy_findings = match run_ota_strategy_check(&host, &bundle) {
+        Ok(count) => count,
+        Err(code) => return code,
+    };
     let passed = plan.action == OtaSwapAction::CommitAtomicSwap && strategy_findings == 0;
 
     if json {

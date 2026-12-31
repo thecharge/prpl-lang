@@ -373,3 +373,76 @@ fn adversarial_forged_hmac_sha256_rejected_and_real_hmac_verified() {
     .expect_err("hmac-sha256 with wrong key must fail closed");
     assert_eq!(err_wrong_key.code, prpl_diag::code::E033);
 }
+
+#[test]
+fn dual_ed25519_mldsa87_enforces_pqc_trust_root_pinning_when_pqc_keys_pinned() {
+    let archive = b"prpl-release-v3-pinned-dual-payload";
+    let archive_sha = sha256_hex(archive);
+    let ed_seed = [0x42u8; 32];
+    let ed_pk_hex = to_hex(&ed25519_public_from_seed(&ed_seed));
+    let (pinned_mldsa_pub, pinned_mldsa_sec) = mldsa87_keygen(&[0x43u8; 32]);
+    let pinned_mldsa_hex = to_hex(&pinned_mldsa_pub);
+    let (unpinned_mldsa_pub, unpinned_mldsa_sec) = mldsa87_keygen(&[0x44u8; 32]);
+    let (tree_sha, api_sha, sbom_sha) =
+        (sha256_hex(b"tree"), sha256_hex(b"api"), sha256_hex(b"sbom"));
+    let payload = payload_v3(
+        "cnsa-pinned",
+        "1.0.0",
+        &archive_sha,
+        &tree_sha,
+        &api_sha,
+        &sbom_sha,
+    );
+    let ed_sig = ed25519_sign(&ed_seed, payload.as_bytes());
+    let pinned_pq_sig =
+        mldsa87_sign_ctx(&pinned_mldsa_sec, payload.as_bytes(), RELEASE_V3_CTX).expect("mldsa87");
+    let unpinned_pq_sig =
+        mldsa87_sign_ctx(&unpinned_mldsa_sec, payload.as_bytes(), RELEASE_V3_CTX).expect("mldsa87");
+
+    let trusted_dual = vec![ed_pk_hex.clone(), pinned_mldsa_hex.clone()];
+
+    // 1. Both Ed25519 and ML-DSA-87 keys are in trusted_pubkeys -> passes.
+    let valid_doc = serde_json::json!({
+        "format_version": "prpl-release-v3",
+        "name": "cnsa-pinned",
+        "version": "1.0.0",
+        "archive_sha256": archive_sha,
+        "tree_sha256": tree_sha,
+        "api_sha256": api_sha,
+        "sbom_sha256": sbom_sha,
+        "payload_sha256": sha256_hex(payload.as_bytes()),
+        "algorithm": "ed25519+mldsa87",
+        "public_key": ed_pk_hex,
+        "signature": to_hex(&ed_sig),
+        "pqc_algorithm": "ml-dsa-87",
+        "pqc_public_key": pinned_mldsa_hex,
+        "pqc_signature": to_hex(&pinned_pq_sig),
+        "signed_by": "release-bot@prpl",
+    });
+    verify_release_signature(
+        "cnsa-pinned",
+        "1.0.0",
+        archive,
+        serde_json::to_vec(&valid_doc).unwrap().as_slice(),
+        Some(&trusted_dual),
+        true,
+    )
+    .expect("dual signature with both Ed25519 and ML-DSA-87 pinned must pass");
+
+    // 2. Valid pinned Ed25519 + valid signature from an UNPINNED ML-DSA-87 keypair -> rejected.
+    let mut unpinned_doc = valid_doc;
+    unpinned_doc["pqc_public_key"] = serde_json::Value::String(to_hex(&unpinned_mldsa_pub));
+    unpinned_doc["pqc_signature"] = serde_json::Value::String(to_hex(&unpinned_pq_sig));
+    let err = verify_release_signature(
+        "cnsa-pinned",
+        "1.0.0",
+        archive,
+        serde_json::to_vec(&unpinned_doc).unwrap().as_slice(),
+        Some(&trusted_dual),
+        true,
+    )
+    .expect_err(
+        "hybrid ed25519+mldsa87 must reject unpinned ML-DSA-87 key when PQC keys are pinned",
+    );
+    assert_eq!(err.code, prpl_diag::code::E033);
+}

@@ -55,6 +55,7 @@ Follow these focused guides to ship real workloads.
 - [Tool Safety Manual](guides/safety-manual.md) — Build MISRA-oriented C11 output and qualification receipts for safety targets.
 - [Taskfile Runner](guides/taskfile-runner.md) — Run hermetic cached builds with `prpl-task`.
 - [Observability and OpenTelemetry](guides/observability-otel.md) — Instrument services with `@span` and native OTel traces.
+- [Hypergraph Policy Engine](guides/policy-engine.md) — Author custom HQL, vector, call-chain, and PRPL policy packs.
 - [Packaging and Installation](guides/packaging-install.md) — Install via Homebrew, Scoop, Winget, Snap, Nix, or AUR.
 
 ## 3. Reference and Manual (Information-Oriented)
@@ -68,6 +69,7 @@ Look up exact syntax, CLI flags, diagnostics, and standard library APIs.
 - [Standard Library Reference](guides/stdlib-reference.md) — Typed signatures, capabilities, errors, and runnable examples.
 - [Package Manifest (`pkg.toml`)](guides/config-manifest.md) — Schema reference for packages, memory policies, and capabilities.
 - [Types and Conversions](guides/types-and-conversions.md) — Refinement ranges, decimals, units, and explicit casts.
+- [Security Threat Model](../security/THREAT_MODEL.md) — STRIDE threats, trust boundaries, and mapped stoppable policy controls.
 - [AI Agent Index (`llms.txt`)](llms.txt) — Compact skill and syntax index for coding agents (`prpl mcp`).
 
 ## 4. Explanation (Understanding-Oriented)
@@ -81,4 +83,5 @@ Read the architecture, proofs, and design decisions behind PRPL.
 - [Concurrency Models](guides/concurrency-models.md) — Structured `cap` loops, async fibers, and deterministic ordering.
 - [Design Patterns](guides/design-patterns.md) — Idiomatic error handling, pipelines, and capability boundaries.
 - [Production Readiness](guides/production-readiness.md) — Hardening, supply-chain gates, and release qualification criteria.
+- [Policy Engine Architecture](research/policy-engine-architecture.md) — Formal lattice proofs, four-tier packs, and evaluator isolation design.
 - [HyperVec Research Paper](research/hypergraph-vectors/PAPER.md) — Formal theorems and benchmarks for hypergraph vector indexing.

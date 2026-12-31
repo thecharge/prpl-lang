@@ -630,7 +630,8 @@ fn load_taskfile_with_includes(path: text, seen_path: text[]): Taskfile or TaskE
     if cyc_idx >= 0 {
         return TaskErr.Message(msg_include_cycle(format_cycle_path(seen_path, cyc_idx, resolved)))
     }
-    let raw = read(resolved) as text or return TaskErr.Message(msg_cannot_read_file(resolved))
+    let safe_resolved = safe_output_path(resolved) or return TaskErr.Message(msg_cannot_read_file(resolved))
+    let raw = read(safe_resolved) as text or return TaskErr.Message(msg_cannot_read_file(resolved))
     let doc_res = parse_taskfile_text(raw, resolved)
     if doc_res is TaskErr.Message(msg) {
         return TaskErr.Message(msg)

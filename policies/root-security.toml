@@ -92,6 +92,66 @@ locked = true
 stage = "all"
 params = { script = "rules/check_crypto_zeroize.prpl", hql = "SELECT control_id, file FROM v_stride LIMIT 20" }
 
+[[policy]]
+id = "SEC-CHAIN-001"
+domain = "security"
+threat_ids = ["T-01", "E-01", "E-02"]
+languages = ["prpl", "rust", "c11", "*"]
+evaluator = "hql"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { sql = "WITH RECURSIVE calls AS MATERIALIZED (SELECT caller_name, callee_name, MIN(file) AS file FROM v_calls GROUP BY caller_name, callee_name), sanitizers AS MATERIALIZED (SELECT DISTINCT caller_name FROM calls WHERE callee_name IN ('fs.safe_path', 'dispatch_allowed_cmd')), rev(sink_fn, curr_fn, file, depth, call_path) AS MATERIALIZED (SELECT callee_name, caller_name, file, 1, '|' || caller_name || '|' || callee_name || '|' FROM calls WHERE callee_name IN ('os.run', 'os.run_opts', 'fs.read', 'read') AND caller_name NOT IN (SELECT caller_name FROM sanitizers) AND caller_name NOT IN ('fs.safe_path', 'dispatch_allowed_cmd') UNION ALL SELECT r.sink_fn, c.caller_name, CASE WHEN c.file != '' THEN c.file ELSE r.file END, r.depth + 1, '|' || c.caller_name || r.call_path FROM rev r JOIN calls c ON c.callee_name = r.curr_fn WHERE r.depth < 12 AND instr(r.call_path, '|' || c.caller_name || '|') = 0 AND c.caller_name NOT IN (SELECT caller_name FROM sanitizers) AND c.caller_name NOT IN ('fs.safe_path', 'dispatch_allowed_cmd')) SELECT curr_fn AS entry_fn, sink_fn, file, depth, call_path FROM rev WHERE curr_fn LIKE '%handler%' OR curr_fn LIKE '%handle_%' OR curr_fn LIKE '%main%' OR curr_fn LIKE '%entry%' OR curr_fn LIKE '%dispatch%' ORDER BY depth DESC LIMIT 50", max_scan_steps = 500000, expect = "empty", finding_template = "unsanitized taint chain {entry_fn} -> {sink_fn} (depth={depth}, path={call_path})" }
+
+[[policy]]
+id = "SEC-PQC-PIN-001"
+domain = "security"
+threat_ids = ["S-01", "S-02", "S-03", "T-03"]
+languages = ["rust"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates/prpl-pkg/src/fetch/signature.rs"], require_exists = true, ignore_comments = true, require_all = ["has_pqc_trusted_keys", "pqc_trusted", "enforce_pinned_pubkey"], forbid_any = ["verify_mldsa87_fields(None", "None, // unpinned"] }
+
+[[policy]]
+id = "SEC-OTA-FAILCLOSED-001"
+domain = "security"
+threat_ids = ["T-03", "E-01", "D-01"]
+languages = ["rust"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates/prpl-cli/src/commands_update.rs"], require_exists = true, ignore_comments = true, require_all = ["Result<usize, ", "Err(code) => return code"], forbid_any = ["run_ota_strategy_check(&host, &bundle).unwrap_or", "unwrap_or(0)"] }
+
+[[policy]]
+id = "SEC-C11-SINK-001"
+domain = "security"
+threat_ids = ["T-01", "T-02", "E-02"]
+languages = ["c11"]
+evaluator = "hql"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { sql = "SELECT file, sink, line FROM v_c11_sinks WHERE sink IN ('strcpy', 'sprintf', 'strcat', 'gets', 'system', 'popen') LIMIT 50", expect = "empty", finding_template = "forbidden C11 sink {sink} in {file}:{line}" }
+
+[[policy]]
+id = "SEC-SANDBOX-001"
+domain = "security"
+threat_ids = ["E-01", "E-02", "I-01"]
+languages = ["rust"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates/prpl-vm/src/builtins_rt/io.rs", "crates/prpl-vm/src/builtins_rt/os_calls.rs"], require_exists = true, ignore_comments = true, require_scope = "each_file", require = "sandbox_fs" }
+
 [[test]]
 name = "sec002_blocks_unsafe_c11_strcpy"
 policy_id = "SEC-002"
@@ -131,3 +191,73 @@ name = "sec007_prpl_script_fails_when_rows_empty"
 policy_id = "SEC-007"
 expect_verdict = "fail"
 expect_decision = "halt"
+
+[[test]]
+name = "sec_chain001_catches_3hop_unsanitized_taint_chain"
+policy_id = "SEC-CHAIN-001"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('k', X'6964783a63616c6c'), ('h', CAST('decl_raw:api_handler' AS BLOB)), ('c1', CAST('callee:helper_a' AS BLOB)), ('d1', CAST('decl_raw:helper_a' AS BLOB)), ('c2', CAST('callee:helper_b' AS BLOB)), ('d2', CAST('decl_raw:helper_b' AS BLOB)), ('s', CAST('callee:os.run' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1',1,0),('e2',1,0),('e3',1,0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','k',0),('e1','h',1),('e1','c1',2),('e2','k',0),('e2','d1',1),('e2','c2',2),('e3','k',0),('e3','d2',1),('e3','s',2);"
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "sec_chain001_passes_when_safe_path_sanitizes_chain"
+policy_id = "SEC-CHAIN-001"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('k', X'6964783a63616c6c'), ('h', CAST('decl_raw:api_handler' AS BLOB)), ('c1', CAST('callee:helper_a' AS BLOB)), ('d1', CAST('decl_raw:helper_a' AS BLOB)), ('san', CAST('callee:fs.safe_path' AS BLOB)), ('s', CAST('callee:os.run' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1',1,0),('e2',1,0),('e3',1,0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','k',0),('e1','h',1),('e1','c1',2),('e2','k',0),('e2','d1',1),('e2','san',2),('e3','k',0),('e3','d1',1),('e3','s',2);"
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "sec_pqc_pin001_halts_when_hybrid_pqc_unpinned"
+policy_id = "SEC-PQC-PIN-001"
+fixture_files = { "crates/prpl-pkg/src/fetch/signature.rs" = "fn verify() { verify_mldsa87_fields(None); }\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "sec_pqc_pin001_passes_when_hybrid_pqc_pinned"
+policy_id = "SEC-PQC-PIN-001"
+fixture_files = { "crates/prpl-pkg/src/fetch/signature.rs" = "fn verify(t: Option<&[String]>) { let pqc_trusted = has_pqc_trusted_keys(t); let _ = enforce_pinned_pubkey(pqc_trusted); }\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "sec_ota_failclosed001_halts_on_unwrap_or_zero"
+policy_id = "SEC-OTA-FAILCLOSED-001"
+fixture_files = { "crates/prpl-cli/src/commands_update.rs" = "fn cmd() -> u8 { let n = run_ota_strategy_check(&host, &bundle).unwrap_or(0); n as u8 }\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "sec_ota_failclosed001_passes_fail_closed_result"
+policy_id = "SEC-OTA-FAILCLOSED-001"
+fixture_files = { "crates/prpl-cli/src/commands_update.rs" = "fn run_ota() -> Result<usize, u8> { Ok(0) }\nfn cmd() -> u8 { match run_ota() { Ok(_) => 0, Err(code) => return code } }\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "sec_c11_sink001_halts_on_indexed_strcpy_sink"
+policy_id = "SEC-C11-SINK-001"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('k', X'6964783a6331315f73696e6b'), ('f', CAST('file:runtime/bad.c' AS BLOB)), ('s', CAST('sink:strcpy' AS BLOB)), ('l', CAST('line:44' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1',1,0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','k',0),('e1','f',1),('e1','s',2),('e1','l',3);"
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "sec_c11_sink001_allows_safe_longjmp_sink"
+policy_id = "SEC-C11-SINK-001"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('k', X'6964783a6331315f73696e6b'), ('f', CAST('file:runtime/arena.c' AS BLOB)), ('s', CAST('sink:longjmp' AS BLOB)), ('l', CAST('line:199' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1',1,0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','k',0),('e1','f',1),('e1','s',2),('e1','l',3);"
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "sec_sandbox001_halts_when_vm_sandbox_fs_missing"
+policy_id = "SEC-SANDBOX-001"
+fixture_files = { "crates/prpl-vm/src/builtins_rt/io.rs" = "fn read_all() {}\n", "crates/prpl-vm/src/builtins_rt/os_calls.rs" = "fn run_cmd() { let _ = cfg.sandbox_fs; }\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "sec_sandbox001_passes_when_vm_sandbox_fs_enforced"
+policy_id = "SEC-SANDBOX-001"
+fixture_files = { "crates/prpl-vm/src/builtins_rt/io.rs" = "fn read_all() { if self.cfg.sandbox_fs {} }\n", "crates/prpl-vm/src/builtins_rt/os_calls.rs" = "fn run_cmd() { if !vm.cfg.sandbox_fs {} }\n" }
+expect_verdict = "pass"
+expect_decision = "allow"

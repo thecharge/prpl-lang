@@ -7,7 +7,7 @@ Run `prpl config --json` or `prpl config --markdown` to print this manifest live
 
 | Setting | Value |
 | :--- | :--- |
-| `version` | `1.0.0-alpha.8.8` |
+| `version` | `1.0.0-alpha.8.9` |
 | `author` | `Radoslav Sandov` |
 | `website` | `https://sndv.xyz` |
 | `license` | `MIT` |
