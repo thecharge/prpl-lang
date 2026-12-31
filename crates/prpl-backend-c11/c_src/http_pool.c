@@ -709,7 +709,7 @@ static void prpl_http_park_wait(prpl_http_server *server, bool reader) {
 }
 
 static bool prpl_http_lock_request(prpl_http_server *server, bool reader) {
-    if (!reader && !prpl_http_writer_enter(server))
+    if (!reader && (!prpl_http_wait_readers(server, false) || !prpl_http_writer_enter(server)))
         return false;
     // A synchronous change fences later requests without holding the writer lock.
     for (unsigned attempt = 0;; ++attempt) {
