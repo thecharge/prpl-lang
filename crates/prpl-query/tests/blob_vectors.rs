@@ -9,6 +9,8 @@ use prpl_query::vector_embed::NodeVectorRecord;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+const MAX_DB_BYTES: u64 = 30 * 1024 * 1024;
+
 fn db_total_bytes(path: &Path) -> u64 {
     let main = std::fs::metadata(path).map_or(0, |m| m.len());
     let wal = std::fs::metadata(format!("{}-wal", path.display())).map_or(0, |m| m.len());
@@ -103,18 +105,22 @@ fn blob_vectors_19k_load_throughput() {
     let elapsed_ms = start.elapsed().as_secs_f64() * 1000.0;
     let db_bytes = db_total_bytes(&guard.0);
     #[cfg(not(debug_assertions))]
-    let (profile, target_ms, budget_ms) = ("release", 4.0_f64, 50.0_f64);
+    let (profile, target_ms, budget_ms) = ("release", 4.0_f64, 4.0_f64);
     #[cfg(debug_assertions)]
     let (profile, target_ms, budget_ms) = ("debug", 4.0_f64, 150.0_f64);
 
     println!(
-        "[blob_vectors_19k_load_throughput] profile={profile} vectors={} dim={HYPERVEC_DIM} db_bytes={db_bytes} elapsed_ms={elapsed_ms:.3} target_ms={target_ms:.3} budget_ms={budget_ms:.3}",
+        "[blob_vectors_19k_load_throughput] profile={profile} vectors={} dim={HYPERVEC_DIM} db_bytes={db_bytes} max_db_bytes={MAX_DB_BYTES} elapsed_ms={elapsed_ms:.3} target_ms={target_ms:.3} budget_ms={budget_ms:.3}",
         slab.len()
     );
 
     assert_eq!(slab.len(), count);
     assert_eq!(slab.vector_at(0), Some(&records[0].qvec));
     assert_eq!(slab.vector_at(count - 1), Some(&records[count - 1].qvec));
+    assert!(
+        db_bytes <= MAX_DB_BYTES,
+        "19.2k vector DB ({profile}) size {db_bytes} bytes exceeds 30 MB budget ({MAX_DB_BYTES} bytes)"
+    );
     assert!(
         elapsed_ms < budget_ms,
         "load_fn_vector_slab ({profile}) on {count} vectors took {elapsed_ms:.3} ms (budget {budget_ms:.3} ms, db_bytes={db_bytes})"

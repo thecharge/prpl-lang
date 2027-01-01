@@ -46,7 +46,16 @@ CREATE TABLE IF NOT EXISTS node_vectors_v2 (
     body_t2_hash TEXT NOT NULL DEFAULT '',
     UNIQUE (node_oid, vec_kind)
 ) STRICT;
-CREATE INDEX IF NOT EXISTS idx_nv2_kind_t2 ON node_vectors_v2(vec_kind, body_t2_hash, node_oid);";
+CREATE INDEX IF NOT EXISTS idx_nv2_kind_t2 ON node_vectors_v2(vec_kind, body_t2_hash, node_oid);
+CREATE INDEX IF NOT EXISTS idx_nv2_kind_rowid ON node_vectors_v2(vec_kind, vec_rowid, node_oid, body_t2_hash);
+CREATE TABLE IF NOT EXISTS vector_slabs_v2 (
+    slab_rowid INTEGER PRIMARY KEY,
+    vec_kind TEXT UNIQUE NOT NULL,
+    rev_seq INTEGER NOT NULL,
+    row_count INTEGER NOT NULL,
+    qvec_slab BLOB NOT NULL,
+    meta_slab BLOB NOT NULL
+) STRICT;";
 
 /// Summary counts produced by [`migrate_v1_to_v2`].
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]

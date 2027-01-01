@@ -550,13 +550,25 @@ impl QueryFactory {
     pub const SQL_V2_VECTOR_ROWID: &str =
         "SELECT vec_rowid FROM node_vectors_v2 WHERE node_oid = ?1 AND vec_kind = ?2";
 
-    /// Load Schema v2 vector metadata `(vec_rowid, node_oid, key, body_t2_hash)` for `Blob::reopen`.
+    /// Load Schema v2 vector metadata and SQ8 payload `(vec_rowid, node_oid, key, body_t2_hash, qvec)` in a single pass.
     pub const SQL_V2_VECTOR_META_BY_KIND: &str = "
-        SELECT v.vec_rowid, v.node_oid, CAST(n.key AS TEXT), v.body_t2_hash
+        SELECT v.vec_rowid, v.node_oid, n.key, v.body_t2_hash, v.qvec
         FROM node_vectors_v2 v
         CROSS JOIN nodes_v2 n ON n.oid = v.node_oid
         WHERE v.vec_kind = ?1
         ORDER BY v.vec_rowid ASC";
+
+    /// Count Schema v2 vectors of a given `vec_kind` via covering index for exact slab pre-sizing.
+    pub const SQL_V2_VECTOR_COUNT_BY_KIND: &str =
+        "SELECT COUNT(*) FROM node_vectors_v2 WHERE vec_kind = ?1";
+
+    /// Look up packed slab header `(slab_rowid, rev_seq, row_count)` for `vec_kind`.
+    pub const SQL_V2_SLAB_HEADER_BY_KIND: &str =
+        "SELECT slab_rowid, rev_seq, row_count FROM vector_slabs_v2 WHERE vec_kind = ?1";
+
+    /// Reserve a packed slab row with `zeroblob` payloads for `Blob` streaming writes.
+    pub const SQL_V2_RESERVE_SLAB: &str = "INSERT OR REPLACE INTO vector_slabs_v2(vec_kind, rev_seq, row_count, qvec_slab, meta_slab) \
+         VALUES(?1, ?2, ?3, zeroblob(?4), zeroblob(?5))";
 
     /// Load v1 vector metadata `(rowid, node_rowid, key, body_t2_hash)` for `Blob::reopen`.
     pub const SQL_V1_VECTOR_META_BY_KIND: &str = "

@@ -15,6 +15,8 @@ use prpl_query::vector_embed::NodeVectorRecord;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+const MAX_DB_BYTES: u64 = 30 * 1024 * 1024;
+
 fn db_total_bytes(path: &Path) -> u64 {
     let main = std::fs::metadata(path).map_or(0, |m| m.len());
     let wal = std::fs::metadata(format!("{}-wal", path.display())).map_or(0, |m| m.len());
@@ -145,17 +147,21 @@ fn schema_v2_batch_writer_1k_edges_fast() {
     let elapsed_ms = start.elapsed().as_secs_f64() * 1000.0;
     let db_bytes = db_total_bytes(&guard.0);
     #[cfg(not(debug_assertions))]
-    let (profile, target_ms, budget_ms) = ("release", 15.0_f64, 50.0_f64);
+    let (profile, target_ms, budget_ms) = ("release", 15.0_f64, 15.0_f64);
     #[cfg(debug_assertions)]
     let (profile, target_ms, budget_ms) = ("debug", 15.0_f64, 150.0_f64);
 
     println!(
-        "[schema_v2_batch_writer_1k_edges_fast] profile={profile} edges={} incidences={} db_bytes={db_bytes} elapsed_ms={elapsed_ms:.3} target_ms={target_ms:.3} budget_ms={budget_ms:.3}",
+        "[schema_v2_batch_writer_1k_edges_fast] profile={profile} edges={} incidences={} db_bytes={db_bytes} max_db_bytes={MAX_DB_BYTES} elapsed_ms={elapsed_ms:.3} target_ms={target_ms:.3} budget_ms={budget_ms:.3}",
         stats.edges_written, stats.incidences_written
     );
 
     assert_eq!(stats.edges_written, 1000);
     assert_eq!(stats.incidences_written, 6000);
+    assert!(
+        db_bytes <= MAX_DB_BYTES,
+        "1k-edge Schema v2 DB ({profile}) size {db_bytes} bytes exceeds 30 MB budget ({MAX_DB_BYTES} bytes)"
+    );
     assert!(
         elapsed_ms < budget_ms,
         "1k-edge Schema v2 batch ({profile}) took {elapsed_ms:.3} ms (budget {budget_ms:.3} ms, db_bytes={db_bytes})"

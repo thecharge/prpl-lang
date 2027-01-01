@@ -129,14 +129,20 @@ int main(int argc, char **argv) {
 }
 """
 
-WASM_PRPL_SRC = """export fn accepted(id: int): int {
-    if id % 4 != 0 { return 1 }
-    return 0
-}
-export fn weight(id: int): int {
-    return id % 1024 + 1
-}
-"""
+WASM_PRPL_PATH = pathlib.Path(__file__).resolve().parent / "wasm_bulk.prpl"
+
+REQUIRED_INTERFACES = ("c", "cpp", "python_numpy", "wasm")
+
+
+def all_interfaces_valid(interfaces: dict[str, dict[str, object]]) -> bool:
+    """Return True only when every required interface is measured with parity_ok=True."""
+    for name in REQUIRED_INTERFACES:
+        entry = interfaces.get(name)
+        if not isinstance(entry, dict):
+            return False
+        if entry.get("status") != "measured" or entry.get("parity_ok") is not True:
+            return False
+    return True
 
 
 def percentile(values: list[float], pct: float) -> float:
@@ -312,11 +318,9 @@ def measure_wasm_interface(
                 "reason": "No supported WASM host runtime (node / wasmtime) found on PATH",
             },
         )
-    wasm_src = build_dir / "scalar_ingest.prpl"
-    wasm_src.write_text(WASM_PRPL_SRC, encoding="utf-8")
-    wasm_out = build_dir / "scalar_ingest.wasm"
+    wasm_out = build_dir / "bulk_ingest.wasm"
     subprocess.run(
-        [str(prpl_bin), "build", "--level", "2", "--backend", "wasm-lite", str(wasm_src), "-o", str(wasm_out)],
+        [str(prpl_bin), "build", "--level", "2", "--backend", "wasm-lite", str(WASM_PRPL_PATH), "-o", str(wasm_out)],
         check=True, capture_output=True,
     )
     wasm_bytes = wasm_out.read_bytes()
@@ -327,16 +331,15 @@ def measure_wasm_interface(
 const bytes = fs.readFileSync({str(wasm_out)!r});
 const mod = new WebAssembly.Module(bytes);
 const inst = new WebAssembly.Instance(mod, {{env: {{print_i64: () => {{}}, print_str: () => {{}}, print_nl: () => {{}}}}}});
-const {{ accepted, weight }} = inst.exports;
+const {{ transform_weights_bulk, fuel }} = inst.exports;
 const count = {count}n, rounds = {rounds}, warmup = {warmup}, want = {expected_sum}n;
+const fuelBudget = count * 4n + 4096n;
 const samples = [];
-let parityOk = WebAssembly.validate(bytes);
+let parityOk = WebAssembly.validate(bytes) && typeof transform_weights_bulk === "function";
 for (let r = 0; r < rounds; r++) {{
-  let sum = 0n;
+  if (fuel) fuel.value = fuelBudget;
   const t0 = process.hrtime.bigint();
-  for (let i = 0n; i < count; i++) {{
-    if (accepted(i) !== 0n) sum += weight(i);
-  }}
+  const sum = transform_weights_bulk(count);
   const ms = Number(process.hrtime.bigint() - t0) / 1e6;
   if (sum !== want) parityOk = false;
   if (r >= warmup) samples.push(ms);
@@ -354,6 +357,7 @@ console.log(JSON.stringify({{samples_ms: samples, parity_ok: parityOk, host_vers
         provenance={
             "interface": "wasm",
             "backend": "wasm-lite",
+            "abi": "bulk_wasm_call transform_weights_bulk(count)",
             "runtime": f"node {got['host_version']}",
             "compiler_sha256": compiler_sha256,
             "flags": ["build", "--level", "2", "--backend", "wasm-lite"],
@@ -417,11 +421,13 @@ def main(argv: list[str] | None = None) -> int:
         "python_numpy": py_iface,
         "wasm": wasm_iface,
     }
+    all_ok = all_interfaces_valid(interfaces)
     receipt = {
         "benchmark": "systems_primitives_ffi",
         "mode": "smoke" if args.smoke else "full",
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "compiler_sha256": compiler_sha256,
+        "all_interfaces_ok": all_ok,
         "provenance": {
             "compiler_path": str(prpl_bin),
             "compiler_sha256": compiler_sha256,
@@ -446,7 +452,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.out:
         args.out.write_text(payload, encoding="utf-8")
     sys.stdout.write(payload)
-    return 0
+    return 0 if all_ok else 1
 
 
 if __name__ == "__main__":
