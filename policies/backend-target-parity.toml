@@ -54,7 +54,7 @@ mode = "enforce"
 stoppable = true
 locked = true
 stage = "all"
-params = { paths = ["boards"], extensions = ["toml"], require_exists = true, ignore_comments = true, require_all = ["[board]"] }
+params = { paths = ["boards"], extensions = ["toml"], require_exists = true, ignore_comments = true, require_all = ["[board]", "arch =", "flash", "ram"] }
 
 [[policy]]
 id = "PARITY-BOARD-002"
@@ -168,7 +168,7 @@ expect_decision = "halt"
 [[test]]
 name = "parity_board001_passes_valid_board_manifest"
 policy_id = "PARITY-BOARD-001"
-fixture_files = { "boards/st/stm32f4.toml" = "[board]\nname = \"stm32f4\"\n" }
+fixture_files = { "boards/st/stm32f4.toml" = "[board]\nname = \"stm32f4\"\narch = \"thumbv7em-none-eabihf\"\nflash_kb = 512\nram_kb = 128\n" }
 expect_verdict = "pass"
 expect_decision = "allow"
 

@@ -53,7 +53,7 @@ mode = "enforce"
 stoppable = true
 locked = true
 stage = "all"
-params = { paths = ["formal/smt/policy_engine_proofs.smt2"], require_exists = true, require = "check-sat" }
+params = { paths = ["formal/smt/policy_engine_proofs.smt2"], require_exists = true, require_all = ["policy_effect", "merge_mode", "compose_decision", "ratchet_hi_verdict", "ratchet_lo_verdict", "(check-sat)"] }
 
 [[policy]]
 id = "OPT-005"
@@ -65,7 +65,7 @@ mode = "enforce"
 stoppable = true
 locked = true
 stage = "all"
-params = { paths = ["formal/quint/policy_engine.qnt"], require_exists = true, require = "inv_all" }
+params = { paths = ["formal/quint/policy_engine.qnt"], require_exists = true, require_all = ["inv_locked_never_weakened", "inv_fail_closed_halt", "inv_monotonic_baseline", "inv_stride_closure", "inv_all"] }
 
 [[policy]]
 id = "OPT-006"
@@ -84,12 +84,12 @@ id = "OPT-007"
 domain = "optimization"
 threat_ids = []
 languages = ["rust"]
-evaluator = "pattern"
+evaluator = "hql"
 mode = "enforce"
 stoppable = true
 locked = true
 stage = "all"
-params = { paths = ["crates/prpl-opt/src"], require_exists = true, extensions = ["rs"], require_scope = "any_file", require = "pub fn" }
+params = { sql = "SELECT file, name FROM v_functions WHERE file LIKE 'crates/prpl-opt/src/%' LIMIT 25", min_rows = 1, finding_template = "optimizer function {file}::{name}" }
 
 [[policy]]
 id = "OPT-CHAIN-001"
@@ -325,7 +325,7 @@ expect_decision = "halt"
 [[test]]
 name = "opt004_passes_with_check_sat"
 policy_id = "OPT-004"
-fixture_files = { "formal/smt/policy_engine_proofs.smt2" = "(set-logic QF_LIA)\n(check-sat)\n" }
+fixture_files = { "formal/smt/policy_engine_proofs.smt2" = "(set-logic ALL)\n(define-fun policy_effect () Int 0)\n(define-fun merge_mode () Int 0)\n(define-fun compose_decision () Int 0)\n(define-fun ratchet_hi_verdict () Int 0)\n(define-fun ratchet_lo_verdict () Int 0)\n(check-sat)\n" }
 expect_verdict = "pass"
 expect_decision = "allow"
 
@@ -339,7 +339,7 @@ expect_decision = "halt"
 [[test]]
 name = "opt005_passes_with_inv_all"
 policy_id = "OPT-005"
-fixture_files = { "formal/quint/policy_engine.qnt" = "module policy_engine { val inv_all = true }\n" }
+fixture_files = { "formal/quint/policy_engine.qnt" = "module policy_engine {\n  val inv_locked_never_weakened = true\n  val inv_fail_closed_halt = true\n  val inv_monotonic_baseline = true\n  val inv_stride_closure = true\n  val inv_all = true\n}\n" }
 expect_verdict = "pass"
 expect_decision = "allow"
 
@@ -352,14 +352,13 @@ expect_decision = "halt"
 [[test]]
 name = "opt007_blocks_missing_opt_exports"
 policy_id = "OPT-007"
-fixture_files = { "crates/prpl-opt/src/lib.rs" = "fn private_only() {}\n" }
 expect_verdict = "fail"
 expect_decision = "halt"
 
 [[test]]
 name = "opt007_passes_with_opt_export"
 policy_id = "OPT-007"
-fixture_files = { "crates/prpl-opt/src/lib.rs" = "pub fn optimize() {}\n" }
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('n0', X'6964783a666e'), ('n1', CAST('file:crates/prpl-opt/src/lib.rs' AS BLOB)), ('n2', CAST('fn:crates/prpl-opt/src/lib.rs::optimize' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 2, 15); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','n0',0),('e1','n1',1),('e1','n2',2);"
 expect_verdict = "pass"
 expect_decision = "allow"
 

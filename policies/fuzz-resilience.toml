@@ -53,7 +53,7 @@ mode = "enforce"
 stoppable = true
 locked = true
 stage = "all"
-params = { paths = ["fuzz"], require_exists = true, extensions = ["rs", "toml"], require_scope = "any_file", require = "fuzz" }
+params = { paths = ["fuzz/Cargo.toml", "fuzz/fuzz_targets"], require_exists = true, extensions = ["rs", "toml"], require_scope = "any_file", require_all = ["cargo-fuzz = true", "fuzz_parser_checker", "fuzz_prpl_smith", "fuzz_prpl_parity", "fuzz_target!"] }
 
 [[policy]]
 id = "FUZZ-005"
@@ -112,14 +112,14 @@ expect_decision = "allow"
 [[test]]
 name = "fuzz004_detects_missing_fuzz_target"
 policy_id = "FUZZ-004"
-fixture_files = { "fuzz/empty.rs" = "fn main() {}\n" }
+fixture_files = { "fuzz/Cargo.toml" = "[package]\nname = \"prpl-fuzz\"\n", "fuzz/fuzz_targets/empty.rs" = "fn main() {}\n" }
 expect_verdict = "fail"
 expect_decision = "halt"
 
 [[test]]
 name = "fuzz004_passes_with_fuzz_target"
 policy_id = "FUZZ-004"
-fixture_files = { "fuzz/Cargo.toml" = "[package]\nname = \"prpl-fuzz\"\n" }
+fixture_files = { "fuzz/Cargo.toml" = "[package.metadata]\ncargo-fuzz = true\n[[bin]]\nname = \"fuzz_parser_checker\"\n[[bin]]\nname = \"fuzz_prpl_smith\"\n[[bin]]\nname = \"fuzz_prpl_parity\"\n", "fuzz/fuzz_targets/fuzz_prpl_parity.rs" = "fuzz_target!(|data: &[u8]| { let _ = data; });\n" }
 expect_verdict = "pass"
 expect_decision = "allow"
 

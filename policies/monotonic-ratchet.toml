@@ -165,6 +165,18 @@ stage = "release"
 baseline_ref = "gateway_pressure_8w_rps"
 params = { direction = "higher_is_better", tolerance_bps = 500, receipt_file = "benchmarks/gateway/pressure/pressure.json", json_pointer = "/runs/8/healthy", value_pointer = "/rps", aggregate = "median" }
 
+[[policy]]
+id = "PERF-SHA-001"
+domain = "performance"
+threat_ids = ["R-02", "R-03"]
+languages = ["*"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["benchmarks/lang_bench_360/perf_receipt.json", "benchmarks/gateway/pressure/pressure.json", "lang-bench-360/results.json", "tests/hooks/test_language_comparison.py"], require_exists = true, require_scope = "any_file", require_all = ["\"compiler_sha256\"", "\"compiler\"", "\"binary\"", "\"roster_sha256\"", "\"source_sha256\"", "verify_release(ROOT, self.data, digest)"], forbid_any = ["\"compiler_sha256\": \"\"", "\"compiler\": \"\"", "\"binary\": \"\""] }
+
 [[test]]
 name = "perf003_passes_when_compile_within_budget"
 policy_id = "PERF-003"
@@ -341,3 +353,17 @@ policy_id = "PERF-010"
 fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"w6_radix_opt_ms\":7.0}}", "lang-bench-360/results.json" = "{\"workloads\":{\"w6_radix\":{\"prpl\":{\"optimized\":{\"median_ms\":11.0}}}}}" }
 expect_verdict = "fail"
 expect_decision = "halt"
+
+[[test]]
+name = "perf_sha001_halts_when_candidate_sha_blank_or_missing"
+policy_id = "PERF-SHA-001"
+fixture_files = { "benchmarks/lang_bench_360/perf_receipt.json" = "{\"compiler_sha256\": \"\"}\n", "benchmarks/gateway/pressure/pressure.json" = "{\"compiler\": \"\", \"binary\": \"\"}\n", "lang-bench-360/results.json" = "{}\n", "tests/hooks/test_language_comparison.py" = "def test_noop(): pass\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "perf_sha001_passes_when_candidate_sha_bound_and_verified"
+policy_id = "PERF-SHA-001"
+fixture_files = { "benchmarks/lang_bench_360/perf_receipt.json" = "{\"compiler_sha256\": \"abc123\"}\n", "benchmarks/gateway/pressure/pressure.json" = "{\"compiler\": \"abc123\", \"binary\": \"def456\"}\n", "lang-bench-360/results.json" = "{\"roster_sha256\": \"r1\", \"source_sha256\": {}}\n", "tests/hooks/test_language_comparison.py" = "site.verify_release(ROOT, self.data, digest)\n" }
+expect_verdict = "pass"
+expect_decision = "allow"

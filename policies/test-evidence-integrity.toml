@@ -116,6 +116,18 @@ locked = true
 stage = "all"
 params = { paths = ["crates/prpl-test/src/runner.rs"], require_exists = true, ignore_comments = true, require_all = ["checked_div(total_lines)", "no_coverage"] }
 
+[[policy]]
+id = "TEST-SKIP-001"
+domain = "testing"
+threat_ids = ["R-02"]
+languages = ["rust"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates"], extensions = ["rs"], ignore_comments = true, forbid_any = ["#[ignore]", "eprintln!(\"skipping", "println!(\"skipping", "eprintln!(\"SKIP"] }
+
 [[test]]
 name = "test_path001_halts_on_developer_home_path"
 policy_id = "TEST-PATH-001"
@@ -239,5 +251,19 @@ expect_decision = "halt"
 name = "test_cov001_passes_with_checked_div_and_no_coverage"
 policy_id = "TEST-COV-001"
 fixture_files = { "crates/prpl-test/src/runner.rs" = "let pct = (covered * 100).checked_div(total_lines); let _ = no_coverage;\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "test_skip001_halts_on_bare_ignore_or_silent_skip"
+policy_id = "TEST-SKIP-001"
+fixture_files = { "crates/demo/tests/bad.rs" = "#[test]\n#[ignore]\nfn silently_skipped() { eprintln!(\"skipping check\"); }\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "test_skip001_passes_clean_rust_tests"
+policy_id = "TEST-SKIP-001"
+fixture_files = { "crates/demo/tests/good.rs" = "#[test]\nfn verifies_real_invariant() { assert_eq!(2 + 2, 4); }\n" }
 expect_verdict = "pass"
 expect_decision = "allow"

@@ -34,6 +34,13 @@ fixture_sql = "INSERT INTO nodes(id, key) VALUES('nc1', CAST('crate:prpl-demo' A
 expect_verdict = "pass"
 expect_decision = "allow"
 
+[[test]]
+name = "mut001_halts_when_kill_pct_below_80"
+policy_id = "MUT-001"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('nc1', CAST('crate:prpl-demo' AS BLOB)), ('ng', X'72756e3a67617465'), ('n1', CAST('gate:mut_bundle:prpl-demo' AS BLOB)), ('n2', CAST('input:abc123' AS BLOB)), ('n4', CAST('status:ok' AS BLOB)), ('nm', X'72756e3a6d7574616e74'), ('sk', X'7374617475733a6b696c6c6564'), ('ss', X'7374617475733a7375727669766564'), ('nu', CAST('unit:prpl-demo' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('eg', 10, 1000000), ('m1', 1, 1), ('m2', 1, 1), ('m3', 1, 1), ('m4', 1, 1), ('m5', 1, 1); INSERT INTO incidence(edge_id, node_id, position) VALUES('eg','ng',0),('eg','n1',1),('eg','n2',2),('eg','n4',4),('m1','nm',0),('m1','sk',4),('m1','nu',6),('m2','nm',0),('m2','sk',4),('m2','nu',6),('m3','nm',0),('m3','sk',4),('m3','nu',6),('m4','nm',0),('m4','ss',4),('m4','nu',6),('m5','nm',0),('m5','ss',4),('m5','nu',6);"
+expect_verdict = "fail"
+expect_decision = "halt"
+
 [[policy]]
 id = "SHIFT-LEFT-001"
 domain = "mutation"
