@@ -80,6 +80,18 @@ locked = true
 stage = "all"
 params = { paths = ["examples/tasks_api/server.prpl"], require_exists = true, ignore_comments = true, require_all = ["TASKS_API_TOKEN must be set"] }
 
+[[policy]]
+id = "DOCS-DESIGN-001"
+domain = "release"
+threat_ids = ["R-01"]
+languages = ["*"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["site/guides/design-system-and-tui.html", "scripts/pages_assets/home_showcase.html", "scripts/pages_assets/diataxis_platforms.html"], require_exists = true, forbid_any = ["!<a href=", "alt=\"\""] }
+
 [[test]]
 name = "rel_gate001_halts_on_git_push_no_verify"
 policy_id = "REL-GATE-001"
@@ -161,5 +173,19 @@ expect_decision = "halt"
 name = "rel_cred002_passes_when_explicit_token_required"
 policy_id = "REL-CRED-002"
 fixture_files = { "examples/tasks_api/server.prpl" = "if token == `` { exit `TASKS_API_TOKEN must be set` }\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "docs_design001_halts_on_unrendered_markdown_image_or_empty_alt"
+policy_id = "DOCS-DESIGN-001"
+fixture_files = { "site/guides/design-system-and-tui.html" = "<p>!<a href=\"img.webp\">alt</a></p>\n", "scripts/pages_assets/home_showcase.html" = "<img src=\"demo.webp\" alt=\"\">\n", "scripts/pages_assets/diataxis_platforms.html" = "<img src=\"board.webp\" alt=\"Embedded board\">\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "docs_design001_passes_accessible_rendered_figures"
+policy_id = "DOCS-DESIGN-001"
+fixture_files = { "site/guides/design-system-and-tui.html" = "<figure><img src=\"img.webp\" alt=\"Design tokens preview\"></figure>\n", "scripts/pages_assets/home_showcase.html" = "<img src=\"demo.webp\" alt=\"Titan CLI screenshot\">\n", "scripts/pages_assets/diataxis_platforms.html" = "<img src=\"board.webp\" alt=\"Embedded board diagram\">\n" }
 expect_verdict = "pass"
 expect_decision = "allow"

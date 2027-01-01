@@ -80,6 +80,42 @@ locked = true
 stage = "all"
 params = { sql = "SELECT file, spawn_info FROM v_test_spawns WHERE is_guarded = 0 LIMIT 50", expect = "empty", finding_template = "unguarded test spawn in {file}: {spawn_info}" }
 
+[[policy]]
+id = "QUAL-C11-LIT-001"
+domain = "quality"
+threat_ids = ["T-01"]
+languages = ["rust", "c11"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates/prpl-backend-c11/src/c_runtime_std"], extensions = ["rs"], ignore_comments = true, allow_lines_matching = ["let search ="], forbid_any = ["static inline void ", "static inline bool ", "static inline int ", "static inline prpl_", "typedef struct {"] }
+
+[[policy]]
+id = "QUAL-PRPL-LIT-001"
+domain = "quality"
+threat_ids = ["R-02"]
+languages = ["rust", "prpl"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates/prpl-cli/tests/stdlib_parity", "crates/prpl-backend-c11/tests/tls_target.rs"], extensions = ["rs"], ignore_comments = true, forbid_any = ["fn main("] }
+
+[[policy]]
+id = "QUAL-CONST-001"
+domain = "quality"
+threat_ids = ["T-01"]
+languages = ["rust"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates/prpl-cli/src/commands_build/policy.rs"], require_exists = true, ignore_comments = true, forbid_any = ["\"tree\" =>", "\"slab\" =>"] }
+
 [[test]]
 name = "qual001_blocks_silent_value_error"
 policy_id = "QUAL-001"
@@ -161,5 +197,47 @@ expect_decision = "warn"
 name = "qual004_passes_small_clone_cluster"
 policy_id = "QUAL-004"
 fixture_sql = "INSERT INTO node_vectors(node_id, vec_kind, dim, qvec, body_t2_hash) VALUES('f1','fn_struct',64,X'01','dup2'),('f2','fn_struct',64,X'01','dup2');"
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "qual_c11_lit001_halts_on_inline_c_stub_in_rs"
+policy_id = "QUAL-C11-LIT-001"
+fixture_files = { "crates/prpl-backend-c11/src/c_runtime_std/mod.rs" = "const STUB: &str = \"static inline void prpl_otel_rt_init(void) {}\";\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "qual_c11_lit001_passes_include_str_c_src"
+policy_id = "QUAL-C11-LIT-001"
+fixture_files = { "crates/prpl-backend-c11/src/c_runtime_std/mod.rs" = "const STUB: &str = include_str!(\"../../c_src/otel_stubs.c\");\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "qual_prpl_lit001_halts_on_inline_prpl_fn_main"
+policy_id = "QUAL-PRPL-LIT-001"
+fixture_files = { "crates/prpl-cli/tests/stdlib_parity/cases_data.rs" = "const SRC: &str = \"fn main(): int { return 0 }\";\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "qual_prpl_lit001_passes_external_asset_fixture"
+policy_id = "QUAL-PRPL-LIT-001"
+fixture_files = { "crates/prpl-cli/tests/stdlib_parity/cases_data.rs" = "const SRC: &str = include_str!(\"../../../../assets/prpl/stdlib_parity/data.prpl\");\n", "crates/prpl-backend-c11/tests/tls_target.rs" = "const TLS_FIXTURE: &str = include_str!(\"../../../assets/prpl/tls/client.prpl\");\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "qual_const001_halts_on_hardcoded_memory_engine_literals"
+policy_id = "QUAL-CONST-001"
+fixture_files = { "crates/prpl-cli/src/commands_build/policy.rs" = "fn parse(s: &str) { match s { \"tree\" => (), \"slab\" => (), _ => () } }\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "qual_const001_passes_prpl_constants_memory"
+policy_id = "QUAL-CONST-001"
+fixture_files = { "crates/prpl-cli/src/commands_build/policy.rs" = "use prpl_constants::memory::{SLAB, TREE};\nfn parse(s: &str) { match s { TREE => (), SLAB => (), _ => () } }\n" }
 expect_verdict = "pass"
 expect_decision = "allow"

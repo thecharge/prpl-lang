@@ -109,53 +109,8 @@ pub fn push_c_runtime_std(out: &mut String) {
     out.push_str(PRPL_VAL_RUNTIME_PART4D);
 }
 
-const PRPL_OTEL_STUBS: &str = "#ifndef PRPL_OTEL_STUBS_DEFINED\n\
-#define PRPL_OTEL_STUBS_DEFINED 1\n\
-typedef struct { bool active; } prpl_otel_span_t;\n\
-static inline void prpl_otel_rt_init(void) {\n\
-#if (defined(__unix__) || defined(__APPLE__)) && !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)\n\
-    (void)prpl_dispatch_depth;\n\
-    (void)prpl_request_readers;\n\
-    (void)prpl_in_maintenance;\n\
-#endif\n\
-}\n\
-static inline void prpl_otel_rt_flush(void) {}\n\
-static inline prpl_otel_span_t prpl_otel_span_enter(const char *name) {\n\
-    (void)name;\n\
-    prpl_otel_span_t sp = {false};\n\
-    return sp;\n\
-}\n\
-static inline void prpl_otel_span_exit(prpl_otel_span_t *sp) { (void)sp; }\n\
-static inline void prpl_otel_unwind_to(int target_depth, bool is_error) {\n\
-    (void)target_depth;\n\
-    (void)is_error;\n\
-}\n\
-static inline void prpl_otel_json_esc(const char *src, char *dst, size_t cap) {\n\
-    size_t i = 0;\n\
-    if (src && cap > 0u) {\n\
-        while (src[i] && i + 1u < cap) { dst[i] = src[i]; ++i; }\n\
-    }\n\
-    if (cap > 0u) dst[i] = '\\0';\n\
-}\n\
-static inline void prpl_val_rt_reset_all(void) {\n\
-#ifdef PRPL_EMBEDDED_NO_STD\n\
-    prpl_owners = NULL;\n\
-    prpl_owned_bytes = 0;\n\
-#ifdef PRPL_HAS_ARENA_SCOPE\n\
-    prpl_current_scope = NULL;\n\
-    prpl_depth = prpl_read_depth = 0;\n\
-    prpl_read_conflict = false;\n\
-    prpl_isolated_board = NULL;\n\
-#endif\n\
-    g_prpl_live_bytes = 0;\n\
-#endif\n\
-}\n\
-#endif\n";
-
-const PRPL_STORAGE_TRACE_STUBS: &str = "#ifndef PRPL_EMBEDDED_NO_STD\n\
-static bool prpl_trace_storage;\n\
-static _Atomic uint64_t prpl_cow_writes, prpl_intern_writes, prpl_intern_hits;\n\
-#endif\n";
+const PRPL_OTEL_STUBS: &str = include_str!("../../c_src/otel_stubs.c");
+const PRPL_STORAGE_TRACE_STUBS: &str = include_str!("../../c_src/storage_trace_stubs.c");
 
 const SYSTEM_IMPLIED_MASK: u32 = StdRuntimeFeatures::SYSTEM
     | StdRuntimeFeatures::REACTOR

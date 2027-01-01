@@ -25,8 +25,8 @@ pub(super) fn resolve_mem_engine(work_dir: &Path, args: &[String]) -> String {
 /// Map the resolved memory engine name to a precompiled `libprpl_rt_<engine>.a` variant.
 pub(super) fn resolve_rt_engine(work_dir: &Path, args: &[String]) -> Option<RtEngine> {
     match resolve_mem_engine(work_dir, args).as_str() {
-        "tree" => Some(RtEngine::Tree),
-        "slab" => Some(RtEngine::Slab),
+        prpl_constants::memory::TREE => Some(RtEngine::Tree),
+        prpl_constants::memory::SLAB => Some(RtEngine::Slab),
         "heap" => Some(RtEngine::Heap),
         _ => None,
     }
@@ -135,10 +135,10 @@ pub(super) fn bind_memory(
     plan.overrides
         .insert(plan.root.clone(), resolve_mem_engine(dir, args));
     let engine = |name: &String| match plan.overrides.get(name).unwrap_or(&plan.backend).as_str() {
-        "slab" => "slab",
+        prpl_constants::memory::SLAB => prpl_constants::memory::SLAB,
         "fixed_slab" => "fixed_slab",
         "heap" => "heap",
-        _ => "tree",
+        _ => prpl_constants::memory::TREE,
     };
     let root = engine(&plan.root);
     if plan.owners.values().all(|owner| engine(owner) == root) {
