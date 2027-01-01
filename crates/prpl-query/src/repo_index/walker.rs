@@ -12,6 +12,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// Standard polyglot source roots scanned when `--allow-adapters` is active and `--include` is empty.
+const POLYGLOT_INDEX_ROOTS: &[&str] = &["cmd", "internal", "pkg", "lib", "packages", "app"];
+
 pub(super) fn collect_repo_files(
     root: &Path,
     opts: &IndexOptions,
@@ -19,9 +22,22 @@ pub(super) fn collect_repo_files(
 ) -> io::Result<BTreeSet<PathBuf>> {
     let mut disk_files = BTreeSet::new();
     if opts.include_dirs.is_empty() {
-        for dir_name in INDEX_ROOTS.iter().copied().chain(std::iter::once("src")) {
+        let polyglot: &[&str] = if opts.allow_adapters {
+            POLYGLOT_INDEX_ROOTS
+        } else {
+            &[]
+        };
+        for dir_name in INDEX_ROOTS
+            .iter()
+            .copied()
+            .chain(std::iter::once("src"))
+            .chain(polyglot.iter().copied())
+        {
             let dir = root.join(dir_name);
-            if dir.is_dir() && !is_excluded_path(root, &dir, &opts.exclude_dirs) {
+            if dir.is_dir()
+                && !(dir_name == "pkg" && is_wasm_pack_pkg_dir(root, &dir))
+                && !is_excluded_path(root, &dir, &opts.exclude_dirs)
+            {
                 walk_source_files_filtered(root, &dir, &opts.exclude_dirs, &mut disk_files)?;
             }
         }
@@ -89,6 +105,31 @@ pub(super) fn walk_source_files(dir: &Path, out: &mut BTreeSet<PathBuf>) -> io::
     walk_source_files_filtered(dir, dir, &[], out)
 }
 
+fn is_wasm_pack_pkg_dir(root: &Path, path: &Path) -> bool {
+    if !path.is_dir() {
+        return false;
+    }
+    let rel = path
+        .strip_prefix(root)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .replace('\\', "/");
+    if matches!(rel.as_str(), "web/pkg" | "site/ide/pkg") {
+        return true;
+    }
+    if !path.join("package.json").is_file() {
+        return false;
+    }
+    let Ok(entries) = std::fs::read_dir(path) else {
+        return false;
+    };
+    entries.flatten().any(|e| {
+        e.file_name()
+            .to_str()
+            .is_some_and(|n| n.ends_with("_bg.wasm"))
+    })
+}
+
 fn walk_source_files_filtered(
     root: &Path,
     dir: &Path,
@@ -102,8 +143,9 @@ fn walk_source_files_filtered(
         let s = name.to_string_lossy();
         if matches!(
             s.as_ref(),
-            ".git" | "target" | "node_modules" | "__pycache__" | "pkg" | "vendor"
-        ) || is_excluded_path(root, &path, excludes)
+            ".git" | "target" | "node_modules" | "__pycache__" | "vendor"
+        ) || (s.as_ref() == "pkg" && is_wasm_pack_pkg_dir(root, &path))
+            || is_excluded_path(root, &path, excludes)
         {
             continue;
         }

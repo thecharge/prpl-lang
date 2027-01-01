@@ -127,3 +127,127 @@ fn index_repo_extend_and_override_adapters() {
         "override mode must skip built-in Rust extractor; got {names:?}"
     );
 }
+
+#[test]
+fn adapter_large_ndjson_over_128kb_does_not_deadlock() {
+    let ws = TempWorkspace::new("adapters_large_ndjson");
+    ws.write_file("src/large.go", &read_fixture("sample_main.go"));
+    ws.write_file(
+        "adapters/large_ndjson_adapter.py",
+        &read_fixture("large_ndjson_adapter.py"),
+    );
+    ws.write_file(
+        "adapters/large_ndjson.toml",
+        &read_fixture("large_ndjson.toml"),
+    );
+
+    let db = ws.path().join("graph.sqlite");
+    let mut store = SqliteHyperGraph::open(&db).expect("open store");
+    let opts = IndexOptions {
+        allow_adapters: true,
+        ..IndexOptions::default()
+    };
+    let summary = index_repo_with_options(&mut store, ws.path(), &opts)
+        .expect("large >128KB NDJSON adapter must complete without deadlocking");
+    assert_eq!(summary.adapter_edges, 1800);
+}
+
+#[test]
+fn walker_indexes_go_pkg_dir_and_skips_wasm_pack_pkg() {
+    let ws = TempWorkspace::new("walker_go_pkg");
+    ws.write_file("pkg/match/matcher.go", &read_fixture("sample_main.go"));
+    ws.write_file("web/pkg/glue.js", "export const x = 1;\n");
+    ws.write_file("pkg/wasm_out/pkg/package.json", "{}\n");
+    ws.write_file("pkg/wasm_out/pkg/app_bg.wasm", "wasm");
+    ws.write_file("pkg/wasm_out/pkg/app.go", &read_fixture("sample_main.go"));
+    ws.write_file("adapters/go_adapter.py", &read_fixture("go_adapter.py"));
+    ws.write_file("adapters/go.toml", &read_fixture("go_extend.toml"));
+
+    let db = ws.path().join("graph.sqlite");
+    let mut store = SqliteHyperGraph::open(&db).expect("open store");
+    let opts = IndexOptions {
+        allow_adapters: true,
+        ..IndexOptions::default()
+    };
+    let summary = index_repo_with_options(&mut store, ws.path(), &opts).expect("index go pkg");
+    assert_eq!(summary.adapter_edges, 2);
+
+    let files = crate::query_cli::execute_query(
+        &store,
+        "SELECT path FROM v_files ORDER BY path",
+        &crate::query_cli::QueryOptions::default(),
+    )
+    .expect("query v_files");
+    let paths: Vec<String> = files
+        .rows
+        .iter()
+        .filter_map(|r| r[0].as_str().map(str::to_owned))
+        .collect();
+    assert!(
+        paths.contains(&"pkg/match/matcher.go".to_owned()),
+        "Go pkg/ directory must be indexed; got {paths:?}"
+    );
+    assert!(
+        !paths.iter().any(|p| p.starts_with("web/pkg/")),
+        "web/pkg must remain skipped; got {paths:?}"
+    );
+    assert!(
+        !paths.iter().any(|p| p.starts_with("pkg/wasm_out/pkg/")),
+        "wasm-pack pkg/ output must remain skipped; got {paths:?}"
+    );
+}
+
+#[test]
+fn sbom_vex_adapter_indexes_sbom_vex_and_flags_missing_justification() {
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let ws = TempWorkspace::new("adapters_sbom_vex");
+    ws.write_file(
+        "adapters/sbom_vex.toml",
+        &std::fs::read_to_string(repo_root.join("adapters/sbom_vex.toml")).unwrap(),
+    );
+    ws.write_file(
+        "adapters/sbom_vex_adapter.py",
+        &std::fs::read_to_string(repo_root.join("adapters/sbom_vex_adapter.py")).unwrap(),
+    );
+    for fixture in [
+        "clean_cyclonedx.json",
+        "clean_openvex.json",
+        "invalid_openvex_missing_justification.json",
+    ] {
+        let src = std::fs::read_to_string(repo_root.join("assets/sbom_vex").join(fixture)).unwrap();
+        ws.write_file(&format!("security/{fixture}"), &src);
+    }
+    ws.write_file("security/other.json", r#"{"hello":"world"}"#);
+
+    let db = ws.path().join("graph.sqlite");
+    let mut store = SqliteHyperGraph::open(&db).expect("open store");
+    let opts = IndexOptions {
+        allow_adapters: true,
+        ..IndexOptions::default()
+    };
+    let summary = index_repo_with_options(&mut store, ws.path(), &opts).expect("index sbom/vex");
+    // 2 idx:sbom_pkg + 2 clean idx:vex_status + 1 invalid idx:vex_status + 1 idx:vex_violation = 6
+    assert_eq!(summary.adapter_edges, 6);
+
+    let violations = store
+        .execute_readonly_hql(
+            "SELECT CAST(n1.key AS TEXT) AS file, CAST(n2.key AS TEXT) AS rule, CAST(n3.key AS TEXT) AS vuln \
+             FROM incidence i0 \
+             JOIN nodes n0 ON n0.id = i0.node_id AND i0.position = 0 AND n0.key = CAST('idx:vex_violation' AS BLOB) \
+             JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1 \
+             JOIN nodes n1 ON n1.id = i1.node_id \
+             JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2 \
+             JOIN nodes n2 ON n2.id = i2.node_id \
+             JOIN incidence i3 ON i3.edge_id = i0.edge_id AND i3.position = 3 \
+             JOIN nodes n3 ON n3.id = i3.node_id",
+            100,
+            100_000,
+        )
+        .expect("query idx:vex_violation");
+    assert_eq!(violations.len(), 1);
+    assert_eq!(
+        violations[0]["rule"].as_str(),
+        Some("rule:VEX-MISSING-JUSTIFICATION")
+    );
+    assert_eq!(violations[0]["vuln"].as_str(), Some("vuln:CVE-2026-99999"));
+}

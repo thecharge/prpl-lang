@@ -188,6 +188,18 @@ locked = true
 stage = "all"
 params = { paths = ["examples/titan_cli/tools.prpl", "examples/titan_cli/verify.prpl"], require_exists = true, ignore_comments = true, require_scope = "each_file", require = "tokenize_argv", forbid_any = ["os.run(`sh`", "os.run(`bash`", "os.run_opts(`sh`", "os.run_opts(`bash`", "sh -c", "bash -c"] }
 
+[[policy]]
+id = "SEC-BIDI-001"
+domain = "security"
+threat_ids = ["T-01", "T-03", "S-01"]
+languages = ["rust", "c11", "prpl"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates", "runtime", "examples"], extensions = ["rs", "c", "prpl"], forbid_any = ["\u202a", "\u202b", "\u202c", "\u202d", "\u202e", "\u2066", "\u2067", "\u2068", "\u2069"] }
+
 [[test]]
 name = "sec002_blocks_unsafe_c11_strcpy"
 policy_id = "SEC-002"
@@ -400,5 +412,19 @@ expect_decision = "halt"
 name = "sec_agent_shell001_passes_with_shell_safe_argv_dispatch"
 policy_id = "SEC-AGENT-SHELL-001"
 fixture_files = { "examples/titan_cli/tools.prpl" = "fn run(cmd: text) { let argv = tokenize_argv(cmd) }\n", "examples/titan_cli/verify.prpl" = "fn v(cmd: text) { let argv = tokenize_argv(cmd) }\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "sec_bidi001_halts_on_trojan_source_override"
+policy_id = "SEC-BIDI-001"
+fixture_files = { "crates/demo/src/lib.rs" = "fn check(is_admin: bool) -> bool { /*\u202e } if is_admin { \u2066*/ return false; }\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "sec_bidi001_passes_clean_rust_c_prpl_sources"
+policy_id = "SEC-BIDI-001"
+fixture_files = { "crates/demo/src/lib.rs" = "fn ok() -> i32 { 1 }\n", "runtime/c11/ok.c" = "int ok(void) { return 1; }\n", "examples/ok.prpl" = "fn main(): int { return 0 }\n" }
 expect_verdict = "pass"
 expect_decision = "allow"

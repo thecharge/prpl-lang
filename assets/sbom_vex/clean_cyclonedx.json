@@ -1,0 +1,19 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "components": [
+    {
+      "type": "library",
+      "name": "serde",
+      "version": "1.0.219",
+      "purl": "pkg:cargo/serde@1.0.219"
+    },
+    {
+      "type": "library",
+      "name": "rusqlite",
+      "version": "0.32.1",
+      "purl": "pkg:cargo/rusqlite@0.32.1"
+    }
+  ]
+}

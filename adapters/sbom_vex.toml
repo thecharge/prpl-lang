@@ -1,0 +1,8 @@
+[adapter]
+id = "sbom-vex"
+name = "SBOM & VEX Supply-Chain Indexer Adapter"
+extensions = ["json"]
+mode = "extend"
+command = "python3"
+args = ["-B", "adapters/sbom_vex_adapter.py"]
+timeout_ms = 10000

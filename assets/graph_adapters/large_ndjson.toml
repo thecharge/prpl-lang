@@ -1,0 +1,8 @@
+[adapter]
+id = "large-ndjson"
+name = "Large NDJSON Pipe Test Adapter"
+extensions = ["go"]
+mode = "extend"
+command = "python3"
+args = ["-B", "adapters/large_ndjson_adapter.py"]
+timeout_ms = 5000

@@ -67,3 +67,11 @@ A temp view with a built-in view name overrides that view for the query.
 It emits `idx:skill`, `idx:skill_finding`, and `idx:skill_ioc` hyperedges.
 It detects hidden Unicode, pipe-to-shell commands, credential exfiltration, prompt overrides, and unpinned fetches.
 Enable it with `prpl graph index --allow-adapters`.
+
+## Built-In SBOM And VEX Adapter
+
+`adapters/sbom_vex.toml` runs `adapters/sbom_vex_adapter.py` on CycloneDX, SPDX, OpenVEX, and CSAF VEX JSON files.
+It fast-exits on unrelated JSON files.
+It emits `idx:sbom_pkg`, `idx:vex_status`, and `idx:vex_violation` hyperedges.
+It flags `not_affected` VEX statements that omit a valid justification.
+Enable it with `prpl graph index --allow-adapters`.

@@ -11,10 +11,16 @@ pub use prpl_constants::graph::{
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
+
+/// Maximum bytes drained from an external adapter's stdout or stderr pipe (16 MiB).
+const MAX_ADAPTER_OUTPUT_BYTES: usize = 16 * 1024 * 1024;
+
+type PipeHandle = JoinHandle<io::Result<(Vec<u8>, bool)>>;
 
 /// Exact environment variable names stripped before spawning any external adapter.
 const STRIPPED_EXACT_ENV_VARS: &[&str] = &[
@@ -351,34 +357,90 @@ fn strip_sensitive_env(cmd: &mut Command) {
     }
 }
 
+fn spawn_pipe_reader<R: Read + Send + 'static>(
+    pipe: Option<R>,
+    max_bytes: usize,
+) -> Option<PipeHandle> {
+    let reader = pipe?;
+    Some(std::thread::spawn(move || {
+        let limit = u64::try_from(max_bytes)
+            .unwrap_or(u64::MAX)
+            .saturating_add(1);
+        let mut buf = Vec::new();
+        reader.take(limit).read_to_end(&mut buf)?;
+        let truncated = buf.len() > max_bytes;
+        if truncated {
+            buf.truncate(max_bytes);
+        }
+        Ok((buf, truncated))
+    }))
+}
+
+fn join_pipe_reader(handle: Option<PipeHandle>) -> io::Result<(Vec<u8>, bool)> {
+    let Some(h) = handle else {
+        return Ok((Vec::new(), false));
+    };
+    match h.join() {
+        Ok(res) => res,
+        Err(_) => Err(io_err(
+            io::ErrorKind::Other,
+            "adapter output reader thread panicked".to_owned(),
+        )),
+    }
+}
+
 fn wait_adapter_child(
     mut child: std::process::Child,
     adapter_id: &str,
     timeout_ms: u64,
 ) -> io::Result<String> {
+    let stdout_handle = spawn_pipe_reader(child.stdout.take(), MAX_ADAPTER_OUTPUT_BYTES);
+    let stderr_handle = spawn_pipe_reader(child.stderr.take(), MAX_ADAPTER_OUTPUT_BYTES);
     let deadline =
         Instant::now() + Duration::from_millis(timeout_ms.clamp(1, MAX_ADAPTER_TIMEOUT_MS));
+    let status = poll_child_until_exit(&mut child, adapter_id, timeout_ms, deadline);
+    let stdout_res = join_pipe_reader(stdout_handle);
+    let stderr_res = join_pipe_reader(stderr_handle);
+    let status = status?;
+    let (stdout_bytes, stdout_truncated) = stdout_res?;
+    let (stderr_bytes, _) = stderr_res?;
+    if !status.success() {
+        let stderr = String::from_utf8_lossy(&stderr_bytes);
+        let msg = format!(
+            "adapter '{adapter_id}' exited with {status}: {}",
+            stderr.trim()
+        );
+        return Err(io_err(io::ErrorKind::Other, msg));
+    }
+    if stdout_truncated {
+        let msg =
+            format!("adapter '{adapter_id}' stdout exceeded {MAX_ADAPTER_OUTPUT_BYTES} byte limit");
+        return Err(io_err(io::ErrorKind::InvalidData, msg));
+    }
+    Ok(String::from_utf8_lossy(&stdout_bytes).into_owned())
+}
+
+fn poll_child_until_exit(
+    child: &mut std::process::Child,
+    adapter_id: &str,
+    timeout_ms: u64,
+    deadline: Instant,
+) -> io::Result<std::process::ExitStatus> {
     loop {
-        match child.try_wait()? {
-            Some(status) => {
-                let output = child.wait_with_output()?;
-                if status.success() {
-                    return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
-                }
-                let stderr = String::from_utf8_lossy(&output.stderr);
-                let msg = format!(
-                    "adapter '{adapter_id}' exited with {status}: {}",
-                    stderr.trim()
-                );
-                return Err(io_err(io::ErrorKind::Other, msg));
-            }
-            None if Instant::now() >= deadline => {
+        match child.try_wait() {
+            Ok(Some(status)) => return Ok(status),
+            Ok(None) if Instant::now() >= deadline => {
                 let _ = child.kill();
                 let _ = child.wait();
                 let msg = format!("adapter '{adapter_id}' timed out after {timeout_ms}ms");
                 return Err(io_err(io::ErrorKind::TimedOut, msg));
             }
-            None => std::thread::sleep(Duration::from_millis(10)),
+            Ok(None) => std::thread::sleep(Duration::from_millis(10)),
+            Err(err) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(err);
+            }
         }
     }
 }

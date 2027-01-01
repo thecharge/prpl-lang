@@ -562,7 +562,9 @@ fn repo_7_packs_discover_and_pass_self_tests() {
     assert_eq!(engine.packs().len(), 14);
     for id in [
         "COMP-001",
+        "SC-VEX-001",
         "SEC-001",
+        "SEC-BIDI-001",
         "SEC-TLS-QUAL-001",
         "SEC-AGENT-CRED-001",
         "SEC-AGENT-SHELL-001",

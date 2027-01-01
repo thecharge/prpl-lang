@@ -1,0 +1,32 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://prpl.dev/vex/clean-demo",
+  "author": "PRPL Security Team",
+  "timestamp": "2027-01-01T00:00:00Z",
+  "version": 1,
+  "statements": [
+    {
+      "vulnerability": {
+        "name": "CVE-2026-10001"
+      },
+      "products": [
+        {
+          "@id": "pkg:cargo/serde@1.0.219"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path"
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-10002"
+      },
+      "products": [
+        {
+          "@id": "pkg:cargo/rusqlite@0.32.1"
+        }
+      ],
+      "status": "fixed"
+    }
+  ]
+}
