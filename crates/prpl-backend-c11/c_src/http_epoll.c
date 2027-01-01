@@ -6,6 +6,7 @@ typedef struct {
     int64_t expires[PRPL_HTTP_CONNECTIONS + 1];
     prpl_http_input *pending[PRPL_HTTP_CONNECTIONS + 1];
     uint8_t flags[PRPL_HTTP_CONNECTIONS + 1];
+    uint16_t fd_to_idx[4096];
     int64_t now;
     size_t count;
 } prpl_http_clients;
@@ -90,6 +91,7 @@ static int prpl_http_handle_async(prpl_http_server *server, int fd, prpl_http_in
         stack_in.upload[0] = '\0';
         stack_in.trace = (prpl_trace_context){0};
         stack_in.reuse = false;
+        stack_in.has_ctype = false;
         stack_in.bytes[0] = '\0';
     }
     prpl_http_input *in = *parked ? *parked : &stack_in;
@@ -126,6 +128,8 @@ static void prpl_http_accept(prpl_http_worker_slot *slot, prpl_http_clients *set
     set->expires[set->count] = prpl_idle_deadline();
     set->pending[set->count] = NULL;
     set->flags[set->count] = 0;
+    if (fd >= 0 && fd < 4096)
+        set->fd_to_idx[fd] = (uint16_t)set->count;
 }
 
 static void prpl_http_idle(int ready, size_t clients) {
@@ -179,13 +183,23 @@ static void prpl_epoll_drop(int epfd, prpl_http_worker_slot *slot, prpl_http_cli
     close(fd);
     prpl_http_forget(set->pending[idx]);
     atomic_fetch_sub(&slot->clients, 1);
-    set->sockets[idx] = set->sockets[set->count];
-    set->expires[idx] = set->expires[set->count];
-    set->flags[idx] = set->flags[set->count];
-    set->pending[idx] = set->pending[set->count--];
+    if (fd >= 0 && fd < 4096)
+        set->fd_to_idx[fd] = 0;
+    size_t last = set->count--;
+    if (idx <= set->count) {
+        set->sockets[idx] = set->sockets[last];
+        set->expires[idx] = set->expires[last];
+        set->flags[idx] = set->flags[last];
+        set->pending[idx] = set->pending[last];
+        int moved = set->sockets[idx].fd;
+        if (moved >= 0 && moved < 4096)
+            set->fd_to_idx[moved] = (uint16_t)idx;
+    }
 }
 
 static size_t prpl_epoll_find(const prpl_http_clients *set, int fd) {
+    if (fd >= 0 && fd < 4096)
+        return set->fd_to_idx[fd];
     for (size_t i = 1; i <= set->count; ++i)
         if (set->sockets[i].fd == fd)
             return i;
@@ -408,6 +422,12 @@ static void prpl_epoll_step(int epfd, prpl_http_worker_slot *slot, prpl_http_cli
                             struct epoll_event *evs, int ready) {
     for (int k = 0; k < ready; ++k) {
 #if PRPL_ASYNC_FIBERS
+        if (evs[k].data.u64 & PRPL_UPSTREAM_TAG) {
+            if (g_prpl_reactor)
+                prpl_reactor_wake_pooled_fd(g_prpl_reactor,
+                                            (int)(evs[k].data.u64 & ~PRPL_UPSTREAM_TAG));
+            continue;
+        }
         if (evs[k].data.u64 & PRPL_FIBER_TAG) {
             if (g_prpl_reactor)
                 prpl_reactor_wake_fd(g_prpl_reactor, (size_t)(evs[k].data.u64 & ~PRPL_FIBER_TAG));
@@ -450,6 +470,7 @@ static int prpl_epoll_wait_ms(prpl_reactor *reactor, prpl_http_clients *set, int
         int next = prpl_reactor_tick(reactor);
         int64_t tick_now = pv_monotonic_now_ns();
         set->now = tick_now;
+        reactor->now_ns = tick_now;
         *next_tick = tick_now + INT64_C(1000000);
         return next;
     }
@@ -495,14 +516,14 @@ static void prpl_http_worker_loop(prpl_http_worker_slot *slot, prpl_http_clients
 #endif
     struct epoll_event cev = {.events = EPOLLIN, .data = {.fd = slot->channel[0]}};
     epoll_ctl(epfd, EPOLL_CTL_ADD, slot->channel[0], &cev);
-    struct epoll_event evs[64];
+    struct epoll_event evs[128];
     int64_t next_sweep = 0;
     int wait_ms = 100;
     while (prpl_http_running(slot, set)) {
 #if PRPL_ASYNC_FIBERS
         wait_ms = prpl_epoll_wait_ms(&reactor, set, last_ready, wait_ms, &next_tick);
 #endif
-        int ready = epoll_wait(epfd, evs, 64, wait_ms);
+        int ready = epoll_wait(epfd, evs, 128, wait_ms);
         if (ready < 0 && errno == EINTR)
             continue;
         if (ready < 0)
@@ -512,8 +533,12 @@ static void prpl_http_worker_loop(prpl_http_worker_slot *slot, prpl_http_clients
         last_ready = ready;
         prpl_epoll_idle_release(&reactor, ready, &idle_ticks);
 #endif
-        if (ready)
+        if (ready) {
             set->now = pv_monotonic_now_ns();
+#if PRPL_ASYNC_FIBERS
+            reactor.now_ns = set->now;
+#endif
+        }
         prpl_epoll_step(epfd, slot, set, evs, ready);
         prpl_epoll_maybe_sweep(epfd, slot, set, ready, &next_sweep);
     }

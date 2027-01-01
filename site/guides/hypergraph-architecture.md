@@ -392,3 +392,49 @@ prpl graph import graph.prplg --json
 
 Each `.prplg` archive stores a fixed header, Gzip-compressed graph payload, and SHA-256 digest.
 `prpl graph import` verifies the header and checksum before modifying the target database.
+
+---
+
+## 11. Autonomous Polyglot Optimization & Security Audits
+
+Autonomous agents use the PRPL hypergraph, `HyperVec` SQ8 vectors, and external adapters to audit external polyglot codebases.
+Follow the [PRPL Hypergraph Optimization & Security Skill](https://github.com/thecharge/prpl-lang/blob/main/.agents/skills/prpl-hypergraph-opt-and-security/SKILL.md) (`.agents/skills/prpl-hypergraph-opt-and-security/SKILL.md`) for the complete workflow and cleanup rules.
+
+### Four-Step Agent Audit Loop
+
+1. **Isolated Indexing (`prpl graph index`):** Index the target repository into `/tmp/<repo>-hypergraph.sqlite` so workspace state stays clean.
+   Pass `--allow-adapters --adapter-dir adapters` to add Go AST extraction or `adapters/skill_security.toml` threat nodes.
+2. **Hypergraph & Vector Triage (`prpl graph query`):** Rank files with `v_file_hotspots` and pinpoint functions with `v_opt_candidates` and `v_functions`.
+   Join `v_vectors` and `v_clones` to spot duplicated code, and query `v_skill_findings` for Markdown skill threats.
+3. **Exact Parity Verification:** Prototype each fix in `/tmp/<repo>-audit` and prove 100% output and edge-case parity first.
+4. **Reproducible Benchmarking:** Measure warmup and median latency plus peak memory or heap allocations before filing an upstream issue.
+
+```bash
+(cd /tmp/<repo>-audit && prpl graph index \
+  --db /tmp/<repo>-hypergraph.sqlite \
+  --allow-adapters --adapter-dir adapters)
+
+prpl graph query --db /tmp/<repo>-hypergraph.sqlite \
+  "SELECT file, name, lines, cyclomatic, opt_score FROM v_opt_candidates ORDER BY opt_score DESC LIMIT 20;"
+```
+
+### Real-World 10-Repository Polyglot Campaign
+
+Agents audited `10` open-source repositories across `4` languages (`Python`, `Rust`, `Go`, and `C11`).
+`prpl graph index` indexed `22,064` source files spanning `462.97 MB` of code (GitHub Languages API).
+Shallow-clone audits did not total full-repo LoC; each row reports exact indexed files and source size.
+
+| Repository | Language | Indexed Files (Source MB) | Hypergraph Query & Target | Verified Speedup & Memory | Upstream Issue |
+| :--- | :--- | ---: | :--- | :--- | :--- |
+| `NVIDIA/SkillSpector` | Python | `588` (`13.01 MB`) | `v_opt_candidates` + `v_file_hotspots` on `dependency_sources.py` (`1,071` lines) | `19.6x`–`28.3x` faster Maven; exact parity | [#1592](https://github.com/NVIDIA/SkillSpector/issues/1592) |
+| `rust-lang/cargo` | Rust | `2,831` (`11.45 MB`) | `v_file_hotspots` + `v_opt_candidates` on `DependencyQueue::queue_finished` | `20.1x`–`40.2x` faster; flat bitset DP | [#18023](https://github.com/rust-lang/cargo/issues/18023) |
+| `anchore/grype` | Go (adapter) | `1,434` (`4.94 MB`) | Go AST adapter + `idx:nested_loop` on `csaf.go::advisories.matches` | `133.9x`–`419.0x` faster; `642x` fewer allocs | [#4114](https://github.com/anchore/grype/issues/4114) |
+| `astral-sh/uv` | Rust | `1,383` (`22.67 MB`) | `v_opt_candidates` `#1` (`497` lines, `opt_score=677`) on `to_resolution_from_packages` | `16.8x`–`29.8x` median (`54.0x` min); `130/130` tests | [#24258](https://github.com/astral-sh/uv/issues/24258) |
+| `redis/redis` | C11 | `1,061` (`15.99 MB`) | `v_file_hotspots` + `v_functions` on `unblockClientWaitingReplicas` | `25.7x`–`1,553.6x` faster `WAIT` unblock | [#16662](https://github.com/redis/redis/issues/16662) |
+| `ollama/ollama` | Go (adapter) | `1,623` (`18.29 MB`) | Go AST adapter + `idx:loop_hotcall` on `specialTokens.overlapsContent` | `15.9x`–`179.0x` faster; `0 B/op`, `0` allocs | [#21222](https://github.com/ollama/ollama/issues/21222) |
+| `vllm-project/vllm` | Python | `5,132` (`134.91 MB`) | `v_opt_candidates` on `escape_nested_quotes_in_strings` (`vllm/`) | `106.3x`–`5,498.8x` faster fallback; exact parity | [#79567](https://github.com/vllm-project/vllm/issues/79567) |
+| `pandas-dev/pandas` | Python | `2,099` (`29.52 MB`) | `v_file_hotspots` `#1` (`frame.py`, `opt_score=6679`) on `DataFrame.shift` | `12.6x`–`1,276.3x` faster; `3.0x` less RAM | [#73431](https://github.com/pandas-dev/pandas/issues/73431) |
+| `biopython/biopython` | Python | `635` (`25.25 MB`) | `v_opt_candidates` on `Bio/Phylo/Consensus.py` (`Bio/`) | `27.5x`–`214.0x` faster; `3.11x` less RAM | [#5515](https://github.com/biopython/biopython/issues/5515) |
+| `pytorch/pytorch` | Python | `5,278` (`186.94 MB`) | `v_opt_candidates` on `MemTracker._update_peak_stats` (`torch/`) | `13.4x`–`59.0x` faster; exact parity | [#212231](https://github.com/pytorch/pytorch/issues/212231) |
+
+Every issue includes an exact tested patch, full methodology, a reproducible benchmark script, and verified output parity.

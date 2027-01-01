@@ -377,8 +377,43 @@ fn has_data_import(imports: &[(String, String)]) -> bool {
                 | "std/pqc"
                 | "std/compress"
                 | "std/ui"
+                | "std/mem"
         )
     })
+}
+
+fn uses_mem_system_method(module: &PirModule) -> bool {
+    struct Finder<'a>(&'a [&'a str]);
+    impl Visitor for Finder<'_> {
+        type Break = ();
+        fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
+            if let PirExpr::MethodCall {
+                receiver, method, ..
+            } = expr
+                && matches!(receiver.as_ref(), PirExpr::Var(r, _) if self.0.contains(&r.as_str()))
+                && method != "limit"
+            {
+                return Err(());
+            }
+            walk_expr(self, expr)
+        }
+    }
+    let bindings: Vec<&str> = module
+        .imports
+        .iter()
+        .filter(|(p, _)| p == "std/mem")
+        .map(|(_, alias)| alias.as_str())
+        .collect();
+    if bindings.is_empty() {
+        return false;
+    }
+    let mut finder = Finder(&bindings);
+    finder.block(&module.main_stmts).is_err()
+        || module
+            .functions
+            .iter()
+            .any(|f| finder.block(&f.body).is_err())
+        || module.tests.iter().any(|t| finder.block(&t.body).is_err())
 }
 
 fn has_system_import(imports: &[(String, String)]) -> bool {
@@ -389,7 +424,6 @@ fn has_system_import(imports: &[(String, String)]) -> bool {
                 | "std/net"
                 | "std/probe"
                 | "std/fixed"
-                | "std/mem"
                 | "std/testing"
                 | "std/meta"
                 | "std/otel"
@@ -427,6 +461,10 @@ fn imported_feature_bits(imports: &[(String, String)]) -> u32 {
         (imported("std/ui"), StdRuntimeFeatures::UI),
         (has_protocols_import(imports), StdRuntimeFeatures::PROTOCOLS),
         (imported("std/bits"), StdRuntimeFeatures::BITS),
+        (imported("std/bytes"), StdRuntimeFeatures::BYTES_BUF),
+        (imported("std/buf"), StdRuntimeFeatures::BYTES_BUF),
+        (imported("std/once"), StdRuntimeFeatures::BYTES_BUF),
+        (imported("std/pool"), StdRuntimeFeatures::BYTES_BUF),
     ];
     pairs
         .into_iter()
@@ -474,6 +512,18 @@ pub(super) fn body_needs_data_syms(body: &str) -> bool {
     SYMS.iter().any(|sym| body.contains(sym))
 }
 
+fn needs_system_flag(module: &PirModule, http: bool, stage_rpc: bool) -> bool {
+    let imports = &module.imports;
+    let has_span = module.functions.iter().any(|f| f.span_name.is_some());
+    http || stage_rpc
+        || imports.iter().any(|(path, _)| path == "std/db")
+        || has_protocols_import(imports)
+        || has_system_import(imports)
+        || uses_mem_system_method(module)
+        || has_span
+        || module.build_meta.profile_otel
+}
+
 pub(super) fn std_runtime_features(module: &PirModule) -> StdRuntimeFeatures {
     let imports = &module.imports;
     let imported = |name: &str| imports.iter().any(|(path, _)| path == name);
@@ -481,7 +531,6 @@ pub(super) fn std_runtime_features(module: &PirModule) -> StdRuntimeFeatures {
         .functions
         .iter()
         .any(|f| f.stage_name.is_some() || f.is_checkpoint);
-    let has_span = module.functions.iter().any(|f| f.span_name.is_some());
     let http = imports
         .iter()
         .any(|(p, _)| matches!(p.as_str(), "std/http" | "std/net" | "std/resp"));
@@ -499,13 +548,7 @@ pub(super) fn std_runtime_features(module: &PirModule) -> StdRuntimeFeatures {
         || imports
             .iter()
             .any(|(p, _)| matches!(p.as_str(), "std/fs" | "std/crypto"));
-    let system = http
-        || stage_rpc
-        || imported("std/db")
-        || has_protocols_import(imports)
-        || has_system_import(imports)
-        || has_span
-        || module.build_meta.profile_otel;
+    let system = needs_system_flag(module, http, stage_rpc);
     let reactor = system || module_has_suspending_io(module);
     let path = http || imported("std/path");
     let data = needs_data_flag(module, system, reactor);
@@ -520,6 +563,10 @@ pub(super) fn std_runtime_features(module: &PirModule) -> StdRuntimeFeatures {
         (path, StdRuntimeFeatures::PATH),
         (reactor, StdRuntimeFeatures::REACTOR),
         (system, StdRuntimeFeatures::SYSTEM),
+        (
+            uses_method(module, &["sha256"]),
+            StdRuntimeFeatures::FILE_DIGEST,
+        ),
     ]
     .into_iter()
     .filter_map(|(enabled, flag)| enabled.then_some(flag))

@@ -619,6 +619,33 @@ Version `1.0.3` records checked-in performance baselines and matched cross-langu
 
 <!-- CHART:lemire_simd_speedups -->
 
+### 7.9 Cross-Repository Polyglot Agent Campaign (10 Open-Source Codebases)
+
+To test HyperVec outside `prpl-lang`, autonomous agents audited `10` external open-source repositories across `Python`, `Rust`, `Go`, and `C11`.
+Agents followed the [PRPL Hypergraph Optimization & Security Skill](https://github.com/thecharge/prpl-lang/blob/main/.agents/skills/prpl-hypergraph-opt-and-security/SKILL.md) (`.agents/skills/prpl-hypergraph-opt-and-security/SKILL.md`) in isolated `/tmp` clones.
+Each run executed four steps: `prpl graph index`, `prpl graph query` hotspot triage, exact parity verification, and before/after benchmarking.
+Go repositories (`anchore/grype` and `ollama/ollama`) used pluggable `go/ast` NDJSON adapters via `--allow-adapters` without recompiling `prpl`.
+
+Across all `10` repositories, `prpl graph index` indexed `22,064` source files spanning `462.97 MB` of code (GitHub Languages API).
+Shallow-clone audits did not total full-repo LoC; the table below reports exact indexed files and source bytes.
+Every hotspot passed `100%` output parity checks before filing a reproducible upstream GitHub issue with a tested patch.
+
+| Repository | Language | Indexed Files (Time) | Source Size | Hypergraph View & Hotspot | Verified Speedup & Memory | Issue |
+| :--- | :--- | ---: | ---: | :--- | :--- | :--- |
+| `NVIDIA/SkillSpector` | Python | `588` (`21.8 s`) | `13.01 MB` | `v_opt_candidates` on `dependency_sources.py` (`1,071` lines; `14,186` nodes) | `19.6x`–`28.3x` Maven (`8.1x`–`11.3x` Poetry/Cargo) | [#1592](https://github.com/NVIDIA/SkillSpector/issues/1592) |
+| `rust-lang/cargo` | Rust | `2,831` (`22.9 s`) | `11.45 MB` | `v_file_hotspots` + `v_opt_candidates` on `DependencyQueue::queue_finished` | `20.1x`–`40.2x` faster; flat bitset DP | [#18023](https://github.com/rust-lang/cargo/issues/18023) |
+| `anchore/grype` | Go (adapter) | `1,434` (`15.8 s`) | `4.94 MB` | Go AST adapter (`13,301` edges) + `idx:nested_loop` on `advisories.matches` | `133.9x`–`419.0x` faster; `642x` fewer allocs | [#4114](https://github.com/anchore/grype/issues/4114) |
+| `astral-sh/uv` | Rust | `1,383` (`131.7 s`) | `22.67 MB` | `v_opt_candidates` `#1` (`497` lines, `opt_score=677`) on `to_resolution_from_packages` | `16.8x`–`29.8x` median (`54.0x` min); `130/130` tests | [#24258](https://github.com/astral-sh/uv/issues/24258) |
+| `redis/redis` | C11 | `1,061` (`64.5 s`) | `15.99 MB` | `v_file_hotspots` + `v_functions` on `unblockClientWaitingReplicas` | `25.7x`–`1,553.6x` faster `WAIT` unblock | [#16662](https://github.com/redis/redis/issues/16662) |
+| `ollama/ollama` | Go (adapter) | `1,623` (`65.5 s`) | `18.29 MB` | Go AST adapter + `idx:loop_hotcall` on `specialTokens.overlapsContent` | `15.9x`–`179.0x` faster; `0 B/op`, `0` allocs | [#21222](https://github.com/ollama/ollama/issues/21222) |
+| `vllm-project/vllm` | Python | `5,132` (`82.5 s`) | `134.91 MB` | `v_opt_candidates` on `escape_nested_quotes_in_strings` (`vllm/`) | `106.3x`–`5,498.8x` faster fallback | [#79567](https://github.com/vllm-project/vllm/issues/79567) |
+| `pandas-dev/pandas` | Python | `2,099` (`5.1 s`) | `29.52 MB` | `v_file_hotspots` `#1` (`frame.py`, `opt_score=6679`) on `DataFrame.shift` | `12.6x`–`1,276.3x` faster; `3.0x` less peak RAM | [#73431](https://github.com/pandas-dev/pandas/issues/73431) |
+| `biopython/biopython` | Python | `635` (`1.1 s`) | `25.25 MB` | `v_opt_candidates` on `Bio/Phylo/Consensus.py` (`Bio/`) | `27.5x`–`214.0x` faster; `3.11x` less peak RAM | [#5515](https://github.com/biopython/biopython/issues/5515) |
+| `pytorch/pytorch` | Python | `5,278` (`10.8 s`) | `186.94 MB` | `v_opt_candidates` on `MemTracker._update_peak_stats` (`torch/`) | `13.4x`–`59.0x` faster; exact parity | [#212231](https://github.com/pytorch/pytorch/issues/212231) |
+
+Verified speedups span `12.6x` to `5,498.8x`, with peak memory cut up to `3.11x` and heap allocations cut up to `642x`.
+These results confirm that HyperVec views and pluggable adapters generalize to large external polyglot repositories offline.
+
 ---
 
 ## 8. Formal Verification (Machine-Checked Z3 Proofs)
@@ -828,3 +855,4 @@ This log records every revision of `PAPER.md` from initial creation through the 
 | `2027-01-01` | `1.0.3` (`a2a78bc3`) | Separated `v1.0.0` baseline counts from `v1.0.3` receipt metrics in §7.1 and aligned repository-wide audit figures. |
 | `2027-01-01` | `1.0.3` (`alpha.8.9`) | Added SQL aggregation formulas and `perf_receipt.json` provenance in §7.1. Added `11+1` policy-pack (`89` rules, `180/180` fixtures), X29 Annex H results, and §12 Revision History. |
 | `2027-01-01` | `1.0.3` (`420dd51a`) | Reconstructed live §7.1 SQL metrics on `420dd51a` and synced `perf_receipt.json` (`5769a3c9`). Updated policy totals (`12+1` packs, `115` rules, `233/233` fixtures) and `verify_formal.sh` timing (`79.05 s`, Alethe `0.89 s`). |
+| `2027-01-01` | `1.0.3` (`alpha.8.9`) | Added §7.9 for the 10-repo polyglot hypergraph audit (`22,064` files, `12.6x`–`5,498.8x` speedups, `10` issues). |

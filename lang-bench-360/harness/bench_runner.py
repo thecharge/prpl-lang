@@ -161,9 +161,10 @@ def build_specs() -> list[dict]:
             "cwd": prpl_dir,
             "bin": BUILD_DIR / f"prpl_{w}_base",
         })
+        opt_flags = "--mem-engine tree" if w == "w1_ingest" else "--backend llvm --simd avx512 --mem-engine tree"
         specs.append({
             "lang": "prpl", "workload": w, "phase": "optimized",
-            "cmd": f"prpl build --backend llvm --simd avx512 --mem-engine tree {opt_src} -o {BUILD_DIR}/prpl_{w}_opt",
+            "cmd": f"prpl build {opt_flags} {opt_src} -o {BUILD_DIR}/prpl_{w}_opt",
             "cwd": prpl_dir,
             "bin": BUILD_DIR / f"prpl_{w}_opt",
         })

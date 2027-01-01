@@ -224,8 +224,11 @@ pub fn push_c_runtime_std_for(out: &mut String, features: StdRuntimeFeatures) {
         features.has(StdRuntimeFeatures::PATH) || features.has(StdRuntimeFeatures::HTTP);
     let need_data = needs_data_runtime(features, need_system, need_reactor);
     let need_file_digest = features.has(StdRuntimeFeatures::FILE_DIGEST)
-        || need_data
-        || features.has(StdRuntimeFeatures::REGEX_FS);
+        || features.has(StdRuntimeFeatures::REGEX_FS)
+        || features.has(StdRuntimeFeatures::HTTP)
+        || features.has(StdRuntimeFeatures::CRYPTO)
+        || features.has(StdRuntimeFeatures::DB)
+        || features.has(StdRuntimeFeatures::STAGE_RPC);
     let mut bits = features.0;
     for (enabled, flag) in [
         (need_system, StdRuntimeFeatures::SYSTEM),
@@ -249,6 +252,9 @@ pub fn push_c_runtime_std_for(out: &mut String, features: StdRuntimeFeatures) {
         }
     }
     emit_optional_data_modules(out, effective_features);
+    if need_data && !need_file_digest {
+        out.push_str("static prpl_val_t pv_text_digest(const char *t, size_t s) { (void)t; (void)s; return pv_null(); }\n");
+    }
     emit_system_and_io_modules(out, effective_features);
 }
 

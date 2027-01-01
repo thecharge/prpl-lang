@@ -54,10 +54,22 @@ fn tag(s: text, i: int): int {
 fn lat_at(s: text, n: int): int {
     let a = text.byte_at(s, 16) == 44 ? 24 : end_num(s, 6, n) + 8
     let sv = tag(s, a)
-    let b = a + (sv == tag(`checkout`, 0) ? 17 : 16)
+    let b = a + (sv == 25448 ? 17 : 16)
     let lv = tag(s, b)
-    if (sv != tag(`billing`, 0) && sv != tag(`checkout`, 0)) || (lv != tag(`error`, 0) && lv != tag(`warn`, 0)) { return 0 }
-    return b + (lv == tag(`error`, 0) ? 13 : 12)
+    if (sv != 25193 && sv != 25448) || (lv != 25970 && lv != 30561) { return 0 }
+    return b + (lv == 25970 ? 13 : 12)
+}
+
+fn parse_lat(s: text, k: int, n: int): int {
+    if text.byte_at(s, k + 3) == 44 {
+        return text.byte_at(s, k) * 100 + text.byte_at(s, k + 1) * 10 + text.byte_at(s, k + 2) - 5328
+    }
+    return num(s, k, n)
+}
+
+fn parse_bytes(s: text, k: int, lat: int, n: int): int {
+    let d = lat < 1000 ? 3 : lat < 10000 ? 4 : end_num(s, k, n) - k
+    return num(s, k + d + 9, n)
 }
 
 @allow_mutation(`shard`)
@@ -72,13 +84,17 @@ fn scan(path: text, p: int): list < int > {
         let n = text.byte_len(s)
         if n < 40 || text.byte_at(s, 0) != 123 { skip }
         tot += 1
-        let k = lat_at(s, n)
-        if k == 0 { skip }
-        let lat = num(s, k, n)
+        let a = text.byte_at(s, 16) == 44 ? 24 : end_num(s, 6, n) + 8
+        let sv = (text.byte_at(s, a) << 8) | text.byte_at(s, a + 1)
+        let b = a + (sv == 25448 ? 17 : 16)
+        let lv = (text.byte_at(s, b) << 8) | text.byte_at(s, b + 1)
+        if (sv != 25193 && sv != 25448) || (lv != 25970 && lv != 30561) { skip }
+        let k = b + (lv == 25970 ? 13 : 12)
+        if text.byte_at(s, k + 2) < 48 { skip }
+        let lat = parse_lat(s, k, n)
         if lat >= 250 {
             let ts = ts_of(s, n)
-            let d = lat < 1000 ? 3 : lat < 10000 ? 4 : end_num(s, k, n) - k
-            let by = num(s, k + d + 9, n)
+            let by = parse_bytes(s, k, lat, n)
             m += 1
             sl += lat
             if lat > ml { ml = lat }

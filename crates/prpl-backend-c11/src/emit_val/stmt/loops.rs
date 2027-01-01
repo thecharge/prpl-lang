@@ -748,6 +748,37 @@ impl ValEmitter<'_> {
         }
     }
 
+    fn is_stream_only_iter(&self, iter: &PirExpr) -> bool {
+        matches!(iter, PirExpr::Call { callee, .. } if callee == "read_lines")
+            && !self.fn_names.contains("read_lines")
+            && !self.is_any_local("read_lines")
+    }
+
+    fn is_list_only_iter(&self, iter: &PirExpr) -> bool {
+        matches!(iter, PirExpr::List { .. } | PirExpr::ForExpr(..))
+            || matches!(iter, PirExpr::Var(n, _) if self.known_list_vars.contains(n))
+    }
+
+    fn stream_mode_for(
+        &self,
+        release_temp: bool,
+        cap: Option<usize>,
+        iter: &PirExpr,
+        body: &[PirStmt],
+    ) -> StreamMode {
+        let guarded = !release_temp
+            && self.file_mark.is_none()
+            && cap.is_none()
+            && super::super::helpers::guarded_file_loop(self.module, iter, body);
+        if guarded {
+            StreamMode::Guarded
+        } else if release_temp {
+            StreamMode::Scoped
+        } else {
+            StreamMode::Owned
+        }
+    }
+
     fn emit_for_each(
         &mut self,
         out: &mut String,
@@ -761,47 +792,47 @@ impl ValEmitter<'_> {
         let it_v = self.emit_expr(out, iter, pad);
         let col = self.fresh("col");
         let release_temp = !body_retains_loop_alloc(self.module, body);
+        let mode = self.stream_mode_for(release_temp, cap, iter, body);
         let _ = writeln!(out, "{pad}prpl_val_t {col} = {it_v};");
-        let _ = writeln!(out, "{pad}if ({col}.tag == PV_LIST && {col}.as.list) {{");
-        if let Some(width) = cap
-            && width != 1
-            && let [var] = pat_names
-            && let target = self.yield_target.clone()
-            && let Some((prefix, yield_expr)) = self.parallel_cap_body(body, target.is_some())
-        {
-            self.emit_cap_for_parallel(
+        if cap.is_none() && self.is_stream_only_iter(iter) {
+            let _ = writeln!(
                 out,
-                ctx,
-                var,
-                (&PirExpr::Int(0), &PirExpr::Int(0), false),
-                width,
-                (prefix, yield_expr),
-                target.as_deref(),
-                Some(&col),
+                "{pad}if ({col}.tag == PV_STREAM && {col}.as.stream) {{"
             );
+            self.emit_stream(out, ctx, &col, (pat_names, iter), body, mode);
         } else {
-            if cap.is_some_and(|width| width != 1) {
-                out.push_str("#pragma message(PRPL_MSG_CAP_ORDERED)\n");
+            let _ = writeln!(out, "{pad}if ({col}.tag == PV_LIST && {col}.as.list) {{");
+            if let Some(width) = cap
+                && width != 1
+                && let [var] = pat_names
+                && let target = self.yield_target.clone()
+                && let Some((prefix, yield_expr)) = self.parallel_cap_body(body, target.is_some())
+            {
+                self.emit_cap_for_parallel(
+                    out,
+                    ctx,
+                    var,
+                    (&PirExpr::Int(0), &PirExpr::Int(0), false),
+                    width,
+                    (prefix, yield_expr),
+                    target.as_deref(),
+                    Some(&col),
+                );
+            } else {
+                if cap.is_some_and(|width| width != 1) {
+                    out.push_str("#pragma message(PRPL_MSG_CAP_ORDERED)\n");
+                }
+                self.emit_for_each_list(out, ctx, &col, pat_names, body, true);
             }
-            self.emit_for_each_list(out, ctx, &col, pat_names, body, true);
+            if !self.is_list_only_iter(iter) {
+                let _ = writeln!(
+                    out,
+                    "{pad}}} else if ({col}.tag == PV_STREAM && {col}.as.stream) {{"
+                );
+                self.emit_stream(out, ctx, &col, (pat_names, iter), body, mode);
+                self.emit_for_each_text(out, &col, pat_names, body, indent, in_fn);
+            }
         }
-        let _ = writeln!(
-            out,
-            "{pad}}} else if ({col}.tag == PV_STREAM && {col}.as.stream) {{"
-        );
-        let guarded = !release_temp
-            && self.file_mark.is_none()
-            && cap.is_none()
-            && super::super::helpers::guarded_file_loop(self.module, iter, body);
-        let mode = if guarded {
-            StreamMode::Guarded
-        } else if release_temp {
-            StreamMode::Scoped
-        } else {
-            StreamMode::Owned
-        };
-        self.emit_stream(out, ctx, &col, (pat_names, iter), body, mode);
-        self.emit_for_each_text(out, &col, pat_names, body, indent, in_fn);
         let _ = writeln!(
             out,
             "{pad}}} else if ({col}.tag == PV_ERR && {col}.as.err) {{"

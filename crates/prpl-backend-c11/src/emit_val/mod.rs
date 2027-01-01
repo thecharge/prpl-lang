@@ -208,6 +208,7 @@ pub(crate) struct ValEmitter<'a> {
     tmp_counter: usize,
     lambda_counter: usize,
     pub(crate) local_vars: Vec<BTreeSet<String>>,
+    pub(crate) known_list_vars: BTreeSet<String>,
     pub(crate) proven_bounds: BTreeMap<String, String>,
     mut_ref_vars: BTreeSet<String>,
     cleanup_vars: BTreeSet<String>,
@@ -282,6 +283,7 @@ impl<'a> ValEmitter<'a> {
             tmp_counter: 0,
             lambda_counter: 0,
             local_vars: vec![BTreeSet::new()],
+            known_list_vars: BTreeSet::new(),
             proven_bounds: BTreeMap::new(),
             mut_ref_vars: BTreeSet::new(),
             cleanup_vars: BTreeSet::new(),
@@ -400,6 +402,7 @@ impl<'a> ValEmitter<'a> {
         let app_router = captured.contains("__prpl_http_router");
         let captured_for_decls = captured.clone();
         self.local_vars = vec![captured];
+        self.known_list_vars.clear();
         self.mut_ref_vars.clear();
         self.active_defers.clear();
         main_buf.push_str("    int _main_rc = 0;\n");
@@ -499,13 +502,7 @@ impl<'a> ValEmitter<'a> {
             features::module_uses_unicode_case(self.module),
             self.runtime_layout == RuntimeLayout::Separate,
         );
-        let base_feats = features::std_runtime_features(self.module);
-        let feats = if extra_feature_bits == 0 {
-            base_feats
-        } else {
-            base_feats.union(StdRuntimeFeatures::from_bits(extra_feature_bits))
-        };
-        push_c_runtime_std_for(&mut head, feats);
+        push_c_runtime_std_for(&mut head, self.resolved_std_features(extra_feature_bits));
         for ex in &self.module.externs {
             crate::emit_extern_proto(&mut head, ex);
         }
@@ -534,6 +531,15 @@ impl<'a> ValEmitter<'a> {
         self.emit_unboxed_decls(&mut head);
         head.push('\n');
         head
+    }
+
+    fn resolved_std_features(&self, extra_feature_bits: u32) -> StdRuntimeFeatures {
+        let base_feats = features::std_runtime_features(self.module);
+        if extra_feature_bits == 0 {
+            base_feats
+        } else {
+            base_feats.union(StdRuntimeFeatures::from_bits(extra_feature_bits))
+        }
     }
 
     fn emit_unboxed_decls(&self, head: &mut String) {
@@ -703,6 +709,7 @@ impl<'a> ValEmitter<'a> {
         let _ = writeln!(out, "{sig} {{");
         let _ = writeln!(out, "    size_t _prpl_cd = prpl_call_enter(1);");
         let saved_locals = std::mem::take(&mut self.local_vars);
+        let saved_lists = std::mem::take(&mut self.known_list_vars);
         let saved_muts = std::mem::take(&mut self.mut_ref_vars);
         let saved_defers = std::mem::take(&mut self.active_defers);
         let saved_fmark = self.fn_arena_mark.take();
@@ -734,6 +741,7 @@ impl<'a> ValEmitter<'a> {
         out.push_str("    g_prpl_call_depth = _prpl_cd;\n    return pv_null();\n}\n\n");
 
         self.local_vars = saved_locals;
+        self.known_list_vars = saved_lists;
         self.mut_ref_vars = saved_muts;
         self.active_defers = saved_defers;
         self.fn_arena_mark = saved_fmark;

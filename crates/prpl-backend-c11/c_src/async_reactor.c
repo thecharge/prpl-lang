@@ -69,6 +69,8 @@ void __sanitizer_finish_switch_fiber(void *fake_stack_save, const void **bottom_
 
 #define PRPL_FIBER_MAX 128u
 #define PRPL_FIBER_TAG (UINT64_C(1) << 63)
+#define PRPL_UPSTREAM_TAG (UINT64_C(1) << 62)
+#define PRPL_REACTOR_FD_CAP 4096u
 
 enum {
     PRPL_FIBER_FREE = 0,
@@ -212,9 +214,12 @@ struct prpl_reactor {
     size_t sched_stack_size;
     prpl_fiber *current;
     size_t active, suspended_reads;
+    int64_t now_ns;
     bool closing;
     uint64_t active_mask[2];
     uint64_t wait_mask[2];
+    uint8_t fd_waiter[PRPL_REACTOR_FD_CAP];
+    uint8_t fd_armed[PRPL_REACTOR_FD_CAP];
     prpl_fiber slots[PRPL_FIBER_MAX];
 };
 
@@ -249,6 +254,11 @@ static size_t prpl_reactor_find_free(const prpl_reactor *r) {
 }
 
 static _Thread_local prpl_reactor *g_prpl_reactor = NULL;
+
+static inline int64_t prpl_reactor_now_ns(void) {
+    return g_prpl_reactor && g_prpl_reactor->now_ns ? g_prpl_reactor->now_ns
+                                                    : pv_monotonic_now_ns();
+}
 
 #if defined(__APPLE__)
 #define PRPL_ASM_SYM(name) "_" #name
@@ -422,6 +432,10 @@ static bool prpl_async_yield_timer(int64_t ms) {
 
 static int prpl_reactor_arm_fd(prpl_reactor *r, size_t idx, int fd, uint32_t events) {
 #if PRPL_REACTOR_EPOLL
+    if (fd >= 0 && (size_t)fd < PRPL_REACTOR_FD_CAP) {
+        r->fd_waiter[fd] = 0;
+        r->fd_armed[fd] = 0;
+    }
     struct epoll_event ev = {.events = events | EPOLLONESHOT,
                              .data = {.u64 = PRPL_FIBER_TAG | idx}};
     if (epoll_ctl(r->epfd, EPOLL_CTL_MOD, fd, &ev) < 0 &&
@@ -446,6 +460,10 @@ static int prpl_reactor_arm_fd(prpl_reactor *r, size_t idx, int fd, uint32_t eve
 static void prpl_reactor_disarm_fd(prpl_reactor *r, int fd, uint32_t events) {
 #if PRPL_REACTOR_EPOLL
     (void)events;
+    if (fd >= 0 && (size_t)fd < PRPL_REACTOR_FD_CAP) {
+        r->fd_waiter[fd] = 0;
+        r->fd_armed[fd] = 0;
+    }
     epoll_ctl(r->epfd, EPOLL_CTL_DEL, fd, NULL);
 #elif PRPL_REACTOR_KQUEUE
     if (r->epfd >= 0) {
@@ -477,7 +495,7 @@ static int prpl_async_wait_fd(int fd, uint32_t events, int64_t timeout_ms) {
     f->last_wait_fd = fd;
     f->wait_events = events;
     f->fd_ready = 0;
-    f->wake_ns = pv_monotonic_now_ns() + (timeout_ms > 0 ? timeout_ms : 2000) * INT64_C(1000000);
+    f->wake_ns = prpl_reactor_now_ns() + (timeout_ms > 0 ? timeout_ms : 2000) * INT64_C(1000000);
     f->state = PRPL_FIBER_WAIT_FD;
     prpl_mask_set(r->wait_mask, idx);
     prpl_fiber_yield_to_sched(r, f);
@@ -487,6 +505,51 @@ static int prpl_async_wait_fd(int fd, uint32_t events, int64_t timeout_ms) {
     f->wait_fd = -1;
     f->wait_events = 0;
     return f->fd_ready;
+}
+
+static void prpl_reactor_forget_fd(int fd) {
+    if (g_prpl_reactor && fd >= 0 && (size_t)fd < PRPL_REACTOR_FD_CAP) {
+        g_prpl_reactor->fd_waiter[fd] = 0;
+        g_prpl_reactor->fd_armed[fd] = 0;
+    }
+}
+
+static int prpl_async_wait_fd_pooled(int fd, int64_t timeout_ms) {
+#if PRPL_REACTOR_EPOLL
+    prpl_reactor *r = g_prpl_reactor;
+    if (!r || !r->current || r->current->holding_wrlock || fd < 0 ||
+        (size_t)fd >= PRPL_REACTOR_FD_CAP)
+        return prpl_async_wait_fd(fd, EPOLLIN, timeout_ms);
+    if (r->closing)
+        return 0;
+    if (!r->fd_armed[fd]) {
+        struct epoll_event ev = {.events = EPOLLIN | EPOLLRDHUP | EPOLLET,
+                                 .data = {.u64 = PRPL_UPSTREAM_TAG | (uint64_t)(unsigned)fd}};
+        if (epoll_ctl(r->epfd, EPOLL_CTL_ADD, fd, &ev) < 0 &&
+            (errno != EEXIST || epoll_ctl(r->epfd, EPOLL_CTL_MOD, fd, &ev) < 0))
+            return 0;
+        r->fd_armed[fd] = 1;
+    }
+    prpl_fiber *f = r->current;
+    size_t idx = (size_t)(f - r->slots);
+    f->wait_fd = fd;
+    f->last_wait_fd = fd;
+    f->wait_events = EPOLLIN;
+    f->fd_ready = 0;
+    f->wake_ns = prpl_reactor_now_ns() + (timeout_ms > 0 ? timeout_ms : 2000) * INT64_C(1000000);
+    f->state = PRPL_FIBER_WAIT_FD;
+    r->fd_waiter[fd] = (uint8_t)(idx + 1u);
+    prpl_mask_set(r->wait_mask, idx);
+    prpl_fiber_yield_to_sched(r, f);
+    prpl_mask_clear(r->wait_mask, idx);
+    if (r->fd_waiter[fd] == (uint8_t)(idx + 1u))
+        r->fd_waiter[fd] = 0;
+    f->wait_fd = -1;
+    f->wait_events = 0;
+    return f->fd_ready;
+#else
+    return prpl_async_wait_fd(fd, EPOLLIN, timeout_ms);
+#endif
 }
 
 static void prpl_reactor_wake_fd(prpl_reactor *r, size_t idx) {
@@ -499,6 +562,21 @@ static void prpl_reactor_wake_fd(prpl_reactor *r, size_t idx) {
     f->fd_ready = 1;
     f->state = PRPL_FIBER_READY;
     prpl_reactor_resume(r, f);
+}
+
+static void prpl_reactor_wake_pooled_fd(prpl_reactor *r, int fd) {
+    if (fd < 0 || (size_t)fd >= PRPL_REACTOR_FD_CAP)
+        return;
+    uint8_t w = r->fd_waiter[fd];
+    if (w) {
+        r->fd_waiter[fd] = 0;
+        prpl_reactor_wake_fd(r, (size_t)(w - 1u));
+        return;
+    }
+#if PRPL_REACTOR_EPOLL
+    epoll_ctl(r->epfd, EPOLL_CTL_DEL, fd, NULL);
+#endif
+    r->fd_armed[fd] = 0;
 }
 
 static int prpl_reactor_tick(prpl_reactor *r) {
@@ -613,7 +691,9 @@ static void prpl_reactor_run_until_idle(prpl_reactor *r) {
         struct epoll_event evs[32];
         int n = epoll_wait(r->epfd, evs, 32, wait_ms);
         for (int i = 0; i < n; ++i) {
-            if (evs[i].data.u64 & PRPL_FIBER_TAG)
+            if (evs[i].data.u64 & PRPL_UPSTREAM_TAG)
+                prpl_reactor_wake_pooled_fd(r, (int)(evs[i].data.u64 & ~PRPL_UPSTREAM_TAG));
+            else if (evs[i].data.u64 & PRPL_FIBER_TAG)
                 prpl_reactor_wake_fd(r, (size_t)(evs[i].data.u64 & ~PRPL_FIBER_TAG));
         }
 #elif PRPL_REACTOR_KQUEUE
@@ -634,4 +714,6 @@ static void prpl_reactor_run_until_idle(prpl_reactor *r) {
 }
 #else
 #define PRPL_ASYNC_FIBERS 0
+static inline int64_t prpl_reactor_now_ns(void) { return pv_monotonic_now_ns(); }
+static inline void prpl_reactor_forget_fd(int fd) { (void)fd; }
 #endif

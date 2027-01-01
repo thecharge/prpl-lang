@@ -30,6 +30,8 @@ impl StdRuntimeFeatures {
     pub const SYSTEM: u32 = 1 << 27;
     /// Include SHA-256 file/text digest helpers (`file_digest.c`).
     pub const FILE_DIGEST: u32 = 1 << 28;
+    /// Include `std/bytes`, `std/buf`, `std/once`, and `std/pool` (`std_bytes_buf.c`).
+    pub const BYTES_BUF: u32 = 1 << 29;
 }
 
 // Keep a single copy of the complete public runtime while allowing unused sections to be skipped.
@@ -44,6 +46,7 @@ macro_rules! data_runtime {
         $profile:expr,
         $iso_head:expr,
         $collections:expr,
+        $bytes_buf:expr,
         $crypto_core:expr,
         $compress:expr,
         $iso_ext:expr,
@@ -51,6 +54,7 @@ macro_rules! data_runtime {
         $protocols:expr,
         $jwt:expr,
         $pqc:expr,
+        $board_dispatch:expr,
         $tail_core:expr $(,)?
     ) => {
         /// Full data runtime, including frame operations and their dependencies.
@@ -64,6 +68,7 @@ macro_rules! data_runtime {
             $profile,
             $iso_head,
             $collections,
+            $bytes_buf,
             $crypto_core,
             $compress,
             $iso_ext,
@@ -71,6 +76,7 @@ macro_rules! data_runtime {
             $protocols,
             $jwt,
             $pqc,
+            $board_dispatch,
             $tail_core,
         );
 
@@ -81,6 +87,7 @@ macro_rules! data_runtime {
         const TIME_DATA: &str = $time;
         const ISO_HEAD_DATA: &str = $iso_head;
         const COLLECTIONS_DATA: &str = $collections;
+        const BYTES_BUF_DATA: &str = $bytes_buf;
         const CRYPTO_CORE_DATA: &str = $crypto_core;
         const COMPRESS_DATA: &str = $compress;
         const ISO_EXT_DATA: &str = $iso_ext;
@@ -88,6 +95,7 @@ macro_rules! data_runtime {
         const PROTOCOLS_DATA: &str = $protocols;
         const JWT_DATA: &str = $jwt;
         const PQC_DATA: &str = $pqc;
+        const BOARD_DISPATCH_DATA: &str = $board_dispatch;
         const TAIL_CORE_DATA: &str = $tail_core;
     };
 }
@@ -170,8 +178,8 @@ data_runtime!(
     concat!(
         include_str!("../../c_src/set_index.c"),
         include_str!("../../c_src/std_collections.c"),
-        include_str!("../../c_src/std_bytes_buf.c"),
     ),
+    include_str!("../../c_src/std_bytes_buf.c"),
     concat!(
         include_str!("../../c_src/std_crypto.c"),
         include_str!("../../c_src/std_encoding.c"),
@@ -193,9 +201,8 @@ data_runtime!(
         include_str!("../../c_src/std_pqc.c"),
         include_str!("../../c_src/std_pqc_slh.c"),
     ),
+    concat!(include_str!("../../c_src/board_dispatch.c"), "\n"),
     concat!(
-        include_str!("../../c_src/board_dispatch.c"),
-        "\n",
         include_str!("../../c_src/table_encode.c"),
         include_str!("../../c_src/table_decode.c"),
         include_str!("../../c_src/host_files.c"),
@@ -206,31 +213,31 @@ data_runtime!(
 const PV_TEXT_COPY_N_SHIM: &str = include_str!("../../c_src/text_copy_shim.c");
 
 fn emit_tail_sections(out: &mut String, features: StdRuntimeFeatures) {
-    let need_iso = features.has(StdRuntimeFeatures::REGISTRY);
-    let need_crypto = features.has(StdRuntimeFeatures::CRYPTO)
-        || features.has(StdRuntimeFeatures::PQC)
-        || features.has(StdRuntimeFeatures::DB)
-        || features.has(StdRuntimeFeatures::STAGE_RPC)
-        || features.has(StdRuntimeFeatures::HTTP)
-        || features.has(StdRuntimeFeatures::PROTOCOLS)
-        || features.has(StdRuntimeFeatures::COMPRESS);
-    let need_compress = features.has(StdRuntimeFeatures::COMPRESS)
-        || features.has(StdRuntimeFeatures::PROTOCOLS)
-        || features.has(StdRuntimeFeatures::HTTP);
+    type F = StdRuntimeFeatures;
+    const CRYPTO_MASK: u32 =
+        F::CRYPTO | F::PQC | F::DB | F::STAGE_RPC | F::HTTP | F::PROTOCOLS | F::COMPRESS;
+    const COMPRESS_MASK: u32 = F::COMPRESS | F::PROTOCOLS | F::HTTP;
+    const BYTES_BUF_MASK: u32 = F::BYTES_BUF | CRYPTO_MASK;
+
+    let need_iso = features.has(F::REGISTRY);
+    let need_crypto = features.has(CRYPTO_MASK);
+    let need_compress = features.has(COMPRESS_MASK);
     let sections = [
         (need_iso, ISO_HEAD_DATA),
         (true, COLLECTIONS_DATA),
+        (features.has(BYTES_BUF_MASK), BYTES_BUF_DATA),
         (need_crypto, CRYPTO_CORE_DATA),
         (need_compress, COMPRESS_DATA),
         (need_iso, ISO_EXT_DATA),
-        (features.has(StdRuntimeFeatures::UI), UI_DATA),
-        (features.has(StdRuntimeFeatures::PROTOCOLS), PROTOCOLS_DATA),
+        (features.has(F::UI), UI_DATA),
+        (features.has(F::PROTOCOLS), PROTOCOLS_DATA),
         (
-            need_crypto && !features.has(StdRuntimeFeatures::PROTOCOLS),
+            need_crypto && !features.has(F::PROTOCOLS),
             PV_TEXT_COPY_N_SHIM,
         ),
         (need_crypto, JWT_DATA),
-        (features.has(StdRuntimeFeatures::PQC), PQC_DATA),
+        (features.has(F::PQC), PQC_DATA),
+        (true, BOARD_DISPATCH_DATA),
         (true, TAIL_CORE_DATA),
     ];
     for (enabled, chunk) in sections {

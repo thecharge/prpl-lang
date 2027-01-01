@@ -98,7 +98,7 @@ fn data_runtime_and_std_feature_flags_matrix() {
 }
 
 #[test]
-fn std_feature_edge_cases_and_suspending_io() {
+fn std_feature_edge_cases_data_and_yaml() {
     let pure_fn = std_runtime_features(&lower("fn f(x: int): int { return x + 1 }\n"));
     assert_eq!(pure_fn.bits(), 0);
     assert!(
@@ -124,6 +124,10 @@ fn std_feature_edge_cases_and_suspending_io() {
         ))
         .has(StdRuntimeFeatures::YAML)
     );
+}
+
+#[test]
+fn std_feature_edge_cases_zones_and_mem() {
     assert!(
         std_runtime_features(&lower("use `std/regex`\n"))
             .has(StdRuntimeFeatures::GREP | StdRuntimeFeatures::REGEX_FS)
@@ -136,6 +140,16 @@ fn std_feature_edge_cases_and_suspending_io() {
     assert!(
         !std_runtime_features(&lower("use `std/frame`\nlet x = 1\n"))
             .has(StdRuntimeFeatures::ZONES)
+    );
+    let mem_limit_only = std_runtime_features(&lower(
+        "use `std/mem`\nlet _ = mem.limit(1<MB>) { return 1 }\n",
+    ));
+    assert!(mem_limit_only.has(StdRuntimeFeatures::DATA));
+    assert!(!mem_limit_only.has(StdRuntimeFeatures::SYSTEM));
+    assert!(!mem_limit_only.has(StdRuntimeFeatures::REACTOR));
+    assert!(
+        std_runtime_features(&lower("use `std/mem`\nlet _ = mem.used()\n"))
+            .has(StdRuntimeFeatures::SYSTEM)
     );
 }
 

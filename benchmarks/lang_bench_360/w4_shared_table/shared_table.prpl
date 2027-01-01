@@ -25,19 +25,19 @@ export fn shared_worker(table: Board<int>, tid: int, iters: int): int[] {
         let sample = bits.and(i, 63) == 0 && count < max_samples
         let t0 = sample? now_ns(): 0
         if is_write {
-            let val = bits.wrap_add(bits.and(rng, 65535), 1)
+            let val = bits.and(rng, 65535) + 1
             board.put(table, key, val)
-            writes = bits.wrap_add(writes, 1)
+            writes += 1
         } else {
             let got = board.get(table, key) or 0
             if got != 0 {
-                hits = bits.wrap_add(hits, 1)
+                hits += 1
             }
-            reads = bits.wrap_add(reads, 1)
+            reads += 1
         }
         if sample {
             samples[count] = bits.wrap_sub(now_ns(), t0)
-            count = bits.wrap_add(count, 1)
+            count += 1
         }
     }
     let ordered = sort.radix(samples)

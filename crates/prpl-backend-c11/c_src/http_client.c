@@ -22,9 +22,8 @@ enum { PRPL_CLIENT_BUF_CAP = 4096u, PRPL_CLIENT_BUF_CACHE_MAX = 32 };
 static _Thread_local char *g_prpl_client_buf_cache[PRPL_CLIENT_BUF_CACHE_MAX];
 static _Thread_local size_t g_prpl_client_buf_cache_len = 0;
 static char *prpl_client_buf_take(void) {
-    if (g_prpl_client_buf_cache_len)
-        return g_prpl_client_buf_cache[--g_prpl_client_buf_cache_len];
-    return malloc(PRPL_CLIENT_BUF_CAP);
+    return g_prpl_client_buf_cache_len ? g_prpl_client_buf_cache[--g_prpl_client_buf_cache_len]
+                                       : malloc(PRPL_CLIENT_BUF_CAP);
 }
 static void prpl_client_buf_put(char *buf, size_t cap) {
     if (!buf)
@@ -45,13 +44,12 @@ static void prpl_client_dispose(prpl_client_slot *slot) {
     if (slot->helper > 0)
         prpl_tls_reap(slot->helper);
 #endif
-    if (slot->fd >= 0)
+    if (slot->fd >= 0) {
+        prpl_reactor_forget_fd(slot->fd);
         close(slot->fd);
+    }
     free(slot->bundle);
-    slot->fd = -1;
-    slot->helper = 0;
-    slot->ssl = slot->ctx = NULL;
-    slot->bundle = NULL;
+    *slot = (prpl_client_slot){.fd = -1};
 }
 static void prpl_client_pool_clear(void) {
     prpl_client_buf_cache_clear();
@@ -84,8 +82,7 @@ static void prpl_client_copy_slot(prpl_client_slot *dst, const prpl_client_slot 
     }
     dst->fd = src->fd;
     dst->helper = 0;
-    dst->ssl = dst->ctx = NULL;
-    dst->bundle = NULL;
+    dst->ssl = dst->ctx = dst->bundle = NULL;
     dst->since = src->since;
     dst->timeout_ms = src->timeout_ms;
 }
@@ -93,7 +90,7 @@ static bool prpl_client_pool_take(const prpl_http_target *t, const char *bundle,
                                   prpl_client_slot *out) {
     if (!g_prpl_client_pool_len)
         return false;
-    int64_t now = pv_monotonic_now_ns();
+    int64_t now = prpl_reactor_now_ns();
     for (size_t i = g_prpl_client_pool_len; i > 0; --i) {
         prpl_client_slot *slot = &g_prpl_client_pool[i - 1u];
         if (now - slot->since >= PRPL_HTTP_IDLE * INT64_C(1000000000)) {
@@ -126,7 +123,7 @@ static void prpl_client_pool_put(const prpl_http_target *t, prpl_client_slot *sl
                 idle = &g_prpl_client_pool[i];
         prpl_client_dispose(idle);
     }
-    slot->since = pv_monotonic_now_ns();
+    slot->since = prpl_reactor_now_ns();
     prpl_client_copy_slot(idle, slot, slot->ssl != NULL || slot->helper > 0);
     memcpy(idle->host, t->host, strlen(t->host) + 1u);
     memcpy(idle->port, t->port, strlen(t->port) + 1u);
@@ -160,11 +157,9 @@ static bool prpl_http_parse_host(const char *p, const char *end, prpl_http_targe
     return true;
 }
 static bool prpl_http_no_ctl_space(const char *s, size_t len) {
-    for (size_t i = 0u; i < len; ++i) {
-        unsigned char c = (unsigned char)s[i];
-        if (c <= 0x20u || c >= 0x7Fu)
+    for (size_t i = 0u; i < len; ++i)
+        if ((unsigned char)s[i] <= 0x20u || (unsigned char)s[i] >= 0x7Fu)
             return false;
-    }
     return true;
 }
 static bool prpl_http_valid_port(const char *s, size_t len) {
@@ -181,10 +176,9 @@ static bool prpl_http_valid_port(const char *s, size_t len) {
 static bool prpl_http_valid_host_chars(const char *s, size_t len) {
     if (!len || !prpl_http_no_ctl_space(s, len))
         return false;
-    for (size_t i = 0u; i < len; ++i) {
+    for (size_t i = 0u; i < len; ++i)
         if (s[i] == '/' || s[i] == '?' || s[i] == '#' || s[i] == '@')
             return false;
-    }
     return true;
 }
 static bool prpl_http_parse_url(const char *url, prpl_http_target *out) {
@@ -223,8 +217,7 @@ static bool prpl_http_parse_url(const char *url, prpl_http_target *out) {
         memcpy(out->path, slash, path_len);
         out->path[path_len] = '\0';
     } else {
-        out->path[0] = '/';
-        out->path[1] = '\0';
+        memcpy(out->path, "/", 2u);
     }
     return true;
 }
@@ -322,7 +315,7 @@ static ssize_t prpl_client_recv(prpl_client_slot *slot, char *buf, size_t cap) {
             if (errno == EINTR)
                 continue;
             if ((errno == EAGAIN || errno == EWOULDBLOCK) &&
-                prpl_async_wait_fd(fd, EPOLLIN, slot->timeout_ms))
+                prpl_async_wait_fd_pooled(fd, slot->timeout_ms))
                 continue;
             return -1;
         }
@@ -476,23 +469,29 @@ static prpl_frame_result prpl_fixed_end(size_t size, int64_t expected) {
 static bool prpl_frame_scan_line(const char *p, const char *eol, prpl_frame_meta *m,
                                  bool *conn_close) {
     size_t n = (size_t)(eol - p);
-    if (n >= 16u && !strncasecmp(p, "content-length:", 15u)) {
-        size_t length = 0;
-        if (m->content_len != -1 || prpl_http_length(p + 15u, eol - 1, &length) ||
-            length > INT64_MAX)
-            return false;
-        m->content_len = (int64_t)length;
-    } else if (n > 18u && !strncasecmp(p, "transfer-encoding:", 18u)) {
+    unsigned char c = n ? (unsigned char)p[0] | 0x20u : 0u;
+    if (c == 'c') {
+        if (n >= 16u && !strncasecmp(p, "content-length:", 15u)) {
+            size_t length = 0;
+            if (m->content_len != -1 || prpl_http_length(p + 15u, eol - 1, &length) ||
+                length > INT64_MAX)
+                return false;
+            m->content_len = (int64_t)length;
+        } else if (n > 11u && !strncasecmp(p, "connection:", 11u)) {
+            *conn_close |= prpl_header_value_has_token(p + 11u, eol, "close", 5u);
+        }
+    } else if (c == 't' && n > 18u && !strncasecmp(p, "transfer-encoding:", 18u)) {
         m->chunked |= prpl_header_value_has_token(p + 18u, eol, "chunked", 7u);
-    } else if (n > 11u && !strncasecmp(p, "connection:", 11u)) {
-        *conn_close |= prpl_header_value_has_token(p + 11u, eol, "close", 5u);
     }
     return true;
 }
 static bool prpl_frame_scan_headers(const char *buf, prpl_frame_meta *m) {
     const char *end = buf + m->head_end;
     bool conn_close = false;
-    for (const char *p = buf; p < end;) {
+    const char *p = memchr(buf, '\n', m->head_end);
+    if (!p || p == buf || p[-1] != '\r')
+        return false;
+    for (++p; p < end;) {
         const char *eol = memchr(p, '\n', (size_t)(end - p));
         if (!eol || eol == p || eol[-1] != '\r' || !prpl_frame_scan_line(p, eol, m, &conn_close))
             return false;
@@ -620,19 +619,17 @@ static prpl_val_t prpl_http_parse_reply(const char *raw, size_t len, const prpl_
         body = copy;
     }
     prpl_val_t resp = {.tag = PV_REC, .as.rec = pv_rec_alloc(8)};
-    pv_rec_set_mut(resp.as.rec, "status", pv_int(status));
     prpl_val_t value =
         base64 ? pv_enc_b64_bytes(body, body_len, prpl_enc_b64_std, true) : pv_text(body);
-    pv_rec_set_mut(resp.as.rec, "body", value);
-    pv_rec_set_mut(resp.as.rec, "headers", hdrs);
-    pv_rec_set_mut(resp.as.rec, "url", pv_text(url ? url : ""));
+    prpl_http_rec_push(resp.as.rec, "status", pv_int(status));
+    prpl_http_rec_push(resp.as.rec, "body", value);
+    prpl_http_rec_push(resp.as.rec, "headers", hdrs);
+    prpl_http_rec_push(resp.as.rec, "url", pv_text(url ? url : ""));
     return resp;
 }
 static bool prpl_client_method_ok(const char *method) {
-    if (!method || !method[0])
-        return false;
-    size_t len = strlen(method);
-    return len <= PRPL_HTTP_METHOD && prpl_http_key(method, method + len);
+    size_t len = method && method[0] ? strlen(method) : 0u;
+    return len > 0u && len <= PRPL_HTTP_METHOD && prpl_http_key(method, method + len);
 }
 static inline char *prpl_put_mem(char *p, const char *s, size_t n) {
     memcpy(p, s, n);
@@ -663,8 +660,7 @@ static bool prpl_build_req_headers(prpl_sbuf_t *sb, prpl_val_t headers, bool for
     if (headers.tag == PV_REC && headers.as.rec) {
         for (int64_t i = 0; i < headers.as.rec->len; ++i) {
             const char *k = headers.as.rec->entries[i].key;
-            if (!strcasecmp(k, "traceparent"))
-                forward_trace = false;
+            forward_trace &= !!strcasecmp(k, "traceparent");
             sb_append(sb, k);
             sb_append_n(sb, ": ", 2);
             sb_append(sb, pv_to_str(headers.as.rec->entries[i].val));
@@ -763,10 +759,8 @@ static bool prpl_http_open_tls(const prpl_http_target *t, const char *bundle, in
 }
 static bool prpl_client_connect(const prpl_http_target *t, const char *bundle, int64_t timeout_ms,
                                 prpl_client_slot *slot) {
-    if (!t->is_tls) {
-        slot->fd = prpl_http_connect(t, timeout_ms);
-        return slot->fd >= 0;
-    }
+    if (!t->is_tls)
+        return (slot->fd = prpl_http_connect(t, timeout_ms)) >= 0;
     if (!prpl_http_open_tls(t, bundle, timeout_ms, slot)) {
         prpl_client_dispose(slot);
         return false;
@@ -858,8 +852,7 @@ static bool prpl_loc_has_scheme(const char *loc) {
 }
 static bool prpl_fetch_resolve_rel(const char *base, const char *loc, char *out, size_t cap) {
     if (loc[0] == '/' && loc[1] == '/') {
-        const char *scheme = strncmp(base, "https://", 8) == 0 ? "https:" : "http:";
-        int n = snprintf(out, cap, "%s%s", scheme, loc);
+        int n = snprintf(out, cap, "%s%s", strncmp(base, "https://", 8) ? "http:" : "https:", loc);
         return n > 0 && (size_t)n < cap;
     }
     const char *p = strstr(base, "://");
@@ -884,14 +877,12 @@ static bool prpl_fetch_resolve_loc(const char *base, const char *loc, char *out,
 }
 static bool prpl_http_same_origin(const char *a, const char *b) {
     PRPL_UNINIT_IO_BUF prpl_http_target ta, tb;
-    if (!prpl_http_parse_url(a, &ta) || !prpl_http_parse_url(b, &tb))
-        return false;
-    return ta.is_tls == tb.is_tls && strcasecmp(ta.host, tb.host) == 0 &&
-           strcmp(ta.port, tb.port) == 0;
+    return prpl_http_parse_url(a, &ta) && prpl_http_parse_url(b, &tb) && ta.is_tls == tb.is_tls &&
+           strcasecmp(ta.host, tb.host) == 0 && strcmp(ta.port, tb.port) == 0;
 }
 static bool prpl_http_is_sensitive_header(const char *k) {
-    return strcasecmp(k, "authorization") == 0 || strcasecmp(k, "proxy-authorization") == 0 ||
-           strcasecmp(k, "cookie") == 0 || strcasecmp(k, "api-key") == 0;
+    return !strcasecmp(k, "authorization") || !strcasecmp(k, "proxy-authorization") ||
+           !strcasecmp(k, "cookie") || !strcasecmp(k, "api-key");
 }
 static prpl_val_t prpl_http_strip_sensitive_headers(prpl_val_t headers) {
     if (headers.tag != PV_REC || !headers.as.rec)
@@ -899,53 +890,64 @@ static prpl_val_t prpl_http_strip_sensitive_headers(prpl_val_t headers) {
     prpl_val_t filtered = pv_rec_new();
     for (int64_t i = 0; i < headers.as.rec->len; ++i) {
         const char *k = headers.as.rec->entries[i].key;
-        if (!k || prpl_http_is_sensitive_header(k))
-            continue;
-        pv_rec_set_mut(filtered.as.rec, k, headers.as.rec->entries[i].val);
+        if (k && !prpl_http_is_sensitive_header(k))
+            pv_rec_set_mut(filtered.as.rec, k, headers.as.rec->entries[i].val);
     }
     return filtered;
 }
 static prpl_val_t prpl_fetch_enrich(prpl_val_t resp, const char *final_url, bool redirected) {
     if (resp.tag != PV_REC || !resp.as.rec)
         return resp;
-    prpl_val_t sv = pv_rec_get_field(resp, "status");
+    prpl_vrec_t *r = resp.as.rec;
+    prpl_val_t sv = (r->len > 0 && !strcmp(r->entries[0].key, "status"))
+                        ? r->entries[0].val
+                        : pv_rec_get_field(resp, "status");
     int64_t st = sv.tag == PV_INT ? sv.as.i : 0;
-    pv_rec_set_mut(resp.as.rec, "ok", pv_bool(st >= 200 && st <= 299));
-    pv_rec_set_mut(resp.as.rec, "status_text", pv_text(prpl_http_status_reason(st)));
     if (redirected)
-        pv_rec_set_mut(resp.as.rec, "url", pv_text(prpl_rt_strdup(final_url)));
-    pv_rec_set_mut(resp.as.rec, "redirected", pv_bool(redirected));
-    pv_rec_set_mut(resp.as.rec, "body_used", pv_bool(false));
+        pv_rec_set_mut(r, "url", pv_text(prpl_rt_strdup(final_url)));
+    bool fast = !r->map && r->len + 4 <= r->cap && !redirected;
+    prpl_kv_t extra[4] = {{"ok", pv_bool(st >= 200 && st <= 299)},
+                          {"status_text", pv_text(prpl_http_status_reason(st))},
+                          {"redirected", pv_bool(redirected)},
+                          {"body_used", pv_bool(false)}};
+    for (size_t i = 0; i < 4u; ++i)
+        if (fast)
+            r->entries[r->len++] = extra[i];
+        else
+            pv_rec_set_mut(r, extra[i].key, extra[i].val);
     return resp;
 }
 typedef struct {
-    const char *verb;
-    const char *body;
+    const char *verb, *body, *redir_mode;
     prpl_val_t headers;
-    int64_t timeout;
-    const char *redir_mode;
-    int64_t max_redir;
+    int64_t timeout, max_redir;
+    bool base64;
 } prpl_fetch_opts;
+static const char *prpl_nonempty_text(prpl_val_t v, const char *fallback) {
+    return (v.tag == PV_TEXT && v.as.s && v.as.s[0]) ? v.as.s : fallback;
+}
+static void prpl_fetch_apply_opt(prpl_fetch_opts *o, const char *k, prpl_val_t v) {
+    if (!strcmp(k, "timeout_ms"))
+        o->timeout = (v.tag == PV_INT && v.as.i > 0) ? v.as.i : o->timeout;
+    else if (!strcmp(k, "redirect"))
+        o->redir_mode = prpl_nonempty_text(v, o->redir_mode);
+    else if (!strcmp(k, "method"))
+        o->verb = prpl_nonempty_text(v, o->verb);
+    else if (!strcmp(k, "body"))
+        o->body = v.tag != PV_NULL ? pv_to_str(v) : o->body;
+    else if (!strcmp(k, "headers"))
+        o->headers = v;
+    else if (!strcmp(k, "max_redirects"))
+        o->max_redir = (v.tag == PV_INT && v.as.i >= 0) ? v.as.i : o->max_redir;
+    else if (!strcmp(k, "response_base64") && v.tag == PV_BOOL)
+        o->base64 = v.as.b;
+}
 static prpl_fetch_opts prpl_fetch_parse_opts(prpl_val_t init) {
-    prpl_fetch_opts o = {"GET", NULL, pv_null(), 5000, "follow", 10};
+    prpl_fetch_opts o = {"GET", NULL, "follow", pv_null(), 5000, 10, false};
     if (init.tag != PV_REC || !init.as.rec)
         return o;
-    prpl_val_t mv = pv_rec_get_field(init, "method");
-    if (mv.tag == PV_TEXT && mv.as.s && mv.as.s[0])
-        o.verb = mv.as.s;
-    prpl_val_t bv = pv_rec_get_field(init, "body");
-    if (bv.tag != PV_NULL)
-        o.body = pv_to_str(bv);
-    o.headers = pv_rec_get_field(init, "headers");
-    prpl_val_t tv = pv_rec_get_field(init, "timeout_ms");
-    if (tv.tag == PV_INT && tv.as.i > 0)
-        o.timeout = tv.as.i;
-    prpl_val_t rv = pv_rec_get_field(init, "redirect");
-    if (rv.tag == PV_TEXT && rv.as.s && rv.as.s[0])
-        o.redir_mode = rv.as.s;
-    prpl_val_t mrv = pv_rec_get_field(init, "max_redirects");
-    if (mrv.tag == PV_INT && mrv.as.i >= 0)
-        o.max_redir = mrv.as.i;
+    for (int64_t i = 0; i < init.as.rec->len; ++i)
+        prpl_fetch_apply_opt(&o, init.as.rec->entries[i].key, init.as.rec->entries[i].val);
     return o;
 }
 static const char *prpl_fetch_redir_loc(prpl_val_t resp, int64_t *out_status) {
@@ -962,19 +964,20 @@ static const char *prpl_fetch_redir_loc(prpl_val_t resp, int64_t *out_status) {
 }
 static prpl_val_t prpl_http_fetch_live(const char *url, prpl_val_t init) {
     prpl_fetch_opts o = prpl_fetch_parse_opts(init);
-    prpl_val_t mode = pv_rec_get_field(init, "response_base64");
-    bool base64 = mode.tag == PV_BOOL && mode.as.b;
     PRPL_UNINIT_IO_BUF char cur[2048];
     const char *cur_url = url;
     bool redirected = false;
+    bool manual = strcmp(o.redir_mode, "manual") == 0;
     for (int64_t hop = 0; hop <= o.max_redir; ++hop) {
         prpl_val_t resp =
-            prpl_http_exchange_body(o.verb, cur_url, o.headers, o.body, o.timeout, base64);
+            prpl_http_exchange_body(o.verb, cur_url, o.headers, o.body, o.timeout, o.base64);
         if (resp.tag != PV_REC || !resp.as.rec)
             return resp;
+        if (manual)
+            return prpl_fetch_enrich(resp, cur_url, redirected);
         int64_t st = 0;
         const char *loc = prpl_fetch_redir_loc(resp, &st);
-        if (!loc || strcmp(o.redir_mode, "manual") == 0)
+        if (!loc)
             return prpl_fetch_enrich(resp, cur_url, redirected);
         if (strcmp(o.redir_mode, "error") == 0 || hop == o.max_redir)
             return pv_err("HttpError", PRPL_MSG_HTTP_CLIENT_UNAVAILABLE);
@@ -986,14 +989,12 @@ static prpl_val_t prpl_http_fetch_live(const char *url, prpl_val_t init) {
         snprintf(cur, sizeof(cur), "%s", next_url);
         cur_url = cur;
         redirected = true;
-        if (st == 301 || st == 302 || st == 303) {
-            o.verb = "GET";
-            o.body = NULL;
-        }
+        if (st == 301 || st == 302 || st == 303)
+            o.verb = "GET", o.body = NULL;
     }
     return pv_err("HttpError", PRPL_MSG_HTTP_CLIENT_UNAVAILABLE);
 }
 static prpl_val_t prpl_http_get_live(const char *url) {
-    return prpl_http_request_live("GET", url, pv_null(), NULL, 2000);
+    return prpl_http_exchange_body("GET", url, pv_null(), NULL, 2000, false);
 }
 #endif

@@ -1,9 +1,9 @@
 page,status,instruction,sha256
 DESIGN.html,checked,Reviewed published page DESIGN.html.,96ff58d28c0c95607b5c516afc178d1d1e490c6faec574b3d3e36ecca79110ef
 PRPL-Syntax.html,checked,Checked 22 bookmarks and 206 destinations. Replayed all programs from both views.,7b583995ccd535630f7bd78226dd869cb90825ad22ad5d34752cabeb8c3d1e75
-README.html,checked,Run the starter and its native build. Check the backtick repair.,f9702bbc515b90abd30428c2716094a57ad367102d559f2fc6d1e5f0153e2333
-benchmarks.html,checked,Check the optimized labels and compare the task figures with the measured medians.,3e8380402f6c5ef41244a55844a84fa00987e221c8394c8c3ad34893673a32cf
-benchmarks/lang-bench-360/VISUALIZATIONS/report.html,checked,Check paired bars and headings at five widths. Verify every build and keep W4 unranked.,f395ed7b125ea18d36cc4420a5556f947e21fa88b2a252d150e9f1906415726a
+README.html,checked,Run the starter and its native build. Check the backtick repair.,3a34ff5b49388c6f877cc79a57c0a04f6777b3fc75afa3103c58082d3de5076e
+benchmarks.html,checked,Check the optimized labels and compare the task figures with the measured medians.,f70828b02eea50f72fd05f8799e34f7560c13ef5dae5c514edb81a7dd1788113
+benchmarks/lang-bench-360/VISUALIZATIONS/report.html,checked,Check paired bars and headings at five widths. Verify every build and keep W4 unranked.,e310203a61cd20c6ac1eb612f852624c3c49fca68a3c5689d93a9f139d6f9b98
 bloody-good.html,checked,Play the assembly in reverse and compare the WebGPU and CPU renderers.,21b8eb89c6d1c6198156c4a25248bf58a9cd2a15de5757c67e845714830f6ce3
 demos.html,checked,Reviewed published page demos.html.,7c114a570dd73e88b8165412ba478ae73819b1ef6ac39e1ff39addf735f4633d
 design-system.html,checked,Checked the paired thermostat views and platform snippets against the controller.,38907cceeb111d7bddb3af77dbe878ac19abf41ad9a8a4222284ac5d06f76db6
@@ -41,7 +41,7 @@ guides/ffi-and-interop.html,checked,Ran the training and replacement lesson agai
 guides/gpu-and-embedded.html,fixed,Checked eight processor examples and the link to the emulated reset.,e06cd5cd945aa184183f57b490279d5ee9cca07e3d5ae2b7272e6f8982b69a14
 guides/gpu-programming.html,checked,Reviewed published page guides/gpu-programming.html.,da68492b29e513a36ffcad76abfa54861d8020678f0150601362f8388f36f9c2
 guides/http-services.html,checked,Compared the form with 400 and 200 responses from both PRPL listeners.,20a2d98777bc4a9683eeb324cd834357ccbf3ad6207235f4ab852ead581149a3
-guides/hypergraph-architecture.html,checked,Reviewed published page guides/hypergraph-architecture.html.,3e23933a4d2e9dd5f0b2f3e293ebf7288b5935e2f6a59b2f46825dd3f8c1be3f
+guides/hypergraph-architecture.html,checked,Reviewed published page guides/hypergraph-architecture.html.,1edfd909308d89d7d5cd113232e1ce2c17d2dabfe2bc53b5f02a4ce366e1d548
 guides/incremental-native-builds.html,checked,Change the risk score and inspect object reuse.,a1fc0be9c50c744de01069e42c47e0de1df0c0cbf663916eace20132a0bcde17
 guides/language-comparison.html,checked,Check that an old bookmark opens the CSV lesson without a search result.,a1af434061f17c61e253853c2a96588cc6e32a9ac8afef084eb6348121c7728c
 guides/logging-and-observability.html,checked,Match the accepted page size and its trace to the handler.,3bc2d53601c9f3e01a109dff228464f46c5dd51f05552724ce27391da3958e7c
@@ -53,7 +53,7 @@ guides/mcu-esp32c61.html,fixed,Checked object sections and matching VM and host 
 guides/mcu-rp2040.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,f05e689f29e6939826185c4e0fe4d1743dbd54be6680c335bf63f1f1c22d9a17
 guides/mcu-stm32f4.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,ea150e46e9c80dac620d44145a50cdeb3c7e31d9d1d76cae921bb510d67e67c7
 guides/mcu-stm32h7.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,ca56f6170eb1752b361090ea48a73c9a24ca58bf6e0419e5b7a08d3c21a85f7b
-guides/memory-and-cluster.html,checked,Replayed both budgets and checked the Decimal total after another allocation in both engines.,baf1a4c2df6c27da537f1bfbae995a9af670a0872a1d403da75a088222cf6597
+guides/memory-and-cluster.html,checked,Replayed both budgets and checked the Decimal total after another allocation in both engines.,cf658210e8d20445c4df367cd4ee1e369ea75c25b97ecdbeae8bf3c3a14c08af
 guides/mobile-apps.html,checked,Reviewed published page guides/mobile-apps.html.,0f1f6aaa5ec5f44f958a1dd124deaa11b8033993d3acc4c872a32182b4e40c9f
 guides/observability-otel.html,checked,Replay separate build and executable captures with measured parent IDs.,3a2ac22a8711e584c94568c7b8776c854ee06b65a8fc83e0d1f149abe9f3cf20
 guides/opencode-server.html,checked,Reviewed 1:1 OpenCode server monorepo guide and benchmark.,32b158d8cfb14a726105d71390d9124c64ea8fdbbda4eaad643e9c7fec38f760
@@ -88,7 +88,7 @@ language/02-bindings-and-math.html,checked,Explain how to separate statements.,f
 language/02a-permission-flags.html,checked,Compare a missing permission with an explicit denial.,4cf0fde892d104b5af842af2bde29ead574aeced7aeff37910b4af9b9bc42094
 language/03-strings-and-text.html,checked,Show what raw strings preserve.,685466d96b1fca0403fcd0578b69ef7bdf94e48f9ba27a16759bc7b32f36be39
 language/04-slices-and-destructuring.html,checked,Compare the slice and unpacked values.,0d5f7c8e25f2607e02c70913165b1bfdb0f422f143ba9bcc0fec6d8b229e2e3d
-language/04a-repair-readings.html,checked,Replace the third reading and check the original and revised station reports.,97b2b364c8781fb252ce715164f560b822f78bc327b1deac435a993ec97ae5db
+language/04a-repair-readings.html,checked,Replace the third reading and check the original and revised station reports.,2dcedfff449c39d07673b9c907c8ae6ad8d929d2f09a4ab0e590d60aee11f57f
 language/05-schemas-and-validation.html,checked,Locate validation before field reads.,5ab38655ca411507acee8a426bdae62854026e42a5beb3f2e309e5c338d3d344
 language/05a-counter-keys.html,checked,Compare declared keys with dynamic counts and projected fields.,70235d876292a71c9ce437aa56c052a44bb5fd41467aa173e908eb57a02a458b
 language/06-errors-enums-and-is.html,checked,Checked both enum variants in Test and VM Run.,8a8f941bc280e0633dbb92178f82d4046ceff16ceb9847a6bfff6cccc4a3a55e

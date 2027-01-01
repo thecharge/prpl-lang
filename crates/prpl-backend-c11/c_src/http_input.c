@@ -31,7 +31,7 @@ typedef struct {
     int64_t deadline;
     char upload[PRPL_HTTP_TARGET + 1u];
     prpl_trace_context trace;
-    bool reuse;
+    bool reuse, has_ctype;
 } prpl_http_input;
 
 static bool prpl_http_size(prpl_val_t options, const char *name, size_t *dest) {
@@ -369,8 +369,8 @@ static int prpl_http_field(prpl_http_input *in, const char *p, const char *line,
 }
 
 static int prpl_http_frame(prpl_http_input *in, const char *sep) {
-    const char *line = strstr(in->bytes, "\r\n");
-    if (!line || !prpl_http_start(in->bytes, line))
+    const char *line = memchr(in->bytes, '\r', (size_t)(sep - in->bytes) + 1u);
+    if (!line || line[1] != '\n' || !prpl_http_start(in->bytes, line))
         return 400;
     const bool require_host = line[-1] == '1';
     in->reuse = require_host;
@@ -381,13 +381,14 @@ static int prpl_http_frame(prpl_http_input *in, const char *sep) {
         if (++count > PRPL_MAX_HTTP_HEADERS)
             return 400;
         const char *p = line + 2;
-        line = strstr(p, "\r\n");
-        if (!line)
+        line = memchr(p, '\r', (size_t)(sep - p) + 1u);
+        if (!line || line[1] != '\n')
             return 400;
         int error = prpl_http_field(in, p, line, &seen);
         if (error)
             return error;
     }
+    in->has_ctype = (seen.mask & 8u) != 0u;
     return require_host && !(seen.mask & 1u) ? 400 : 0;
 }
 
@@ -448,7 +449,7 @@ static int prpl_http_validate_head(prpl_http_input *in, const char *sep,
         return error;
     if (!prpl_http_authorized(in->bytes, sep, limits->api_key))
         return 401;
-    return in->body > limits->body || in->body > prpl_http_remaining() ? 413 : 0;
+    return in->body && (in->body > limits->body || in->body > prpl_http_remaining()) ? 413 : 0;
 }
 
 // Consume one buffer at a time. Never expose a successor's bytes to a body decoder.

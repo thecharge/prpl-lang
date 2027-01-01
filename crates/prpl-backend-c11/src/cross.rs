@@ -402,6 +402,21 @@ fn push_opt_and_small_flags(
         "-Wextra".into(),
         "-Wno-unused-function".into(),
     ]);
+    if program == "zig" && opts.opt_level >= 3 && !opts.small && !any_san {
+        args.extend(["-mllvm".into(), "-inline-threshold=125".into()]);
+    }
+    if program != "zig" && !cfg!(windows) {
+        args.push("-pipe".into());
+    }
+    push_small_section_flags(program, args, opts, any_san);
+}
+
+fn push_small_section_flags(
+    program: &str,
+    args: &mut Vec<String>,
+    opts: &BuildOptions,
+    any_san: bool,
+) {
     let stripped_musl = program == "zig" && opts.target.is_linux_musl();
     let release = stripped_musl && opts.opt_level >= 3;
     if any_san || !(opts.small || release) {

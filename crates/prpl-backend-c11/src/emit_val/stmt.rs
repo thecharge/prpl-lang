@@ -366,7 +366,10 @@ impl ValEmitter<'_> {
                 value,
                 line,
                 ..
-            } => self.emit_assign(out, &pad, name, *op, value, *line),
+            } => {
+                self.known_list_vars.remove(name);
+                self.emit_assign(out, &pad, name, *op, value, *line);
+            }
             PirStmt::AssignTarget {
                 target,
                 op,
@@ -574,6 +577,11 @@ impl ValEmitter<'_> {
             return;
         }
         self.write_scoped_binding(out, pad, name, &rhs, &rv);
+        if matches!(value, PirExpr::List { .. } | PirExpr::ForExpr(..)) {
+            self.known_list_vars.insert(name.to_owned());
+        } else {
+            self.known_list_vars.remove(name);
+        }
         // Apply record schema defaults when `let u: User = { ... }`
         if let Ty::Record(rname) = ty
             && let Some(schema) = self.module.records.get(rname)

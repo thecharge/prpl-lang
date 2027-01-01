@@ -271,66 +271,7 @@
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre tabindex="0"><code class="lang-text">west v2 10..50 C
 corrected=[10, 20, 30, 40, 50] reverse_sample=[50, 30, 10]</code></pre></div>
-<p>Verified test: <code>Repair one bad reading</code> (<code>b72e841bba4b</code>).</p><section class="prpl-lesson replay" id="replay" data-replay="slice" aria-labelledby="replay-title">
-      <h2 id="replay-title">Which readings move into the new list?</h2>
-      <p>Follow a recorded Linux run. The line numbers link each event to its source.</p>
-      <p hidden data-missing role="alert">This recording is unavailable. Reload the page to try again.</p>
-      <div class="lesson-actions" hidden>
-        <label>Recording <select class="ds-control"><option value="2">Replace index 2</option><option value="0">Replace index 0</option><option value="4">Replace index 4</option></select></label>
-        <button type="button" class="ds-control" data-back>Previous</button>
-        <button type="button" class="ds-control primary" data-next>Next</button>
-      </div>
-      <output hidden aria-live="polite"></output>
-      <article data-case="2" data-stamp="bd6f98b82edb95be32203bfc11875485e1b181323cc671c5621573129fd22f1a">
-    <h3>Replace index 2</h3>
-    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">let readings = [10, 20, 300, 40, 50]</span><span data-line="2">let index = 2</span><span data-line="3">let positions = [0, 1, 2, 3, 4]</span><span data-line="4">let before = readings[..index]</span><span data-line="5">print(positions[..index], before)</span><span data-line="6">let after = readings[index + 1..]</span><span data-line="7">print(positions[index + 1..], after)</span><span data-line="8">let repaired = [...before, 30, ...after]</span><span data-line="9">print(repaired)</span><span data-line="10">print(readings)</span></code></pre>
-    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
-      <table><caption>Replace index 2</caption>
-        <thead><tr><th>Line</th><th>Event</th><th>Indices and readings</th></tr></thead>
-        <tbody><tr data-step="5"><td>5</td><th scope="row">Before</th><td>[0, 1] [10, 20]</td></tr><tr data-step="7"><td>7</td><th scope="row">After</th><td>[3, 4] [40, 50]</td></tr><tr data-step="9"><td>9</td><th scope="row">New list</th><td>[10, 20, 30, 40, 50]</td></tr><tr data-step="10"><td>10</td><th scope="row">Original</th><td>[10, 20, 300, 40, 50]</td></tr></tbody>
-      </table>
-    </div>
-    <details><summary>Build and source</summary>
-      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
-      <dl><dt>Source SHA-256</dt><dd>3ab446b9eddc301e2b4d6c501d157dd969330eb819dddd010d6ab9b9f84c0586</dd>
-      <dt>Input revision SHA-256</dt><dd>acace19922e588d25adaff79bc63479e7c9664e65b8a2948a8cbef13e9dbb222</dd>
-      <dt>Compiler SHA-256</dt><dd>8776858d2dd46a53d78cd02e2adee68d2303103b1f4ed1893975f3d45224e3ae</dd>
-      <dt>Program SHA-256</dt><dd>f67fe9dbeac434b9aee944e93e752ba9bdb38b13a35cde9edda3fe971defb8a3</dd></dl>
-    </details>
-    </article><article data-case="0" data-stamp="61f713fd8cfa20b46a60a9264b92252b425f5b2869696fe51a5b79fe76cdb461">
-    <h3>Replace index 0</h3>
-    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">let readings = [10, 20, 300, 40, 50]</span><span data-line="2">let index = 0</span><span data-line="3">let positions = [0, 1, 2, 3, 4]</span><span data-line="4">let before = readings[..index]</span><span data-line="5">print(positions[..index], before)</span><span data-line="6">let after = readings[index + 1..]</span><span data-line="7">print(positions[index + 1..], after)</span><span data-line="8">let repaired = [...before, 30, ...after]</span><span data-line="9">print(repaired)</span><span data-line="10">print(readings)</span></code></pre>
-    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
-      <table><caption>Replace index 0</caption>
-        <thead><tr><th>Line</th><th>Event</th><th>Indices and readings</th></tr></thead>
-        <tbody><tr data-step="5"><td>5</td><th scope="row">Before</th><td>[] []</td></tr><tr data-step="7"><td>7</td><th scope="row">After</th><td>[1, 2, 3, 4] [20, 300, 40, 50]</td></tr><tr data-step="9"><td>9</td><th scope="row">New list</th><td>[30, 20, 300, 40, 50]</td></tr><tr data-step="10"><td>10</td><th scope="row">Original</th><td>[10, 20, 300, 40, 50]</td></tr></tbody>
-      </table>
-    </div>
-    <details><summary>Build and source</summary>
-      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
-      <dl><dt>Source SHA-256</dt><dd>196b20f0971b8d7c68e34f098d407c6441e322c993b2d62e2b2851184e334b5e</dd>
-      <dt>Input revision SHA-256</dt><dd>acace19922e588d25adaff79bc63479e7c9664e65b8a2948a8cbef13e9dbb222</dd>
-      <dt>Compiler SHA-256</dt><dd>8776858d2dd46a53d78cd02e2adee68d2303103b1f4ed1893975f3d45224e3ae</dd>
-      <dt>Program SHA-256</dt><dd>3f9d467cfd14d874c86597a822d7303617d25510c7d2f98e95494316abd8aa50</dd></dl>
-    </details>
-    </article><article data-case="4" data-stamp="b8c8f5e8f49ede848611384b0f5ef8210849733f217647daa9ee4874204b7cc7">
-    <h3>Replace index 4</h3>
-    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">let readings = [10, 20, 300, 40, 50]</span><span data-line="2">let index = 4</span><span data-line="3">let positions = [0, 1, 2, 3, 4]</span><span data-line="4">let before = readings[..index]</span><span data-line="5">print(positions[..index], before)</span><span data-line="6">let after = readings[index + 1..]</span><span data-line="7">print(positions[index + 1..], after)</span><span data-line="8">let repaired = [...before, 30, ...after]</span><span data-line="9">print(repaired)</span><span data-line="10">print(readings)</span></code></pre>
-    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
-      <table><caption>Replace index 4</caption>
-        <thead><tr><th>Line</th><th>Event</th><th>Indices and readings</th></tr></thead>
-        <tbody><tr data-step="5"><td>5</td><th scope="row">Before</th><td>[0, 1, 2, 3] [10, 20, 300, 40]</td></tr><tr data-step="7"><td>7</td><th scope="row">After</th><td>[] []</td></tr><tr data-step="9"><td>9</td><th scope="row">New list</th><td>[10, 20, 300, 40, 30]</td></tr><tr data-step="10"><td>10</td><th scope="row">Original</th><td>[10, 20, 300, 40, 50]</td></tr></tbody>
-      </table>
-    </div>
-    <details><summary>Build and source</summary>
-      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
-      <dl><dt>Source SHA-256</dt><dd>10f7ebff7015294e588aae6029feaef95743aa4250b9677a5740e3c39f84401d</dd>
-      <dt>Input revision SHA-256</dt><dd>acace19922e588d25adaff79bc63479e7c9664e65b8a2948a8cbef13e9dbb222</dd>
-      <dt>Compiler SHA-256</dt><dd>8776858d2dd46a53d78cd02e2adee68d2303103b1f4ed1893975f3d45224e3ae</dd>
-      <dt>Program SHA-256</dt><dd>93cdd4c2744e202abd08fe1e05d39e6ad97c0034e2e84ea546930a94a632cb45</dd></dl>
-    </details>
-    </article>
-    </section>
+<p>Verified test: <code>Repair one bad reading</code> (<code>b72e841bba4b</code>).</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/04-slices-and-destructuring.html"><span class="dir">← Previous</span><span class="title">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</span></a><a class="next" href="../language/05-schemas-and-validation.html"><span class="dir">Next →</span><span class="title">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</span></a></nav>
       <footer class="site-footer">
         <div>PRPL v1.0.0-alpha.8.9 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.9" target="_blank" rel="noopener">Releases</a> · MIT License</div>
@@ -341,6 +282,5 @@ corrected=[10, 20, 30, 40, 50] reverse_sample=[50, 30, 10]</code></pre></div>
   </div>
   <script src="../assets/site.js" defer></script>
   <script src="../assets/explore.js" defer></script>
-  <script type="module" src="../assets/replay.js"></script>
 </body>
 </html>

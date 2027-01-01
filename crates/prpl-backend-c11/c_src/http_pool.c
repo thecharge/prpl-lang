@@ -51,16 +51,13 @@ static inline void prpl_http_wrlock(prpl_http_server *s) {
         pthread_rwlock_wrlock(&s->shards[i].lock);
 }
 static inline void prpl_http_unlock_state(prpl_http_server *s, bool reader) {
-    if (!s->use_shards) {
+    if (!s->use_shards)
         pthread_rwlock_unlock(&s->state);
-        return;
-    }
-    if (reader) {
+    else if (reader)
         pthread_rwlock_unlock(&s->shards[g_prpl_worker_idx].lock);
-        return;
-    }
-    for (size_t i = s->worker_count; i > 0; --i)
-        pthread_rwlock_unlock(&s->shards[i - 1].lock);
+    else
+        for (size_t i = s->worker_count; i > 0; --i)
+            pthread_rwlock_unlock(&s->shards[i - 1].lock);
 }
 static int prpl_http_decode(int fd, prpl_http_input *in, prpl_http_limits limits, prpl_val_t *req) {
     prpl_unwind_frame_t guard = {.prev = g_prpl_unwind};
@@ -71,14 +68,19 @@ static int prpl_http_decode(int fd, prpl_http_input *in, prpl_http_limits limits
         return 413;
     }
     prpl_val_t body = pv_null();
-    char boundary[PRPL_UPLOAD_BOUNDARY + 1] = {0};
-    int status = prpl_upload_boundary(in->bytes, boundary);
-    if (!status && boundary[0]) {
-        status = limits.uploads ? prpl_upload_receive(fd, in, limits.uploads, boundary) : 400;
-        body = pv_rec_new();
-    } else if (!status) {
-        status = http_read_body(fd, in, limits, &body);
+    int status = 0;
+    bool uploaded = false;
+    if (in->has_ctype) {
+        char boundary[PRPL_UPLOAD_BOUNDARY + 1] = {0};
+        status = prpl_upload_boundary(in->bytes, boundary);
+        uploaded = !status && boundary[0];
+        if (uploaded) {
+            status = limits.uploads ? prpl_upload_receive(fd, in, limits.uploads, boundary) : 400;
+            body = pv_rec_new();
+        }
     }
+    if (!status && !uploaded && in->body)
+        status = http_read_body(fd, in, limits, &body);
     if (!status) {
         *req = prpl_http_request(in, body);
         if (req->tag != PV_REC)
@@ -759,29 +761,28 @@ static inline void prpl_http_reader_mark(prpl_http_server *s, bool enter) {
 }
 static bool prpl_http_dispatch(prpl_http_server *server, prpl_scope *scope, prpl_download *download,
                                prpl_val_t req, bool reuse, bool reader, prpl_http_tail *tail) {
-    if (!reader) {
+    if (reader)
+        prpl_http_reader_mark(server, true);
 #if PRPL_ASYNC_FIBERS
-        if (g_prpl_reactor && g_prpl_reactor->current)
-            g_prpl_reactor->current->holding_wrlock = true;
-#endif
-        bool ok = prpl_http_invoke(server, scope, download, req, reuse, tail);
-#if PRPL_ASYNC_FIBERS
-        if (g_prpl_reactor && g_prpl_reactor->current)
-            g_prpl_reactor->current->holding_wrlock = false;
-#endif
-        return ok;
+    prpl_fiber *cur = g_prpl_reactor ? g_prpl_reactor->current : NULL;
+    if (cur) {
+        if (reader)
+            cur->held_rdlock = prpl_http_reader_lock_ptr(server);
+        else
+            cur->holding_wrlock = true;
     }
-    prpl_http_reader_mark(server, true);
-#if PRPL_ASYNC_FIBERS
-    if (g_prpl_reactor && g_prpl_reactor->current)
-        g_prpl_reactor->current->held_rdlock = prpl_http_reader_lock_ptr(server);
 #endif
     bool ok = prpl_http_invoke(server, scope, download, req, reuse, tail);
 #if PRPL_ASYNC_FIBERS
-    if (g_prpl_reactor && g_prpl_reactor->current)
-        g_prpl_reactor->current->held_rdlock = NULL;
+    if (cur) {
+        if (reader)
+            cur->held_rdlock = NULL;
+        else
+            cur->holding_wrlock = false;
+    }
 #endif
-    prpl_http_reader_mark(server, false);
+    if (reader)
+        prpl_http_reader_mark(server, false);
     return ok;
 }
 static bool prpl_http_last(prpl_http_server *server) {
@@ -967,11 +968,10 @@ static prpl_val_t pv_std_http_serve(const char *addr, prpl_val_t handler, int64_
     if (limits.startup.tag == PV_FN &&
         (!prpl_http_startup(limits.startup) || !prpl_http_startup(limits.maintenance)))
         return pv_err("HttpError", PRPL_MSG_HTTP_MAINTENANCE_FAILED);
-    bool stateless = prpl_http_server_is_stateless(handler, limits);
     prpl_http_server server = {.handler = handler,
                                .maximum = maximum,
                                .limits = limits,
-                               .stateless = stateless,
+                               .stateless = prpl_http_server_is_stateless(handler, limits),
                                .use_shards = limits.inputs.tag != PV_FN,
                                .schedule = PTHREAD_MUTEX_INITIALIZER,
                                .writer_mu = PTHREAD_MUTEX_INITIALIZER,
