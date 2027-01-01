@@ -1,0 +1,9 @@
+// Negative fixture: validate request header before mutating session TTL.
+pub fn handle_request_safe(session_id: u64, header_valid: bool, now: u64) -> Result<u64, u64> {
+    if !header_valid {
+        return Err(400);
+    }
+    let session = take_live_session(session_id);
+    session.last_seen = now;
+    Ok(session_id)
+}

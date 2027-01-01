@@ -403,8 +403,9 @@ Follow the [PRPL Hypergraph Optimization & Security Skill](https://github.com/th
 ### Four-Step Agent Audit Loop
 
 1. **Isolated Indexing (`prpl graph index`):** Index the target repository into `/tmp/<repo>-hypergraph.sqlite` so workspace state stays clean.
-   Pass `--allow-adapters --adapter-dir adapters` to add Go AST extraction or `adapters/skill_security.toml` threat nodes.
+   Pass `--allow-adapters --adapter-dir adapters` to enable Go AST, `adapters/perf_leak_consistency.toml`, or `adapters/skill_security.toml` nodes.
 2. **Hypergraph & Vector Triage (`prpl graph query`):** Rank files with `v_file_hotspots` and pinpoint functions with `v_opt_candidates` and `v_functions`.
+   Pass `--views adapters/views` to query `v_quad_loops`, `v_leak_risks`, `v_state_before_validate`, `v_nested_loop_calls`, and `v_lock_held_loops`.
    Join `v_vectors` and `v_clones` to spot duplicated code, and query `v_skill_findings` for Markdown skill threats.
 3. **Exact Parity Verification:** Prototype each fix in `/tmp/<repo>-audit` and prove 100% output and edge-case parity first.
 4. **Reproducible Benchmarking:** Measure warmup and median latency plus peak memory or heap allocations before filing an upstream issue.
@@ -414,17 +415,46 @@ Follow the [PRPL Hypergraph Optimization & Security Skill](https://github.com/th
   --db /tmp/<repo>-hypergraph.sqlite \
   --allow-adapters --adapter-dir adapters)
 
-prpl graph query --db /tmp/<repo>-hypergraph.sqlite \
+prpl graph query --db /tmp/<repo>-hypergraph.sqlite --views adapters/views \
   "SELECT file, name, lines, cyclomatic, opt_score FROM v_opt_candidates ORDER BY opt_score DESC LIMIT 20;"
 ```
 
-### Real-World 10-Repository Polyglot Campaign
+### Polyglot Leak, Quadratic-Loop & Consistency Detector
 
-Agents audited `10` open-source repositories across `4` languages (`Python`, `Rust`, `Go`, and `C11`).
-`prpl graph index` indexed `22,064` source files spanning `462.97 MB` of code (GitHub Languages API).
-Shallow-clone audits did not total full-repo LoC; each row reports exact indexed files and source size.
+Lessons from the 14-audit campaign shipped as a reusable polyglot detector pack.
+The adapter (`adapters/perf_leak_consistency.toml`) scans source files and emits hypergraph edges for quadratic loops, allocations, locks, and state ordering.
+The view file (`adapters/views/perf_leak_consistency.sql`) exposes five read-only temp views for instant triage.
+The policy pack (`policies/perf-leak-consistency.toml`) enforces these five views as repeatable `prpl graph policy check` gates.
 
-| Repository | Language | Indexed Files (Source MB) | Hypergraph Query & Target | Verified Speedup & Memory | Upstream Issue |
+| View (`adapters/views/perf_leak_consistency.sql`) | Defect Class Detected |
+| :--- | :--- |
+| `v_quad_loops` | Nested loops and quadratic scans over growing collections |
+| `v_leak_risks` | Loop allocations and unbounded maps without compaction |
+| `v_state_before_validate` | State or TTL mutations executed before input validation |
+| `v_nested_loop_calls` | Expensive helper calls invoked inside nested loop bodies |
+| `v_lock_held_loops` | Linear or quadratic scans running while holding mutex locks |
+
+Run the detector views or policy pack against any indexed hypergraph database:
+
+```bash
+prpl graph query --db /tmp/<repo>-hypergraph.sqlite --views adapters/views \
+  "SELECT * FROM v_lock_held_loops LIMIT 20;"
+prpl graph policy check --strict
+```
+
+### Real-World 14-Audit Polyglot Campaign
+
+Agents completed `14` audits across `13` open-source repositories and `8` language ecosystems.
+Target stacks covered `Python`, `Rust`, `Go`, `C11`, `JS/QML`, `Blood`, `CUDA`, and `Bash`.
+The first `10` shallow-clone audits indexed `22,064` source files spanning `462.97 MB` of code (GitHub Languages API).
+The next `4` audits spanned `omarchy` (`#26278`, `#26294`), `blood`, and `sglang` across `11.98M+` LoC and `814` `bin/` scripts.
+Across all `14` audits, verified speedups span `5.4x` to `56,991x` with exact parity tests.
+
+> **Non-Affiliation Disclaimer:** PRPL has no affiliation with, endorsement from, or sponsorship by any listed open-source project.
+> All project names and trademarks belong to their respective owners.
+> These public repositories serve solely as independent real-world benchmarks for the PRPL Hypergraph paper and guide.
+
+| Repository | Language | Indexed / Repo Size | Hypergraph Query & Target | Verified Speedup & Memory | Upstream Issue |
 | :--- | :--- | ---: | :--- | :--- | :--- |
 | `NVIDIA/SkillSpector` | Python | `588` (`13.01 MB`) | `v_opt_candidates` + `v_file_hotspots` on `dependency_sources.py` (`1,071` lines) | `19.6x`–`28.3x` faster Maven; exact parity | [#1592](https://github.com/NVIDIA/SkillSpector/issues/1592) |
 | `rust-lang/cargo` | Rust | `2,831` (`11.45 MB`) | `v_file_hotspots` + `v_opt_candidates` on `DependencyQueue::queue_finished` | `20.1x`–`40.2x` faster; flat bitset DP | [#18023](https://github.com/rust-lang/cargo/issues/18023) |
@@ -436,5 +466,11 @@ Shallow-clone audits did not total full-repo LoC; each row reports exact indexed
 | `pandas-dev/pandas` | Python | `2,099` (`29.52 MB`) | `v_file_hotspots` `#1` (`frame.py`, `opt_score=6679`) on `DataFrame.shift` | `12.6x`–`1,276.3x` faster; `3.0x` less RAM | [#73431](https://github.com/pandas-dev/pandas/issues/73431) |
 | `biopython/biopython` | Python | `635` (`25.25 MB`) | `v_opt_candidates` on `Bio/Phylo/Consensus.py` (`Bio/`) | `27.5x`–`214.0x` faster; `3.11x` less RAM | [#5515](https://github.com/biopython/biopython/issues/5515) |
 | `pytorch/pytorch` | Python | `5,278` (`186.94 MB`) | `v_opt_candidates` on `MemTracker._update_peak_stats` (`torch/`) | `13.4x`–`59.0x` faster; exact parity | [#212231](https://github.com/pytorch/pytorch/issues/212231) |
+| `omacom/omarchy` | JS/QML (Go adapter) | `2,990` / `8,546` (`212,745` LoC) | Go adapter + `v_opt_candidates` on `MenuModel.js` + `Menu.qml` | `10.1x`–`57.3x` faster; `416/416` exact parity. PR `#26288` confirmed `393,472 -> 512` reads (`768x` fewer) | [#26278](https://github.com/omacom/omarchy/issues/26278) |
+| `anomalyco/blood` | Blood/C (C adapter) | `9,086` / `9,491` (`6,236,473` LoC, `2.11 s`) | Custom C `.blood` adapter on `pkg/mcp/http/server.blood` | `664x`–`56,991x` idle eviction (`53.0x` catalog, `35.2x` sweep). Cut ~200 MB/sweep allocs, compacted heap, fixed `400` TTL bug; `23/23` tests + `blood check`/`lint` | [#14876](https://github.com/anomalyco/blood/issues/14876) |
+| `sgl-project/sglang` | Python/Rust/CUDA | `15,730` (`5,527,757` LoC) | `perf_leak_consistency` adapter on `sgl-router/src/state/kv_events/tree.rs` (`HashTree::evict_lru`) | `5.4x`–`162.9x` (`9,722.6 ms -> 59.7 ms` at 50k nodes under `self.writer.lock()`); `45/45` parity tests | [#63964](https://github.com/sgl-project/sglang/issues/63964) |
+| `omacom/omarchy` | Bash (`systemd`) | `814` `bin/` / `8,556` (`1,154,650` LoC) | `bin/omarchy-system-sleep-facetimehd::camera_users` (`270bdffd`). Replaced `/proc/[0-9]*/fd/*` `readlink` fork loop with single `find ... -lname '/dev/video*' -print0` + bash `read` | `34.0x`–`471.6x` (`27,178 ms -> 57.6 ms` at 5k FDs; `80.5 ms` at 12.5k FDs). `readlink` forks `500 -> 0`, `cat` `2 -> 0`; `8/8` edge cases | [#26294](https://github.com/omacom/omarchy/issues/26294) |
 
+Upstream maintainers validated `omacom/omarchy#26278` via PR `#26288` within two hours (`greptile` `5/5`).
+The `omarchybot` ISO worker confirmed `393,472 -> 512` reads (`768x` fewer reads).
 Every issue includes an exact tested patch, full methodology, a reproducible benchmark script, and verified output parity.

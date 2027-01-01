@@ -1,0 +1,8 @@
+[adapter]
+id = "perf-leak-consistency"
+name = "Polyglot Quadratic-Loop, Lock-Contention, Unbounded-Growth & Consistency Adapter"
+extensions = ["rs", "py", "c", "h", "go", "js", "ts", "qml", "blood", "prpl", "sh"]
+mode = "extend"
+command = "python3"
+args = ["-B", "adapters/perf_leak_consistency_adapter.py"]
+timeout_ms = 10000

@@ -42,6 +42,39 @@ expect_verdict = "fail"
 expect_decision = "halt"
 
 [[policy]]
+id = "MUT-002"
+domain = "mutation"
+threat_ids = ["R-02", "T-03"]
+languages = ["rust", "prpl"]
+evaluator = "hql"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "release"
+params = { sql = "SELECT substr(CAST(n1.key AS TEXT), 8) AS mut_id, substr(CAST(n4.key AS TEXT), 8) AS status FROM nodes n4 CROSS JOIN incidence i4 ON i4.node_id = n4.id AND i4.position = 4 CROSS JOIN incidence i0 ON i0.edge_id = i4.edge_id AND i0.position = 0 CROSS JOIN nodes mk ON mk.id = i0.node_id AND mk.key = X'72756e3a6d7574616e74' CROSS JOIN incidence i1 ON i1.edge_id = i4.edge_id AND i1.position = 1 CROSS JOIN nodes n1 ON n1.id = i1.node_id WHERE n4.key IN (CAST('status:skipped' AS BLOB), CAST('status:waived' AS BLOB), CAST('status:tce_equiv' AS BLOB)) AND NOT EXISTS (SELECT 1 FROM incidence te1 CROSS JOIN incidence te0 ON te0.edge_id = te1.edge_id AND te0.position = 0 CROSS JOIN nodes tk ON tk.id = te0.node_id AND tk.key = CAST('mut:tce_equiv' AS BLOB) CROSS JOIN incidence te3 ON te3.edge_id = te1.edge_id AND te3.position = 3 CROSS JOIN nodes np ON np.id = te3.node_id AND np.key IN (CAST('proof:tce_ir' AS BLOB), CAST('proof:dead_sink' AS BLOB)) WHERE te1.node_id = i1.node_id AND te1.position = 1) LIMIT 25", expect = "empty", finding_template = "unsound mutant skip without formal mut:tce_equiv proof: {mut_id} ({status})" }
+
+[[test]]
+name = "mut002_halts_on_unproven_waived_or_skipped_mutant"
+policy_id = "MUT-002"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('nm', X'72756e3a6d7574616e74'), ('m1', CAST('mut_id:prpl-demo:crates/prpl-demo/src/lib.rs:m01' AS BLOB)), ('sw', CAST('status:waived' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 1, 1); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','nm',0),('e1','m1',1),('e1','sw',4);"
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "mut002_halts_on_heuristic_vector_proof"
+policy_id = "MUT-002"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('nm', X'72756e3a6d7574616e74'), ('m1', CAST('mut_id:prpl-demo:crates/prpl-demo/src/lib.rs:m02' AS BLOB)), ('st', CAST('status:tce_equiv' AS BLOB)), ('tk', CAST('mut:tce_equiv' AS BLOB)), ('pv', CAST('proof:vector_cosine' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 1, 1), ('e2', 1, 1); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','nm',0),('e1','m1',1),('e1','st',4),('e2','tk',0),('e2','m1',1),('e2','pv',3);"
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "mut002_passes_with_formal_tce_ir_and_dead_sink_proofs"
+policy_id = "MUT-002"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('nm', X'72756e3a6d7574616e74'), ('m1', CAST('mut_id:prpl-demo:crates/prpl-demo/src/lib.rs:m03' AS BLOB)), ('m2', CAST('mut_id:prpl-demo:crates/prpl-demo/src/lib.rs:m04' AS BLOB)), ('m3', CAST('mut_id:prpl-demo:crates/prpl-demo/src/lib.rs:m05' AS BLOB)), ('st', CAST('status:tce_equiv' AS BLOB)), ('sk', X'7374617475733a6b696c6c6564'), ('tk', CAST('mut:tce_equiv' AS BLOB)), ('pi', CAST('proof:tce_ir' AS BLOB)), ('pd', CAST('proof:dead_sink' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 1, 1), ('e2', 1, 1), ('e3', 1, 1), ('e4', 1, 1), ('e5', 1, 1); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','nm',0),('e1','m1',1),('e1','st',4),('e2','tk',0),('e2','m1',1),('e2','pi',3),('e3','nm',0),('e3','m2',1),('e3','st',4),('e4','tk',0),('e4','m2',1),('e4','pd',3),('e5','nm',0),('e5','m3',1),('e5','sk',4);"
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[policy]]
 id = "SHIFT-LEFT-001"
 domain = "mutation"
 threat_ids = ["T-03"]

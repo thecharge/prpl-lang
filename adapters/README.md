@@ -75,3 +75,37 @@ It fast-exits on unrelated JSON files.
 It emits `idx:sbom_pkg`, `idx:vex_status`, and `idx:vex_violation` hyperedges.
 It flags `not_affected` VEX statements that omit a valid justification.
 Enable it with `prpl graph index --allow-adapters`.
+
+## Built-In Performance, Leak, And Consistency Adapter
+
+`adapters/perf_leak_consistency.toml` runs `adapters/perf_leak_consistency_adapter.py` on `.rs`, `.py`, `.c`, `.h`, `.go`, `.js`, `.ts`, `.qml`, `.blood`, `.prpl`, and `.sh` files.
+It emits `idx:quad_loop_call`, `idx:fn_has_loop`, `idx:loop_call_target`, `idx:lock_held_loop`, `idx:unbounded_growth`, and `idx:state_before_validate` hyperedges.
+Pair it with `adapters/views/perf_leak_consistency.sql` and `policies/perf-leak-consistency.toml`:
+
+```sh
+prpl graph index --db /tmp/audit.sqlite --allow-adapters --adapter-dir adapters
+prpl graph query --db /tmp/audit.sqlite --views adapters/views "SELECT * FROM v_quad_loops ORDER BY weight DESC LIMIT 20;"
+prpl graph query --db /tmp/audit.sqlite --views adapters/views "SELECT * FROM v_nested_loop_calls LIMIT 20;"
+prpl graph query --db /tmp/audit.sqlite --views adapters/views "SELECT * FROM v_lock_held_loops LIMIT 20;"
+prpl graph query --db /tmp/audit.sqlite --views adapters/views "SELECT * FROM v_leak_risks LIMIT 20;"
+prpl graph query --db /tmp/audit.sqlite --views adapters/views "SELECT * FROM v_state_before_validate LIMIT 20;"
+```
+
+### External Repo CWD Note For Relative Adapter Script Paths
+
+When indexing an external repo with `--adapter-dir /path/to/prpl-lang/adapters`, `run_adapter_for_file` sets `current_dir(root)` to the external repo.
+Relative script paths like `adapters/perf_leak_consistency_adapter.py` fail from that working directory.
+`validate_manifest` in `crates/prpl-query/src/repo_index/adapters.rs` should resolve relative non-flag `args` against `path.parent()` or its parent directory.
+Until then, index from `prpl-lang` or use a temporary manifest copy with absolute script paths.
+
+## Built-In Mutation Triage Views
+
+`adapters/views/mutant_triage.sql` defines index-backed read-only temp views for mutation triage:
+
+- `v_mutant_priority`: ranks workspace crates by kill-rate deficit below 80%, surviving mutants, and complexity hotspot density.
+- `v_mutant_survivor_hotspots`: ranks crate source files with surviving mutants alongside function count, line count, and maximum cyclomatic complexity.
+
+```sh
+prpl graph query --views adapters/views "SELECT * FROM v_mutant_priority ORDER BY priority_score DESC LIMIT 20;"
+prpl graph query --views adapters/views "SELECT * FROM v_mutant_survivor_hotspots ORDER BY hotspot_priority_score DESC LIMIT 20;"
+```

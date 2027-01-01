@@ -1,0 +1,140 @@
+# Off-codebase locked policy pack for quadratic loops, unbounded collection
+# growth, and state-mutation-before-validation hypergraph findings.
+
+[pack]
+pack_id = "prpl.perf.leak_consistency"
+version = "1.0.0"
+schema_version = 1
+languages = ["rust", "python", "c", "go", "js", "ts", "blood", "prpl", "*"]
+description = "Locked hypergraph gates for quadratic loop hot-calls, unbounded stateful collection growth, and state-mutation-before-validation bugs."
+
+[[policy]]
+id = "PERF-QUAD-LOOP-001"
+domain = "performance"
+threat_ids = ["D-01", "D-02"]
+languages = ["*"]
+evaluator = "hql"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { sql = "SELECT CAST(n1.key AS TEXT) AS file, CAST(n2.key AS TEXT) AS fn_id, CAST(n3.key AS TEXT) AS line, CAST(n4.key AS TEXT) AS callee, CAST(n5.key AS TEXT) AS weight FROM nodes n0 CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0 CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1 CROSS JOIN nodes n1 ON n1.id = i1.node_id CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2 CROSS JOIN nodes n2 ON n2.id = i2.node_id CROSS JOIN incidence i3 ON i3.edge_id = i0.edge_id AND i3.position = 3 CROSS JOIN nodes n3 ON n3.id = i3.node_id CROSS JOIN incidence i4 ON i4.edge_id = i0.edge_id AND i4.position = 4 CROSS JOIN nodes n4 ON n4.id = i4.node_id CROSS JOIN incidence i5 ON i5.edge_id = i0.edge_id AND i5.position = 5 CROSS JOIN nodes n5 ON n5.id = i5.node_id WHERE n0.key = CAST('idx:quad_loop_call' AS BLOB) LIMIT 50", expect = "empty", finding_template = "quadratic loop call {callee} ({weight}) in {fn_id} ({file}) at {line}" }
+
+[[policy]]
+id = "PERF-UNBOUNDED-GROWTH-001"
+domain = "performance"
+threat_ids = ["D-01", "D-03"]
+languages = ["*"]
+evaluator = "hql"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { sql = "SELECT CAST(n1.key AS TEXT) AS file, CAST(n2.key AS TEXT) AS scope_id, CAST(n3.key AS TEXT) AS line, CAST(n4.key AS TEXT) AS target, CAST(n5.key AS TEXT) AS op FROM nodes n0 CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0 CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1 CROSS JOIN nodes n1 ON n1.id = i1.node_id CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2 CROSS JOIN nodes n2 ON n2.id = i2.node_id CROSS JOIN incidence i3 ON i3.edge_id = i0.edge_id AND i3.position = 3 CROSS JOIN nodes n3 ON n3.id = i3.node_id CROSS JOIN incidence i4 ON i4.edge_id = i0.edge_id AND i4.position = 4 CROSS JOIN nodes n4 ON n4.id = i4.node_id CROSS JOIN incidence i5 ON i5.edge_id = i0.edge_id AND i5.position = 5 CROSS JOIN nodes n5 ON n5.id = i5.node_id WHERE n0.key = CAST('idx:unbounded_growth' AS BLOB) LIMIT 50", expect = "empty", finding_template = "unbounded collection growth {target}.{op} in {scope_id} ({file}) at {line}" }
+
+[[policy]]
+id = "CONSIST-STATE-VALIDATE-001"
+domain = "correctness"
+threat_ids = ["T-01", "E-01"]
+languages = ["*"]
+evaluator = "hql"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { sql = "SELECT CAST(n1.key AS TEXT) AS file, CAST(n2.key AS TEXT) AS fn_id, CAST(n3.key AS TEXT) AS line, CAST(n4.key AS TEXT) AS state_expr, CAST(n5.key AS TEXT) AS check_line FROM nodes n0 CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0 CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1 CROSS JOIN nodes n1 ON n1.id = i1.node_id CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2 CROSS JOIN nodes n2 ON n2.id = i2.node_id CROSS JOIN incidence i3 ON i3.edge_id = i0.edge_id AND i3.position = 3 CROSS JOIN nodes n3 ON n3.id = i3.node_id CROSS JOIN incidence i4 ON i4.edge_id = i0.edge_id AND i4.position = 4 CROSS JOIN nodes n4 ON n4.id = i4.node_id CROSS JOIN incidence i5 ON i5.edge_id = i0.edge_id AND i5.position = 5 CROSS JOIN nodes n5 ON n5.id = i5.node_id WHERE n0.key = CAST('idx:state_before_validate' AS BLOB) LIMIT 50", expect = "empty", finding_template = "state mutation {state_expr} at {line} precedes validation check at {check_line} in {fn_id} ({file})" }
+
+[[test]]
+name = "perf_quad_loop001_halts_on_indexed_loop_hotcall"
+policy_id = "PERF-QUAD-LOOP-001"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('k', CAST('idx:quad_loop_call' AS BLOB)), ('f', CAST('file:src/server.rs' AS BLOB)), ('fn', CAST('fn:src/server.rs::scan' AS BLOB)), ('l', CAST('line:12' AS BLOB)), ('c', CAST('callee:keys_cloned' AS BLOB)), ('w', CAST('weight:100' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 1, 0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','k',0),('e1','f',1),('e1','fn',2),('e1','l',3),('e1','c',4),('e1','w',5);"
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "perf_quad_loop001_passes_when_no_quad_loop_edges"
+policy_id = "PERF-QUAD-LOOP-001"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('k', CAST('idx:fn' AS BLOB)), ('f', CAST('file:src/server.rs' AS BLOB)), ('fn', CAST('fn:src/server.rs::scan_fast' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 1, 0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','k',0),('e1','f',1),('e1','fn',2);"
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "perf_unbounded_growth001_halts_on_indexed_leak_edge"
+policy_id = "PERF-UNBOUNDED-GROWTH-001"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('k', CAST('idx:unbounded_growth' AS BLOB)), ('f', CAST('file:src/store.py' AS BLOB)), ('s', CAST('scope:src/store.py::record' AS BLOB)), ('l', CAST('line:9' AS BLOB)), ('t', CAST('target:sessions' AS BLOB)), ('o', CAST('op:append' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 1, 0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','k',0),('e1','f',1),('e1','s',2),('e1','l',3),('e1','t',4),('e1','o',5);"
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "perf_unbounded_growth001_passes_when_no_leak_edges"
+policy_id = "PERF-UNBOUNDED-GROWTH-001"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('k', CAST('idx:fn' AS BLOB)), ('f', CAST('file:src/store.py' AS BLOB)), ('s', CAST('fn:src/store.py::record_bounded' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 1, 0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','k',0),('e1','f',1),('e1','s',2);"
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "consist_state_validate001_halts_on_mutation_before_check"
+policy_id = "CONSIST-STATE-VALIDATE-001"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('k', CAST('idx:state_before_validate' AS BLOB)), ('f', CAST('file:pkg/mcp/http/server.blood' AS BLOB)), ('fn', CAST('fn:pkg/mcp/http/server.blood::handle_request' AS BLOB)), ('l', CAST('line:4' AS BLOB)), ('st', CAST('state:last_seen' AS BLOB)), ('cl', CAST('check_line:5' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 1, 0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','k',0),('e1','f',1),('e1','fn',2),('e1','l',3),('e1','st',4),('e1','cl',5);"
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "consist_state_validate001_passes_when_validation_precedes_mutation"
+policy_id = "CONSIST-STATE-VALIDATE-001"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('k', CAST('idx:fn' AS BLOB)), ('f', CAST('file:pkg/mcp/http/server.blood' AS BLOB)), ('fn', CAST('fn:pkg/mcp/http/server.blood::handle_request_safe' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 1, 0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','k',0),('e1','f',1),('e1','fn',2);"
+expect_verdict = "pass"
+expect_decision = "allow"
+
+
+[[policy]]
+id = "PERF-NESTED-LOOP-001"
+domain = "performance"
+threat_ids = ["D-01", "D-02"]
+languages = ["*"]
+evaluator = "hql"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { sql = "SELECT CAST(nf1.key AS TEXT) AS caller_file, CAST(nfn1.key AS TEXT) AS caller_fn, CAST(nl1.key AS TEXT) AS call_line, CAST(nf2.key AS TEXT) AS callee_file, CAST(nfn2.key AS TEXT) AS callee_fn FROM nodes n_call_kind CROSS JOIN incidence ic0 ON ic0.node_id = n_call_kind.id AND ic0.position = 0 CROSS JOIN incidence ic4 ON ic4.edge_id = ic0.edge_id AND ic4.position = 4 CROSS JOIN nodes ntgt ON ntgt.id = ic4.node_id CROSS JOIN incidence il3 ON il3.node_id = ntgt.id AND il3.position = 3 CROSS JOIN incidence il0 ON il0.edge_id = il3.edge_id AND il0.position = 0 CROSS JOIN nodes n_loop_kind ON n_loop_kind.id = il0.node_id AND n_loop_kind.key = CAST('idx:fn_has_loop' AS BLOB) CROSS JOIN incidence ic1 ON ic1.edge_id = ic0.edge_id AND ic1.position = 1 CROSS JOIN nodes nf1 ON nf1.id = ic1.node_id CROSS JOIN incidence ic2 ON ic2.edge_id = ic0.edge_id AND ic2.position = 2 CROSS JOIN nodes nfn1 ON nfn1.id = ic2.node_id CROSS JOIN incidence ic3 ON ic3.edge_id = ic0.edge_id AND ic3.position = 3 CROSS JOIN nodes nl1 ON nl1.id = ic3.node_id CROSS JOIN incidence il1 ON il1.edge_id = il3.edge_id AND il1.position = 1 CROSS JOIN nodes nf2 ON nf2.id = il1.node_id CROSS JOIN incidence il2 ON il2.edge_id = il3.edge_id AND il2.position = 2 CROSS JOIN nodes nfn2 ON nfn2.id = il2.node_id WHERE n_call_kind.key = CAST('idx:loop_call_target' AS BLOB) AND ntgt.key != CAST('fn_name:func' AS BLOB) AND nfn1.id != nfn2.id LIMIT 50", expect = "empty", finding_template = "cross-function quadratic loop: {caller_fn} ({caller_file}) at {call_line} calls looping {callee_fn} ({callee_file})" }
+
+[[policy]]
+id = "PERF-LOCK-LOOP-001"
+domain = "performance"
+threat_ids = ["D-01", "D-04"]
+languages = ["*"]
+evaluator = "hql"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { sql = "SELECT CAST(n1.key AS TEXT) AS file, CAST(n2.key AS TEXT) AS fn_id, CAST(n3.key AS TEXT) AS lock_line, CAST(n4.key AS TEXT) AS loop_line, CAST(n5.key AS TEXT) AS lock_op FROM nodes n0 CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0 CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1 CROSS JOIN nodes n1 ON n1.id = i1.node_id CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2 CROSS JOIN nodes n2 ON n2.id = i2.node_id CROSS JOIN incidence i3 ON i3.edge_id = i0.edge_id AND i3.position = 3 CROSS JOIN nodes n3 ON n3.id = i3.node_id CROSS JOIN incidence i4 ON i4.edge_id = i0.edge_id AND i4.position = 4 CROSS JOIN nodes n4 ON n4.id = i4.node_id CROSS JOIN incidence i5 ON i5.edge_id = i0.edge_id AND i5.position = 5 CROSS JOIN nodes n5 ON n5.id = i5.node_id WHERE n0.key = CAST('idx:lock_held_loop' AS BLOB) LIMIT 50", expect = "empty", finding_template = "lock held across loop ({lock_op} at {lock_line}, loop at {loop_line}) in {fn_id} ({file})" }
+
+[[test]]
+name = "perf_nested_loop001_halts_on_two_hop_loop_call"
+policy_id = "PERF-NESTED-LOOP-001"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('kc', CAST('idx:loop_call_target' AS BLOB)), ('kl', CAST('idx:fn_has_loop' AS BLOB)), ('f1', CAST('file:src/tree.rs' AS BLOB)), ('fn1', CAST('fn:src/tree.rs::evict_lru' AS BLOB)), ('l1', CAST('line:14' AS BLOB)), ('tgt', CAST('fn_name:lru_leaf' AS BLOB)), ('fn2', CAST('fn:src/tree.rs::lru_leaf' AS BLOB)), ('l2', CAST('loop_line:42' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 1, 0), ('e2', 1, 0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','kc',0),('e1','f1',1),('e1','fn1',2),('e1','l1',3),('e1','tgt',4),('e2','kl',0),('e2','f1',1),('e2','fn2',2),('e2','tgt',3),('e2','l2',4);"
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "perf_nested_loop001_passes_when_callee_has_no_loop"
+policy_id = "PERF-NESTED-LOOP-001"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('kc', CAST('idx:loop_call_target' AS BLOB)), ('f1', CAST('file:src/tree.rs' AS BLOB)), ('fn1', CAST('fn:src/tree.rs::evict_lru_heap' AS BLOB)), ('l1', CAST('line:14' AS BLOB)), ('tgt', CAST('fn_name:pop_min_leaf' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 1, 0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','kc',0),('e1','f1',1),('e1','fn1',2),('e1','l1',3),('e1','tgt',4);"
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "perf_lock_loop001_halts_on_lock_held_across_loop"
+policy_id = "PERF-LOCK-LOOP-001"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('k', CAST('idx:lock_held_loop' AS BLOB)), ('f', CAST('file:src/tree.rs' AS BLOB)), ('fn', CAST('fn:src/tree.rs::evict_lru' AS BLOB)), ('lk', CAST('lock_line:10' AS BLOB)), ('lp', CAST('loop_line:11' AS BLOB)), ('op', CAST('lock_op:lock' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 1, 0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','k',0),('e1','f',1),('e1','fn',2),('e1','lk',3),('e1','lp',4),('e1','op',5);"
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "perf_lock_loop001_passes_when_no_lock_held_loop_edges"
+policy_id = "PERF-LOCK-LOOP-001"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('k', CAST('idx:fn' AS BLOB)), ('f', CAST('file:src/tree.rs' AS BLOB)), ('fn', CAST('fn:src/tree.rs::evict_lru_scoped' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 1, 0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','k',0),('e1','f',1),('e1','fn',2);"
+expect_verdict = "pass"
+expect_decision = "allow"

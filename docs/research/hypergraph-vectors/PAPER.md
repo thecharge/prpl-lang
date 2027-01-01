@@ -619,18 +619,23 @@ Version `1.0.3` records checked-in performance baselines and matched cross-langu
 
 <!-- CHART:lemire_simd_speedups -->
 
-### 7.9 Cross-Repository Polyglot Agent Campaign (10 Open-Source Codebases)
+### 7.9 Cross-Repository Polyglot Agent Campaign (14 Audits Across 13 Codebases)
 
-To test HyperVec outside `prpl-lang`, autonomous agents audited `10` external open-source repositories across `Python`, `Rust`, `Go`, and `C11`.
+To test HyperVec outside `prpl-lang`, autonomous agents completed `14` audits across `13` repositories and `8` language ecosystems.
+Target stacks covered `Python`, `Rust`, `Go`, `C11`, `JS/QML`, `Blood`, `CUDA`, and `Bash`.
 Agents followed the [PRPL Hypergraph Optimization & Security Skill](https://github.com/thecharge/prpl-lang/blob/main/.agents/skills/prpl-hypergraph-opt-and-security/SKILL.md) (`.agents/skills/prpl-hypergraph-opt-and-security/SKILL.md`) in isolated `/tmp` clones.
 Each run executed four steps: `prpl graph index`, `prpl graph query` hotspot triage, exact parity verification, and before/after benchmarking.
-Go repositories (`anchore/grype` and `ollama/ollama`) used pluggable `go/ast` NDJSON adapters via `--allow-adapters` without recompiling `prpl`.
+Pluggable NDJSON adapters (`go/ast`, a custom C `.blood` scanner, and `perf_leak_consistency`) extended indexing via `--allow-adapters` without recompiling `prpl`.
 
-Across all `10` repositories, `prpl graph index` indexed `22,064` source files spanning `462.97 MB` of code (GitHub Languages API).
-Shallow-clone audits did not total full-repo LoC; the table below reports exact indexed files and source bytes.
+The first `10` shallow-clone audits indexed `22,064` source files spanning `462.97 MB` of code (GitHub Languages API).
+The next `4` audits spanned `omarchy` (`#26278`, `#26294`), `blood`, and `sglang` across `11.98M+` LoC and `814` `bin/` scripts.
 Every hotspot passed `100%` output parity checks before filing a reproducible upstream GitHub issue with a tested patch.
 
-| Repository | Language | Indexed Files (Time) | Source Size | Hypergraph View & Hotspot | Verified Speedup & Memory | Issue |
+> **Non-Affiliation Disclaimer:** PRPL has no affiliation with, endorsement from, or sponsorship by any listed open-source project.
+> All project names and trademarks belong to their respective owners.
+> These public repositories serve solely as independent real-world benchmarks for the PRPL Hypergraph paper and guide.
+
+| Repository | Language | Indexed / Scanned (Time) | Repo Size / LoC | Hypergraph View & Hotspot | Verified Speedup & Memory | Issue |
 | :--- | :--- | ---: | ---: | :--- | :--- | :--- |
 | `NVIDIA/SkillSpector` | Python | `588` (`21.8 s`) | `13.01 MB` | `v_opt_candidates` on `dependency_sources.py` (`1,071` lines; `14,186` nodes) | `19.6x`–`28.3x` Maven (`8.1x`–`11.3x` Poetry/Cargo) | [#1592](https://github.com/NVIDIA/SkillSpector/issues/1592) |
 | `rust-lang/cargo` | Rust | `2,831` (`22.9 s`) | `11.45 MB` | `v_file_hotspots` + `v_opt_candidates` on `DependencyQueue::queue_finished` | `20.1x`–`40.2x` faster; flat bitset DP | [#18023](https://github.com/rust-lang/cargo/issues/18023) |
@@ -642,9 +647,22 @@ Every hotspot passed `100%` output parity checks before filing a reproducible up
 | `pandas-dev/pandas` | Python | `2,099` (`5.1 s`) | `29.52 MB` | `v_file_hotspots` `#1` (`frame.py`, `opt_score=6679`) on `DataFrame.shift` | `12.6x`–`1,276.3x` faster; `3.0x` less peak RAM | [#73431](https://github.com/pandas-dev/pandas/issues/73431) |
 | `biopython/biopython` | Python | `635` (`1.1 s`) | `25.25 MB` | `v_opt_candidates` on `Bio/Phylo/Consensus.py` (`Bio/`) | `27.5x`–`214.0x` faster; `3.11x` less peak RAM | [#5515](https://github.com/biopython/biopython/issues/5515) |
 | `pytorch/pytorch` | Python | `5,278` (`10.8 s`) | `186.94 MB` | `v_opt_candidates` on `MemTracker._update_peak_stats` (`torch/`) | `13.4x`–`59.0x` faster; exact parity | [#212231](https://github.com/pytorch/pytorch/issues/212231) |
+| `omacom/omarchy` | JS/QML (Go adapter) | `2,990` / `8,546` | `212,745` LoC | Go adapter + `v_opt_candidates` on `MenuModel.js` + `Menu.qml` | `10.1x`–`57.3x` faster; `416/416` exact parity. PR `#26288` confirmed `393,472 -> 512` reads (`768x` fewer) | [#26278](https://github.com/omacom/omarchy/issues/26278) |
+| `anomalyco/blood` | Blood/C (C adapter) | `9,086` / `9,491` (`2.11 s`) | `6,236,473` LoC | Custom C `.blood` adapter on `pkg/mcp/http/server.blood` | `664x`–`56,991x` idle eviction (`53.0x` catalog, `35.2x` sweep). Cut ~200 MB/sweep allocs, compacted heap, fixed `400` TTL bug; `23/23` tests + `blood check`/`lint` | [#14876](https://github.com/anomalyco/blood/issues/14876) |
+| `sgl-project/sglang` | Python/Rust/CUDA | `15,730` | `5,527,757` LoC | `perf_leak_consistency` adapter on `sgl-router/src/state/kv_events/tree.rs` (`HashTree::evict_lru`) | `5.4x`–`162.9x` (`9,722.6 ms -> 59.7 ms` at 50k nodes under `self.writer.lock()`); `45/45` parity tests | [#63964](https://github.com/sgl-project/sglang/issues/63964) |
+| `omacom/omarchy` | Bash (`systemd`) | `814` `bin/` / `8,556` | `1,154,650` LoC | `bin/omarchy-system-sleep-facetimehd::camera_users` (`270bdffd`). Replaced `/proc/[0-9]*/fd/*` `readlink` fork loop with single `find ... -lname '/dev/video*' -print0` + bash `read` | `34.0x`–`471.6x` (`27,178 ms -> 57.6 ms` at 5k FDs; `80.5 ms` at 12.5k FDs). `readlink` forks `500 -> 0`, `cat` `2 -> 0`; `8/8` edge cases | [#26294](https://github.com/omacom/omarchy/issues/26294) |
 
-Verified speedups span `12.6x` to `5,498.8x`, with peak memory cut up to `3.11x` and heap allocations cut up to `642x`.
-These results confirm that HyperVec views and pluggable adapters generalize to large external polyglot repositories offline.
+Verified speedups span `5.4x` to `56,991x` across all `14` audits.
+Memory and OS wins cut `200 MB/sweep`, `3.11x` peak RAM, `642x` allocs, and `500 -> 0` `readlink` forks.
+Upstream maintainers validated `omacom/omarchy#26278` via PR `#26288` within two hours (`greptile` `5/5`).
+The `omarchybot` ISO worker confirmed `393,472 -> 512` reads (`768x` fewer reads).
+Lessons from these `14` audits also produced the reusable **Polyglot Leak, Quadratic-Loop & Consistency Detector** shipped in `prpl-lang`:
+
+- **Adapter (`adapters/perf_leak_consistency.toml`):** Emits polyglot hypergraph edges for nested loops, loop allocations, lock-held scans, and state-before-validate ordering.
+- **SQL Views (`adapters/views/perf_leak_consistency.sql`):** Exposes five temp views: `v_quad_loops`, `v_leak_risks`, `v_state_before_validate`, `v_nested_loop_calls`, and `v_lock_held_loops`.
+- **Policy Pack (`policies/perf-leak-consistency.toml`):** Enforces all five detector views through `prpl graph policy check` without recompiling `prpl`.
+
+These results confirm that HyperVec views, pluggable adapters, and policy packs generalize to large external polyglot repositories offline.
 
 ---
 
@@ -856,3 +874,5 @@ This log records every revision of `PAPER.md` from initial creation through the 
 | `2027-01-01` | `1.0.3` (`alpha.8.9`) | Added SQL aggregation formulas and `perf_receipt.json` provenance in §7.1. Added `11+1` policy-pack (`89` rules, `180/180` fixtures), X29 Annex H results, and §12 Revision History. |
 | `2027-01-01` | `1.0.3` (`420dd51a`) | Reconstructed live §7.1 SQL metrics on `420dd51a` and synced `perf_receipt.json` (`5769a3c9`). Updated policy totals (`12+1` packs, `115` rules, `233/233` fixtures) and `verify_formal.sh` timing (`79.05 s`, Alethe `0.89 s`). |
 | `2027-01-01` | `1.0.3` (`alpha.8.9`) | Added §7.9 for the 10-repo polyglot hypergraph audit (`22,064` files, `12.6x`–`5,498.8x` speedups, `10` issues). |
+| `2027-01-01` | `1.0.3` (`alpha.8.9`) | Expanded §7.9 to the 13-repo campaign (`omarchy`, `blood`, `sglang`; `5.4x`–`56,991x` speedups). Documented `perf_leak_consistency` adapter, five SQL views, and policy pack. |
+| `2027-01-01` | `1.0.3` (`alpha.8.9`) | Added 14th audit (`omacom/omarchy#26294` Bash `systemd-hibernate` hook, `34.0x`–`471.6x`) and upstream PR `#26288` validation (`768x` fewer reads). |
