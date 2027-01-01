@@ -47,9 +47,20 @@ impl SmithRng {
     }
 }
 
+/// Target feature profile for `prpl-smith` generation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SmithProfile {
+    /// Full language surface: closures, records, enums/`is`, lists, `std/map`, refinement casts, `defer`, `mem.limit`.
+    Full,
+    /// Direct Cranelift native `.o` PIR subset: typed records, lists, loops, recursion, int/float ops.
+    CraneliftSubset,
+}
+
 /// Feature toggles for `prpl-smith` program generation.
 #[derive(Debug, Clone, Copy)]
 pub struct SmithConfig {
+    /// Target feature profile (`Full` or `CraneliftSubset`).
+    pub profile: SmithProfile,
     /// Include `std/mem` and a `mem.limit` scope (requires `--level 2`).
     pub include_mem_limit: bool,
     /// Include IEEE-754 float arithmetic and rounding checks.
@@ -61,6 +72,7 @@ pub struct SmithConfig {
 impl Default for SmithConfig {
     fn default() -> Self {
         Self {
+            profile: SmithProfile::Full,
             include_mem_limit: true,
             include_floats: true,
             include_defer: true,
@@ -68,75 +80,122 @@ impl Default for SmithConfig {
     }
 }
 
+impl SmithConfig {
+    /// Configuration restricted to the direct Cranelift native `.o` PIR subset.
+    #[must_use]
+    pub fn cranelift_subset() -> Self {
+        Self {
+            profile: SmithProfile::CraneliftSubset,
+            include_mem_limit: false,
+            include_floats: true,
+            include_defer: false,
+        }
+    }
+
+    const fn is_full(self) -> bool {
+        matches!(self.profile, SmithProfile::Full)
+    }
+}
+
 fn emit_helpers(out: &mut String, rng: &mut SmithRng, cfg: SmithConfig) {
     let mult = rng.range(2, 7);
     let bias = rng.range(-15, 16);
+    out.push_str("type Pair = { left: int, right: int }\n");
+    if cfg.is_full() {
+        out.push_str("type NonZeroSmall = int(-100000, 100000) check(v => v != 0, `nonzero`)\n");
+        out.push_str(
+            "enum Op { Add(int), Sub(int), Mul(int) }\n\
+             fn apply_op(op: Op, base: int): int {\n\
+                 if op is Op.Add(k) { return base + k }\n\
+                 if op is Op.Sub(k) { return base - k }\n\
+                 if op is Op.Mul(k) { return base * k }\n\
+                 return base\n\
+             }\n",
+        );
+    }
+    let _ = write!(
+        out,
+        "fn rec_sum(n: int, acc: int): int {{\n\
+             if n <= 0 {{ return acc }}\n\
+             return rec_sum(n - 1, acc + n)\n\
+         }}\n"
+    );
+    emit_run_helper(out, mult, bias, cfg);
+}
+
+fn emit_run_helper(out: &mut String, mult: i64, bias: i64, cfg: SmithConfig) {
     let defer_stmt = if cfg.include_defer {
         "    defer print(`defer_ok`)\n"
     } else {
         ""
     };
-    let _ = write!(
-        out,
-        "enum Op {{ Add(int), Sub(int), Mul(int) }}\n\
-         fn apply_op(op: Op, base: int): int {{\n\
-             if op is Op.Add(k) {{ return base + k }}\n\
-             if op is Op.Sub(k) {{ return base - k }}\n\
-             if op is Op.Mul(k) {{ return base * k }}\n\
-             return base\n\
-         }}\n\
-         fn rec_sum(n: int, acc: int): int {{\n\
-             if n <= 0 {{ return acc }}\n\
-             return rec_sum(n - 1, acc + n)\n\
-         }}\n\
-         fn run_helper(x: int): int {{\n\
-         {defer_stmt}\
-             let scale = (v) => v * {mult} + {bias}\n\
-             let pair = {{ left: scale(x), right: rec_sum(4, x) }}\n\
-             return pair.left + pair.right\n\
-         }}\n"
-    );
-}
-
-fn emit_main_body(out: &mut String, rng: &mut SmithRng, cfg: SmithConfig) {
-    let a = rng.range(-40, 40);
-    let b = rng.range(1, 17);
-    let c = rng.range(-20, 25);
-    let n = rng.range(3, 10);
-    let skip_idx = rng.range(0, n);
-    let stop_idx = rng.range(skip_idx + 1, n + 2);
-    let op_variant = match rng.next_u64() % 3 {
-        0 => format!("Op.Add({b})"),
-        1 => format!("Op.Sub({b})"),
-        _ => format!("Op.Mul({})", rng.range(2, 5)),
-    };
-
-    let _ = write!(
-        out,
-        "let seeds = [{a}, {b}, {c}]\n\
-         let mut total = seeds[0]\n\
-         for i in 0..{n} {{\n\
-             if i == {skip_idx} {{ skip }}\n\
-             if i == {stop_idx} {{ stop }}\n\
-             total += apply_op({op_variant}, i)\n\
-         }}\n\
-         let h = run_helper(total)\n\
-         let q = div(h, {b})\n\
-         let r = h % {b}\n\
-         print(`total={{total}} h={{h}} q={{q}} r={{r}}`)\n"
-    );
-
-    if cfg.include_floats {
-        let denom = rng.range(2, 9);
-        let _ = writeln!(
+    if cfg.is_full() {
+        let _ = write!(
             out,
-            "let fnum = (total + {b}) as float or 0.0\n\
-             let fden = {denom} as float or 1.0\n\
-             let fval = fnum / fden\n\
-             print(`flt={{fval > 0.0}}`)"
+            "fn run_helper(x: int): int {{\n\
+             {defer_stmt}\
+                 let scale = (v) => v * {mult} + {bias}\n\
+                 let pair: Pair = {{ left: scale(x), right: rec_sum(4, x) }}\n\
+                 return pair.left + pair.right\n\
+             }}\n"
+        );
+    } else {
+        let _ = write!(
+            out,
+            "fn run_helper(x: int): int {{\n\
+             {defer_stmt}\
+                 let scaled = x * {mult} + {bias}\n\
+                 let pair: Pair = {{ left: scaled, right: rec_sum(4, x) }}\n\
+                 return pair.left + pair.right\n\
+             }}\n"
         );
     }
+}
 
+fn emit_loop_step(out: &mut String, rng: &mut SmithRng, b: i64, cfg: SmithConfig) {
+    if cfg.is_full() {
+        let op_variant = match rng.next_u64() % 3 {
+            0 => format!("Op.Add({b})"),
+            1 => format!("Op.Sub({b})"),
+            _ => format!("Op.Mul({})", rng.range(2, 5)),
+        };
+        let _ = writeln!(out, "    total += apply_op({op_variant}, i)");
+    } else {
+        let mul = rng.range(2, 5);
+        let _ = writeln!(out, "    total += i * {mul} + {b}");
+    }
+}
+
+fn emit_extra_features(out: &mut String, rng: &mut SmithRng, a: i64, b: i64, cfg: SmithConfig) {
+    if cfg.include_floats {
+        let denom = rng.range(2, 9);
+        if cfg.is_full() {
+            let _ = writeln!(
+                out,
+                "let fnum = (total + {b}) as float or 0.0\n\
+                 let fden = {denom} as float or 1.0\n\
+                 let fval = fnum / fden\n\
+                 print(`flt={{fval > 0.0}}`)"
+            );
+        } else {
+            let _ = writeln!(
+                out,
+                "let fnum = {a}.5 + {b}.25\n\
+                 let fden = {denom}.0\n\
+                 let fval = fnum / fden\n\
+                 print(`flt={{fval > 0.0}}`)"
+            );
+        }
+    }
+    if cfg.is_full() {
+        let _ = writeln!(
+            out,
+            "let ref_v = h as NonZeroSmall or 1\n\
+             print(`ref={{ref_v}}`)\n\
+             let kv = map.set(map.set(map.new(), `t`, total), `h`, h)\n\
+             print(`mlen={{map.len(kv)}} has_t={{map.has(kv, `t`)}}`)"
+        );
+    }
     if cfg.include_mem_limit {
         let _ = writeln!(
             out,
@@ -149,6 +208,39 @@ fn emit_main_body(out: &mut String, rng: &mut SmithRng, cfg: SmithConfig) {
     }
 }
 
+fn emit_main_body(out: &mut String, rng: &mut SmithRng, cfg: SmithConfig) {
+    let a = rng.range(-40, 40);
+    let b = rng.range(1, 17);
+    let c = rng.range(-20, 25);
+    let n = rng.range(3, 10);
+    let skip_idx = rng.range(0, n);
+    let stop_idx = rng.range(skip_idx + 1, n + 2);
+
+    let _ = write!(
+        out,
+        "let seeds = [{a}, {b}, {c}]\n\
+         let mut total = seeds[0]\n\
+         for i in 0..{n} {{\n\
+             if i == {skip_idx} {{ skip }}\n\
+             if i == {stop_idx} {{ stop }}\n"
+    );
+    emit_loop_step(out, rng, b, cfg);
+    let q_expr = if cfg.is_full() {
+        format!("div(h, {b})")
+    } else {
+        format!("(h - (h % {b}))")
+    };
+    let _ = write!(
+        out,
+        "}}\n\
+         let h = run_helper(total)\n\
+         let q = {q_expr}\n\
+         let r = h % {b}\n\
+         print(`total={{total}} h={{h}} q={{q}} r={{r}}`)\n"
+    );
+    emit_extra_features(out, rng, a, b, cfg);
+}
+
 /// Generate a deterministic, well-typed PRPL program from `seed`.
 #[must_use]
 pub fn generate_typed_program(seed: u64, cfg: &SmithConfig) -> String {
@@ -156,6 +248,9 @@ pub fn generate_typed_program(seed: u64, cfg: &SmithConfig) -> String {
     let mut out = String::new();
     if cfg.include_mem_limit {
         out.push_str("use `std/mem`\n");
+    }
+    if cfg.is_full() {
+        out.push_str("use `std/map`\n");
     }
     emit_helpers(&mut out, &mut rng, *cfg);
     emit_main_body(&mut out, &mut rng, *cfg);

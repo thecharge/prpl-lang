@@ -1,0 +1,9 @@
+// Regression seed 06: ordered maps and refinement casts.
+use `std/map`
+
+type BoundedInt = int(-500, 500) check(v => v != 0, `nonzero`)
+
+let ok = 42 as BoundedInt or 1
+let fallback = 0 as BoundedInt or -7
+let m = map.set(map.set(map.new(), `ok`, ok), `fb`, fallback)
+print(`ok={ok} fb={fallback} len={map.len(m)} has={map.has(m, `ok`)}`)
