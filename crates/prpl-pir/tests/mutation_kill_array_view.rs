@@ -321,58 +321,46 @@ fn dest_module() -> (ArrayViewModule, RegionQuotaId) {
     (module, rid)
 }
 
+fn dest_op(
+    view_id: u32,
+    region_id: RegionQuotaId,
+    capacity_bytes: usize,
+    written_bytes: usize,
+) -> ViewEffectOp {
+    ViewEffectOp::WriteDest {
+        dest: DestinationBuffer {
+            view_id: BufferId(view_id),
+            region_id,
+            capacity_bytes,
+            written_bytes,
+        },
+    }
+}
+
 #[test]
 fn verify_module_checks_write_dest_identity_and_lease_errors() {
     let (mut module, rid) = dest_module();
 
     // Exact capacity == cap_bytes succeeds.
-    module.ops = vec![ViewEffectOp::WriteDest {
-        dest: DestinationBuffer {
-            view_id: BufferId(1),
-            region_id: rid,
-            capacity_bytes: 32,
-            written_bytes: 32,
-        },
-    }];
+    module.ops = vec![dest_op(1, rid, 32, 32)];
     assert!(verify_array_view_module(&module).is_ok());
 
     // Unknown buffer fails.
-    module.ops = vec![ViewEffectOp::WriteDest {
-        dest: DestinationBuffer {
-            view_id: BufferId(99),
-            region_id: rid,
-            capacity_bytes: 8,
-            written_bytes: 0,
-        },
-    }];
+    module.ops = vec![dest_op(99, rid, 8, 0)];
     assert!(matches!(
         verify_array_view_module(&module),
         Err(ArrayViewError::UnknownBuffer { .. })
     ));
 
     // Read-only view fails.
-    module.ops = vec![ViewEffectOp::WriteDest {
-        dest: DestinationBuffer {
-            view_id: BufferId(2),
-            region_id: rid,
-            capacity_bytes: 8,
-            written_bytes: 0,
-        },
-    }];
+    module.ops = vec![dest_op(2, rid, 8, 0)];
     assert!(matches!(
         verify_array_view_module(&module),
         Err(ArrayViewError::WriteWithoutExclusiveLease { .. })
     ));
 
     // Unknown region fails.
-    module.ops = vec![ViewEffectOp::WriteDest {
-        dest: DestinationBuffer {
-            view_id: BufferId(1),
-            region_id: RegionQuotaId(99),
-            capacity_bytes: 8,
-            written_bytes: 0,
-        },
-    }];
+    module.ops = vec![dest_op(1, RegionQuotaId(99), 8, 0)];
     assert!(matches!(
         verify_array_view_module(&module),
         Err(ArrayViewError::UnknownRegion { .. })
@@ -384,28 +372,14 @@ fn verify_module_checks_write_dest_bounds_and_retired_region() {
     let (mut module, rid) = dest_module();
 
     // Written > capacity fails.
-    module.ops = vec![ViewEffectOp::WriteDest {
-        dest: DestinationBuffer {
-            view_id: BufferId(1),
-            region_id: rid,
-            capacity_bytes: 16,
-            written_bytes: 17,
-        },
-    }];
+    module.ops = vec![dest_op(1, rid, 16, 17)];
     assert!(matches!(
         verify_array_view_module(&module),
         Err(ArrayViewError::DestinationOverflow { .. })
     ));
 
     // Capacity > cap_bytes fails.
-    module.ops = vec![ViewEffectOp::WriteDest {
-        dest: DestinationBuffer {
-            view_id: BufferId(1),
-            region_id: rid,
-            capacity_bytes: 33,
-            written_bytes: 0,
-        },
-    }];
+    module.ops = vec![dest_op(1, rid, 33, 0)];
     assert!(matches!(
         verify_array_view_module(&module),
         Err(ArrayViewError::QuotaExceeded { .. })
@@ -413,14 +387,7 @@ fn verify_module_checks_write_dest_bounds_and_retired_region() {
 
     // Retired region fails.
     module.regions.get_mut(&rid).expect("region").retired = true;
-    module.ops = vec![ViewEffectOp::WriteDest {
-        dest: DestinationBuffer {
-            view_id: BufferId(1),
-            region_id: rid,
-            capacity_bytes: 8,
-            written_bytes: 0,
-        },
-    }];
+    module.ops = vec![dest_op(1, rid, 8, 0)];
     assert!(matches!(
         verify_array_view_module(&module),
         Err(ArrayViewError::RegionRetired { .. })

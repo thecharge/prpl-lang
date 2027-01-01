@@ -134,14 +134,14 @@ fn typed_ir_emits_string_globals_and_executable_ir_propagates_errors_and_intrins
     bad_fn_mod
         .functions
         .push(make_fn("bad", vec![], Ty::Text, vec![]));
-    let err = emit_executable_llvm_ir(&bad_fn_mod, None).unwrap_err();
+    let err = emit_executable_llvm_ir(&bad_fn_mod, None).expect_err("bad fn must fail");
     assert!(err.contains("bad"));
 
     let mut bad_main_mod = empty_module();
     bad_main_mod
         .main_stmts
         .push(PirStmt::Return(Some(PirExpr::Int(1))));
-    let err = emit_executable_llvm_ir(&bad_main_mod, None).unwrap_err();
+    let err = emit_executable_llvm_ir(&bad_main_mod, None).expect_err("bad main must fail");
     assert!(err.contains("main"));
 }
 

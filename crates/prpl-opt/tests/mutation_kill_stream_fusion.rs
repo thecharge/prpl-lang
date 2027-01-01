@@ -1,44 +1,14 @@
 //! Mutation-killing unit tests for `prpl_opt::stream_fusion`.
 
+mod common;
+
+use common::{empty_module, list_ty, var_i, var_l};
 use prpl_opt::{ModuleFacts, OptReport, PcoLedger, lower_pure_stream_fusion_with_facts};
 use prpl_pir::{
-    CompilerMarkers, PirBuildMeta, PirExpr, PirFn, PirModule, PirOrAction, PirPrintPart, PirStmt,
-    array::ArraySignature,
+    CompilerMarkers, PirExpr, PirFn, PirOrAction, PirPrintPart, PirStmt, array::ArraySignature,
 };
 use prpl_syntax::ast::{AssignOp, BinOp};
 use prpl_types::{Ty, WaitKind};
-use std::collections::{BTreeMap, BTreeSet};
-
-fn empty_module(functions: Vec<PirFn>, main_stmts: Vec<PirStmt>) -> PirModule {
-    PirModule {
-        records: BTreeMap::new(),
-        record_field_c_types: BTreeMap::new(),
-        record_field_arrays: BTreeMap::new(),
-        type_checks: BTreeMap::new(),
-        enums: BTreeMap::new(),
-        packed_records: BTreeSet::new(),
-        record_aligns: BTreeMap::new(),
-        imports: Vec::new(),
-        externs: Vec::new(),
-        functions,
-        main_stmts,
-        tests: Vec::new(),
-        proves: Vec::new(),
-        build_meta: PirBuildMeta::default(),
-    }
-}
-
-fn list_ty() -> Ty {
-    Ty::List(Box::new(Ty::Int))
-}
-
-fn var_i(name: &str) -> PirExpr {
-    PirExpr::Var(name.to_string(), Ty::Int)
-}
-
-fn var_l(name: &str) -> PirExpr {
-    PirExpr::Var(name.to_string(), list_ty())
-}
 
 fn take_take(src: PirExpr, n1: i64, n2: i64) -> PirExpr {
     PirExpr::Call {

@@ -1,73 +1,12 @@
 //! Mutation-killing unit tests for `prpl_opt::facts`.
 
+mod common;
+
+use common::{call_i, empty_module, simple_fn, var_i};
 use prpl_opt::{EffectClass, ModuleFacts};
-use prpl_pir::{
-    CompilerMarkers, PirBuildMeta, PirExpr, PirFn, PirModule, PirStmt, array::ArraySignature,
-};
+use prpl_pir::{CompilerMarkers, PirExpr, PirStmt};
 use prpl_syntax::ast::{AssignOp, BinOp, UnaryOp};
 use prpl_types::{Ty, WaitKind};
-use std::collections::{BTreeMap, BTreeSet};
-
-fn empty_module(functions: Vec<PirFn>, main_stmts: Vec<PirStmt>) -> PirModule {
-    PirModule {
-        records: BTreeMap::new(),
-        record_field_c_types: BTreeMap::new(),
-        record_field_arrays: BTreeMap::new(),
-        type_checks: BTreeMap::new(),
-        enums: BTreeMap::new(),
-        packed_records: BTreeSet::new(),
-        record_aligns: BTreeMap::new(),
-        imports: Vec::new(),
-        externs: Vec::new(),
-        functions,
-        main_stmts,
-        tests: Vec::new(),
-        proves: Vec::new(),
-        build_meta: PirBuildMeta::default(),
-    }
-}
-
-fn simple_fn(name: &str, params: Vec<(&str, Ty)>, body: Vec<PirStmt>) -> PirFn {
-    let n = params.len();
-    PirFn {
-        name: name.to_string(),
-        params: params
-            .into_iter()
-            .map(|(k, v)| (k.to_string(), v))
-            .collect(),
-        param_defaults: vec![None; n],
-        param_setup_ends: vec![0; n],
-        has_rest_param: false,
-        has_quantity_signature: false,
-        arrays: ArraySignature::default(),
-        mut_params: vec![false; n],
-        ret: Ty::Int,
-        wait_kind: WaitKind::Sync,
-        is_generator: false,
-        is_isolated: false,
-        is_gpu: false,
-        is_checkpoint: false,
-        stage_name: None,
-        span_name: None,
-        decorators: Vec::new(),
-        is_decorator: false,
-        markers: CompilerMarkers::default(),
-        body,
-    }
-}
-
-fn var_i(name: &str) -> PirExpr {
-    PirExpr::Var(name.to_string(), Ty::Int)
-}
-
-fn call_i(callee: &str, args: Vec<PirExpr>) -> PirExpr {
-    PirExpr::Call {
-        callee: callee.to_string(),
-        args,
-        ret_ty: Ty::Int,
-        line: 1,
-    }
-}
 
 #[test]
 fn affected_by_change_includes_scc_peers_and_callers_and_main_hot() {
@@ -172,7 +111,12 @@ fn annotate_hot_cold_and_all_idiom_mask_bits() {
     );
     facts.annotate(&mut pir);
 
-    let by_name = |name: &str| pir.functions.iter().find(|f| f.name == name).unwrap();
+    let by_name = |name: &str| {
+        pir.functions
+            .iter()
+            .find(|f| f.name == name)
+            .expect("function present")
+    };
     let leaf = by_name("leaf");
     assert!(leaf.markers.cluster_id.is_some());
     assert_eq!(leaf.markers.idiom_mask, CompilerMarkers::IDIOM_PURE_LEAF);

@@ -122,7 +122,8 @@ fn lib_config_blank_line_and_stdio_io_errors() {
 
     let ping = format!(
         "{}\n",
-        serde_json::to_string(&json!({"jsonrpc": "2.0", "id": 1, "method": "ping"})).unwrap()
+        serde_json::to_string(&json!({"jsonrpc": "2.0", "id": 1, "method": "ping"}))
+            .expect("serialize ping")
     );
 
     let mut ok_writer = CountingWriter::new(None, false);
@@ -351,7 +352,7 @@ fn tools_sig_and_lsp_paths() {
     );
     assert_eq!(sig_no_manifest["error"]["code"], ERR_INVALID_PARAMS);
 
-    ws.write_file("pkg.toml", "");
+    ws.write_file(prpl_constants::MANIFEST_FILE, "");
     let sig_empty_manifest = rpc(
         &mut server,
         &json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "prpl_sig", "arguments": {}}}),

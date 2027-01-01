@@ -10,21 +10,9 @@ use prpl_pir::{
     CompilerMarkers, PirBuildMeta, PirExpr, PirFn, PirModule, PirStmt, array::ArraySignature,
 };
 use prpl_syntax::ast::{AssignOp, BinOp};
+use prpl_test_support::TempWorkspace;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
-
-static NEXT_ID: AtomicUsize = AtomicUsize::new(0);
-
-fn fresh_temp_dir(label: &str) -> PathBuf {
-    let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-    let dir =
-        std::env::temp_dir().join(format!("prpl_clif_mut_{label}_{}_{id}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).expect("create temp dir");
-    dir
-}
 
 fn make_fn(name: &str, params: Vec<(&str, Ty)>, ret: Ty, body: Vec<PirStmt>) -> PirFn {
     let count = params.len();
@@ -52,6 +40,10 @@ fn make_fn(name: &str, params: Vec<(&str, Ty)>, ret: Ty, body: Vec<PirStmt>) -> 
     }
 }
 
+fn int_var(name: &str) -> PirExpr {
+    PirExpr::Var(name.to_owned(), Ty::Int)
+}
+
 fn let_stmt(name: &str, ty: Ty, value: PirExpr) -> PirStmt {
     PirStmt::Let {
         input: None,
@@ -70,6 +62,24 @@ fn assign_stmt(name: &str, ty: Ty, value: PirExpr) -> PirStmt {
         op: AssignOp::Set,
         value,
     }
+}
+
+fn for_range_fn(var: &str, start: PirExpr, end: PirExpr, body: Vec<PirStmt>) -> PirFn {
+    make_fn(
+        "f",
+        vec![],
+        Ty::Int,
+        vec![
+            PirStmt::ForRange {
+                var: var.to_owned(),
+                start,
+                end,
+                inclusive: false,
+                body,
+            },
+            PirStmt::Return(Some(PirExpr::Int(0))),
+        ],
+    )
 }
 
 fn empty_module(functions: Vec<PirFn>, main_stmts: Vec<PirStmt>) -> PirModule {
@@ -105,7 +115,6 @@ fn module_with_globals(func: PirFn) -> PirModule {
 
 #[test]
 fn native_eligible_global_assign_and_shadowing_rules() {
-    // 1. Direct assign to unshadowed non-const global `g` is rejected.
     let assign_global = make_fn(
         "f",
         vec![],
@@ -117,19 +126,17 @@ fn native_eligible_global_assign_and_shadowing_rules() {
     );
     assert!(check_native_eligibility(&module_with_globals(assign_global)).is_err());
 
-    // 2. Assign to a local variable not in globals is accepted.
     let assign_local = make_fn(
         "f",
         vec![("x", Ty::Int)],
         Ty::Int,
         vec![
             assign_stmt("x", Ty::Int, PirExpr::Int(5)),
-            PirStmt::Return(Some(PirExpr::Var("x".to_owned(), Ty::Int))),
+            PirStmt::Return(Some(int_var("x"))),
         ],
     );
     assert!(check_native_eligibility(&module_with_globals(assign_local)).is_ok());
 
-    // 3. Local `let g` shadows global `g` for both Assign and Var reads.
     let shadow_global = make_fn(
         "f",
         vec![],
@@ -137,7 +144,7 @@ fn native_eligible_global_assign_and_shadowing_rules() {
         vec![
             let_stmt("g", Ty::Int, PirExpr::Int(10)),
             assign_stmt("g", Ty::Int, PirExpr::Int(11)),
-            PirStmt::Return(Some(PirExpr::Var("g".to_owned(), Ty::Int))),
+            PirStmt::Return(Some(int_var("g"))),
         ],
     );
     assert!(check_native_eligibility(&module_with_globals(shadow_global)).is_ok());
@@ -145,12 +152,11 @@ fn native_eligible_global_assign_and_shadowing_rules() {
 
 #[test]
 fn native_eligible_global_reads_and_for_range_shadowing() {
-    // Reading non-const global `g` fails; reading const global `c` succeeds.
     let read_non_const = make_fn(
         "f",
         vec![],
         Ty::Int,
-        vec![PirStmt::Return(Some(PirExpr::Var("g".to_owned(), Ty::Int)))],
+        vec![PirStmt::Return(Some(int_var("g")))],
     );
     assert!(check_native_eligibility(&module_with_globals(read_non_const)).is_err());
 
@@ -158,77 +164,29 @@ fn native_eligible_global_reads_and_for_range_shadowing() {
         "f",
         vec![],
         Ty::Int,
-        vec![PirStmt::Return(Some(PirExpr::Var("c".to_owned(), Ty::Int)))],
+        vec![PirStmt::Return(Some(int_var("c")))],
     );
     assert!(check_native_eligibility(&module_with_globals(read_const)).is_ok());
 
-    // ForRange: global in `start` fails, global in `end` fails, global in `body` fails,
-    // but loop variable `g` shadowing global `g` inside `body` succeeds.
-    let bad_start = make_fn(
-        "f",
-        vec![],
-        Ty::Int,
-        vec![
-            PirStmt::ForRange {
-                var: "i".to_owned(),
-                start: PirExpr::Var("g".to_owned(), Ty::Int),
-                end: PirExpr::Int(5),
-                inclusive: false,
-                body: vec![],
-            },
-            PirStmt::Return(Some(PirExpr::Int(0))),
-        ],
-    );
+    let bad_start = for_range_fn("i", int_var("g"), PirExpr::Int(5), vec![]);
     assert!(check_native_eligibility(&module_with_globals(bad_start)).is_err());
 
-    let bad_end = make_fn(
-        "f",
-        vec![],
-        Ty::Int,
-        vec![
-            PirStmt::ForRange {
-                var: "i".to_owned(),
-                start: PirExpr::Int(0),
-                end: PirExpr::Var("g".to_owned(), Ty::Int),
-                inclusive: false,
-                body: vec![],
-            },
-            PirStmt::Return(Some(PirExpr::Int(0))),
-        ],
-    );
+    let bad_end = for_range_fn("i", PirExpr::Int(0), int_var("g"), vec![]);
     assert!(check_native_eligibility(&module_with_globals(bad_end)).is_err());
 
-    let bad_body = make_fn(
-        "f",
-        vec![],
-        Ty::Int,
-        vec![
-            PirStmt::ForRange {
-                var: "i".to_owned(),
-                start: PirExpr::Int(0),
-                end: PirExpr::Int(3),
-                inclusive: false,
-                body: vec![PirStmt::Return(Some(PirExpr::Var("g".to_owned(), Ty::Int)))],
-            },
-            PirStmt::Return(Some(PirExpr::Int(0))),
-        ],
+    let bad_body = for_range_fn(
+        "i",
+        PirExpr::Int(0),
+        PirExpr::Int(3),
+        vec![PirStmt::Return(Some(int_var("g")))],
     );
     assert!(check_native_eligibility(&module_with_globals(bad_body)).is_err());
 
-    let shadow_loop_var = make_fn(
-        "f",
-        vec![],
-        Ty::Int,
-        vec![
-            PirStmt::ForRange {
-                var: "g".to_owned(),
-                start: PirExpr::Int(0),
-                end: PirExpr::Int(3),
-                inclusive: false,
-                body: vec![PirStmt::Return(Some(PirExpr::Var("g".to_owned(), Ty::Int)))],
-            },
-            PirStmt::Return(Some(PirExpr::Int(0))),
-        ],
+    let shadow_loop_var = for_range_fn(
+        "g",
+        PirExpr::Int(0),
+        PirExpr::Int(3),
+        vec![PirStmt::Return(Some(int_var("g")))],
     );
     assert!(check_native_eligibility(&module_with_globals(shadow_loop_var)).is_ok());
 }
@@ -263,7 +221,6 @@ fn clif_compiler_eligibility_and_expr_stmt_continuation() {
     );
     assert!(!is_cranelift_eligible(&float_ret));
 
-    // PirStmt::Expr must NOT terminate the block early before PirStmt::Return(42).
     let expr_then_ret = make_fn(
         "expr_ret",
         vec![],
@@ -283,17 +240,14 @@ fn clif_compiler_eligibility_and_expr_stmt_continuation() {
 
 #[test]
 fn native_object_link_error_paths_and_temp_object_cleanup() {
-    let dir = fresh_temp_dir("link_err");
+    let ws = TempWorkspace::new("clif_link_err");
+    let dir = ws.path();
     let missing_rt = dir.join("missing.a");
     let out_bin = dir.join("out_bin");
     assert!(link_object_bytes(b"", &missing_rt, &out_bin).is_err());
 
-    let fake_rt = dir.join("libprpl_rt.a");
-    fs::write(&fake_rt, b"not a real archive").expect("write fake archive");
-
-    // Parent of out_bin is a regular file -> create_dir_all fails.
-    let blocker = dir.join("blocker");
-    fs::write(&blocker, b"x").expect("write blocker");
+    let fake_rt = ws.write_file("libprpl_rt.a", "not a real archive");
+    let blocker = ws.write_file("blocker", "x");
     assert!(link_object_bytes(b"", &fake_rt, &blocker.join("bin")).is_err());
 
     // Pre-create expected temp `.o` path as a directory -> fs::write fails.
@@ -308,12 +262,11 @@ fn native_object_link_error_paths_and_temp_object_cleanup() {
         !obj_blocker.exists(),
         "temp object file must be removed after failed link"
     );
-
-    let _ = fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn native_lower_expr_covers_text_float_list_and_method_errors() {
+    let float_list_ty = Ty::List(Box::new(Ty::Float));
     let func = make_fn(
         "mix",
         vec![("s", Ty::Text), ("f", Ty::Float)],
@@ -341,7 +294,7 @@ fn native_lower_expr_covers_text_float_list_and_method_errors() {
             ),
             let_stmt(
                 "xs",
-                Ty::List(Box::new(Ty::Float)),
+                float_list_ty.clone(),
                 PirExpr::List {
                     items: vec![
                         (false, PirExpr::Var("m1".to_owned(), Ty::Float)),
@@ -358,7 +311,7 @@ fn native_lower_expr_covers_text_float_list_and_method_errors() {
                 Ty::Float,
                 PirExpr::Index {
                     line: 1,
-                    base: Box::new(PirExpr::Var("xs".to_owned(), Ty::List(Box::new(Ty::Float)))),
+                    base: Box::new(PirExpr::Var("xs".to_owned(), float_list_ty)),
                     index: Box::new(PirExpr::Int(0)),
                     ty: Ty::Unknown,
                 },
@@ -378,28 +331,28 @@ fn native_lower_expr_covers_text_float_list_and_method_errors() {
             PirStmt::Return(Some(PirExpr::Binary {
                 line: 1,
                 op: BinOp::Add,
-                left: Box::new(PirExpr::Var("n1".to_owned(), Ty::Int)),
-                right: Box::new(PirExpr::Var("n2".to_owned(), Ty::Int)),
+                left: Box::new(int_var("n1")),
+                right: Box::new(int_var("n2")),
                 ty: Ty::Unknown,
             })),
         ],
     );
-    let module = empty_module(vec![func], Vec::new());
-    let art = compile_native_object(&module).expect("compile native object");
+    let art = compile_native_object(&empty_module(vec![func], Vec::new()))
+        .expect("compile native object");
     assert!(!art.object_bytes.is_empty());
 }
 
 #[test]
 fn native_lower_expr_rejects_push_with_wrong_arity() {
-    // MethodCall("push") with wrong arity (0 args) must fail lowering cleanly.
+    let int_list_ty = Ty::List(Box::new(Ty::Int));
     let bad_push = make_fn(
         "bad_push",
-        vec![("xs", Ty::List(Box::new(Ty::Int)))],
+        vec![("xs", int_list_ty.clone())],
         Ty::Int,
         vec![
             PirStmt::Expr(PirExpr::MethodCall {
                 line: 1,
-                receiver: Box::new(PirExpr::Var("xs".to_owned(), Ty::List(Box::new(Ty::Int)))),
+                receiver: Box::new(PirExpr::Var("xs".to_owned(), int_list_ty)),
                 method: "push".to_owned(),
                 args: vec![],
                 ret_ty: Ty::Int,
@@ -407,6 +360,5 @@ fn native_lower_expr_rejects_push_with_wrong_arity() {
             PirStmt::Return(Some(PirExpr::Int(0))),
         ],
     );
-    let bad_mod = empty_module(vec![bad_push], Vec::new());
-    assert!(compile_native_object(&bad_mod).is_err());
+    assert!(compile_native_object(&empty_module(vec![bad_push], Vec::new())).is_err());
 }

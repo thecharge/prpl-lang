@@ -79,7 +79,7 @@ fn write_manifest(dir: &std::path::Path, crypto_profile: &str) {
     root.insert("package".to_owned(), toml::Value::Table(pkg));
     root.insert("security".to_owned(), toml::Value::Table(sec));
     let rendered = toml::to_string(&toml::Value::Table(root)).expect("serialize manifest");
-    std::fs::write(dir.join("pkg.toml"), rendered).expect("write pkg.toml");
+    std::fs::write(dir.join(prpl_constants::MANIFEST_FILE), rendered).expect("write manifest");
 }
 
 fn run_with_profile(

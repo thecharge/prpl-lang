@@ -96,6 +96,19 @@ class HygieneTests(unittest.TestCase):
         good = 'void f(void) { execv("/usr/bin/openssl", argv); }\n'
         self.assertEqual(scan_file("crates/prpl-backend-c11/c_src/http_tls.c", good, 15, 1000), [])
 
+    def test_rust_raw_temp_dir_join_rejected_and_recovered(self):
+        bad = 'fn t() { let _d = std::env::temp_dir().join("prpl_demo"); }\n'
+        for path in ("crates/prpl-cli/tests/demo.rs", "crates/prpl-cli/src/demo.rs"):
+            findings = scan_file(path, bad, 15, 1000)
+            self.assertEqual(len(findings), 1)
+            self.assertIn("rust-raw-temp-dir", findings[0].rule)
+
+        commented = '// let _d = std::env::temp_dir().join("prpl_demo");\n'
+        self.assertEqual(scan_file("crates/prpl-cli/tests/demo.rs", commented, 15, 1000), [])
+
+        good = 'fn t() { let _d = tempfile::tempdir().expect("tempdir"); }\n'
+        self.assertEqual(scan_file("crates/prpl-cli/tests/demo.rs", good, 15, 1000), [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,25 +1,15 @@
 //! Mutation-killing integration tests for `emit_sv.rs`.
 
+mod common;
+
+use common::empty_module;
 use prpl_backend_hdl::emit_sv::try_emit_symbiyosys_sby;
 use prpl_backend_hdl::{
     CdcSyncKind, ClockDomain, HdlAlwaysComb, HdlAlwaysFf, HdlCdcSynchronizer, HdlCombBranch,
-    HdlModule, HdlPort, HdlSignal, HdlSvaProperty, HwBoardManifest, PortDir, emit_symbiyosys_sby,
+    HdlPort, HdlSignal, HdlSvaProperty, HwBoardManifest, PortDir, emit_symbiyosys_sby,
     emit_systemverilog,
 };
-use std::collections::{BTreeMap, BTreeSet};
-
-fn empty_module(name: &str) -> HdlModule {
-    HdlModule {
-        name: name.into(),
-        clocks: BTreeSet::new(),
-        ports: vec![],
-        signals: vec![],
-        synchronizers: vec![],
-        comb_blocks: vec![],
-        ff_blocks: vec![],
-        sva_properties: vec![],
-    }
-}
+use std::collections::BTreeMap;
 
 fn port(name: &str, dir: PortDir, width: u16, signed: bool) -> HdlPort {
     HdlPort {
@@ -325,7 +315,9 @@ fn sby_depth_and_validation_edge_cases() {
     for bad_ident in ["", "1bad", "bad-name"] {
         m.name = bad_ident.into();
         assert_eq!(
-            try_emit_symbiyosys_sby(&m, "ok.sv", 5).unwrap_err().code,
+            try_emit_symbiyosys_sby(&m, "ok.sv", 5)
+                .expect_err("invalid module name")
+                .code,
             "HDL008"
         );
     }
@@ -333,7 +325,9 @@ fn sby_depth_and_validation_edge_cases() {
     m.name = "ok_top".into();
     for bad_file in ["", ".hidden.sv", "-flag.sv", "a..b.sv"] {
         assert_eq!(
-            try_emit_symbiyosys_sby(&m, bad_file, 5).unwrap_err().code,
+            try_emit_symbiyosys_sby(&m, bad_file, 5)
+                .expect_err("invalid filename")
+                .code,
             "HDL008"
         );
     }

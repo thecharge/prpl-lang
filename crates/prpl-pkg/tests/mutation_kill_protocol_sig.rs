@@ -23,6 +23,10 @@ use std::process::Command;
 
 const RELEASE_V3_CTX: &[u8] = b"prpl-release-v3";
 
+fn to_json_bytes<T: serde::Serialize>(val: &T) -> Vec<u8> {
+    serde_json::to_vec(val).expect("serialize json")
+}
+
 fn sha256_hex(bytes: &[u8]) -> String {
     let mut h = Sha256::new();
     h.update(bytes);
@@ -89,8 +93,7 @@ fn protocol_sparse_index_and_select_edge_cases() {
         "version": "1.0.0",
         "archive_sha256": "00"
     });
-    let parsed_single =
-        parse_sparse_index(serde_json::to_string(&single).unwrap().as_bytes()).expect("single");
+    let parsed_single = parse_sparse_index(&to_json_bytes(&single)).expect("single");
     assert_eq!(parsed_single.len(), 1);
     assert_eq!(parsed_single[0].version, "1.0.0");
 
@@ -161,7 +164,7 @@ fn protocol_rekor_hashes_and_valid_verification() {
     let ok_l = verify_rekor_bundle(
         "demo",
         "1.0.0",
-        &serde_json::to_vec(&bundle_l).unwrap(),
+        &to_json_bytes(&bundle_l),
         &art,
         &pay,
         &pins,
@@ -174,7 +177,7 @@ fn protocol_rekor_hashes_and_valid_verification() {
     verify_rekor_bundle(
         "demo",
         "1.0.0",
-        &serde_json::to_vec(&bundle_r).unwrap(),
+        &to_json_bytes(&bundle_r),
         &art,
         &pay,
         &pins,
@@ -183,7 +186,7 @@ fn protocol_rekor_hashes_and_valid_verification() {
 }
 
 fn assert_rekor_err(bundle: &RekorBundle, art: &str, pay: &str, pins: &[String]) {
-    let raw = serde_json::to_vec(bundle).unwrap();
+    let raw = to_json_bytes(bundle);
     assert!(verify_rekor_bundle("p", "1.0.0", &raw, art, pay, pins).is_err());
 }
 
@@ -196,7 +199,7 @@ fn protocol_rekor_rejection_paths() {
     let sib = sha256_hex(b"sib");
     let base = make_rekor_bundle(&seed, &art, &pay, "L", &sib);
     let pins = vec![pk_hex];
-    let base_bytes = serde_json::to_vec(&base).unwrap();
+    let base_bytes = to_json_bytes(&base);
 
     assert!(verify_rekor_bundle("p", "1.0.0", &base_bytes, "", &pay, &pins).is_err());
     assert!(verify_rekor_bundle("p", "1.0.0", &base_bytes, &art, "", &pins).is_err());
@@ -343,9 +346,9 @@ fn protocol_hydrate_from_mirror_tarball_paths() {
     let st1 = Command::new("tar")
         .args([
             "-czf",
-            inner_tar.to_str().unwrap(),
+            inner_tar.to_str().expect("inner tar utf8"),
             "-C",
-            pkg_src.to_str().unwrap(),
+            pkg_src.to_str().expect("pkg_src utf8"),
             ".",
         ])
         .status()
@@ -356,9 +359,9 @@ fn protocol_hydrate_from_mirror_tarball_paths() {
     let st2 = Command::new("tar")
         .args([
             "-czf",
-            outer_tar.to_str().unwrap(),
+            outer_tar.to_str().expect("outer tar utf8"),
             "-C",
-            mirror_tree.to_str().unwrap(),
+            mirror_tree.to_str().expect("mirror_tree utf8"),
             ".",
         ])
         .status()
@@ -405,33 +408,26 @@ fn signature_v2_v3_and_error_branches() {
         "algorithm": "sha256-digest",
         "signature": p2_sha,
     });
-    let v_sha = verify_release_signature(
-        "demo",
-        "1.0.0",
-        archive,
-        &serde_json::to_vec(&doc_sha).unwrap(),
-        None,
-        false,
-    )
-    .expect("valid sha256-digest");
+    let raw_sha = to_json_bytes(&doc_sha);
+    let v_sha = verify_release_signature("demo", "1.0.0", archive, &raw_sha, None, false)
+        .expect("valid sha256-digest");
     assert!(
         v_sha
             .provenance
             .starts_with("prpl-release-v2:sha256-digest:")
     );
 
-    let raw_sha = serde_json::to_vec(&doc_sha).unwrap();
     assert!(verify_release_signature("other", "1.0.0", archive, &raw_sha, None, false).is_err());
     assert!(verify_release_signature("demo", "2.0.0", archive, &raw_sha, None, false).is_err());
 
     let mut bad_psha = doc_sha.clone();
     bad_psha["payload_sha256"] = json!(sha256_hex(b"tampered"));
-    let raw_bad = serde_json::to_vec(&bad_psha).unwrap();
+    let raw_bad = to_json_bytes(&bad_psha);
     assert!(verify_release_signature("demo", "1.0.0", archive, &raw_bad, None, false).is_err());
 
     let mut doc_hmac = doc_sha;
     doc_hmac["algorithm"] = json!("hmac-sha256");
-    let raw_hmac = serde_json::to_vec(&doc_hmac).unwrap();
+    let raw_hmac = to_json_bytes(&doc_hmac);
     assert!(
         verify_release_signature_with_hmac_key(
             "demo",
@@ -476,7 +472,7 @@ fn signature_v3_ed25519_and_invalid_hex_nibbles() {
         "demo",
         "1.0.0",
         archive,
-        &serde_json::to_vec(&doc_v3_ed).unwrap(),
+        &to_json_bytes(&doc_v3_ed),
         None,
         false,
     )
@@ -491,7 +487,7 @@ fn signature_v3_ed25519_and_invalid_hex_nibbles() {
             "demo",
             "1.0.0",
             archive,
-            &serde_json::to_vec(&bad_hi).unwrap(),
+            &to_json_bytes(&bad_hi),
             None,
             false
         )
@@ -504,7 +500,7 @@ fn signature_v3_ed25519_and_invalid_hex_nibbles() {
             "demo",
             "1.0.0",
             archive,
-            &serde_json::to_vec(&bad_lo).unwrap(),
+            &to_json_bytes(&bad_lo),
             None,
             false
         )
@@ -541,7 +537,7 @@ fn signature_pqc_unpinned_and_bad_pqc_alg() {
         "demo",
         "1.0.0",
         archive,
-        &serde_json::to_vec(&doc_mldsa).unwrap(),
+        &to_json_bytes(&doc_mldsa),
         None,
         false,
     )
@@ -575,7 +571,7 @@ fn signature_pqc_unpinned_and_bad_pqc_alg() {
         "demo",
         "1.0.0",
         archive,
-        &serde_json::to_vec(&doc_lms).unwrap(),
+        &to_json_bytes(&doc_lms),
         None,
         false,
     )
@@ -617,7 +613,7 @@ fn signature_dual_pqc_rejects_unsupported_alg() {
             "demo",
             "1.0.0",
             archive,
-            &serde_json::to_vec(&doc_bad_pqc).unwrap(),
+            &to_json_bytes(&doc_bad_pqc),
             None,
             false,
         )

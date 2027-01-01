@@ -442,7 +442,7 @@ fn program_quality_escape_hatches_lines_and_remediation_boundaries() {
 
     // Function with `@allow_unsafe` + `@pure`, lines 5..=14 (10 lines).
     let mut f = fn_decl("decorated", vec![], 5, 14);
-    f.decorators = vec![dec("allow_unsafe"), dec("pure")];
+    f.decorators = vec![dec(prpl_constants::ESCAPE_HATCH_DECORATORS[1]), dec("pure")];
     let r = analyze_program_quality(
         &Program {
             items: vec![Item::FnDecl(f)],

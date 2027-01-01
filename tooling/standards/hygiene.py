@@ -22,6 +22,7 @@ class HygieneFinding:
 RUST_TODO_RE = re.compile(r"\b(todo|unimplemented)!\s*\(")
 RUST_UNSAFE_RE = re.compile(r"\bunsafe\s*(?:\{|fn\b|impl\b|trait\b)")
 RUST_UNWRAP_RE = re.compile(r"\.unwrap\s*\(")
+RUST_RAW_TEMP_DIR_RE = re.compile(r"\bstd::env::temp_dir\s*\(\s*\)\s*\.join\s*\(")
 SQLITE_CAST_LIKE_RE = re.compile(r"\bCAST\s*\([^)]+\bAS\s+TEXT\s*\)\s+LIKE\b", re.IGNORECASE)
 SQLITE_UNMATERIALIZED_RECURSIVE_RE = re.compile(
     r"\bWITH\s+RECURSIVE\s+[A-Za-z_]\w*(?:\s*\([^)]*\))?\s+AS\s+(?!MATERIALIZED\b)\(",
@@ -113,6 +114,26 @@ def _rust_non_comment_source(source: str) -> str:
     for line in source.splitlines():
         lines.append("" if line.lstrip().startswith("//") else line)
     return "\n".join(lines)
+
+
+def scan_rust_temp_dir(path: str, source: str) -> list[HygieneFinding]:
+    if not (path.startswith("crates/") and path.endswith(".rs")):
+        return []
+    findings = []
+    for idx, line in enumerate(source.splitlines(), start=1):
+        trimmed = line.lstrip()
+        if trimmed.startswith("//"):
+            continue
+        code = line.split("//", 1)[0]
+        if RUST_RAW_TEMP_DIR_RE.search(code):
+            findings.append(
+                HygieneFinding(
+                    path,
+                    idx,
+                    "rust-raw-temp-dir (use tempfile::tempdir() or prpl_test_support)",
+                )
+            )
+    return findings
 
 
 def scan_rust_sql(path: str, source: str) -> list[HygieneFinding]:
@@ -260,6 +281,7 @@ def scan_file(
         return []
     findings = []
     findings.extend(scan_rust_file(path, source, previous))
+    findings.extend(scan_rust_temp_dir(path, source))
     findings.extend(scan_rust_sql(path, source))
     findings.extend(scan_c_file(path, source))
     findings.extend(scan_python_file(path, source))

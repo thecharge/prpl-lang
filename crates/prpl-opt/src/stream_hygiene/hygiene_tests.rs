@@ -103,7 +103,7 @@ fn hygienic_rename_handles_same_name_shadowing_collisions_and_recursion() {
         body: vec![PirStmt::Return(Some(var_i("x")))],
     };
     assert_eq!(
-        hygienic_rename_expr(&lam_collide, "x", "y").unwrap_err(),
+        hygienic_rename_expr(&lam_collide, "x", "y").expect_err("lambda collision"),
         HygieneError::BinderCollision
     );
 
@@ -120,7 +120,7 @@ fn hygienic_rename_handles_same_name_shadowing_collisions_and_recursion() {
         }],
     };
     assert_eq!(
-        hygienic_rename_expr(&assign_from, "x", "y").unwrap_err(),
+        hygienic_rename_expr(&assign_from, "x", "y").expect_err("mutated from binder"),
         HygieneError::MutatedBinder
     );
 
@@ -136,7 +136,7 @@ fn hygienic_rename_handles_same_name_shadowing_collisions_and_recursion() {
         }],
     };
     assert_eq!(
-        hygienic_rename_expr(&assign_to, "x", "y").unwrap_err(),
+        hygienic_rename_expr(&assign_to, "x", "y").expect_err("mutated to binder"),
         HygieneError::MutatedBinder
     );
 }
@@ -155,7 +155,7 @@ fn hygienic_rename_for_range_and_let_shadowing() {
         }],
     };
     assert_eq!(
-        hygienic_rename_expr(&for_collide, "x", "y").unwrap_err(),
+        hygienic_rename_expr(&for_collide, "x", "y").expect_err("for-range collision"),
         HygieneError::BinderCollision
     );
 

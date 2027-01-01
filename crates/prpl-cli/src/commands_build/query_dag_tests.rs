@@ -1,5 +1,12 @@
 use super::*;
 
+const FIXTURE_V1: &str =
+    include_str!("../../../../assets/prpl/crates/prpl-cli/incremental_facets_v1.prpl");
+const FIXTURE_V2: &str =
+    include_str!("../../../../assets/prpl/crates/prpl-cli/incremental_facets_v2_body_edit.prpl");
+const FIXTURE_V3: &str =
+    include_str!("../../../../assets/prpl/crates/prpl-cli/incremental_facets_v3_abi_edit.prpl");
+
 fn lower_fixture(src: &str, file: &str) -> PirModule {
     let parsed = prpl_syntax::parse(src, file);
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
@@ -9,25 +16,12 @@ fn lower_fixture(src: &str, file: &str) -> PirModule {
 
 #[test]
 fn persistent_facets_cache_hits_cutoff_for_untouched_functions_on_single_fn_edit() {
-    let v1 = include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../assets/prpl/crates/prpl-cli/incremental_facets_v1.prpl"
-    ));
-    let v2 = include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../assets/prpl/crates/prpl-cli/incremental_facets_v2_body_edit.prpl"
-    ));
-    let v3 = include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../assets/prpl/crates/prpl-cli/incremental_facets_v3_abi_edit.prpl"
-    ));
-
     let dir = tempfile::tempdir().expect("tempdir");
     let cache_path = dir.path().join(".prpl-cache").join("fn_facets.json");
     let file = "incremental_facets.prpl";
 
     // Build 1 (cold): all 3 functions invalidated and persisted to fn_facets.json.
-    let pir1 = lower_fixture(v1, file);
+    let pir1 = lower_fixture(FIXTURE_V1, file);
     let (_, rep1) =
         optimize_pir_incremental(file, pir1, 3, "c11", "host", Some(&cache_path)).expect("build 1");
     assert_eq!(rep1.total_fns, 3);
@@ -36,7 +30,7 @@ fn persistent_facets_cache_hits_cutoff_for_untouched_functions_on_single_fn_edit
     assert!(cache_path.is_file(), "fn_facets.json must be persisted");
 
     // Build 2 (no edit): all 3 functions hit early cutoff.
-    let pir2 = lower_fixture(v1, file);
+    let pir2 = lower_fixture(FIXTURE_V1, file);
     let (_, rep2) =
         optimize_pir_incremental(file, pir2, 3, "c11", "host", Some(&cache_path)).expect("build 2");
     assert_eq!(rep2.cutoff_hits, 3);
@@ -44,7 +38,7 @@ fn persistent_facets_cache_hits_cutoff_for_untouched_functions_on_single_fn_edit
 
     // Build 3 (1-function body edit in helper_a, same signature):
     // helper_a is invalidated; helper_b and caller_a hit early cutoff.
-    let pir3 = lower_fixture(v2, file);
+    let pir3 = lower_fixture(FIXTURE_V2, file);
     let (opt3, rep3) =
         optimize_pir_incremental(file, pir3, 3, "c11", "host", Some(&cache_path)).expect("build 3");
     assert_eq!(rep3.invalidated_fns, vec!["helper_a".to_owned()]);
@@ -57,7 +51,7 @@ fn persistent_facets_cache_hits_cutoff_for_untouched_functions_on_single_fn_edit
 
     // Build 4 (ABI edit in helper_a + call update in caller_a):
     // helper_b remains untouched and still hits cutoff.
-    let pir4 = lower_fixture(v3, file);
+    let pir4 = lower_fixture(FIXTURE_V3, file);
     let (opt4, rep4) =
         optimize_pir_incremental(file, pir4, 3, "c11", "host", Some(&cache_path)).expect("build 4");
     assert_eq!(rep4.unchanged_fns, vec!["helper_b".to_owned()]);
@@ -81,11 +75,7 @@ fn make_facets(tag: &str) -> SymbolFacets {
 
 #[test]
 fn query_dag_callees_cache_serde_and_semantics_equal() {
-    let v1 = include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../assets/prpl/crates/prpl-cli/incremental_facets_v1.prpl"
-    ));
-    let pir = lower_fixture(v1, "callees.prpl");
+    let pir = lower_fixture(FIXTURE_V1, "callees.prpl");
     let caller = pir
         .functions
         .iter()
@@ -173,7 +163,11 @@ fn query_dag_load_save_classify_and_pipeline() {
         "compiler_sha256": "sha-good",
         "entries": {}
     });
-    fs::write(&path, serde_json::to_vec(&bad_ver).unwrap()).expect("write bad ver");
+    fs::write(
+        &path,
+        serde_json::to_vec(&bad_ver).expect("serialize bad ver"),
+    )
+    .expect("write bad ver");
     assert!(load_facets_cache(&path, "sha-good").entries.is_empty());
 
     // classify_dirty_functions: opt_level, backend, target_flags, ir-only, abi, effects.
@@ -213,11 +207,7 @@ fn query_dag_load_save_classify_and_pipeline() {
     assert!(d2.contains("alpha") && a2.contains("alpha"));
 
     // opt_level 0 returns early; record_check_pipeline handles empty and non-empty programs.
-    let v1 = include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../assets/prpl/crates/prpl-cli/incremental_facets_v1.prpl"
-    ));
-    let pir0 = lower_fixture(v1, "opt0.prpl");
+    let pir0 = lower_fixture(FIXTURE_V1, "opt0.prpl");
     let (out0, _) = optimize_pir_incremental("opt0.prpl", pir0, 0, "c11", "host", Some(&path))
         .expect("opt0 ok");
     assert_eq!(out0.functions.len(), 3);
@@ -227,7 +217,7 @@ fn query_dag_load_save_classify_and_pipeline() {
     let empty_edges = record_check_pipeline("empty.prpl", &empty_prog);
     assert!(empty_edges > 0);
 
-    let parsed = prpl_syntax::parse(v1, "v1.prpl");
+    let parsed = prpl_syntax::parse(FIXTURE_V1, "v1.prpl");
     let decls = fn_decl_items(&parsed.program);
     assert_eq!(decls.len(), 3);
     let full_edges = record_check_pipeline("v1.prpl", &parsed.program);

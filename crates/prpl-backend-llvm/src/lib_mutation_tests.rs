@@ -111,7 +111,7 @@ fn hardening_flags_by_host_and_isa() {
 
 #[test]
 fn reproducible_path_flags_canonical_and_non_canonical() {
-    let dir = tempfile::tempdir().expect("tempdir");
+    let dir = prpl_test_support::TempWorkspace::new("llvm_mut");
     let canon = dir.path().canonicalize().expect("canon");
     let canon_flags = reproducible_path_flags(&canon);
     assert_eq!(canon_flags.len(), 3);
@@ -147,7 +147,7 @@ fn direct_ll_flags_nested_dir_and_error_paths() {
     if toolchain::command("zig").is_err() {
         return;
     }
-    let dir = tempfile::tempdir().expect("tempdir");
+    let dir = prpl_test_support::TempWorkspace::new("llvm_mut");
     let rt_archive = prpl_backend_c11::rt_archive::ensure_rt_archive().expect("rt archive");
     let good = simple_return_module();
 
@@ -228,7 +228,7 @@ fn compile_native_units_dispatch_nested_dirs_and_errors() {
     if toolchain::command("zig").is_err() {
         return;
     }
-    let dir = tempfile::tempdir().expect("tempdir");
+    let dir = prpl_test_support::TempWorkspace::new("llvm_mut");
     let c_src = emit_c11(&simple_return_module(), None).expect("emit c11");
     let single_units = prpl_backend_c11::NativeUnits {
         entry: c_src.clone(),
@@ -311,7 +311,7 @@ fn compile_tu_objects_cache_store_and_bypass() {
         return;
     };
     let zig_prog = zig_cmd.get_program().to_owned();
-    let dir = tempfile::tempdir().expect("tempdir");
+    let dir = prpl_test_support::TempWorkspace::new("llvm_mut");
     let c_src = emit_c11(&simple_return_module(), None).expect("emit c11");
     let cflags = vec!["-std=c11".to_owned(), "-O2".to_owned()];
     let tag = unique_tag("obj-cache");
@@ -381,7 +381,7 @@ fn link_tu_objects_cache_keys_store_and_restore() {
         return;
     };
     let zig_prog = zig_cmd.get_program().to_owned();
-    let dir = tempfile::tempdir().expect("tempdir");
+    let dir = prpl_test_support::TempWorkspace::new("llvm_mut");
     let valid_obj = compile_sample_obj(&zig_prog, dir.path());
     let missing_obj = dir.path().join("does_not_exist.o");
     let link_flags = vec!["-std=c11".to_owned(), "-O2".to_owned()];
@@ -439,7 +439,7 @@ fn compile_native_source_restores_cached_binary_when_present() {
     let Ok(zig_cmd) = toolchain::command("zig") else {
         return;
     };
-    let dir = tempfile::tempdir().expect("tempdir");
+    let dir = prpl_test_support::TempWorkspace::new("llvm_mut");
     let opts = LlvmOptConfig {
         opt_level_3: false,
         lto: false,

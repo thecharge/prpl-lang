@@ -116,6 +116,42 @@ locked = true
 stage = "all"
 params = { paths = ["crates/prpl-cli/src/commands_build/policy.rs"], require_exists = true, ignore_comments = true, forbid_any = ["\"tree\" =>", "\"slab\" =>"] }
 
+[[policy]]
+id = "QUAL-TMP-001"
+domain = "quality"
+threat_ids = ["D-01"]
+languages = ["rust"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates"], extensions = ["rs"], ignore_comments = true, forbid = "std::env::temp_dir().join(" }
+
+[[policy]]
+id = "QUAL-ENV-001"
+domain = "quality"
+threat_ids = ["T-01"]
+languages = ["rust"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates"], extensions = ["rs"], exclude_paths = ["crates/prpl-constants"], ignore_comments = true, forbid_any = ["var(\"PRPL_", "var_os(\"PRPL_", ".env(\"PRPL_", ".env_remove(\"PRPL_", "= \"PRPL_"] }
+
+[[policy]]
+id = "QUAL-CONST-002"
+domain = "quality"
+threat_ids = ["T-01"]
+languages = ["rust"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates"], extensions = ["rs"], exclude_paths = ["/src", "build.rs", "crates/prpl-constants"], ignore_comments = true, forbid_any = ["\"prpl.lock\"", "\"prpl.toml\""] }
+
 [[test]]
 name = "qual001_blocks_silent_value_error"
 policy_id = "QUAL-001"
@@ -239,5 +275,47 @@ expect_decision = "halt"
 name = "qual_const001_passes_prpl_constants_memory"
 policy_id = "QUAL-CONST-001"
 fixture_files = { "crates/prpl-cli/src/commands_build/policy.rs" = "use prpl_constants::memory::{SLAB, TREE};\nfn parse(s: &str) { match s { TREE => (), SLAB => (), _ => () } }\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "qual_tmp001_halts_on_raw_temp_dir_join"
+policy_id = "QUAL-TMP-001"
+fixture_files = { "crates/prpl-cli/tests/demo_tmp.rs" = "fn t() { let _d = std::env::temp_dir().join(\"prpl_demo\"); }\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "qual_tmp001_passes_raii_tempdir"
+policy_id = "QUAL-TMP-001"
+fixture_files = { "crates/prpl-cli/tests/demo_tmp.rs" = "fn t() { let _d = tempfile::tempdir().expect(\"tempdir\"); }\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "qual_env001_halts_on_hardcoded_prpl_env_literal"
+policy_id = "QUAL-ENV-001"
+fixture_files = { "crates/prpl-cli/tests/demo_env.rs" = "const CASE: &str = \"PRPL_TEST_CASE\";\nfn t(cmd: &mut std::process::Command) { cmd.env(\"PRPL_NO_CACHE\", \"1\"); }\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "qual_env001_passes_prpl_constants_env"
+policy_id = "QUAL-ENV-001"
+fixture_files = { "crates/prpl-cli/tests/demo_env.rs" = "use prpl_constants::env::NO_CACHE;\nfn t(cmd: &mut std::process::Command) { cmd.env(NO_CACHE, \"1\"); }\n", "crates/prpl-constants/src/env.rs" = "pub const NO_CACHE: &str = \"PRPL_NO_CACHE\";\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "qual_const002_halts_on_hardcoded_lock_or_manifest_in_tests"
+policy_id = "QUAL-CONST-002"
+fixture_files = { "crates/prpl-pkg/tests/demo_const.rs" = "fn t(root: &std::path::Path) { let _a = root.join(\"prpl.lock\"); let _b = root.join(\"prpl.toml\"); }\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "qual_const002_passes_prpl_constants_in_tests"
+policy_id = "QUAL-CONST-002"
+fixture_files = { "crates/prpl-pkg/tests/demo_const.rs" = "use prpl_constants::files::{LOCKFILE, MANIFEST};\nfn t(root: &std::path::Path) { let _a = root.join(LOCKFILE); let _b = root.join(MANIFEST); }\n" }
 expect_verdict = "pass"
 expect_decision = "allow"

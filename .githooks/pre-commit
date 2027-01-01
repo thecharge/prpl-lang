@@ -73,37 +73,56 @@ check_staged_docs() {
 }
 check_staged_docs
 
-# 3. Rust formatting & clippy (only when Rust files are staged)
-RUST_FILES="$(echo "$STAGED" | grep -E '\.rs$' || true)"
-if [[ -n "$RUST_FILES" ]] && [[ -f "$ROOT/Cargo.toml" ]]; then
-    cargo fmt --all -- --check
-    cargo clippy --workspace --all-targets -- -D warnings
-fi
-
-# 4. Fast SQLite hypergraph query_plan_guard (only when prpl-query changes are staged)
-if echo "$STAGED" | grep -qE '^crates/prpl-query/' && [[ -f "$ROOT/Cargo.toml" ]]; then
-    cargo test --locked -p prpl-query --test query_plan_guard
-fi
-
-tooling/standards/run.sh tooling/standards/native_format.py --staged
-
-# 5. Prose check (Vale ASD-STE100 + ISO 24495-1 + <= 20 words) on staged Markdown docs
-MD_FILES="$(echo "$STAGED" | grep -E '\.md$' | grep -vE '^(openspec/|tests/)' || true)"
-if [[ -n "$MD_FILES" ]] && [[ -f "$ROOT/scripts/check_prose.py" ]]; then
-    # shellcheck disable=SC2086
-    command -v vale >/dev/null
-    python3 "$ROOT/scripts/check_prose.py" $MD_FILES
-fi
-
-# 6. Advisories, license, bans & sources check when Cargo manifests or deny.toml change (fail-closed)
-if echo "$STAGED" | grep -qE '(^|/)Cargo\.(toml|lock)$|^deny\.toml$' && [[ -f "$ROOT/deny.toml" ]]; then
-    if command -v cargo-deny >/dev/null 2>&1; then
-        cargo deny check advisories licenses bans sources
-    else
-        echo "pre-commit FAILED: required scanner 'cargo-deny' is not installed on PATH." >&2
-        echo "Install cargo-deny (cargo install cargo-deny)." >&2
-        exit 1
+check_staged_rust() {
+    # 3. Rust formatting & clippy (only when Rust files are staged)
+    local rust_files
+    rust_files="$(echo "$STAGED" | grep -E '\.rs$' || true)"
+    if [[ -n "$rust_files" ]] && [[ -f "$ROOT/Cargo.toml" ]]; then
+        cargo fmt --all -- --check
+        cargo clippy --workspace --all-targets -- -D warnings -D clippy::cognitive-complexity
     fi
-fi
+
+    # 4. Fast SQLite hypergraph query_plan_guard (only when prpl-query changes are staged)
+    if echo "$STAGED" | grep -qE '^crates/prpl-query/' && [[ -f "$ROOT/Cargo.toml" ]]; then
+        cargo test --locked -p prpl-query --test query_plan_guard
+    fi
+}
+
+check_staged_prose_and_spell() {
+    # 5. Prose check (Vale ASD-STE100 + ISO 24495-1 + <= 20 words) on staged Markdown docs
+    local md_files prpl_spell_files
+    md_files="$(echo "$STAGED" | grep -E '\.md$' | grep -vE '^(openspec/|tests/)' || true)"
+    if [[ -n "$md_files" ]] && [[ -f "$ROOT/scripts/check_prose.py" ]]; then
+        # shellcheck disable=SC2086
+        command -v vale >/dev/null
+        python3 "$ROOT/scripts/check_prose.py" $md_files
+    fi
+
+    # 5b. Fast offline spell check on staged example/template PRPL files
+    prpl_spell_files="$(echo "$STAGED" | grep -E '^(examples/|crates/prpl-config/templates/).*\.prpl$' || true)"
+    if [[ -n "$prpl_spell_files" ]] && [[ -x "${CARGO_TARGET_DIR:-target}/debug/prpl" ]]; then
+        while IFS= read -r f; do
+            "${CARGO_TARGET_DIR:-target}/debug/prpl" spell --check "$f"
+        done <<< "$prpl_spell_files"
+    fi
+}
+
+check_staged_cargo_deny() {
+    # 6. Advisories, license, bans & sources check when Cargo manifests or deny.toml change (fail-closed)
+    if echo "$STAGED" | grep -qE '(^|/)Cargo\.(toml|lock)$|^deny\.toml$' && [[ -f "$ROOT/deny.toml" ]]; then
+        if command -v cargo-deny >/dev/null 2>&1; then
+            cargo deny check advisories licenses bans sources
+        else
+            echo "pre-commit FAILED: required scanner 'cargo-deny' is not installed on PATH." >&2
+            echo "Install cargo-deny (cargo install cargo-deny)." >&2
+            exit 1
+        fi
+    fi
+}
+
+check_staged_rust
+tooling/standards/run.sh tooling/standards/native_format.py --staged
+check_staged_prose_and_spell
+check_staged_cargo_deny
 
 exit 0

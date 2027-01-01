@@ -1,6 +1,7 @@
 //! Targeted mutation-killing tests for `manifest_schema`, `fetch`, `resolver`, `permissions`,
 //! and `graph_check` in `prpl-pkg`.
 
+use prpl_constants::{LOCK_FILE, MANIFEST_FILE};
 use prpl_pkg::check_package_graph;
 use prpl_pkg::fetch::{FetchOptions, fetch_dependency_with_options};
 use prpl_pkg::manifest::{DepSpec, DetailedDep, FreezeRule, Manifest, PackageMeta};
@@ -83,7 +84,7 @@ fn manifest_schema_rejects_unknown_keys_part_a() {
     ];
     for (label, doc) in cases {
         assert!(
-            validate_raw_manifest(&doc, "pkg.toml").is_err(),
+            validate_raw_manifest(&doc, MANIFEST_FILE).is_err(),
             "expected schema error for {label}"
         );
     }
@@ -130,7 +131,7 @@ fn manifest_schema_rejects_unknown_keys_part_b() {
     ];
     for (label, doc) in cases {
         assert!(
-            validate_raw_manifest(&doc, "pkg.toml").is_err(),
+            validate_raw_manifest(&doc, MANIFEST_FILE).is_err(),
             "expected schema error for {label}"
         );
     }
@@ -158,7 +159,7 @@ fn manifest_schema_rejects_unknown_keys_part_b() {
             tbl(&[("crypto_profile", Tv::String("pqc-hybrid".into()))]),
         ),
     ]);
-    validate_raw_manifest(&valid, "pkg.toml").expect("valid manifest");
+    validate_raw_manifest(&valid, MANIFEST_FILE).expect("valid manifest");
 }
 
 #[test]
@@ -205,7 +206,7 @@ fn resolver_enforce_manifest_freezes_transitive_path_deps() {
     std::fs::create_dir_all(&dep_b).expect("mkdir dep_b");
 
     let m_b = ManifestBuilder::new("dep_b", "2.0.0").build_toml();
-    std::fs::write(dep_b.join("pkg.toml"), m_b).expect("write dep_b");
+    std::fs::write(dep_b.join(MANIFEST_FILE), m_b).expect("write dep_b");
 
     let m_a = to_toml_doc(&[
         (
@@ -220,7 +221,7 @@ fn resolver_enforce_manifest_freezes_transitive_path_deps() {
             tbl(&[("dep_b", tbl(&[("path", Tv::String("../dep_b".into()))]))]),
         ),
     ]);
-    std::fs::write(dep_a.join("pkg.toml"), m_a).expect("write dep_a");
+    std::fs::write(dep_a.join(MANIFEST_FILE), m_a).expect("write dep_a");
 
     let mut root_deps = BTreeMap::new();
     root_deps.insert(
@@ -246,7 +247,7 @@ fn resolver_enforce_manifest_freezes_transitive_path_deps() {
         ..Manifest::default()
     };
 
-    let diags = enforce_manifest_freezes(ws.path(), &manifest, &[], "pkg.toml");
+    let diags = enforce_manifest_freezes(ws.path(), &manifest, &[], MANIFEST_FILE);
     assert!(
         diags.iter().any(|d| d.code == prpl_diag::code::E053),
         "expected E053 for transitive frozen dep, got {diags:?}"
@@ -254,7 +255,7 @@ fn resolver_enforce_manifest_freezes_transitive_path_deps() {
 
     let mut collect_diags = Vec::new();
     let freezes =
-        prpl_pkg::resolver::collect_freezes(&manifest, &[], "pkg.toml", &mut collect_diags);
+        prpl_pkg::resolver::collect_freezes(&manifest, &[], MANIFEST_FILE, &mut collect_diags);
     assert!(collect_diags.is_empty());
     let matched = find_matching_freeze(&freezes, "dep_b", &Version::new(2, 0, 0));
     assert!(matched.is_some());
@@ -276,7 +277,7 @@ fn permissions_parent_restricted_capability_reports_blocker() {
         ),
         ("capabilities", tbl(&[("net", Tv::Boolean(true))])),
     ]);
-    std::fs::write(child_dir.join("pkg.toml"), child_manifest).expect("write child pkg.toml");
+    std::fs::write(child_dir.join(MANIFEST_FILE), child_manifest).expect("write child pkg.toml");
     std::fs::write(child_dir.join("main.prpl"), FIXTURE_CHILD_NET).expect("write child main.prpl");
 
     let parent_manifest = to_toml_doc(&[
@@ -299,7 +300,7 @@ fn permissions_parent_restricted_capability_reports_blocker() {
             )]),
         ),
     ]);
-    ws.write_file("pkg.toml", &parent_manifest);
+    ws.write_file(MANIFEST_FILE, &parent_manifest);
     let main_path = ws.write_file("main.prpl", FIXTURE_VALID);
     let parsed = prpl_syntax::parse(FIXTURE_VALID, "main.prpl");
     assert!(parsed.diags.is_empty());
@@ -327,7 +328,7 @@ fn graph_check_license_deny_triggers() {
             ("license", Tv::String("Apache-2.0".into())),
         ]),
     )]);
-    std::fs::write(dep_dir.join("pkg.toml"), dep_toml).expect("write dep pkg.toml");
+    std::fs::write(dep_dir.join(MANIFEST_FILE), dep_toml).expect("write dep pkg.toml");
     std::fs::write(dep_dir.join("main.prpl"), FIXTURE_VALID).expect("write dep main.prpl");
 
     let root_toml = to_toml_doc(&[
@@ -350,7 +351,7 @@ fn graph_check_license_deny_triggers() {
             )]),
         ),
     ]);
-    ws.write_file("pkg.toml", &root_toml);
+    ws.write_file(MANIFEST_FILE, &root_toml);
     let main_path = ws.write_file("main.prpl", FIXTURE_USE_DEP_LIB);
     let parsed = prpl_syntax::parse(FIXTURE_USE_DEP_LIB, "main.prpl");
     assert!(parsed.diags.is_empty());
@@ -382,7 +383,7 @@ fn graph_check_lockfile_and_freeze_and_license_exceptions() {
             ])]),
         ),
     ]);
-    ws.write_file("pkg.toml", &root_toml);
+    ws.write_file(MANIFEST_FILE, &root_toml);
     let main_path = ws.write_file("main.prpl", FIXTURE_VALID);
     let lock_toml = to_toml_doc(&[
         ("lockfile_version", Tv::Integer(1)),
@@ -407,10 +408,11 @@ fn graph_check_lockfile_and_freeze_and_license_exceptions() {
             ])]),
         ),
     ]);
-    ws.write_file("prpl.lock", &lock_toml);
-    prpl_pkg::Lockfile::from_toml(&lock_toml, "prpl.lock").expect("valid lockfile");
+    ws.write_file(LOCK_FILE, &lock_toml);
+    prpl_pkg::Lockfile::from_toml(&lock_toml, LOCK_FILE).expect("valid lockfile");
 
-    let lock_diags = prpl_pkg::graph_check::check_lockfile_with_cache(ws.path(), "pkg.toml", None);
+    let lock_diags =
+        prpl_pkg::graph_check::check_lockfile_with_cache(ws.path(), MANIFEST_FILE, None);
     assert!(!lock_diags.is_empty(), "expected lockfile mismatch diags");
 
     let parsed = prpl_syntax::parse(FIXTURE_VALID, "main.prpl");
@@ -442,7 +444,7 @@ fn licenses_matched_and_unmatched_exceptions() {
         chain: vec!["app".into(), "legacy@1".into()],
         freeze_reason: None,
     };
-    let (applied, ldiags) = prpl_pkg::evaluate_license_policy(&policy, &[subj], "pkg.toml");
+    let (applied, ldiags) = prpl_pkg::evaluate_license_policy(&policy, &[subj], MANIFEST_FILE);
     assert_eq!(applied.len(), 1);
     assert!(
         ldiags.is_empty(),
@@ -450,7 +452,7 @@ fn licenses_matched_and_unmatched_exceptions() {
     );
 
     // Unmatched exception must emit a diagnostic.
-    let (_, unmatched_diags) = prpl_pkg::evaluate_license_policy(&policy, &[], "pkg.toml");
+    let (_, unmatched_diags) = prpl_pkg::evaluate_license_policy(&policy, &[], MANIFEST_FILE);
     assert!(
         !unmatched_diags.is_empty(),
         "expected unmatched exception diag"

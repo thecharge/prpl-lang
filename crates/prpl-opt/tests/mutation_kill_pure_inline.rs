@@ -1,78 +1,12 @@
 //! Mutation-killing unit tests for `prpl_opt::pure_inline` (`mod`, `hoist`, `contracts`).
 
+mod common;
+
+use common::{call_i, empty_module, hot_pure_fn, var_i};
 use prpl_opt::{ModuleFacts, OptReport, optimize_pure_hot_wrappers};
-use prpl_pir::{
-    CompilerMarkers, PirBuildMeta, PirExpr, PirFn, PirModule, PirStmt, array::ArraySignature,
-};
+use prpl_pir::{PirExpr, PirStmt};
 use prpl_syntax::ast::{AssignOp, BinOp, UnaryOp};
 use prpl_types::{Ty, WaitKind};
-use std::collections::{BTreeMap, BTreeSet};
-
-fn empty_module(functions: Vec<PirFn>, main_stmts: Vec<PirStmt>) -> PirModule {
-    PirModule {
-        records: BTreeMap::new(),
-        record_field_c_types: BTreeMap::new(),
-        record_field_arrays: BTreeMap::new(),
-        type_checks: BTreeMap::new(),
-        enums: BTreeMap::new(),
-        packed_records: BTreeSet::new(),
-        record_aligns: BTreeMap::new(),
-        imports: Vec::new(),
-        externs: Vec::new(),
-        functions,
-        main_stmts,
-        tests: Vec::new(),
-        proves: Vec::new(),
-        build_meta: PirBuildMeta::default(),
-    }
-}
-
-fn hot_pure_fn(name: &str, params: Vec<(&str, Ty)>, body: Vec<PirStmt>) -> PirFn {
-    let n = params.len();
-    let markers = CompilerMarkers {
-        is_pure: true,
-        is_hot: true,
-        ..Default::default()
-    };
-    PirFn {
-        name: name.to_string(),
-        params: params
-            .into_iter()
-            .map(|(k, v)| (k.to_string(), v))
-            .collect(),
-        param_defaults: vec![None; n],
-        param_setup_ends: vec![0; n],
-        has_rest_param: false,
-        has_quantity_signature: false,
-        arrays: ArraySignature::default(),
-        mut_params: vec![false; n],
-        ret: Ty::Int,
-        wait_kind: WaitKind::Sync,
-        is_generator: false,
-        is_isolated: false,
-        is_gpu: false,
-        is_checkpoint: false,
-        stage_name: None,
-        span_name: None,
-        decorators: Vec::new(),
-        is_decorator: false,
-        markers,
-        body,
-    }
-}
-
-fn var_i(name: &str) -> PirExpr {
-    PirExpr::Var(name.to_string(), Ty::Int)
-}
-
-fn call_i(callee: &str, args: Vec<PirExpr>) -> PirExpr {
-    PirExpr::Call {
-        callee: callee.to_string(),
-        args,
-        ret_ty: Ty::Int,
-        line: 1,
-    }
-}
 
 fn assert_stmt(cond: PirExpr, msg: PirExpr) -> PirStmt {
     PirStmt::Assert {

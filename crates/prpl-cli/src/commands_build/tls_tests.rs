@@ -1,6 +1,8 @@
 use super::*;
 
 const FIXTURE_VALID: &str = include_str!("../../../../assets/prpl/mut_group_c/valid_fn.prpl");
+const STD_HTTP: &str = "std/http";
+const STD_NET: &str = "std/net";
 
 fn svec(items: &[&str]) -> Vec<String> {
     items.iter().map(|s| (*s).to_owned()).collect()
@@ -91,7 +93,7 @@ fn module_requires_tls_unconditionally_handles_if_format_and_main() {
     let sample_ty = sample_fn_pir().functions[0].ret.clone();
     // Conditional if-branch TLS must NOT count as unconditional.
     let mut cond_mod = empty_pir();
-    cond_mod.imports.push(("std/http".into(), "http".into()));
+    cond_mod.imports.push((STD_HTTP.into(), "http".into()));
     cond_mod.main_stmts.push(PirStmt::If {
         cond: PirExpr::Bool(false),
         then_body: vec![PirStmt::Expr(PirExpr::Text("https://branch".into()))],
@@ -101,7 +103,7 @@ fn module_requires_tls_unconditionally_handles_if_format_and_main() {
 
     // Format literal in main_stmts counts as unconditional.
     let mut fmt_mod = empty_pir();
-    fmt_mod.imports.push(("std/http".into(), "http".into()));
+    fmt_mod.imports.push((STD_HTTP.into(), "http".into()));
     fmt_mod
         .main_stmts
         .push(PirStmt::Expr(PirExpr::Format(vec![PirPrintPart::Lit(
@@ -111,7 +113,7 @@ fn module_requires_tls_unconditionally_handles_if_format_and_main() {
 
     // TLS inside fn main() counts as unconditional.
     let mut fn_main_mod = sample_fn_pir();
-    fn_main_mod.imports.push(("std/net".into(), "net".into()));
+    fn_main_mod.imports.push((STD_NET.into(), "net".into()));
     fn_main_mod.functions[0].name = "main".into();
     fn_main_mod.functions[0].body = vec![PirStmt::Expr(PirExpr::MethodCall {
         line: 1,

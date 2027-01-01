@@ -1,25 +1,15 @@
 //! Mutation-killing integration tests for `lib.rs`, `manifests.rs`, and `checks.rs`.
 
+mod common;
+
+use common::empty_module;
 use prpl_backend_hdl::{
     CdcSyncKind, ClockDomain, HdlAlwaysComb, HdlAlwaysFf, HdlCdcSynchronizer, HdlCombBranch,
-    HdlModule, HdlPort, HdlSignal, HwBoardManifest, HwIpManifest, HwPdkManifest, PortDir,
+    HdlPort, HdlSignal, HwBoardManifest, HwIpManifest, HwPdkManifest, PortDir,
     check_clock_domain_crossings, check_comb_loops_tarjan, check_latch_free, compile_hdl_module,
     load_hw_board_toml, load_hw_ip_toml, load_hw_pdk_toml, load_ts2v_board_json,
 };
-use std::collections::{BTreeMap, BTreeSet};
-
-fn empty_module(name: &str) -> HdlModule {
-    HdlModule {
-        name: name.into(),
-        clocks: BTreeSet::new(),
-        ports: vec![],
-        signals: vec![],
-        synchronizers: vec![],
-        comb_blocks: vec![],
-        ff_blocks: vec![],
-        sva_properties: vec![],
-    }
-}
+use std::collections::BTreeMap;
 
 fn port(name: &str, dir: PortDir, width: u16, clk: Option<ClockDomain>) -> HdlPort {
     HdlPort {
@@ -78,17 +68,20 @@ fn manifest_board_toml_validation_and_parse_errors() {
 
     let mut no_name = valid.clone();
     no_name.name.clear();
-    let err = load_hw_board_toml(&toml::to_string(&no_name).expect("serialize")).unwrap_err();
+    let err = load_hw_board_toml(&toml::to_string(&no_name).expect("serialize"))
+        .expect_err("missing board name");
     assert!(err.contains("name and device"));
 
     let mut no_dev = valid.clone();
     no_dev.device.clear();
-    let err = load_hw_board_toml(&toml::to_string(&no_dev).expect("serialize")).unwrap_err();
+    let err = load_hw_board_toml(&toml::to_string(&no_dev).expect("serialize"))
+        .expect_err("missing board device");
     assert!(err.contains("name and device"));
 
     let mut zero_clk = valid;
     zero_clk.clock_hz = 0;
-    let err = load_hw_board_toml(&toml::to_string(&zero_clk).expect("serialize")).unwrap_err();
+    let err = load_hw_board_toml(&toml::to_string(&zero_clk).expect("serialize"))
+        .expect_err("zero clock hz");
     assert!(err.contains("ice40") && err.contains("clock_hz > 0"));
 }
 
@@ -124,7 +117,7 @@ fn manifest_ts2v_board_json_validation_defaults_and_parse_errors() {
         "device": "lp8k",
         "clockHz": 0u64
     });
-    let err = load_ts2v_board_json(&zero_clk.to_string()).unwrap_err();
+    let err = load_ts2v_board_json(&zero_clk.to_string()).expect_err("zero clock hz json");
     assert!(err.contains("tinyfpga"));
 }
 
