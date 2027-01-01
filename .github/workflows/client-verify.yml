@@ -24,7 +24,7 @@ jobs:
   linux-xvfb-lavapipe:
     if: ${{ inputs.target_suite == 'all' || inputs.target_suite == '' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -316,7 +316,7 @@ jobs:
   macos-universal-dylib:
     if: ${{ inputs.target_suite == 'all' || inputs.target_suite == '' }}
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -624,7 +624,7 @@ jobs:
   ios-simulator:
     if: ${{ inputs.target_suite == 'all' || inputs.target_suite == 'mobile' || inputs.target_suite == '' }}
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -956,7 +956,7 @@ jobs:
   android-kvm-avd:
     if: ${{ inputs.target_suite == 'all' || inputs.target_suite == 'mobile' || inputs.target_suite == '' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1324,7 +1324,7 @@ jobs:
   windows-warp:
     if: ${{ inputs.target_suite == 'all' || inputs.target_suite == '' }}
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -4,6 +4,7 @@
 use crate::commands_core::{find_flag_value, find_positional, print_diags};
 use prpl_backend_cranelift::ReplSession;
 use prpl_diag::cli_message;
+#[cfg(feature = "lsp")]
 use prpl_lsp::{run_dap_stdio_server, run_stdio_server};
 use prpl_pkg::{
     ApiSurface, BumpKind, Manifest, PackageMeta, ValidationContext, branch_matches,
@@ -17,6 +18,7 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
+#[cfg(feature = "lsp")]
 pub(crate) fn cmd_lsp() -> u8 {
     // The executable ships its own verified catalog, independent of the project directory.
     match run_stdio_server(None) {
@@ -28,6 +30,16 @@ pub(crate) fn cmd_lsp() -> u8 {
     }
 }
 
+#[cfg(not(feature = "lsp"))]
+pub(crate) fn cmd_lsp() -> u8 {
+    eprintln!(
+        cli_message!(backend_error),
+        "LSP server is not enabled in this build (rebuild with `--features lsp` or default features)"
+    );
+    3
+}
+
+#[cfg(feature = "lsp")]
 pub(crate) fn cmd_dap() -> u8 {
     match run_dap_stdio_server() {
         Ok(()) => 0,
@@ -36,6 +48,15 @@ pub(crate) fn cmd_dap() -> u8 {
             4
         }
     }
+}
+
+#[cfg(not(feature = "lsp"))]
+pub(crate) fn cmd_dap() -> u8 {
+    eprintln!(
+        cli_message!(backend_error),
+        "DAP server is not enabled in this build (rebuild with `--features lsp` or default features)"
+    );
+    3
 }
 
 pub(crate) fn cmd_repl() -> u8 {

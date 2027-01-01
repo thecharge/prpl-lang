@@ -74,6 +74,31 @@ Audit the published binaries from a clean environment.
 2. Confirm zero regressions against the sealed candidate evidence.
 3. Archive the completed OpenSpec change (`openspec archive deliver-prpl-alpha-8-9`).
 
+### 1.1 Twenty-Minute End-to-End Release Budget
+
+Every full release run tracks a single monotonic clock from candidate acceptance through final cleanup.
+`scripts/release_budget.py` enforces this 1,200-second parent deadline and reserves 60 seconds for final cleanup.
+The controller fails closed before starting any stage that exceeds the remaining budget.
+
+| Elapsed Window | Seconds | Stage | Required Outcome |
+|---|---:|---|---|
+| 00:00–00:30 | 30 | `preflight` | Workspace checks, disk reserve, graph index, and release plan. |
+| 00:30–05:30 | 300 | `mutations_and_tests` | Rust, C11, and web mutation gates plus independent local tests. |
+| 05:30–08:30 | 180 | `package_and_rehearsal` | Dual reproducible builds, distribution rehearsal, and candidate tests. |
+| 08:30–09:30 | 60 | `perf_policy_seal` | Isolated performance gate, final strict policy verdict, and candidate seal. |
+| 09:30–15:30 | 360 | `remote_verification` | Owner approval plus remote five-target, GPU, and client checks. |
+| 15:30–16:15 | 45 | `publish` | Publish verified archives, packages, and static site. |
+| 16:15–17:00 | 45 | `live_verify` | Verify downloads, clean installs, live site readback, and disabled Actions. |
+| 17:00–18:30 | 90 | `post_tag_audit` | Update live SHA-256 manifests and run clean-room public audits. |
+| 18:30–19:30 | 60 | `final_cleanup` | Stop owned workers, remove owned scratch, and verify final evidence. |
+| 19:30–20:00 | 30 | `reserve` | Variation reserve only; finishes at 1,200 seconds or later miss target. |
+
+Track three release milestones on every run:
+
+- **Locally qualified (`09:30` / 570 s):** Local evidence, identical dual builds, and candidate seal complete.
+- **Live and verified (`17:00` / 1,020 s):** All five archives, signatures, site, and clean installs pass.
+- **Release complete (`< 20:00` / 1,200 s):** Manifest updates, public audit, and final cleanup succeed.
+
 ## 2. Exact `$0`-Budget Ecosystem PRs and Distribution Ledger
 
 Every channel below costs `$0` on public repositories and free open-source registries.

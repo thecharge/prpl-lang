@@ -6,11 +6,15 @@ license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 
+[features]
+default = ["gpu"]
+gpu = ["dep:prpl-backend-gpu"]
+
 [dependencies]
 prpl-constants.workspace = true
 prpl-query.workspace = true
 prpl-backend.workspace = true
-prpl-backend-gpu.workspace = true
+prpl-backend-gpu = { workspace = true, optional = true }
 prpl-types.workspace = true
 prpl-diag.workspace = true
 prpl-opt.workspace = true

@@ -1,10 +1,23 @@
 //! CLI handler for `prpl mcp [--root <dir>] [--timeout-ms <n>]` (`Task 8.1`).
 
+#[cfg(feature = "mcp")]
 use crate::commands_core::find_flag_value;
 use prpl_diag::cli_message;
+#[cfg(feature = "mcp")]
 use prpl_mcp::{DEFAULT_TIMEOUT_MS, McpConfig, run_stdio_server};
+#[cfg(feature = "mcp")]
 use std::path::PathBuf;
 
+#[cfg(not(feature = "mcp"))]
+pub(crate) fn cmd_mcp(_args: &[String]) -> u8 {
+    eprintln!(
+        cli_message!(backend_error),
+        "MCP server is not enabled in this build (rebuild with `--features mcp` or default features)"
+    );
+    3
+}
+
+#[cfg(feature = "mcp")]
 pub(crate) fn cmd_mcp(args: &[String]) -> u8 {
     let root = find_flag_value(args, "--root").map_or_else(|| PathBuf::from("."), PathBuf::from);
     let timeout_ms = match find_flag_value(args, "--timeout-ms") {

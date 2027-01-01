@@ -223,3 +223,43 @@ fn query_dag_load_save_classify_and_pipeline() {
     let full_edges = record_check_pipeline("v1.prpl", &parsed.program);
     assert!(full_edges > empty_edges);
 }
+
+#[test]
+fn optimize_pir_incremental_compares_opt_levels_and_mixes_cached_and_dirty_fns() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let cache = dir.path().join("inc_cache.json");
+
+    let pir0 = lower_fixture(FIXTURE_V1, "mix.prpl");
+    let (out0, _) =
+        optimize_pir_incremental("mix.prpl", pir0.clone(), 0, "c11", "host", Some(&cache))
+            .expect("opt0");
+    assert_eq!(out0.functions.len(), pir0.functions.len());
+
+    let pir3_first = lower_fixture(FIXTURE_V1, "mix.prpl");
+    let (out3_first, rep1) =
+        optimize_pir_incremental("mix.prpl", pir3_first, 3, "c11", "host", Some(&cache))
+            .expect("opt3 first");
+    assert_eq!(out3_first.functions.len(), 3);
+    assert!(rep1.unchanged_fns.is_empty());
+
+    let pir3_cached = lower_fixture(FIXTURE_V1, "mix.prpl");
+    let (out3_cached, rep2) =
+        optimize_pir_incremental("mix.prpl", pir3_cached, 3, "c11", "host", Some(&cache))
+            .expect("opt3 cached");
+    assert_eq!(out3_cached.functions.len(), 3);
+    assert_eq!(rep2.unchanged_fns.len(), 3);
+
+    let pir3_mixed = lower_fixture(FIXTURE_V2, "mix.prpl");
+    let (out3_mixed, rep3) =
+        optimize_pir_incremental("mix.prpl", pir3_mixed, 3, "c11", "host", Some(&cache))
+            .expect("opt3 mixed");
+    assert_eq!(out3_mixed.functions.len(), 3);
+    assert!(!rep3.unchanged_fns.is_empty());
+    assert!(!rep3.invalidated_fns.is_empty());
+    let names: Vec<&str> = out3_mixed
+        .functions
+        .iter()
+        .map(|f| f.name.as_str())
+        .collect();
+    assert_eq!(names, vec!["helper_a", "helper_b", "caller_a"]);
+}

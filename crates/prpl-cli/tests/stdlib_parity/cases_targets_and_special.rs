@@ -1,7 +1,8 @@
 //! Cranelift parity, error semantics parity, memory limits, and unsupported-target rejection.
 
 use super::harness::{
-    build_and_run_native, build_and_run_wasi, check_embedded_object, prepare_workspace, prpl_bin,
+    ParityObservation, build_and_run_c11_o0, build_and_run_c11_o3, build_and_run_native,
+    build_and_run_wasi, check_embedded_object, prepare_workspace, prpl_bin,
     record_parity_observations, run_vm,
 };
 use prpl_stdlib::STD_MODULES;
@@ -21,18 +22,31 @@ pub fn verify_cranelift_stdlib_parity() {
     assert_eq!(vm_slab.code, 0, "VM(slab) failed: {}", vm_slab.stderr);
     assert_eq!(vm_slab.stdout, vm_tree.stdout, "VM(slab) stdout mismatch");
 
-    for backend in ["c11", "cranelift", "llvm"] {
-        let res = build_and_run_native(dir.path(), backend);
-        assert_eq!(res.code, 0, "{backend} failed: {}", res.stderr);
-        assert_eq!(res.stdout, vm_tree.stdout, "{backend} stdout mismatch");
-    }
+    let c11_o0 = build_and_run_c11_o0(dir.path());
+    assert_eq!(c11_o0.code, 0, "c11-o0 failed: {}", c11_o0.stderr);
+    assert_eq!(c11_o0.stdout, vm_tree.stdout, "c11-o0 stdout mismatch");
+
+    let c11_o3 = build_and_run_c11_o3(dir.path());
+    assert_eq!(c11_o3.code, 0, "c11-o3 failed: {}", c11_o3.stderr);
+    assert_eq!(c11_o3.stdout, vm_tree.stdout, "c11-o3 stdout mismatch");
+
+    let cranelift = build_and_run_native(dir.path(), "cranelift");
+    assert_eq!(cranelift.code, 0, "cranelift failed: {}", cranelift.stderr);
+    assert_eq!(
+        cranelift.stdout, vm_tree.stdout,
+        "cranelift stdout mismatch"
+    );
+
+    let llvm = build_and_run_native(dir.path(), "llvm");
+    assert_eq!(llvm.code, 0, "llvm failed: {}", llvm.stderr);
+    assert_eq!(llvm.stdout, vm_tree.stdout, "llvm stdout mismatch");
 
     let wasi = build_and_run_wasi(dir.path());
     assert_eq!(wasi.code, 0, "WASI failed: {}", wasi.stderr);
     assert_eq!(wasi.stdout, vm_tree.stdout, "WASI stdout mismatch");
 
+    // Verify ARM Thumb ELF object compilation without fabricating an embedded-rv32 execution hash.
     let _ = check_embedded_object(dir.path(), "cranelift_stdlib");
-    let sha = prpl_stdlib::crypto::sha256_hex(vm_tree.stdout.as_bytes());
     let unified: Vec<String> = [
         "core.arithmetic",
         "core.control_flow",
@@ -46,20 +60,16 @@ pub fn verify_cranelift_stdlib_parity() {
     .into_iter()
     .map(str::to_owned)
     .collect();
-    record_parity_observations(
-        &unified,
-        &[
-            "vm-tree",
-            "vm-slab",
-            "c11-o0",
-            "c11-o3",
-            "llvm",
-            "cranelift",
-            "wasm",
-            "embedded-rv32",
-        ],
-        &sha,
-    );
+    let observations = [
+        ParityObservation::from_run("vm-tree", &vm_tree),
+        ParityObservation::from_run("vm-slab", &vm_slab),
+        ParityObservation::from_run("c11-o0", &c11_o0),
+        ParityObservation::from_run("c11-o3", &c11_o3),
+        ParityObservation::from_run("llvm", &llvm),
+        ParityObservation::from_run("cranelift", &cranelift),
+        ParityObservation::from_run("wasm", &wasi),
+    ];
+    record_parity_observations(&unified, &observations);
     verify_hosted_mem_probe_parity();
     verify_hosted_wasi_parity();
 }
@@ -72,30 +82,28 @@ fn verify_hosted_mem_probe_parity() {
     let mp_dir = prepare_workspace(mp_src, None);
     let mp_vm = run_vm(mp_dir.path(), "tree");
     assert_eq!(mp_vm.code, 0, "mem/probe VM failed: {}", mp_vm.stderr);
-    assert_eq!(run_vm(mp_dir.path(), "slab").stdout, mp_vm.stdout);
-    assert_eq!(
-        build_and_run_native(mp_dir.path(), "c11").stdout,
-        mp_vm.stdout
-    );
-    assert_eq!(
-        build_and_run_native(mp_dir.path(), "llvm").stdout,
-        mp_vm.stdout
-    );
-    assert_eq!(build_and_run_wasi(mp_dir.path()).stdout, mp_vm.stdout);
+    let mp_slab = run_vm(mp_dir.path(), "slab");
+    assert_eq!(mp_slab.stdout, mp_vm.stdout);
+    let mp_c11_o0 = build_and_run_c11_o0(mp_dir.path());
+    assert_eq!(mp_c11_o0.stdout, mp_vm.stdout);
+    let mp_c11_o3 = build_and_run_c11_o3(mp_dir.path());
+    assert_eq!(mp_c11_o3.stdout, mp_vm.stdout);
+    let mp_llvm = build_and_run_native(mp_dir.path(), "llvm");
+    assert_eq!(mp_llvm.stdout, mp_vm.stdout);
+    let mp_wasi = build_and_run_wasi(mp_dir.path());
+    assert_eq!(mp_wasi.stdout, mp_vm.stdout);
     let _ = check_embedded_object(mp_dir.path(), "hosted_mem_probe_parity");
-    let mp_sha = prpl_stdlib::crypto::sha256_hex(mp_vm.stdout.as_bytes());
+    let observations = [
+        ParityObservation::from_run("vm-tree", &mp_vm),
+        ParityObservation::from_run("vm-slab", &mp_slab),
+        ParityObservation::from_run("c11-o0", &mp_c11_o0),
+        ParityObservation::from_run("c11-o3", &mp_c11_o3),
+        ParityObservation::from_run("llvm", &mp_llvm),
+        ParityObservation::from_run("wasm", &mp_wasi),
+    ];
     record_parity_observations(
         &["std.mem".to_owned(), "std.probe".to_owned()],
-        &[
-            "vm-tree",
-            "vm-slab",
-            "c11-o0",
-            "c11-o3",
-            "llvm",
-            "wasm",
-            "embedded-rv32",
-        ],
-        &mp_sha,
+        &observations,
     );
 }
 
@@ -107,17 +115,24 @@ fn verify_hosted_wasi_parity() {
     let hw_dir = prepare_workspace(hw_src, Some("fs = \"read\""));
     let hw_vm = run_vm(hw_dir.path(), "tree");
     assert_eq!(hw_vm.code, 0, "hosted wasi VM failed: {}", hw_vm.stderr);
-    assert_eq!(run_vm(hw_dir.path(), "slab").stdout, hw_vm.stdout);
-    assert_eq!(
-        build_and_run_native(hw_dir.path(), "c11").stdout,
-        hw_vm.stdout
-    );
-    assert_eq!(
-        build_and_run_native(hw_dir.path(), "llvm").stdout,
-        hw_vm.stdout
-    );
-    assert_eq!(build_and_run_wasi(hw_dir.path()).stdout, hw_vm.stdout);
-    let hw_sha = prpl_stdlib::crypto::sha256_hex(hw_vm.stdout.as_bytes());
+    let hw_slab = run_vm(hw_dir.path(), "slab");
+    assert_eq!(hw_slab.stdout, hw_vm.stdout);
+    let hw_c11_o0 = build_and_run_c11_o0(hw_dir.path());
+    assert_eq!(hw_c11_o0.stdout, hw_vm.stdout);
+    let hw_c11_o3 = build_and_run_c11_o3(hw_dir.path());
+    assert_eq!(hw_c11_o3.stdout, hw_vm.stdout);
+    let hw_llvm = build_and_run_native(hw_dir.path(), "llvm");
+    assert_eq!(hw_llvm.stdout, hw_vm.stdout);
+    let hw_wasi = build_and_run_wasi(hw_dir.path());
+    assert_eq!(hw_wasi.stdout, hw_vm.stdout);
+    let observations = [
+        ParityObservation::from_run("vm-tree", &hw_vm),
+        ParityObservation::from_run("vm-slab", &hw_slab),
+        ParityObservation::from_run("c11-o0", &hw_c11_o0),
+        ParityObservation::from_run("c11-o3", &hw_c11_o3),
+        ParityObservation::from_run("llvm", &hw_llvm),
+        ParityObservation::from_run("wasm", &hw_wasi),
+    ];
     record_parity_observations(
         &[
             "std.board".to_owned(),
@@ -126,8 +141,7 @@ fn verify_hosted_wasi_parity() {
             "std.regex".to_owned(),
             "std.testing".to_owned(),
         ],
-        &["vm-tree", "vm-slab", "c11-o0", "c11-o3", "llvm", "wasm"],
-        &hw_sha,
+        &observations,
     );
 }
 

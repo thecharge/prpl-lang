@@ -96,7 +96,9 @@ pub fn run_bundled_mutations_with_options(
         prioritize_crates_by_survivors(store, &mut dirty_crates);
     }
 
-    let (mut slots, uncached) = partition_cached_crates(store, &dirty_crates, compiler_digest)?;
+    let force_fresh = crate::sqlite_store::no_cache_env_enabled();
+    let (mut slots, uncached) =
+        partition_cached_crates(store, &dirty_crates, compiler_digest, force_fresh)?;
     let mut all_passed = true;
     let mut first_err: Option<io::Error> = None;
     run_uncached_parallel(
@@ -147,6 +149,7 @@ fn partition_cached_crates(
     store: &SqliteHyperGraph,
     dirty_crates: &[String],
     compiler_digest: &str,
+    force_fresh: bool,
 ) -> io::Result<(Vec<Option<CrateMutationResult>>, Vec<UncachedJob>)> {
     let mut slots = vec![None; dirty_crates.len()];
     let mut uncached = Vec::new();
@@ -155,10 +158,11 @@ fn partition_cached_crates(
             .crate_closure_digest(crate_name)
             .map_err(|e| io::Error::other(e.to_string()))?;
         let gate_name = format!("mut_bundle:{crate_name}");
-        if store
-            .check_gate_cached(&gate_name, &closure, compiler_digest)
-            .map_err(|e| io::Error::other(e.to_string()))?
-            .is_some()
+        if !force_fresh
+            && store
+                .check_gate_cached(&gate_name, &closure, compiler_digest)
+                .map_err(|e| io::Error::other(e.to_string()))?
+                .is_some()
         {
             slots[slot] = Some(cached_crate_result(crate_name, closure));
         } else {
@@ -172,13 +176,40 @@ fn partition_cached_crates(
     Ok((slots, uncached))
 }
 
+fn read_env_worker_cap() -> Option<usize> {
+    let mut cap: Option<usize> = None;
+    for key in [
+        prpl_constants::env::THREADS,
+        prpl_constants::env::CARGO_BUILD_JOBS,
+    ] {
+        if let Ok(raw) = std::env::var(key)
+            && let Ok(n) = raw.trim().parse::<usize>()
+            && n > 0
+        {
+            cap = Some(cap.map_or(n, |cur| cur.min(n)));
+        }
+    }
+    cap
+}
+
+fn cap_worker_jobs(requested_jobs: usize, env_cap: Option<usize>) -> usize {
+    let base = requested_jobs.max(1);
+    env_cap.map_or(base, |cap| base.min(cap.max(1)))
+}
+
+#[cfg(test)]
 fn crate_worker_count(uncached_len: usize) -> usize {
+    crate_worker_count_capped(uncached_len, None)
+}
+
+fn crate_worker_count_capped(uncached_len: usize, max_jobs: Option<usize>) -> usize {
     if uncached_len == 0 {
         return 0;
     }
     let nproc = std::thread::available_parallelism().map_or(4, usize::from);
     let max_concurrent = if nproc >= 4 { 2 } else { 1 };
-    max_concurrent.min(uncached_len)
+    let cap = max_jobs.map_or(max_concurrent, |j| max_concurrent.min(j.max(1)));
+    cap.min(uncached_len)
 }
 
 fn dynamic_mutastic_workers(
@@ -238,7 +269,9 @@ fn run_uncached_parallel(
     uncached: Vec<UncachedJob>,
     mut on_outcome: impl FnMut(ExecOutcome),
 ) -> io::Result<()> {
-    let workers = crate_worker_count(uncached.len());
+    let env_cap = read_env_worker_cap();
+    let effective_jobs = cap_worker_jobs(jobs, env_cap);
+    let workers = crate_worker_count_capped(uncached.len(), Some(effective_jobs));
     if workers == 0 {
         return Ok(());
     }
@@ -246,7 +279,7 @@ fn run_uncached_parallel(
     let env = WorkerEnv {
         root,
         base_rev,
-        total_jobs: jobs.max(1),
+        total_jobs: effective_jobs,
         max_crate_workers: workers,
         active_workers: AtomicUsize::new(0),
         z3_cfgs: z3_cfgs.as_ref(),
@@ -284,6 +317,9 @@ fn run_worker_loop(
     tx: &mpsc::Sender<io::Result<ExecOutcome>>,
     env: &WorkerEnv<'_>,
 ) {
+    // Reuse one isolated worker target directory across all crates in this campaign
+    // so compatible Cargo dependency artifacts are reused; TempDirGuard cleans up on exit/panic.
+    let target_guard = prepare_worker_target_dir(env.root, worker_id);
     loop {
         let next = queue.lock().ok().and_then(|mut q| {
             let job = q.pop_front()?;
@@ -292,13 +328,11 @@ fn run_worker_loop(
         let Some((job, queued_after)) = next else {
             break;
         };
-        let target_guard = prepare_worker_target_dir(env.root, worker_id);
         let active = env.active_workers.fetch_add(1, Ordering::AcqRel) + 1;
         let remaining = queued_after + active;
         let mutastic_workers =
             dynamic_mutastic_workers(env.total_jobs, remaining, env.max_crate_workers);
         let outcome = exec_mutastic_job(env, job, target_guard.path.as_deref(), mutastic_workers);
-        drop(target_guard);
         env.active_workers.fetch_sub(1, Ordering::AcqRel);
         let _ = tx.send(outcome);
     }

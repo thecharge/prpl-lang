@@ -85,12 +85,17 @@ impl SqliteHyperGraph {
     }
 
     /// Check if `gate` already passed for `(input_digest, compiler_digest)` in `SQLite`.
+    ///
+    /// Returns `Ok(None)` when `PRPL_NO_CACHE=1` (or `true`) is set so callers force fresh runs.
     pub fn check_gate_cached(
         &self,
         gate: &str,
         input_digest: &str,
         compiler_digest: &str,
     ) -> rusqlite::Result<Option<u64>> {
+        if no_cache_env_enabled() {
+            return Ok(None);
+        }
         let g = format!("gate:{gate}");
         let d = format!("input:{input_digest}");
         let c = format!("compiler:{compiler_digest}");
@@ -308,6 +313,12 @@ impl SqliteHyperGraph {
         }
         Ok(out)
     }
+}
+
+/// Return `true` when `PRPL_NO_CACHE=1` (or `true`) is set in the environment.
+pub(crate) fn no_cache_env_enabled() -> bool {
+    std::env::var(prpl_constants::env::NO_CACHE)
+        .is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true"))
 }
 
 fn delete_edge_batch(tx: &rusqlite::Transaction<'_>, edge_ids: &[String]) -> rusqlite::Result<()> {

@@ -21,7 +21,7 @@ jobs:
   linux-gpu-tier1-tier2:
     if: ${{ inputs.verify_profile == 'tier1-2' || inputs.verify_profile == 'full' || inputs.verify_profile == '' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -75,7 +75,7 @@ jobs:
   windows-warp-dx12:
     if: ${{ inputs.verify_profile == 'full' }}
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -132,7 +132,7 @@ jobs:
   macos-msl-compile:
     if: ${{ inputs.verify_profile == 'full' }}
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

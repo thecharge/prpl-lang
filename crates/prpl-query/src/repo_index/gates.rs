@@ -57,6 +57,7 @@ pub fn run_quality_gates(
         elapsed_ns,
     );
 
+    let base_ms = elapsed_ns / 1_000_000;
     Ok(QualityGateReport {
         passed,
         status,
@@ -65,7 +66,10 @@ pub fn run_quality_gates(
         formal_artifacts,
         mutable_sites,
         violations,
-        elapsed_ms: elapsed_ns / 1_000_000,
+        elapsed_ms: base_ms,
+        base_ms,
+        unified_ms: 0,
+        policy_ms: 0,
     })
 }
 

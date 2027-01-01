@@ -12,6 +12,7 @@ pub(crate) mod profile_gate;
 pub(crate) mod query_dag;
 mod tls;
 mod wasm;
+#[cfg(feature = "llvm")]
 use policy::resolve_mem_engine;
 pub(crate) use policy::{apply_manifest_c11_hardening, apply_vm_engine, check_engine_flag};
 
@@ -19,9 +20,9 @@ use crate::commands_core::{
     find_flag_value, find_positional, load_dir_cluster_and_compliance, print_diags,
     resolve_effective_level,
 };
+use llvm::LlvmOptConfig;
 use prpl_backend::BackendAdapter;
 use prpl_backend_c11::{C11Backend, compile_c11_to_binary};
-use prpl_backend_llvm::LlvmOptConfig;
 use prpl_check::{check_program, parse_budget_bytes};
 use prpl_diag::cli_message;
 use prpl_pir::{PirModule, lower_program};
@@ -733,7 +734,7 @@ fn compile_for_run(
     let tmp_bin = tmp_dir.path().join("prog");
     if let Some(opts) = options {
         llvm::ensure_zig_available("--backend llvm")?;
-        prpl_backend_llvm::compile_native_source(c_src, &tmp_bin, opts)?;
+        llvm::compile_native_source(c_src, &tmp_bin, opts)?;
     } else {
         compile_c11_to_binary(c_src, &tmp_bin)?;
     }

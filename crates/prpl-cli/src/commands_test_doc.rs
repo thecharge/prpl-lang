@@ -5,12 +5,14 @@ use crate::commands_core::{
     find_flag_value, find_positional, print_diags, resolve_effective_level,
 };
 use crate::source_directory::Directory;
+#[cfg(feature = "smt")]
 use prpl_backend_smt::{ProofStatus, ProveOutcome, prove_program};
 use prpl_diag::cli_message;
 use prpl_test::{
     FuzzCrash, TestRunConfig, check_doc_drift, generate_docs_from_source, run_kb_doc,
     run_mutation_suite, run_type_fuzzer, write_doc_bundle,
 };
+#[cfg(feature = "smt")]
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -132,6 +134,16 @@ fn report_fuzz_results(
     2
 }
 
+#[cfg(not(feature = "smt"))]
+pub(crate) fn cmd_prove(_args: &[String]) -> u8 {
+    eprintln!(
+        cli_message!(backend_error),
+        "SMT prover is not enabled in this build (rebuild with `--features smt` or default features)"
+    );
+    3
+}
+
+#[cfg(feature = "smt")]
 pub(crate) fn cmd_prove(args: &[String]) -> u8 {
     let Some(file) = find_positional(args) else {
         eprintln!(cli_message!(prove_usage));
@@ -182,6 +194,7 @@ pub(crate) fn cmd_prove(args: &[String]) -> u8 {
     report_prove_outcomes(&outcomes, &last_file, &last_src, json_mode, allow_bounded)
 }
 
+#[cfg(feature = "smt")]
 fn discover_prove_files(path: &Path) -> Result<Vec<PathBuf>, u8> {
     if !path.is_dir() {
         return Ok(vec![path.to_path_buf()]);
@@ -195,6 +208,7 @@ fn discover_prove_files(path: &Path) -> Result<Vec<PathBuf>, u8> {
     }
 }
 
+#[cfg(feature = "smt")]
 fn report_prove_outcomes(
     outcomes: &[ProveOutcome],
     file: &str,
@@ -248,6 +262,7 @@ fn report_prove_outcomes(
     u8::from(failed)
 }
 
+#[cfg(feature = "smt")]
 fn emit_prove_json(
     outcomes: &[ProveOutcome],
     proved: usize,
@@ -283,6 +298,7 @@ fn emit_prove_json(
     );
 }
 
+#[cfg(feature = "smt")]
 const fn proof_status_label(status: ProofStatus) -> &'static str {
     match status {
         ProofStatus::Proved => "PROVED",
@@ -294,6 +310,7 @@ const fn proof_status_label(status: ProofStatus) -> &'static str {
     }
 }
 
+#[cfg(feature = "smt")]
 fn prove_evidence_level(
     outcomes: &[ProveOutcome],
     allow_bounded: bool,
@@ -324,6 +341,7 @@ fn prove_evidence_level(
     }
 }
 
+#[cfg(feature = "smt")]
 fn print_unproved(result: &ProveOutcome, file: &str, source: &str) {
     let verdict = match result.status {
         ProofStatus::Counterexample => "FAILED",

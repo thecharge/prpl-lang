@@ -342,6 +342,11 @@ impl SqliteHyperGraph {
                 detail: format!("confirmed crash on {branch}"),
             });
         }
+        let cap = limit.max(1);
+        if entries.len() >= cap {
+            sort_and_truncate_triage(&mut entries, cap);
+            return Ok(entries);
+        }
         for adv in crate::repo_index::collect_heuristic_fn_advisories(self, root)?
             .into_iter()
             .take(limit.min(10))
@@ -383,13 +388,7 @@ impl SqliteHyperGraph {
                 detail: format!("{count} C11 boundary sinks"),
             });
         }
-        entries.sort_by(|a, b| {
-            b.priority
-                .total_cmp(&a.priority)
-                .then_with(|| a.source.cmp(&b.source))
-                .then_with(|| a.subject.cmp(&b.subject))
-        });
-        entries.truncate(limit.max(1));
+        sort_and_truncate_triage(&mut entries, cap);
         Ok(entries)
     }
 
@@ -419,7 +418,7 @@ impl SqliteHyperGraph {
             .filter(|(key, _, _)| !is_trivial_triage_fn(key, fn_stats))
             .collect();
         let total_functions = items.len();
-        let (_, clusters) = select_top_type3_pairs(&items, min_sim, limit, total_functions);
+        let (_, clusters) = select_triage_type3_pairs(&items, min_sim, limit, total_functions);
         Ok(clusters)
     }
 
@@ -592,6 +591,114 @@ fn dot_sq8_64(a: &[i8], b: &[i8]) -> i32 {
         }
     }
     acc.into_iter().sum()
+}
+
+fn sort_and_truncate_triage(entries: &mut Vec<TriageEntry>, cap: usize) {
+    entries.sort_by(|a, b| {
+        b.priority
+            .total_cmp(&a.priority)
+            .then_with(|| a.source.cmp(&b.source))
+            .then_with(|| a.subject.cmp(&b.subject))
+    });
+    entries.truncate(cap);
+}
+
+const TRIAGE_EXACT_PAIR_LIMIT: usize = 512;
+const TRIAGE_LSH_BANDS: usize = 4;
+const TRIAGE_LSH_BUCKET_CAP: usize = 64;
+
+fn simhash_band_key(row: &[i8], band: usize) -> usize {
+    let base = band * 16;
+    let mut key = 0usize;
+    for bit in 0..12 {
+        if row[base + bit] >= 0 {
+            key |= 1usize << bit;
+        }
+    }
+    key
+}
+
+fn select_triage_type3_pairs(
+    items: &[(String, [i8; HYPERVEC_DIM], String)],
+    min_sim: f32,
+    limit: usize,
+    total_functions: usize,
+) -> (usize, Vec<CloneCluster>) {
+    let slab = Sq8Slab::from_items(items);
+    let unique_vectors = slab.len();
+    if limit == 0 || unique_vectors <= TRIAGE_EXACT_PAIR_LIMIT {
+        return select_top_type3_pairs(items, min_sim, limit, total_functions);
+    }
+    let mut heap: BinaryHeap<TopKPair> = BinaryHeap::with_capacity(limit.saturating_add(1));
+    for u in 0..unique_vectors {
+        if slab.postings[u].len() >= 2 {
+            let self_sim = slab.cosine(u, u);
+            if self_sim >= min_sim {
+                #[allow(clippy::cast_possible_truncation)]
+                let sim_q = (self_sim * 10_000.0).round() as i32;
+                expand_bucket_pair(
+                    items,
+                    &slab.postings[u],
+                    &slab.postings[u],
+                    sim_q,
+                    true,
+                    limit,
+                    &mut heap,
+                );
+            }
+        }
+    }
+    let mut seen: std::collections::HashSet<(usize, usize)> = std::collections::HashSet::new();
+    for band in 0..TRIAGE_LSH_BANDS {
+        let mut buckets: Vec<Vec<usize>> = vec![Vec::new(); 1usize << 12];
+        for u in 0..unique_vectors {
+            let k = simhash_band_key(slab.row(u), band);
+            if buckets[k].len() < TRIAGE_LSH_BUCKET_CAP {
+                buckets[k].push(u);
+            }
+        }
+        for bucket in buckets.into_iter().filter(|b| b.len() >= 2) {
+            score_lsh_bucket(items, &slab, &bucket, min_sim, limit, &mut seen, &mut heap);
+        }
+    }
+    (
+        unique_vectors,
+        finalize_type3_clusters(heap, items, total_functions, total_functions),
+    )
+}
+
+fn score_lsh_bucket(
+    items: &[(String, [i8; HYPERVEC_DIM], String)],
+    slab: &Sq8Slab,
+    bucket: &[usize],
+    min_sim: f32,
+    limit: usize,
+    seen: &mut std::collections::HashSet<(usize, usize)>,
+    heap: &mut BinaryHeap<TopKPair>,
+) {
+    for (pos_a, &u) in bucket.iter().enumerate() {
+        for &v in &bucket[pos_a + 1..] {
+            let pair = if u < v { (u, v) } else { (v, u) };
+            if !seen.insert(pair) {
+                continue;
+            }
+            let sim = slab.cosine(pair.0, pair.1);
+            if sim < min_sim {
+                continue;
+            }
+            #[allow(clippy::cast_possible_truncation)]
+            let sim_q = (sim * 10_000.0).round() as i32;
+            expand_bucket_pair(
+                items,
+                &slab.postings[pair.0],
+                &slab.postings[pair.1],
+                sim_q,
+                false,
+                limit,
+                heap,
+            );
+        }
+    }
 }
 
 fn select_top_type3_pairs(

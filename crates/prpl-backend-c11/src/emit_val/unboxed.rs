@@ -578,7 +578,15 @@ pub(super) struct UEmitCtx<'a> {
 
 impl UEmitCtx<'_> {
     pub(super) fn is_index_proven_in_bounds(&self, base: &PirExpr, index: &PirExpr) -> bool {
-        if bounds::index_in_bounds(base, index, &self.const_lens, &self.var_bounds) {
+        if bounds::index_in_bounds(base, index, &self.const_lens, &self.var_bounds)
+            || bounds::sym_pred_in_bounds(
+                base,
+                index,
+                &self.sym_lens,
+                &self.sym_loop_vars,
+                &self.var_bounds,
+            )
+        {
             return true;
         }
         let (PirExpr::Var(bname, _), PirExpr::Var(iname, _)) = (base, index) else {
@@ -623,11 +631,13 @@ impl UEmitCtx<'_> {
         env: &mut BTreeMap<String, UTy>,
         indent: usize,
     ) {
-        let saved = env.clone();
+        let (saved_env, saved_bounds) = (env.clone(), self.var_bounds.clone());
         for s in stmts {
             self.emit_stmt(out, s, env, indent);
+            bounds::apply_post_guard(s, &self.mutated, &mut self.var_bounds);
         }
-        *env = saved;
+        *env = saved_env;
+        self.var_bounds = saved_bounds;
     }
 
     fn emit_return(
@@ -697,14 +707,15 @@ impl UEmitCtx<'_> {
         let head = crate::range::header(&format!("prpl_uv_{var}"), &sc, &ec, inclusive, "");
         let _ = writeln!(out, "{pad}{head}");
         let prev = env.insert(var.to_owned(), UTy::Int);
-        let prev_b = if let (Some(lo), Some(hi)) = (
-            consts::const_int_expr(start, env, self.module_consts),
-            consts::const_int_expr(end, env, self.module_consts),
-        ) && lo >= 0
-            && (if inclusive { hi >= lo } else { hi > lo })
-        {
-            self.var_bounds
-                .insert(var.to_owned(), (lo, if inclusive { hi } else { hi - 1 }))
+        let prev_b = if let Some(b) = bounds::range_var_bounds(
+            start,
+            end,
+            inclusive,
+            env,
+            self.module_consts,
+            &self.var_bounds,
+        ) {
+            self.var_bounds.insert(var.to_owned(), b)
         } else {
             self.var_bounds.remove(var)
         };
@@ -777,6 +788,9 @@ impl UEmitCtx<'_> {
             }
             if let Some(b) = bounds::expr_bounds(value, &self.var_bounds) {
                 self.var_bounds.insert(name.to_owned(), b);
+            } else if let Some(sym) = bounds::sym_aligned_down(value, &self.sym_loop_vars) {
+                self.sym_loop_vars.insert(name.to_owned(), sym);
+                self.var_bounds.insert(name.to_owned(), (0, i64::MAX - 1));
             }
         }
     }
@@ -813,7 +827,10 @@ impl UEmitCtx<'_> {
             } => {
                 let (cc, _) = self.emit_expr(cond, env);
                 let _ = writeln!(out, "{pad}if ((bool)({cc})) {{");
+                let saved_if_b = self.var_bounds.clone();
+                bounds::apply_conjunction_bounds(cond, &self.mutated, &mut self.var_bounds);
                 self.emit_block(out, then_body, env, indent + 1);
+                self.var_bounds = saved_if_b;
                 if !else_body.is_empty() {
                     let _ = writeln!(out, "{pad}}} else {{");
                     self.emit_block(out, else_body, env, indent + 1);
@@ -873,28 +890,7 @@ impl UEmitCtx<'_> {
         env: &BTreeMap<String, UTy>,
         line: usize,
     ) -> (String, UTy) {
-        if let Some(res) = algo::emit_extremum_call(self, callee, args, env) {
-            return res;
-        }
-        let cargs: Vec<(String, UTy)> = args.iter().map(|a| self.emit_expr(a, env)).collect();
-        if let Some(res) = algo::emit_builtin_call(callee, args, &cargs, &self.var_bounds, line) {
-            return res;
-        }
-        let sig = self.sigs.get(callee);
-        let ret = sig.map_or(UTy::Int, |s| s.ret);
-        let joined = cargs
-            .into_iter()
-            .enumerate()
-            .map(|(i, (c, _))| {
-                if sig.is_some_and(|s| s.is_mut_scalar(i)) {
-                    format!("&{c}")
-                } else {
-                    c
-                }
-            })
-            .collect::<Vec<_>>()
-            .join(", ");
-        (format!("prpl_ufn_{callee}({joined})"), ret)
+        algo::emit_unboxed_call(self, callee, args, env, line)
     }
 
     pub(super) fn emit_expr(

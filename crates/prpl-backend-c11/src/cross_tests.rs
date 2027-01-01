@@ -141,3 +141,85 @@ fn hardening_flags_matrix_covers_sanitizers_compilers_and_targets() {
         driver_flags(Path::new("unit.c"), &BuildOptions::default()).expect("default driver flags");
     assert!(default_args.iter().any(|a| a == ssp));
 }
+
+#[test]
+fn push_opt_and_small_flags_matrix_covers_compilers_levels_and_sanitizers() {
+    let cases = [
+        (
+            "zig",
+            3,
+            false,
+            false,
+            CrossTarget::LinuxX86_64,
+            "-O3",
+            true,
+            false,
+        ),
+        (
+            "zig",
+            2,
+            false,
+            false,
+            CrossTarget::LinuxX86_64,
+            "-O2",
+            false,
+            false,
+        ),
+        (
+            "zig",
+            3,
+            true,
+            false,
+            CrossTarget::LinuxX86_64,
+            "-Oz",
+            false,
+            false,
+        ),
+        (
+            "zig",
+            3,
+            true,
+            true,
+            CrossTarget::LinuxX86_64,
+            "-O3",
+            false,
+            false,
+        ),
+        (
+            "cc",
+            5,
+            true,
+            false,
+            CrossTarget::HostNative,
+            "-Os",
+            false,
+            !cfg!(windows),
+        ),
+        (
+            "cc",
+            9,
+            false,
+            false,
+            CrossTarget::HostNative,
+            "-O3",
+            false,
+            !cfg!(windows),
+        ),
+    ];
+    for (prog, opt_level, small, any_san, target, want_opt, want_mllvm, want_pipe) in cases {
+        let mut args = Vec::new();
+        let opts = BuildOptions {
+            target,
+            opt_level,
+            small,
+            ..BuildOptions::default()
+        };
+        push_opt_and_small_flags(prog, &mut args, &opts, any_san);
+        let has = |flag: &str| args.iter().any(|a| a == flag);
+        assert_eq!(
+            (has(want_opt), has("-mllvm"), has("-pipe")),
+            (true, want_mllvm, want_pipe),
+            "{prog} O{opt_level} small={small} san={any_san}: {args:?}"
+        );
+    }
+}

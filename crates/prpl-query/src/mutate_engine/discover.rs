@@ -19,6 +19,10 @@ pub fn resolve_base_rev(root: &Path) -> String {
 }
 
 /// List workspace crates modified between `base_rev` and `HEAD`.
+///
+/// Fails closed by falling back to all workspace crates under `crates/` when `git diff`
+/// fails against a missing or shallow `base_rev` (never silently returning an empty set
+/// for a populated workspace).
 pub fn changed_crates_since(root: &Path, base_rev: &str) -> io::Result<Vec<String>> {
     let range = format!("{base_rev}..HEAD");
     let out = Command::new(TOOL_GIT)
@@ -26,13 +30,30 @@ pub fn changed_crates_since(root: &Path, base_rev: &str) -> io::Result<Vec<Strin
         .current_dir(root)
         .output()?;
     if !out.status.success() {
-        return Ok(Vec::new());
+        return list_all_workspace_crates(root);
     }
     let mut crates = BTreeSet::new();
     for line in String::from_utf8_lossy(&out.stdout).lines() {
         let mut parts = line.split('/');
         if let (Some("crates"), Some(name)) = (parts.next(), parts.next())
             && root.join("crates").join(name).join("Cargo.toml").is_file()
+        {
+            crates.insert(name.to_string());
+        }
+    }
+    Ok(crates.into_iter().collect())
+}
+
+fn list_all_workspace_crates(root: &Path) -> io::Result<Vec<String>> {
+    let crates_dir = root.join("crates");
+    if !crates_dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut crates = BTreeSet::new();
+    for entry in std::fs::read_dir(&crates_dir)? {
+        let entry = entry?;
+        if entry.path().join("Cargo.toml").is_file()
+            && let Some(name) = entry.file_name().to_str()
         {
             crates.insert(name.to_string());
         }

@@ -15,7 +15,9 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
+import local_limiter  # noqa: E402
 import release_base  # noqa: E402
+import release_budget  # noqa: E402
 import release_pipeline  # noqa: E402
 
 SHA_USES_RE = re.compile(r"^[^@]+@[0-9a-f]{40}$")
@@ -223,6 +225,61 @@ class CiAuditContractTests(unittest.TestCase):
                         f"{rel}:{jname} must not interpolate inputs.* directly in run:",
                     )
                 self.assertTrue(has_cache, f"{rel}:{jname} missing actions/cache step")
+
+    def test_release_budget_allocations_and_fail_closed_overrun(self):
+        total = sum(sec for _, sec in release_budget.RELEASE_STAGE_BUDGETS)
+        self.assertEqual(total, 1200)
+        self.assertEqual(release_budget.TOTAL_RELEASE_BUDGET_SECONDS, 1200)
+        self.assertEqual(release_budget.STAGE_BUDGET_MAP["final_cleanup"], 60)
+        self.assertEqual(release_budget.STAGE_BUDGET_MAP["reserve"], 30)
+        self.assertEqual(release_budget.MILESTONE_TARGETS["locally_qualified"], 570)
+        self.assertEqual(release_budget.MILESTONE_TARGETS["live_and_verified"], 1020)
+        self.assertEqual(release_budget.MILESTONE_TARGETS["release_complete"], 1200)
+
+        tracker = release_budget.ReleaseBudgetTracker(total_budget_s=1200, started_at=100.0)
+        self.assertEqual(tracker.effective_stage_sla("mutations_and_tests", 1200, now=130.0), 300)
+        self.assertEqual(tracker.effective_stage_sla("package_and_rehearsal", 1200, now=1150.0), 90)
+        with self.assertRaises(SystemExit) as ctx:
+            tracker.effective_stage_sla("publish", 45, now=1245.0)
+        self.assertIn("20-minute budget exceeded", str(ctx.exception))
+        self.assertEqual(tracker.decision(now=1299.0), "qualified_within_target")
+        self.assertEqual(tracker.decision(now=1300.0), "complete_but_late")
+
+    def test_local_limiter_thermal_and_scope_guards(self):
+        self.assertTrue(local_limiter.start_problem(80.0, []))
+        self.assertTrue(local_limiter.start_problem(None, []))
+        self.assertTrue(local_limiter.start_problem(65.0, [4242]))
+        self.assertEqual(local_limiter.start_problem(79.5, []), "")
+        self.assertEqual(local_limiter.thermal_strikes(89.9, 1), 0)
+        self.assertEqual(local_limiter.thermal_strikes(90.0, 0), 1)
+        self.assertEqual(local_limiter.thermal_strikes(None, 1), 2)
+
+        for bad_unit in ("prpl", "prpl-local-*.scope", "other.scope", ""):
+            with self.assertRaises(RuntimeError):
+                local_limiter.stop_scope(bad_unit)
+
+        with tempfile.TemporaryDirectory() as td:
+            with local_limiter.acquire_lock(Path(td)):
+                with self.assertRaises(RuntimeError):
+                    local_limiter.acquire_lock(Path(td))
+
+        class _FakeProc:
+            def wait(self, timeout):
+                raise subprocess.TimeoutExpired("fixture", timeout)
+
+        temps = iter([90.0, 88.0, 91.0, 92.0])
+        stopped: list[str] = []
+        code = local_limiter.watch_process(_FakeProc(), "prpl-local-" + "a" * 24 + ".scope", lambda: next(temps), stopped.append)
+        self.assertEqual(code, 75)
+        self.assertEqual(len(stopped), 1)
+
+        with (
+            patch.object(local_limiter, "read_cpu_temp", return_value=92.0),
+            patch.object(local_limiter, "active_mutators", return_value=[]),
+            patch.object(subprocess, "Popen") as mock_popen,
+        ):
+            self.assertEqual(local_limiter.launch(["--", "true"]), 75)
+            mock_popen.assert_not_called()
 
 
 if __name__ == "__main__":

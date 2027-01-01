@@ -566,6 +566,12 @@ impl QueryFactory {
     pub const SQL_V2_SLAB_HEADER_BY_KIND: &str =
         "SELECT slab_rowid, rev_seq, row_count FROM vector_slabs_v2 WHERE vec_kind = ?1";
 
+    /// Load packed slab header, contiguous BLOB payloads, and current `rev_seq` in one indexed query.
+    pub const SQL_V2_SLAB_FULL_BY_KIND: &str = "SELECT s.rev_seq, s.row_count, s.qvec_slab, s.meta_slab, m.v \
+         FROM vector_slabs_v2 s \
+         CROSS JOIN graph_meta m ON m.k = ?2 \
+         WHERE s.vec_kind = ?1";
+
     /// Reserve a packed slab row with `zeroblob` payloads for `Blob` streaming writes.
     pub const SQL_V2_RESERVE_SLAB: &str = "INSERT OR REPLACE INTO vector_slabs_v2(vec_kind, rev_seq, row_count, qvec_slab, meta_slab) \
          VALUES(?1, ?2, ?3, zeroblob(?4), zeroblob(?5))";

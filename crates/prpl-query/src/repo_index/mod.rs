@@ -107,8 +107,17 @@ pub struct QualityGateReport {
     pub mutable_sites: u64,
     /// List of blocking gate violations (empty when `passed == true`).
     pub violations: Vec<GateViolation>,
-    /// Elapsed wall time in milliseconds.
+    /// Full wall elapsed time in milliseconds across all executed gate phases.
     pub elapsed_ms: u64,
+    /// Elapsed time for base SQL quality gates in milliseconds.
+    #[serde(default)]
+    pub base_ms: u64,
+    /// Elapsed time for unified hypergraph gates in milliseconds.
+    #[serde(default)]
+    pub unified_ms: u64,
+    /// Elapsed time for off-codebase policy engine gates in milliseconds.
+    #[serde(default)]
+    pub policy_ms: u64,
 }
 
 struct IndexPass<'a> {

@@ -110,6 +110,178 @@ pub(super) fn expr_bounds(
     }
 }
 
+/// Return `true` when `left op right` cannot overflow `i64` under `bounds`.
+pub(super) fn arith_cannot_overflow(
+    op: BinOp,
+    left: &PirExpr,
+    right: &PirExpr,
+    bounds: &BTreeMap<String, (i64, i64)>,
+) -> bool {
+    let (Some((la, ha)), Some((lb, hb))) = (expr_bounds(left, bounds), expr_bounds(right, bounds))
+    else {
+        return false;
+    };
+    match op {
+        BinOp::Add => la.checked_add(lb).is_some() && ha.checked_add(hb).is_some(),
+        BinOp::Sub => la.checked_sub(hb).is_some() && ha.checked_sub(lb).is_some(),
+        BinOp::Mul => {
+            la.checked_mul(lb).is_some()
+                && la.checked_mul(hb).is_some()
+                && ha.checked_mul(lb).is_some()
+                && ha.checked_mul(hb).is_some()
+        }
+        _ => false,
+    }
+}
+
+/// If `value` is `div(v, K) * K` for `K > 0` where `v` is bounded in `0..L`, return `Some(L)`.
+pub(super) fn sym_aligned_down(
+    value: &PirExpr,
+    sym_loop_vars: &BTreeMap<String, String>,
+) -> Option<String> {
+    let PirExpr::Binary {
+        op: BinOp::Mul,
+        left,
+        right,
+        ..
+    } = value
+    else {
+        return None;
+    };
+    let (PirExpr::Call { callee, args, .. }, PirExpr::Int(k)) = (left.as_ref(), right.as_ref())
+    else {
+        return None;
+    };
+    if callee != "div" || *k <= 0 || args.len() != 2 {
+        return None;
+    }
+    if let (PirExpr::Var(v, _), PirExpr::Int(k2)) = (&args[0], &args[1])
+        && *k2 == *k
+    {
+        return sym_loop_vars.get(v).cloned();
+    }
+    None
+}
+
+/// Compute `var_bounds` entry for a `ForRange` induction variable with non-negative `start`.
+pub(super) fn range_var_bounds(
+    start: &PirExpr,
+    end: &PirExpr,
+    inclusive: bool,
+    env: &BTreeMap<String, super::UTy>,
+    consts: &BTreeMap<String, super::consts::ModuleConst>,
+    bounds: &BTreeMap<String, (i64, i64)>,
+) -> Option<(i64, i64)> {
+    let lo = super::consts::const_int_expr(start, env, consts)
+        .or_else(|| expr_bounds(start, bounds).map(|(l, _)| l))?;
+    if lo < 0 {
+        return None;
+    }
+    let hi_opt = super::consts::const_int_expr(end, env, consts)
+        .or_else(|| expr_bounds(end, bounds).map(|(_, h)| h));
+    if let Some(hi) = hi_opt {
+        let upper = if inclusive { hi } else { hi.saturating_sub(1) };
+        if upper >= lo {
+            return Some((lo, upper));
+        }
+        return None;
+    }
+    Some((lo, i64::MAX - 1))
+}
+
+fn tighten_var(bounds: &mut BTreeMap<String, (i64, i64)>, name: &str, lo: i64, hi: i64) {
+    let (cur_lo, cur_hi) = bounds.get(name).copied().unwrap_or((i64::MIN, i64::MAX));
+    let new_lo = cur_lo.max(lo);
+    let new_hi = cur_hi.min(hi);
+    if new_lo <= new_hi {
+        bounds.insert(name.to_owned(), (new_lo, new_hi));
+    }
+}
+
+/// Apply sound post-guard bounds after an early-return `if !cond { return ... }`.
+pub(super) fn apply_post_guard(
+    stmt: &PirStmt,
+    mutated: &BTreeSet<String>,
+    bounds: &mut BTreeMap<String, (i64, i64)>,
+) {
+    if let PirStmt::If {
+        cond,
+        then_body,
+        else_body,
+    } = stmt
+        && else_body.is_empty()
+        && matches!(then_body.last(), Some(PirStmt::Return(_)))
+        && let PirExpr::Unary {
+            op: prpl_syntax::ast::UnaryOp::Not,
+            expr: inner,
+            ..
+        } = cond
+    {
+        apply_conjunction_bounds(inner, mutated, bounds);
+    }
+}
+
+/// Extract sound interval bounds from a conjunction of comparisons `cond` (e.g. after `if !cond { return }`).
+pub(super) fn apply_conjunction_bounds(
+    cond: &PirExpr,
+    mutated: &BTreeSet<String>,
+    bounds: &mut BTreeMap<String, (i64, i64)>,
+) {
+    let PirExpr::Binary {
+        op, left, right, ..
+    } = cond
+    else {
+        return;
+    };
+    if *op == BinOp::And {
+        apply_conjunction_bounds(left, mutated, bounds);
+        apply_conjunction_bounds(right, mutated, bounds);
+        return;
+    }
+    if let PirExpr::Var(name, _) = left.as_ref()
+        && !mutated.contains(name)
+        && let Some((rlo, rhi)) = expr_bounds(right, bounds)
+    {
+        match op {
+            BinOp::Ge => tighten_var(bounds, name, rlo, i64::MAX),
+            BinOp::Gt if rlo < i64::MAX => tighten_var(bounds, name, rlo + 1, i64::MAX),
+            BinOp::Le => tighten_var(bounds, name, i64::MIN, rhi),
+            BinOp::Lt if rhi > i64::MIN => tighten_var(bounds, name, i64::MIN, rhi - 1),
+            BinOp::Eq => tighten_var(bounds, name, rlo, rhi),
+            _ => {}
+        }
+    }
+}
+
+/// Return `true` when `index` is `v - 1` for `v` in `0..L` with `v >= 1` and `base` has length `L`.
+pub(super) fn sym_pred_in_bounds(
+    base: &PirExpr,
+    index: &PirExpr,
+    sym_lens: &BTreeMap<String, String>,
+    sym_loop_vars: &BTreeMap<String, String>,
+    bounds: &BTreeMap<String, (i64, i64)>,
+) -> bool {
+    let (
+        PirExpr::Var(bname, _),
+        PirExpr::Binary {
+            op: BinOp::Sub,
+            left,
+            right,
+            ..
+        },
+    ) = (base, index)
+    else {
+        return false;
+    };
+    let (PirExpr::Var(vname, _), PirExpr::Int(1)) = (left.as_ref(), right.as_ref()) else {
+        return false;
+    };
+    bounds.get(vname).is_some_and(|(lo, _)| *lo >= 1)
+        && sym_lens
+            .get(bname)
+            .is_some_and(|l| sym_loop_vars.get(vname) == Some(l))
+}
+
 fn bits_and_bounds(args: &[PirExpr]) -> Option<(i64, i64)> {
     if let PirExpr::Int(mask) = args[1]
         && mask >= 0

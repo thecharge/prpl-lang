@@ -738,10 +738,129 @@ pub(crate) fn reachable_fn_indices(
     collector.reachable
 }
 
+/// Emit `#define` feature macros (`PRPL_MODULE_HAS_*`, `PRPL_OMIT_*`) prior to the C11 runtime.
+pub(super) fn emit_runtime_feature_macros(
+    head: &mut String,
+    module: &PirModule,
+    resolved_features: StdRuntimeFeatures,
+) {
+    if module_has_suspending_io(module) {
+        head.push_str("#define PRPL_MODULE_HAS_ASYNC 1\n");
+    }
+    if module.imports.iter().any(|(path, _)| path == "std/board") {
+        head.push_str("#define PRPL_MODULE_HAS_BOARDS 1\n");
+    }
+    if omit_json_validation(module, resolved_features) {
+        head.push_str("#define PRPL_OMIT_JSON_VALIDATION 1\n");
+    }
+    if omit_decimal_runtime(module) {
+        head.push_str("#define PRPL_OMIT_DECIMAL 1\n");
+    }
+}
+
+/// Return `true` when `module` cannot produce `PRPL_JSON_SOURCE` or `PV_CSV` values,
+/// allowing `pv_validation_input`/`pv_union_input` to skip `pv_parse_json` so the linker
+/// can dead-strip JSON/Eisel-Lemire tables (`prpl_pow10_table`) from scalar workloads.
+pub(super) fn omit_json_validation(module: &PirModule, features: StdRuntimeFeatures) -> bool {
+    const JSON_FEATURE_MASK: u32 = StdRuntimeFeatures::HTTP
+        | StdRuntimeFeatures::STAGE_RPC
+        | StdRuntimeFeatures::REGEX_FS
+        | StdRuntimeFeatures::CRYPTO
+        | StdRuntimeFeatures::FRAME
+        | StdRuntimeFeatures::DB
+        | StdRuntimeFeatures::YAML;
+    let imports_json_producer = module.imports.iter().any(|(p, _)| {
+        matches!(
+            p.as_str(),
+            "std/json"
+                | "std/data"
+                | "std/csv"
+                | "std/http"
+                | "std/net"
+                | "std/resp"
+                | "std/crypto"
+                | "std/jwt"
+                | "std/paseto"
+                | "std/stage"
+                | "std/system"
+                | "std/fs"
+                | "std/db"
+                | "std/frame"
+        )
+    });
+    if !module.records.is_empty()
+        || !module.tests.is_empty()
+        || imports_json_producer
+        || features.has(JSON_FEATURE_MASK)
+    {
+        return false;
+    }
+    !uses_call(module, &["json", "parse_json", "from_json", "load_csv"])
+}
+
+/// Return `true` when `module` cannot construct `PV_DECIMAL` values, allowing
+/// `pv_dec_val_*` stubs to let `--gc-sections` dead-strip `pv_std_decimal` and bignum formatting.
+pub(super) fn omit_decimal_runtime(module: &PirModule) -> bool {
+    struct DecFinder;
+    impl Visitor for DecFinder {
+        type Break = ();
+        fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
+            match expr {
+                PirExpr::Decimal(_) => Err(()),
+                PirExpr::Call { callee, .. } if callee == "decimal" => Err(()),
+                PirExpr::As { target_name, .. } if target_name == "decimal" => Err(()),
+                _ => walk_expr(self, expr),
+            }
+        }
+    }
+    if !module.records.is_empty()
+        || !module.tests.is_empty()
+        || module
+            .imports
+            .iter()
+            .any(|(p, _)| matches!(p.as_str(), "std/decimal" | "std/money" | "std/finance"))
+    {
+        return false;
+    }
+    let mut finder = DecFinder;
+    !(finder.block(&module.main_stmts).is_err()
+        || module
+            .functions
+            .iter()
+            .any(|f| finder.block(&f.body).is_err()))
+}
+
+fn uses_call(module: &PirModule, names: &[&str]) -> bool {
+    struct CallFinder<'a>(&'a [&'a str]);
+    impl Visitor for CallFinder<'_> {
+        type Break = ();
+        fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
+            if let PirExpr::Call { callee, .. } = expr
+                && self.0.contains(&callee.as_str())
+            {
+                return Err(());
+            }
+            walk_expr(self, expr)
+        }
+    }
+    let mut finder = CallFinder(names);
+    finder.block(&module.main_stmts).is_err()
+        || module
+            .functions
+            .iter()
+            .any(|f| finder.block(&f.body).is_err())
+        || module.tests.iter().any(|t| finder.block(&t.body).is_err())
+}
+
 /// Emit ELF `.text.hot.c<id>` / `.text.cold` section attribute for zero-PGO hot/cold layout (`Task 6.7`).
+///
+/// Only emits `.text.hot.c<id>` on functions containing a loop (`IDIOM_LOOP`) so tiny
+/// `static inline` unboxed leaf helpers stay in the default section and inline cleanly
+/// into their hot-loop callers without cross-section penalties.
 pub(super) fn emit_cluster_section_attr(out: &mut String, f: &prpl_pir::PirFn) {
     if let Some(cid) = f.markers.cluster_id
         && !f.markers.is_cold
+        && (f.markers.idiom_mask & prpl_pir::CompilerMarkers::IDIOM_LOOP) != 0
     {
         use std::fmt::Write as _;
         let _ = writeln!(

@@ -237,6 +237,24 @@ fn independent_workers_can_sort_local_integer_samples() {
 }
 
 #[test]
+fn emit_preamble_and_decls_gates_board_macro_by_imports() {
+    let board_macro = "#define PRPL_MODULE_HAS_BOARDS 1";
+    let empty = lower("");
+    let empty_c = emit_sync_val_module(&empty, None).expect("empty emit");
+    assert!(!empty_c.contains(board_macro));
+
+    let mut other = lower("");
+    other.imports.push(("std/math".into(), "math".into()));
+    let other_c = emit_sync_val_module(&other, None).expect("math emit");
+    assert!(!other_c.contains(board_macro));
+
+    let mut board = lower("");
+    board.imports.push(("std/board".into(), "board".into()));
+    let board_c = emit_sync_val_module(&board, None).expect("board emit");
+    assert!(board_c.contains(board_macro));
+}
+
+#[test]
 fn independent_workers_validate_plain_records_and_preserve_effect_order() {
     let source = include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),

@@ -231,13 +231,16 @@ impl PolicyEvaluator for MetricRatchetEvaluator {
     }
 }
 
+/// Fixed-point micro-unit scale (`1.0 == 1_000_000`) for sub-millisecond float ratchets.
+const METRIC_MICRO_SCALE: u64 = 1_000_000;
+
 fn resolve_live_metric(
     rule: &PolicyRule,
     ctx: &PolicyContext<'_>,
     metric_key: &str,
 ) -> Result<u64, String> {
     if let Some(&v) = ctx.metrics_override.get(metric_key) {
-        return Ok(v);
+        return Ok(v.saturating_mul(METRIC_MICRO_SCALE));
     }
     if let Some(rel) = param_str(rule, "receipt_file") {
         return read_receipt_metric(rule, ctx.workspace_root, rel, metric_key);
@@ -421,14 +424,17 @@ fn read_baseline_metric(path: &Path, metric_key: &str) -> Result<u64, String> {
 
 pub(super) fn json_number_to_u64(val: &serde_json::Value, key: &str) -> Result<u64, String> {
     if let Some(u) = val.as_u64() {
-        return Ok(u);
+        return Ok(u.saturating_mul(METRIC_MICRO_SCALE));
     }
     if let Some(f) = val.as_f64()
         && f.is_finite()
         && f >= 0.0
-        && let Ok(parsed) = format!("{:.0}", f.round()).parse::<u64>()
     {
-        return Ok(parsed);
+        #[allow(clippy::cast_precision_loss)]
+        let scaled = (f * (METRIC_MICRO_SCALE as f64)).round();
+        if let Ok(parsed) = format!("{scaled:.0}").parse::<u64>() {
+            return Ok(parsed);
+        }
     }
     let msg = format!("metric '{key}' is not a valid non-negative number");
     Err(msg)

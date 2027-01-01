@@ -509,7 +509,7 @@ static void prpl_arena_rewind(prpl_arena_mark_t mark) {
         prpl_tree_pg_t *pg = g_prpl_tree_head;
         g_prpl_tree_head = pg->next;
         prpl_slots_drop(pg->used);
-        if (pg->cap <= 16u * PRPL_TREE_PAGE_BYTES && g_prpl_tree_cache_len < prpl_spare_pages) {
+        if (pg->cap <= 2u * PRPL_TREE_PAGE_BYTES && g_prpl_tree_cache_len < prpl_spare_pages) {
             if (g_prpl_spill_forbid && pg->used > 0u)
                 prpl_volatile_zero_rt(pg->data, pg->used);
             ASAN_POISON_MEMORY_REGION(pg->data, pg->used);

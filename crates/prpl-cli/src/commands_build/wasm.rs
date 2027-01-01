@@ -1,7 +1,9 @@
 //! WebAssembly (`wasm32-wasip1`, `wasm32-wasip2`, `wasm32-unknown-unknown`, `wasm-lite`) build helpers.
 
+#[cfg(feature = "llvm")]
 use super::llvm;
 use crate::commands_core::print_diags;
+#[cfg(feature = "llvm")]
 use prpl_backend_llvm::{WasiCapabilities, WasmTarget, compile_wasm_via_llvm};
 use prpl_diag::cli_message;
 use prpl_pir::PirModule;
@@ -13,7 +15,7 @@ pub(super) fn check_wasm_cli_gate(
     triple: &str,
 ) -> Result<(), u8> {
     let file_str = path.display().to_string();
-    let mut diags = if triple == WasmTarget::BrowserUnknown.triple() {
+    let mut diags = if triple == "wasm32-unknown-unknown" {
         prpl_pkg::permissions::check(prog, None, &file_str)
     } else {
         Vec::new()
@@ -42,6 +44,7 @@ pub(super) fn check_wasm_cli_gate(
     Ok(())
 }
 
+#[cfg(feature = "wasm-lite")]
 pub(super) fn build_wasm_lite_target(
     pir: &PirModule,
     path: &Path,
@@ -69,6 +72,35 @@ pub(super) fn build_wasm_lite_target(
     0
 }
 
+#[cfg(not(feature = "wasm-lite"))]
+pub(super) fn build_wasm_lite_target(
+    _pir: &PirModule,
+    _path: &Path,
+    _out_path: Option<PathBuf>,
+) -> u8 {
+    eprintln!(
+        cli_message!(backend_error),
+        "wasm-lite backend is not enabled in this build (rebuild with `--features wasm-lite` or default features)"
+    );
+    3
+}
+
+#[cfg(not(feature = "llvm"))]
+pub(super) fn build_wasm_target(
+    _pir: &PirModule,
+    _path: &Path,
+    _triple: &str,
+    _args: &[String],
+    _out_path: Option<PathBuf>,
+) -> u8 {
+    eprintln!(
+        cli_message!(backend_error),
+        "LLVM WebAssembly backend is not enabled in this build (rebuild with `--features llvm` or default features)"
+    );
+    3
+}
+
+#[cfg(feature = "llvm")]
 pub(super) fn build_wasm_target(
     pir: &PirModule,
     path: &Path,

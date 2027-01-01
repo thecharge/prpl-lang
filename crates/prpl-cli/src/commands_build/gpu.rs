@@ -1,10 +1,30 @@
 //! File selection and output for GPU builds.
 
+#[cfg(feature = "gpu")]
 use crate::commands_core::find_flag_value;
+#[cfg(feature = "gpu")]
 use prpl_backend_gpu::PtxTarget;
 use prpl_diag::cli_message;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(feature = "gpu")]
+use std::path::PathBuf;
 
+#[cfg(not(feature = "gpu"))]
+pub(super) fn build_gpu_target(
+    _program: &prpl_syntax::Program,
+    _pir: &prpl_pir::PirModule,
+    _path: &Path,
+    _args: &[String],
+    _out_path: Option<&Path>,
+) -> u8 {
+    eprintln!(
+        cli_message!(backend_error),
+        "GPU backend is not enabled in this build (rebuild with `--features gpu` or default features)"
+    );
+    3
+}
+
+#[cfg(feature = "gpu")]
 pub(super) fn build_gpu_target(
     program: &prpl_syntax::Program,
     pir: &prpl_pir::PirModule,
@@ -74,6 +94,7 @@ pub(super) fn build_gpu_target(
     0
 }
 
+#[cfg(feature = "gpu")]
 fn declaration_line(program: &prpl_syntax::Program, name: &str) -> Option<usize> {
     use prpl_syntax::ast::Item;
     program.items.iter().find_map(|item| {
@@ -88,6 +109,7 @@ fn declaration_line(program: &prpl_syntax::Program, name: &str) -> Option<usize>
     })
 }
 
+#[cfg(feature = "gpu")]
 fn gpu_kernel_out_path(
     path: &Path,
     out_path: Option<&Path>,
@@ -107,6 +129,7 @@ fn gpu_kernel_out_path(
     parent.join(format!("{stem}_{kernel_name}.{ext}"))
 }
 
+#[cfg(feature = "gpu")]
 fn emit_single_gpu_kernel(
     kernel: &prpl_backend_gpu::GpuKernelSpec,
     fmt: &str,
@@ -189,6 +212,7 @@ fn emit_single_gpu_kernel(
     }
 }
 
+#[cfg(feature = "gpu")]
 fn emit_hip_source(
     kernel: &prpl_backend_gpu::GpuKernelSpec,
     path: &Path,
@@ -216,6 +240,7 @@ fn emit_hip_source(
     )
 }
 
+#[cfg(feature = "gpu")]
 fn write_shader(path: &Path, contents: impl AsRef<[u8]>, report: std::fmt::Arguments<'_>) -> u8 {
     if let Err(error) = std::fs::write(path, contents) {
         eprintln!(cli_message!(cannot_write), path.display(), error);

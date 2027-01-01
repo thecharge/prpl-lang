@@ -3,10 +3,10 @@
 //! Opens a single `rusqlite::blob::Blob` handle on `node_vectors_v2.qvec` (or v1 `node_vectors.qvec`)
 //! and calls `Blob::reopen(vec_rowid)` per vector, eliminating per-vector SQL VDBE overhead.
 
-use super::schema_v2::{bump_rev_seq, ensure_schema_v2, read_rev_seq, uuid_str_to_blob16};
+use super::schema_v2::{bump_rev_seq, ensure_schema_v2, uuid_str_to_blob16};
 use super::{QueryFactory, sqlite_to_io};
 use crate::vector_embed::{NodeVectorRecord, sq8_to_bytes};
-use prpl_constants::graph::{COL_QVEC, HYPERVEC_DIM, TABLE_NODE_VECTORS_V2};
+use prpl_constants::graph::{COL_QVEC, HYPERVEC_DIM, META_KEY_REV_SEQ, TABLE_NODE_VECTORS_V2};
 use prpl_stdlib::iso::uuid_v7;
 use rusqlite::{Connection, MAIN_DB, OptionalExtension, TransactionBehavior, params};
 use std::collections::{BTreeSet, HashMap};
@@ -184,50 +184,64 @@ fn encode_batch_slab(
     slots: &[(i64, i64)],
     records: &[NodeVectorRecord],
 ) -> (Vec<u8>, Vec<u8>) {
-    let mut qvec = Vec::with_capacity(order.len() * HYPERVEC_DIM);
-    let mut meta = Vec::with_capacity(order.len() * 64);
+    let n = order.len();
+    let mut qvec = Vec::with_capacity(n * HYPERVEC_DIM);
+    let key_bytes_total: usize = order.iter().map(|&i| records[i].node_key.len()).sum();
+    let t2_bytes_total: usize = order.iter().map(|&i| records[i].body_t2_hash.len()).sum();
+    let mut meta = Vec::with_capacity(n * 24 + key_bytes_total + t2_bytes_total + 16);
     for &idx in order {
-        let (vec_rowid, node_oid) = slots[idx];
-        let rec = &records[idx];
-        qvec.extend_from_slice(&sq8_to_bytes(&rec.qvec));
-        push_meta_entry(
-            &mut meta,
-            vec_rowid,
-            node_oid,
-            rec.node_key.as_bytes(),
-            rec.body_t2_hash.as_bytes(),
-        );
+        qvec.extend_from_slice(&sq8_to_bytes(&records[idx].qvec));
+        meta.extend_from_slice(&slots[idx].0.to_le_bytes());
+    }
+    for &idx in order {
+        meta.extend_from_slice(&slots[idx].1.to_le_bytes());
+    }
+    for &idx in order {
+        let klen = u32::try_from(records[idx].node_key.len()).unwrap_or(0);
+        meta.extend_from_slice(&klen.to_le_bytes());
+    }
+    for &idx in order {
+        let t2len = u32::try_from(records[idx].body_t2_hash.len()).unwrap_or(0);
+        meta.extend_from_slice(&t2len.to_le_bytes());
+    }
+    meta.extend_from_slice(&(u64::try_from(key_bytes_total).unwrap_or(0)).to_le_bytes());
+    meta.extend_from_slice(&(u64::try_from(t2_bytes_total).unwrap_or(0)).to_le_bytes());
+    for &idx in order {
+        meta.extend_from_slice(records[idx].node_key.as_bytes());
+    }
+    for &idx in order {
+        meta.extend_from_slice(records[idx].body_t2_hash.as_bytes());
     }
     (qvec, meta)
 }
 
 fn encode_existing_slab(slab: &Sq8Slab) -> (Vec<u8>, Vec<u8>) {
-    let mut qvec = Vec::with_capacity(slab.data.len());
-    for &v in &slab.data {
-        qvec.push(v.to_ne_bytes()[0]);
+    let n = slab.len();
+    let qvec: Vec<u8> = slab.data.iter().map(|&v| v.to_ne_bytes()[0]).collect();
+    let key_bytes_total: usize = slab.node_keys.iter().map(String::len).sum();
+    let t2_bytes_total: usize = slab.body_t2_hashes.iter().map(String::len).sum();
+    let mut meta = Vec::with_capacity(n * 24 + key_bytes_total + t2_bytes_total + 16);
+    for &r in &slab.vec_rowids {
+        meta.extend_from_slice(&r.to_le_bytes());
     }
-    let mut meta = Vec::with_capacity(slab.len() * 64);
-    for i in 0..slab.len() {
-        push_meta_entry(
-            &mut meta,
-            slab.vec_rowids[i],
-            slab.node_oids[i],
-            slab.node_keys[i].as_bytes(),
-            slab.body_t2_hashes[i].as_bytes(),
-        );
+    for &o in &slab.node_oids {
+        meta.extend_from_slice(&o.to_le_bytes());
+    }
+    for k in &slab.node_keys {
+        meta.extend_from_slice(&(u32::try_from(k.len()).unwrap_or(0)).to_le_bytes());
+    }
+    for t in &slab.body_t2_hashes {
+        meta.extend_from_slice(&(u32::try_from(t.len()).unwrap_or(0)).to_le_bytes());
+    }
+    meta.extend_from_slice(&(u64::try_from(key_bytes_total).unwrap_or(0)).to_le_bytes());
+    meta.extend_from_slice(&(u64::try_from(t2_bytes_total).unwrap_or(0)).to_le_bytes());
+    for k in &slab.node_keys {
+        meta.extend_from_slice(k.as_bytes());
+    }
+    for t in &slab.body_t2_hashes {
+        meta.extend_from_slice(t.as_bytes());
     }
     (qvec, meta)
-}
-
-fn push_meta_entry(out: &mut Vec<u8>, vec_rowid: i64, node_oid: i64, key: &[u8], t2_hash: &[u8]) {
-    out.extend_from_slice(&vec_rowid.to_le_bytes());
-    out.extend_from_slice(&node_oid.to_le_bytes());
-    let key_len = u32::try_from(key.len()).unwrap_or(0);
-    let t2_len = u32::try_from(t2_hash.len()).unwrap_or(0);
-    out.extend_from_slice(&key_len.to_le_bytes());
-    out.extend_from_slice(&key[..key_len as usize]);
-    out.extend_from_slice(&t2_len.to_le_bytes());
-    out.extend_from_slice(&t2_hash[..t2_len as usize]);
 }
 
 fn write_packed_slab_row(
@@ -284,65 +298,85 @@ pub fn load_v1_vector_slab(conn: &Connection, vec_kind: &str) -> io::Result<Sq8S
 
 type VectorMetaRow = (i64, i64, String, String);
 
-fn read_slab_blob(conn: &Connection, col: &str, slab_rowid: i64) -> rusqlite::Result<Vec<u8>> {
-    let blob = conn.blob_open(MAIN_DB, TABLE_VECTOR_SLABS_V2, col, slab_rowid, true)?;
-    let mut raw = vec![0u8; blob.len()];
-    if !raw.is_empty() {
-        blob.read_at_exact(&mut raw, 0)?;
-    }
-    Ok(raw)
-}
-
 fn try_load_packed_v2_slab(conn: &Connection, vec_kind: &str) -> rusqlite::Result<Option<Sq8Slab>> {
-    let current_rev = read_rev_seq(conn)?;
-    let mut count_stmt = QueryFactory::prepare(conn, QueryFactory::SQL_V2_VECTOR_COUNT_BY_KIND)?;
-    let row_count: i64 = count_stmt.query_row(params![vec_kind], |r| r.get(0))?;
-    if row_count <= 0 {
-        return Ok(Some(Sq8Slab::default()));
-    }
-    let mut hdr_stmt = QueryFactory::prepare(conn, QueryFactory::SQL_V2_SLAB_HEADER_BY_KIND)?;
-    let Some((slab_rowid, slab_rev, slab_rows)): Option<(i64, i64, i64)> = hdr_stmt
-        .query_row(params![vec_kind], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
-        .optional()?
-    else {
+    let mut stmt = QueryFactory::prepare(conn, QueryFactory::SQL_V2_SLAB_FULL_BY_KIND)?;
+    let mut rows = stmt.query(params![vec_kind, META_KEY_REV_SEQ])?;
+    let Some(row) = rows.next()? else {
         return Ok(None);
     };
-    if slab_rev != current_rev || slab_rows != row_count {
+    let slab_rev: i64 = row.get(0)?;
+    let slab_rows: i64 = row.get(1)?;
+    let current_rev: i64 = row.get(4)?;
+    if slab_rev != current_rev {
         return Ok(None);
     }
-    let count = usize::try_from(row_count).unwrap_or(0);
-    let qraw = read_slab_blob(conn, COL_QVEC_SLAB, slab_rowid)?;
-    let mraw = read_slab_blob(conn, COL_META_SLAB, slab_rowid)?;
-    Ok(decode_packed_slab(count, &qraw, &mraw))
+    if slab_rows <= 0 {
+        return Ok(Some(Sq8Slab::default()));
+    }
+    let count = usize::try_from(slab_rows).unwrap_or(0);
+    let qraw = row.get_ref(2)?.as_bytes()?;
+    let mraw = row.get_ref(3)?.as_bytes()?;
+    Ok(decode_packed_slab(count, qraw, mraw))
 }
 
 fn decode_packed_slab(count: usize, qraw: &[u8], mraw: &[u8]) -> Option<Sq8Slab> {
     if qraw.len() != count.checked_mul(HYPERVEC_DIM)? {
         return None;
     }
-    let mut slab = Sq8Slab::with_capacity(count);
-    slab.data
-        .extend(qraw.iter().map(|&b| i8::from_ne_bytes([b])));
-    let mut pos = 0usize;
-    for _ in 0..count {
-        let vec_rowid = i64::from_le_bytes(mraw.get(pos..pos + 8)?.try_into().ok()?);
-        let node_oid = i64::from_le_bytes(mraw.get(pos + 8..pos + 16)?.try_into().ok()?);
-        let klen = u32::from_le_bytes(mraw.get(pos + 16..pos + 20)?.try_into().ok()?) as usize;
-        pos += 20;
-        let key_bytes = mraw.get(pos..pos + klen)?;
-        pos += klen;
-        let t2len = u32::from_le_bytes(mraw.get(pos..pos + 4)?.try_into().ok()?) as usize;
-        pos += 4;
-        let t2_bytes = mraw.get(pos..pos + t2len)?;
-        pos += t2len;
-        slab.vec_rowids.push(vec_rowid);
-        slab.node_oids.push(node_oid);
-        slab.node_keys
-            .push(String::from_utf8_lossy(key_bytes).into_owned());
-        slab.body_t2_hashes
-            .push(String::from_utf8_lossy(t2_bytes).into_owned());
+    let header_len = count.checked_mul(24)?.checked_add(16)?;
+    if mraw.len() < header_len {
+        return None;
     }
-    (pos == mraw.len()).then_some(slab)
+    let (rowids_b, rest) = mraw.split_at(count * 8);
+    let (oids_b, rest) = rest.split_at(count * 8);
+    let (klens_b, rest) = rest.split_at(count * 4);
+    let (t2lens_b, rest) = rest.split_at(count * 4);
+    let key_total = usize::try_from(u64::from_le_bytes(rest[0..8].try_into().ok()?)).ok()?;
+    let t2_total = usize::try_from(u64::from_le_bytes(rest[8..16].try_into().ok()?)).ok()?;
+    let payload = &rest[16..];
+    if payload.len() != key_total.checked_add(t2_total)? {
+        return None;
+    }
+    let (keys_raw, t2s_raw) = payload.split_at(key_total);
+    let data: Vec<i8> = qraw.iter().map(|&b| i8::from_ne_bytes([b])).collect();
+    let vec_rowids: Vec<i64> = rowids_b
+        .chunks_exact(8)
+        .map(|c| i64::from_le_bytes([c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]]))
+        .collect();
+    let node_oids: Vec<i64> = oids_b
+        .chunks_exact(8)
+        .map(|c| i64::from_le_bytes([c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]]))
+        .collect();
+    let node_keys = decode_packed_strings(count, klens_b, keys_raw)?;
+    let body_t2_hashes = decode_packed_strings(count, t2lens_b, t2s_raw)?;
+    Some(Sq8Slab {
+        data,
+        vec_rowids,
+        node_oids,
+        node_keys,
+        body_t2_hashes,
+    })
+}
+
+fn decode_packed_strings(count: usize, lens_b: &[u8], raw: &[u8]) -> Option<Vec<String>> {
+    let mut out = Vec::with_capacity(count);
+    let mut pos = 0usize;
+    if let Ok(all_utf8) = std::str::from_utf8(raw) {
+        for c in lens_b.chunks_exact(4) {
+            let len = u32::from_le_bytes([c[0], c[1], c[2], c[3]]) as usize;
+            let end = pos.checked_add(len)?;
+            out.push(all_utf8.get(pos..end)?.to_owned());
+            pos = end;
+        }
+    } else {
+        for c in lens_b.chunks_exact(4) {
+            let len = u32::from_le_bytes([c[0], c[1], c[2], c[3]]) as usize;
+            let end = pos.checked_add(len)?;
+            out.push(String::from_utf8_lossy(raw.get(pos..end)?).into_owned());
+            pos = end;
+        }
+    }
+    (pos == raw.len()).then_some(out)
 }
 
 fn push_v2_slab_row(slab: &mut Sq8Slab, r: &rusqlite::Row<'_>) -> rusqlite::Result<()> {

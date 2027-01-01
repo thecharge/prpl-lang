@@ -1,12 +1,15 @@
 //! FPGA/ASIC `SystemVerilog` backend driver (`prpl build --backend hdl`, Task 9.8).
 
+#[cfg(feature = "hdl")]
 use prpl_backend_hdl::{compile_hdl_module, emit_symbiyosys_sby, lower_prpl_program};
 use prpl_diag::cli_message;
 use prpl_syntax::ast::Program;
 use std::path::{Path, PathBuf};
 
+#[cfg(feature = "hdl")]
 const DEFAULT_BMC_DEPTH: u32 = 20;
 
+#[cfg(feature = "hdl")]
 fn sanitize_module_name(path: &Path) -> String {
     let raw = path
         .file_stem()
@@ -26,8 +29,22 @@ fn sanitize_module_name(path: &Path) -> String {
     out
 }
 
+#[cfg(not(feature = "hdl"))]
+pub(super) fn build_hdl_target(
+    _prog: &Program,
+    _src_path: &Path,
+    _out_path: Option<PathBuf>,
+) -> u8 {
+    eprintln!(
+        cli_message!(backend_error),
+        "HDL backend is not enabled in this build (rebuild with `--features hdl` or default features)"
+    );
+    3
+}
+
 /// Lower `prog` via `prpl-backend-hdl`, verify all static HDL safety passes (`HDL001`–`HDL006`),
 /// write `<out.sv>`, and emit sibling `<out.sby>` when formal `prove` properties are present.
+#[cfg(feature = "hdl")]
 pub(super) fn build_hdl_target(prog: &Program, src_path: &Path, out_path: Option<PathBuf>) -> u8 {
     let sv_path = out_path.unwrap_or_else(|| src_path.with_extension("sv"));
     let module_name = sanitize_module_name(&sv_path);

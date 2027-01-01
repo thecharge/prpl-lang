@@ -558,8 +558,8 @@ fn repo_7_packs_discover_and_pass_self_tests() {
         overlays: vec![repo_root.join("policies/example-experiment-overlay.toml")],
     };
     let engine = PolicyEngine::load_from_discovery(&cfg).unwrap();
-    // 13 base packs + 1 overlay pack = 14 packs loaded.
-    assert_eq!(engine.packs().len(), 14);
+    // 14 base packs + 1 overlay pack = 15 packs loaded.
+    assert_eq!(engine.packs().len(), 15);
     for id in [
         "COMP-001",
         "SC-VEX-001",
@@ -693,4 +693,47 @@ fn exhaustive_policy_effect_matches_spec_for_all_modes_and_verdicts() {
             }
         }
     }
+}
+
+#[test]
+fn metric_ratchet_preserves_sub_millisecond_float_precision() {
+    let ws = TempWorkspace::new("policy-subms");
+    let baseline = ws.path().join("security/release_baseline.json");
+    fs::create_dir_all(baseline.parent().unwrap()).unwrap();
+    fs::write(&baseline, r#"{"metrics":{"w5_edge_opt_ms":0.172}}"#).unwrap();
+
+    let pack_toml = r#"
+[pack]
+pack_id = "test.subms"
+version = "1.0.0"
+schema_version = 1
+languages = ["*"]
+
+[[policy]]
+id = "PERF-SUBMS-001"
+domain = "performance"
+languages = ["*"]
+evaluator = "metric_ratchet"
+mode = "enforce"
+stoppable = true
+locked = true
+baseline_ref = "w5_edge_opt_ms"
+params = { direction = "lower_is_better", tolerance_bps = 500, receipt_file = "receipt.json", json_pointer = "/median_ms" }
+"#;
+    let mut engine = PolicyEngine::with_default_evaluators();
+    engine
+        .apply_pack(parse_policy_pack_str(pack_toml, None).unwrap(), false)
+        .unwrap();
+
+    // +25% sub-ms regression (0.172 -> 0.215) at tol_bps=500 MUST HALT.
+    fs::write(ws.path().join("receipt.json"), r#"{"median_ms":0.215}"#).unwrap();
+    let rep_fail = engine.evaluate(&PolicyContext::new(ws.path()));
+    assert_eq!(rep_fail.decision, PolicyDecision::Halt);
+    assert_eq!(rep_fail.halted_by, vec!["PERF-SUBMS-001".to_owned()]);
+
+    // Within +5% tolerance (0.172 -> 0.180) passes.
+    fs::write(ws.path().join("receipt.json"), r#"{"median_ms":0.180}"#).unwrap();
+    let rep_pass = engine.evaluate(&PolicyContext::new(ws.path()));
+    assert_eq!(rep_pass.decision, PolicyDecision::Allow);
+    assert!(rep_pass.passed);
 }

@@ -35,6 +35,7 @@ use prpl_query::{
     SqliteHyperGraph, current_exe_sha256, default_repo_hypergraph_path, rustc_version_digest,
 };
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum MutateMode {
@@ -361,38 +362,42 @@ fn run_index(root: &Path, opts: &GraphOpts) -> u8 {
 }
 
 fn run_gates(root: &Path, opts: &GraphOpts) -> u8 {
+    let wall_start = Instant::now();
     let Some(store) = open_store(&opts.db_path) else {
         return EXIT_INTERNAL;
     };
-    let compiler = current_exe_sha256();
-    let mut report = match run_quality_gates(&store, root, compiler) {
+    let mut report = match run_quality_gates(&store, root, current_exe_sha256()) {
         Ok(r) => r,
         Err(err) => return fail_graph("gates", err),
     };
     let mut unified_advisories: Vec<GateViolation> = Vec::new();
     let mut policy_receipt = None;
     if opts.strict {
-        match evaluate_unified_gates(&store, root) {
-            Ok(findings) => {
-                for f in findings {
-                    if is_blocking_prod_unified(&f) {
-                        report.violations.push(f);
-                    } else {
-                        unified_advisories.push(f);
-                    }
-                }
-                prpl_query::gates::gate_anti_regression_invariants(root, &mut report.violations);
-                policy_receipt = commands_graph_policy::apply_policy_engine_gate(
-                    root,
-                    &store,
-                    opts.stage.as_deref(),
-                    &mut report.violations,
-                );
-                report.passed = report.violations.is_empty();
-            }
+        let unified_start = Instant::now();
+        let findings = match evaluate_unified_gates(&store, root) {
+            Ok(f) => f,
             Err(err) => return fail_graph("gates", err),
+        };
+        for f in findings {
+            if is_blocking_prod_unified(&f) {
+                report.violations.push(f);
+            } else {
+                unified_advisories.push(f);
+            }
         }
+        prpl_query::gates::gate_anti_regression_invariants(root, &mut report.violations);
+        report.unified_ms = u64::try_from(unified_start.elapsed().as_millis()).unwrap_or(u64::MAX);
+        let policy_start = Instant::now();
+        policy_receipt = commands_graph_policy::apply_policy_engine_gate(
+            root,
+            &store,
+            opts.stage.as_deref(),
+            &mut report.violations,
+        );
+        report.policy_ms = u64::try_from(policy_start.elapsed().as_millis()).unwrap_or(u64::MAX);
+        report.passed = report.violations.is_empty();
     }
+    report.elapsed_ms = u64::try_from(wall_start.elapsed().as_millis()).unwrap_or(u64::MAX);
     commands_graph_policy::emit_gates_output(
         &report,
         opts.strict,

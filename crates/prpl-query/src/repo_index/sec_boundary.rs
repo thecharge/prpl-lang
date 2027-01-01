@@ -294,12 +294,12 @@ pub fn gate_security_boundary_dominance(
     store: &SqliteHyperGraph,
     violations: &mut Vec<GateViolation>,
 ) -> io::Result<()> {
-    if count_kind(store, EDGE_IDX_SEC_ENTRY)? == 0 && count_kind(store, EDGE_IDX_SEC_SINK)? == 0 {
+    let has_non_hazard_sink = check_socket_hazards_sql(store, violations)?;
+    if !has_non_hazard_sink || count_kind(store, EDGE_IDX_SEC_ENTRY)? == 0 {
         return Ok(());
     }
     let csr = PackedCsrGraph::from_sqlite(store)?;
     csr.verify_revision(store)?;
-    check_socket_hazards(&csr, violations);
     check_validator_dominance_bfs(&csr, violations);
     Ok(())
 }
@@ -311,18 +311,22 @@ fn count_kind(store: &SqliteHyperGraph, kind: &str) -> io::Result<i64> {
         .map_err(err_io)
 }
 
-fn check_socket_hazards(csr: &PackedCsrGraph, violations: &mut Vec<GateViolation>) {
-    for (e_ord_usize, &kind) in csr.edge_kinds.iter().enumerate() {
-        let e_ord = u32::try_from(e_ord_usize).unwrap_or(0);
-        if kind != edge_kind::IDX_SEC_SINK || csr.is_edge_deleted(e_ord) {
-            continue;
-        }
-        let Some((f_ord, s_ord)) = edge_slot_ords_1_2(csr, e_ord) else {
-            continue;
-        };
-        if let Some(rest) = csr.node_keys[s_ord as usize].strip_prefix("socket_hazard:") {
-            let file_key = &csr.node_keys[f_ord as usize];
-            let rel = file_key.strip_prefix("file:").unwrap_or(file_key);
+fn check_socket_hazards_sql(
+    store: &SqliteHyperGraph,
+    violations: &mut Vec<GateViolation>,
+) -> io::Result<bool> {
+    let mut stmt = QueryFactory::prepare(store.conn(), QueryFactory::SQL_TWO_SLOT_EDGES_BY_KIND)
+        .map_err(err_io)?;
+    let rows = stmt
+        .query_map(rusqlite::params![EDGE_IDX_SEC_SINK.as_bytes()], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })
+        .map_err(err_io)?;
+    let mut has_non_hazard_sink = false;
+    for row in rows {
+        let (file_key, sink_key) = row.map_err(err_io)?;
+        if let Some(rest) = sink_key.strip_prefix("socket_hazard:") {
+            let rel = file_key.strip_prefix("file:").unwrap_or(&file_key);
             let rule = if rest.starts_with("missing_sock_cloexec") {
                 "socket_cloexec"
             } else {
@@ -333,8 +337,11 @@ fn check_socket_hazards(csr: &PackedCsrGraph, violations: &mut Vec<GateViolation
                 subject: rel.to_string(),
                 detail: format!("POSIX socket hardening violation ({rest})"),
             });
+        } else {
+            has_non_hazard_sink = true;
         }
     }
+    Ok(has_non_hazard_sink)
 }
 
 fn check_validator_dominance_bfs(csr: &PackedCsrGraph, violations: &mut Vec<GateViolation>) {

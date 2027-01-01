@@ -646,6 +646,20 @@ fn gpu_argument(
     if mutable { format!("&{tmp}") } else { tmp }
 }
 
+#[cfg(not(feature = "gpu"))]
+fn gpu_launch(
+    _module: &prpl_pir::PirModule,
+    _name: &str,
+    _args: &[String],
+    _count: &str,
+    _receipt: &str,
+    line: usize,
+) -> (String, String, String) {
+    let reject = format!("prpl_fault(PRPL_CODE_F002, PRPL_MSG_GPU_KERNEL_EXPECTED, {line});");
+    (reject.clone(), reject.clone(), reject)
+}
+
+#[cfg(feature = "gpu")]
 fn gpu_launch(
     module: &prpl_pir::PirModule,
     name: &str,

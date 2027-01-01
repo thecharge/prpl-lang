@@ -12,33 +12,35 @@ path = "src/main.rs"
 
 [features]
 default = ["full"]
-full = ["c11", "cranelift", "llvm", "gpu", "smt", "wasm-lite", "lsp"]
+full = ["c11", "cranelift", "llvm", "gpu", "smt", "wasm-lite", "lsp", "hdl", "mcp"]
 fast-dev = ["c11", "cranelift"]
 c11 = []
 cranelift = []
-llvm = []
-gpu = []
-smt = []
-wasm-lite = []
-lsp = []
+llvm = ["dep:prpl-backend-llvm"]
+gpu = ["dep:prpl-backend-gpu", "prpl-backend-c11/gpu"]
+smt = ["dep:prpl-backend-smt"]
+wasm-lite = ["dep:prpl-backend-wasm-lite"]
+lsp = ["dep:prpl-lsp"]
+hdl = ["dep:prpl-backend-hdl"]
+mcp = ["dep:prpl-mcp"]
 
 [dependencies]
 object = { version = "0.36.7", default-features = false, features = ["elf", "read_core"] }
 prpl-backend.workspace = true
-prpl-backend-c11.workspace = true
+prpl-backend-c11 = { version = "1.0.0-alpha.8.9", path = "../prpl-backend-c11", default-features = false }
 prpl-backend-cranelift.workspace = true
-prpl-backend-gpu.workspace = true
-prpl-backend-hdl.workspace = true
-prpl-backend-llvm.workspace = true
-prpl-backend-smt.workspace = true
-prpl-backend-wasm-lite.workspace = true
+prpl-backend-gpu = { workspace = true, optional = true }
+prpl-backend-hdl = { workspace = true, optional = true }
+prpl-backend-llvm = { workspace = true, optional = true }
+prpl-backend-smt = { workspace = true, optional = true }
+prpl-backend-wasm-lite = { workspace = true, optional = true }
 prpl-check.workspace = true
 prpl-config.workspace = true
 prpl-constants.workspace = true
 prpl-diag.workspace = true
 prpl-expand.workspace = true
-prpl-lsp.workspace = true
-prpl-mcp.workspace = true
+prpl-lsp = { workspace = true, optional = true }
+prpl-mcp = { workspace = true, optional = true }
 prpl-opt.workspace = true
 prpl-pir.workspace = true
 prpl-pkg.workspace = true

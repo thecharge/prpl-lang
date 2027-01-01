@@ -173,8 +173,14 @@ fn emit_bits_method(method: &str, cargs: &[(String, UTy)]) -> String {
 
 fn emit_math_method(method: &str, cargs: &[(String, UTy)]) -> (String, UTy) {
     match method {
-        "log" => (format!("log((double)({}))", cargs[0].0), UTy::Float),
-        "exp" => (format!("exp((double)({}))", cargs[0].0), UTy::Float),
+        "log" => (
+            format!("prpl_ufn_log((double)({}))", cargs[0].0),
+            UTy::Float,
+        ),
+        "exp" => (
+            format!("prpl_ufn_exp((double)({}))", cargs[0].0),
+            UTy::Float,
+        ),
         _ => ("0.0".to_owned(), UTy::Float),
     }
 }
@@ -312,6 +318,37 @@ fn emit_search_method(method: &str, cargs: &[(String, UTy)]) -> (String, UTy) {
         ),
         _ => ("INT64_C(0)".to_owned(), UTy::Int),
     }
+}
+
+pub(super) fn emit_unboxed_call(
+    ctx: &mut UEmitCtx<'_>,
+    callee: &str,
+    args: &[PirExpr],
+    env: &BTreeMap<String, UTy>,
+    line: usize,
+) -> (String, UTy) {
+    if let Some(res) = emit_extremum_call(ctx, callee, args, env) {
+        return res;
+    }
+    let cargs: Vec<(String, UTy)> = args.iter().map(|a| ctx.emit_expr(a, env)).collect();
+    if let Some(res) = emit_builtin_call(callee, args, &cargs, &ctx.var_bounds, line) {
+        return res;
+    }
+    let sig = ctx.sigs.get(callee);
+    let ret = sig.map_or(UTy::Int, |s| s.ret);
+    let joined = cargs
+        .into_iter()
+        .enumerate()
+        .map(|(i, (c, _))| {
+            if sig.is_some_and(|s| s.is_mut_scalar(i)) {
+                format!("&{c}")
+            } else {
+                c
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    (format!("prpl_ufn_{callee}({joined})"), ret)
 }
 
 pub(super) fn emit_builtin_call(

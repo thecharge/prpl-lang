@@ -1,8 +1,26 @@
 //! Share native target selection, memory policy and LLVM flags between build and run.
-use super::{compiler_flag, find_flag_value, load_manifest, resolve_mem_engine};
-use prpl_backend_llvm::{LlvmOptConfig, SimdIsa};
+#[cfg(feature = "llvm")]
+use super::resolve_mem_engine;
+use super::{compiler_flag, find_flag_value, load_manifest};
+#[cfg(feature = "llvm")]
+pub(super) use prpl_backend_llvm::LlvmOptConfig;
+#[cfg(feature = "llvm")]
+use prpl_backend_llvm::SimdIsa;
 use prpl_diag::cli_message;
 use std::path::Path;
+
+#[cfg(not(feature = "llvm"))]
+pub(super) struct LlvmOptConfig;
+
+#[cfg(not(feature = "llvm"))]
+pub(super) struct NativeOptReport {
+    pub(super) binary_bytes: u64,
+    pub(super) sha256: String,
+    pub(super) flags: Vec<String>,
+}
+
+#[cfg(not(feature = "llvm"))]
+const LLVM_DISABLED_MSG: &str = "LLVM backend is not enabled in this build (rebuild with `--features llvm` or default features).";
 
 /// Verify `zig` is available on `PATH` before invoking LLVM/WASI compilation,
 /// returning an actionable prerequisite diagnostic instead of a raw OS error.
@@ -23,6 +41,7 @@ pub(super) fn ensure_zig_available(context: &str) -> Result<(), String> {
 
 /// Return `true` when the module can attempt direct LLVM IR (`.ll`) linking against
 /// `libprpl_rt_<engine>.a` instead of the C11 text round-trip (`Task 5.8`).
+#[cfg(feature = "llvm")]
 fn can_use_direct_ll(
     pir: &prpl_pir::PirModule,
     work_dir: &Path,
@@ -45,6 +64,7 @@ fn can_use_direct_ll(
 /// `libprpl_rt_<engine>.a` first when eligible, falling back cleanly and transparently
 /// to C11 `NativeUnits` (`entry` + cached `runtime` + `functions`) whenever direct `.ll`
 /// does not support a construct.
+#[cfg(feature = "llvm")]
 pub(super) fn compile_package(
     pir: &prpl_pir::PirModule,
     bin: &Path,
@@ -63,6 +83,35 @@ pub(super) fn compile_package(
     let mut units = prpl_backend_c11::emit_native_units(pir)?;
     units.entry = super::apply_manifest_c11_hardening(units.entry, work_dir, args, true);
     prpl_backend_llvm::compile_native_units(&units, bin, opts)
+}
+
+#[cfg(not(feature = "llvm"))]
+pub(super) fn compile_package(
+    _pir: &prpl_pir::PirModule,
+    _bin: &Path,
+    _work_dir: &Path,
+    _args: &[String],
+    _opts: &LlvmOptConfig,
+) -> Result<NativeOptReport, String> {
+    Err(LLVM_DISABLED_MSG.to_owned())
+}
+
+#[cfg(feature = "llvm")]
+pub(super) fn compile_native_source(
+    c_src: &str,
+    bin: &Path,
+    opts: &LlvmOptConfig,
+) -> Result<(), String> {
+    prpl_backend_llvm::compile_native_source(c_src, bin, opts).map(|_| ())
+}
+
+#[cfg(not(feature = "llvm"))]
+pub(super) fn compile_native_source(
+    _c_src: &str,
+    _bin: &Path,
+    _opts: &LlvmOptConfig,
+) -> Result<(), String> {
+    Err(LLVM_DISABLED_MSG.to_owned())
 }
 
 pub(super) fn selection(args: &[String], work_dir: &Path) -> prpl_backend::BackendSelection {
@@ -96,6 +145,13 @@ pub(super) fn run_options(args: &[String], work_dir: &Path) -> Result<Option<Llv
     }
 }
 
+#[cfg(not(feature = "llvm"))]
+pub(super) fn options(_args: &[String], _work_dir: &Path) -> Result<LlvmOptConfig, u8> {
+    eprintln!("{LLVM_DISABLED_MSG}");
+    Err(3)
+}
+
+#[cfg(feature = "llvm")]
 pub(super) fn options(args: &[String], work_dir: &Path) -> Result<LlvmOptConfig, u8> {
     let simd_isa = match find_flag_value(args, "--simd").unwrap_or("auto") {
         "auto" => SimdIsa::Auto,

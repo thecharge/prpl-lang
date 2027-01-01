@@ -277,6 +277,39 @@ pub(super) fn emit_index_assignment(
     let _ = writeln!(out, "{pad}}} }}");
 }
 
+fn emit_int_binary_expr(
+    ctx: &UEmitCtx<'_>,
+    op: BinOp,
+    left: &PirExpr,
+    right: &PirExpr,
+    lc: &str,
+    rc: &str,
+    line: usize,
+) -> Option<(String, UTy)> {
+    if op == BinOp::Rem
+        && let PirExpr::Int(c) = right
+        && *c > 0
+        && super::bounds::expr_bounds(left, &ctx.var_bounds).is_some_and(|(lo, _)| lo >= 0)
+    {
+        return Some((
+            format!("((int64_t)((uint64_t)({lc}) % UINT64_C({c})))"),
+            UTy::Int,
+        ));
+    }
+    if matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul)
+        && super::bounds::arith_cannot_overflow(op, left, right, &ctx.var_bounds)
+    {
+        let sym = match op {
+            BinOp::Add => "+",
+            BinOp::Sub => "-",
+            BinOp::Mul => "*",
+            _ => unreachable!(),
+        };
+        return Some((format!("(({lc}) {sym} ({rc}))"), UTy::Int));
+    }
+    crate::emit_sync::checked_binary_i64(op, lc, rc, line).map(|checked| (checked, UTy::Int))
+}
+
 pub(super) fn emit_binary_expr(
     ctx: &mut UEmitCtx<'_>,
     op: BinOp,
@@ -297,30 +330,17 @@ pub(super) fn emit_binary_expr(
         let eq = format!(
             "({a} = {lc}, {b} = {rc}, {a}.len == {b}.len && memcmp({a}.ptr, {b}.ptr, (size_t){a}.len) == 0)"
         );
-        return (
-            if op == BinOp::Eq {
-                eq
-            } else {
-                format!("(!{eq})")
-            },
-            UTy::Bool,
-        );
+        let out = if op == BinOp::Eq {
+            eq
+        } else {
+            format!("(!{eq})")
+        };
+        return (out, UTy::Bool);
     }
     if lt == UTy::Int
-        && op == BinOp::Rem
-        && let PirExpr::Int(c) = right
-        && *c > 0
-        && super::bounds::expr_bounds(left, &ctx.var_bounds).is_some_and(|(lo, _)| lo >= 0)
+        && let Some(res) = emit_int_binary_expr(ctx, op, left, right, &lc, &rc, line)
     {
-        return (
-            format!("((int64_t)((uint64_t)({lc}) % UINT64_C({c})))"),
-            UTy::Int,
-        );
-    }
-    if lt == UTy::Int
-        && let Some(checked) = crate::emit_sync::checked_binary_i64(op, &lc, &rc, line)
-    {
-        return (checked, UTy::Int);
+        return res;
     }
     let out_t = check_binary_ty(op, lt, lt).expect(prpl_diag::driver::UNBOXED_OPERATION_TYPE);
     let ops =

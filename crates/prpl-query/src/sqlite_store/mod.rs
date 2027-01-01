@@ -23,6 +23,7 @@ pub use batch_writer::{
 };
 pub use blob_vectors::{Sq8Slab, load_fn_vector_slab, load_v1_vector_slab, write_vectors_blob};
 pub use cache::MutantRunRecord;
+pub(crate) use cache::no_cache_env_enabled;
 pub use pagination::{
     DEFAULT_PAGE_SIZE, KeysetCursor, KeysetPage, MAX_PAGE_SIZE, MutSitePageRow, VectorPageRow,
 };

@@ -486,23 +486,14 @@ impl<'a> ValEmitter<'a> {
         if self.module.functions.iter().any(|f| f.is_generator) {
             head.push_str(STATE_MACHINE_RUNTIME);
         }
-        if features::module_has_suspending_io(self.module) {
-            head.push_str("#define PRPL_MODULE_HAS_ASYNC 1\n");
-        }
-        if self
-            .module
-            .imports
-            .iter()
-            .any(|(path, _)| path == "std/board")
-        {
-            head.push_str("#define PRPL_MODULE_HAS_BOARDS 1\n");
-        }
+        let resolved_features = self.resolved_std_features(extra_feature_bits);
+        features::emit_runtime_feature_macros(&mut head, self.module, resolved_features);
         push_c_runtime_with_external_unicode(
             &mut head,
             features::module_uses_unicode_case(self.module),
             self.runtime_layout == RuntimeLayout::Separate,
         );
-        push_c_runtime_std_for(&mut head, self.resolved_std_features(extra_feature_bits));
+        push_c_runtime_std_for(&mut head, resolved_features);
         for ex in &self.module.externs {
             crate::emit_extern_proto(&mut head, ex);
         }

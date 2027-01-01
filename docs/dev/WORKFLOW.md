@@ -24,6 +24,20 @@ target/debug/prpl graph test-crates --nextest
 target/debug/prpl graph mutate --min-score 80
 ```
 
+### Local Workload and Thermal Limiter
+
+Use `scripts/local_limiter.py` to cap CPU and heat during heavy local development commands on Linux.
+It creates a private systemd user scope capped at 1.5 cores (`CPUQuota=150%`) and `nice -n 10`.
+It blocks starts at 80 C or above, or while same-user mutation workers run.
+Two consecutive readings at 90 C or above stop only that private scope and return exit 75.
+Never wrap release publication, signing, or deployment commands with this local limiter.
+
+```sh
+python3 -B scripts/local_limiter.py --status
+python3 -B scripts/local_limiter.py --preflight
+python3 -B scripts/local_limiter.py -- cargo test --locked --offline -p prpl-stdlib --lib
+```
+
 ## 2. What Each Hook Checks
 
 1. `commit-msg` checks Conventional Commit syntax and keeps subjects to 20 words or fewer.

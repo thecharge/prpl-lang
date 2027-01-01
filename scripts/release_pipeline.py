@@ -25,7 +25,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
+import release_budget  # noqa: E402
 import release_receipts  # noqa: E402
+
+_ACTIVE_BUDGET: release_budget.ReleaseBudgetTracker | None = None
 
 DEFAULT_RECEIPTS_PATH = ROOT / "target" / "delivery" / "release-receipts.jsonl"
 MANDATORY_GATE_POLICY: dict[str, str] = {
@@ -778,7 +781,7 @@ def partition_dirty_waves(dirty_tasks: list[str]) -> list[tuple[list[str], bool]
     return waves
 
 
-def run_dirty_gates(task_bin: str, plan: dict, sla: int, cold: bool = False) -> None:
+def run_dirty_gates(task_bin: str, plan: dict, sla: int, cold: bool = False, budget: release_budget.ReleaseBudgetTracker | None = None) -> None:
     waves = partition_dirty_waves(list(plan.get("dirty_tasks") or []))
     if not waves:
         print("Hypergraph cache hit: 0 dirty verification gates.")
@@ -789,11 +792,13 @@ def run_dirty_gates(task_bin: str, plan: dict, sla: int, cold: bool = False) -> 
     env = dict(os.environ, PRPL_NO_CACHE="1") if cold else None
     extra = ["-f"] if cold else []
     for wave, parallel in waves:
+        stage = "perf_policy_seal" if wave == ["gate-perf"] else "mutations_and_tests"
+        wave_sla = budget.effective_stage_sla(stage, sla) if budget is not None else sla
         if parallel:
-            run([task_bin, *extra, "-p", "-t", "Taskfile.yml", *wave, "--sla", str(sla)], env=env)
+            run([task_bin, *extra, "-p", "-t", "Taskfile.yml", *wave, "--sla", str(wave_sla)], env=env)
         else:
             for task in wave:
-                run([task_bin, *extra, "-t", "Taskfile.yml", task, "--sla", str(sla)], env=env)
+                run([task_bin, *extra, "-t", "Taskfile.yml", task, "--sla", str(wave_sla)], env=env)
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
@@ -859,6 +864,7 @@ def enforce_strict_gates(prpl_bin: str) -> None:
 
 
 def prepare_artifacts(args: argparse.Namespace, prpl_bin: str, plan: dict, tag: str, cold: bool = False) -> None:
+    budget = _ACTIVE_BUDGET
     deferred_strict = not plan["gates_passed"]
     if deferred_strict and not _can_produce_missing_evidence(plan):
         raise SystemExit(
@@ -869,9 +875,10 @@ def prepare_artifacts(args: argparse.Namespace, prpl_bin: str, plan: dict, tag: 
     env = dict(os.environ, PRPL_NO_CACHE="1") if cold else None
     extra = ["-f"] if cold else []
     if cold or args.force_package or plan["requires_package_rebuild"]:
-        run([task_bin, *extra, "-t", "Taskfile.yml", "package", "--sla", str(args.sla)], env=env)
+        pkg_sla = budget.effective_stage_sla("package_and_rehearsal", args.sla) if budget is not None else args.sla
+        run([task_bin, *extra, "-t", "Taskfile.yml", "package", "--sla", str(pkg_sla)], env=env)
     run([prpl_bin, "graph", "index"])
-    run_dirty_gates(task_bin, plan, args.sla, cold=cold)
+    run_dirty_gates(task_bin, plan, args.sla, cold=cold, budget=budget)
     refresh_derived_artifacts(args, prpl_bin, plan)
     if deferred_strict:
         enforce_strict_gates(prpl_bin)
@@ -953,6 +960,8 @@ def enforce_hypergraph_policies(prpl_bin: str) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
+    global _ACTIVE_BUDGET
+    budget = release_budget.ReleaseBudgetTracker()
     args = parse_args(argv)
     cold = bool(args.cold or os.environ.get("PRPL_NO_CACHE") == "1")
     if args.bump:
@@ -973,12 +982,16 @@ def main(argv: list[str] | None = None) -> int:
 
     # Build candidate and run dirty/cold gates FIRST, then verify evidence receipts
     # and fail-closed monotonic hypergraph policies before publishing and sealing.
-    prepare_artifacts(args, prpl_bin, plan, tag, cold=cold)
+    _ACTIVE_BUDGET = budget
+    try:
+        prepare_artifacts(args, prpl_bin, plan, tag, cold=cold)
+    finally:
+        _ACTIVE_BUDGET = None
     candidate_sha = _candidate_sha256(ROOT / "target" / "release" / "prpl")
     enforce_release_receipts(args.receipts, cold=cold, candidate_sha256=candidate_sha)
     enforce_hypergraph_policies(prpl_bin)
     publish_artifacts(args, prpl_bin, plan, tag)
-    print(f"Release {tag} completed cleanly.")
+    print(f"Release {tag} completed cleanly ({budget.decision()}).")
     return 0
 
 

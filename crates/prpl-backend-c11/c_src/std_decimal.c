@@ -491,6 +491,13 @@ static prpl_val_t pv_dec_val_pow(const char *sa, prpl_val_t b, int line) {
 }
 
 static prpl_val_t pv_dec_val_op(const char *op, prpl_val_t a, prpl_val_t b, int line) {
+#ifdef PRPL_OMIT_DECIMAL
+    (void)op;
+    (void)a;
+    (void)b;
+    (void)line;
+    return pv_null();
+#else
     char ba[64], bb[64];
     const char *sa = pv_dec_to_raw(a, ba, sizeof(ba));
     if (!sa)
@@ -508,9 +515,15 @@ static prpl_val_t pv_dec_val_op(const char *op, prpl_val_t a, prpl_val_t b, int 
         return pv_null();
     }
     return strcmp(op, "div") == 0 ? pv_dec_trim_div(res) : pv_dec(res.as.s);
+#endif
 }
 
 static int pv_dec_val_cmp(prpl_val_t a, prpl_val_t b) {
+#ifdef PRPL_OMIT_DECIMAL
+    (void)a;
+    (void)b;
+    return 0;
+#else
     char ba[64], bb[64];
     const char *sa = pv_dec_to_raw(a, ba, sizeof(ba));
     const char *sb = pv_dec_to_raw(b, bb, sizeof(bb));
@@ -519,6 +532,7 @@ static int pv_dec_val_cmp(prpl_val_t a, prpl_val_t b) {
     prpl_val_t args[2] = {pv_text(sa), pv_text(sb)};
     prpl_val_t res = pv_std_decimal("cmp", 2, args);
     return res.tag == PV_INT ? (int)res.as.i : 0;
+#endif
 }
 
 static prpl_val_t pv_dec_val_neg(prpl_val_t a, int line) {
@@ -526,6 +540,12 @@ static prpl_val_t pv_dec_val_neg(prpl_val_t a, int line) {
 }
 
 static prpl_val_t pv_dec_val_cast(prpl_val_t v, int line, bool fault_on_err) {
+#ifdef PRPL_OMIT_DECIMAL
+    (void)v;
+    (void)line;
+    (void)fault_on_err;
+    return pv_err("ValidationError", PRPL_MSG_INVALID_DECIMAL);
+#else
     if (v.tag == PV_DECIMAL)
         return v;
     char buf[64];
@@ -545,4 +565,5 @@ static prpl_val_t pv_dec_val_cast(prpl_val_t v, int line, bool fault_on_err) {
         return pv_null();
     }
     return pv_err("ValidationError", PRPL_MSG_INVALID_DECIMAL);
+#endif
 }

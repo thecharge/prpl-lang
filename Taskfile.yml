@@ -638,7 +638,7 @@ tasks:
         "$prpl_bin" graph release-plan --json
 
   release-publish:
-    desc: End-to-end hypergraph-driven publish (runs only dirty gates, packages if needed, pushes main+tag, GitHub Release, gh-pages, Zenodo, live check)
+    desc: End-to-end 20-minute budgeted hypergraph publish (dirty waves, package, remote verify, publish, cleanup)
     method: none
     cmds:
       - test "${PRPL_ALLOW_PAGES_WORKTREE:-0}" = 1 || exit 2
@@ -689,6 +689,18 @@ tasks:
       - git push origin main
       - bash scripts/publish_pages.sh --allow-pages-worktree
       - python3 -B scripts/verify_live_pages.py
+
+  limit-status:
+    desc: Print local CPU thermal sensor, active mutators, and limiter hold status
+    method: none
+    cmds:
+      - python3 -B scripts/local_limiter.py --status
+
+  limit-preflight:
+    desc: Run read-only local preflight checks (Taskfile, release base, CBOM input, Git status) without compiling
+    method: none
+    cmds:
+      - python3 -B scripts/local_limiter.py --preflight
 
   release-hotfix:
     desc: Hypergraph-scoped hotfix profile via unified release_pipeline.py control plane (plan -> dirty obligations -> assemble -> verify -> seal -> publish)

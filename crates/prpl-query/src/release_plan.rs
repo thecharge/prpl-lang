@@ -39,6 +39,11 @@ pub struct HypergraphReleasePlan {
     pub gates_passed: bool,
     /// Number of blocking hypergraph gate violations.
     pub gate_violations: usize,
+    /// Number of hard structural gate violations that immediately block planning.
+    pub structural_gate_violations: usize,
+    /// Number of missing renewable evidence violations (parity/mutation/embedded receipts)
+    /// that downstream producer waves can satisfy before final strict gate enforcement.
+    pub missing_evidence_violations: usize,
     /// Tasks whose closure digest is NOT cached and must execute before release.
     pub dirty_tasks: Vec<String>,
     /// Tasks already cached in the `SQLite` hypergraph for the exact closure + compiler digest.
@@ -131,9 +136,19 @@ pub fn compute_release_plan(
     );
     let requires_zenodo_publish =
         touches_prefix(&changed_files, &[], &["docs/research/hypergraph-vectors/"]);
+    let (structural_violations, missing_evidence_violations) =
+        partition_gate_violations(&gates.violations);
     let ready_to_release = gates.passed && dirty_tasks.is_empty() && !requires_package_rebuild;
+    let has_pending_producers = !dirty_tasks.is_empty() || requires_package_rebuild;
+    let gate_outcome = if structural_violations > 0 || (!gates.passed && !has_pending_producers) {
+        ReleaseGateOutcome::Blocked
+    } else if ready_to_release {
+        ReleaseGateOutcome::Authorized
+    } else {
+        ReleaseGateOutcome::Pending
+    };
     let (authorization, evidence) =
-        classify_release_evidence(gates.passed, ready_to_release, !cached_tasks.is_empty());
+        classify_release_evidence(gate_outcome, !cached_tasks.is_empty());
 
     Ok(HypergraphReleasePlan {
         version,
@@ -143,6 +158,8 @@ pub fn compute_release_plan(
         affected_files,
         gates_passed: gates.passed,
         gate_violations: gates.violations.len(),
+        structural_gate_violations: structural_violations,
+        missing_evidence_violations,
         dirty_tasks,
         cached_tasks,
         gate_plans,
@@ -153,6 +170,29 @@ pub fn compute_release_plan(
         authorization: authorization.to_string(),
         evidence,
     })
+}
+
+fn is_missing_renewable_evidence_rule(rule: &str) -> bool {
+    matches!(
+        rule,
+        "backend_parity_missing_coverage"
+            | "embedded_chip_receipt"
+            | "req_closure_backend_parity"
+            | "req_closure_mutation_score"
+    )
+}
+
+fn partition_gate_violations(violations: &[crate::repo_index::GateViolation]) -> (usize, usize) {
+    let mut structural = 0usize;
+    let mut renewable = 0usize;
+    for v in violations {
+        if is_missing_renewable_evidence_rule(&v.rule) {
+            renewable += 1;
+        } else {
+            structural += 1;
+        }
+    }
+    (structural, renewable)
 }
 
 fn plan_release_gates(
@@ -182,19 +222,22 @@ fn plan_release_gates(
     (gate_plans, dirty_tasks, cached_tasks)
 }
 
+#[derive(Clone, Copy)]
+enum ReleaseGateOutcome {
+    Blocked,
+    Authorized,
+    Pending,
+}
+
 const fn classify_release_evidence(
-    gates_passed: bool,
-    ready_to_release: bool,
+    outcome: ReleaseGateOutcome,
     any_cached: bool,
 ) -> (&'static str, EvidenceLevel) {
-    if !gates_passed {
-        ("blocked", EvidenceLevel::Failed)
-    } else if ready_to_release {
-        ("authorized", EvidenceLevel::Tested)
-    } else if any_cached {
-        ("pending", EvidenceLevel::Tested)
-    } else {
-        ("pending", EvidenceLevel::Unknown)
+    match outcome {
+        ReleaseGateOutcome::Blocked => ("blocked", EvidenceLevel::Failed),
+        ReleaseGateOutcome::Authorized => ("authorized", EvidenceLevel::Tested),
+        ReleaseGateOutcome::Pending if any_cached => ("pending", EvidenceLevel::Tested),
+        ReleaseGateOutcome::Pending => ("pending", EvidenceLevel::Unknown),
     }
 }
 

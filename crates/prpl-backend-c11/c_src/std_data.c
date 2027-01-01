@@ -567,17 +567,20 @@ static prpl_val_t pv_parse_json(prpl_val_t v) {
 // Decode document scalars before testing a null or primitive type. Structured
 // documents retain the schema projection path, which skips unrequested fields.
 static prpl_val_t pv_validation_input(prpl_val_t v) {
+#ifndef PRPL_OMIT_JSON_VALIDATION
     if (v.tag == PV_TEXT && v.origin == PRPL_JSON_SOURCE) {
         const char *p = v.as.s;
         pv_json_skip_ws(&p);
         if (*p != '{' && *p != '[')
             return pv_parse_json(v);
     }
+#endif
     return v;
 }
 
 /* Structured inputs are decoded once, before choosing a union member. */
 static prpl_val_t pv_union_input(prpl_val_t v) {
+#ifndef PRPL_OMIT_JSON_VALIDATION
     if (v.tag == PV_CSV)
         return pv_parse_json(v);
     if (v.tag == PV_TEXT && v.origin != PRPL_JSON_STRING) {
@@ -586,6 +589,7 @@ static prpl_val_t pv_union_input(prpl_val_t v) {
         if (*p == '{' || *p == '[')
             return pv_parse_json(v);
     }
+#endif
     return v;
 }
 

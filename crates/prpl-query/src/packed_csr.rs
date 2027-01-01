@@ -186,8 +186,11 @@ impl PackedCsrGraph {
         Ok(format!("{node_count}:{edge_count}:{max_edge_id}"))
     }
 
-    /// Build a fresh, lossless dual-orientation CSR projection from `store`.
+    /// Build a fresh, lossless dual-orientation CSR projection from `store` inside a
+    /// consistent `SQLite` WAL read snapshot so concurrent writers cannot cause dangling
+    /// incidence references between table reads.
     pub fn from_sqlite(store: &SqliteHyperGraph) -> io::Result<Self> {
+        let snap = ReadSnapshotGuard::begin(store.conn())?;
         let db_revision = Self::compute_db_revision(store)?;
         let (node_ids, node_keys, node_to_ord, key_to_node_ord) = load_node_table(store)?;
         let (edge_ids, edge_to_ord, samples, total_ns) = load_edge_table(store)?;
@@ -204,6 +207,7 @@ impl PackedCsrGraph {
             &mut edge_adj,
             &mut edge_kinds,
         )?;
+        drop(snap);
 
         for adj in &mut node_adj {
             adj.sort_unstable();
@@ -505,6 +509,36 @@ fn load_node_table(store: &SqliteHyperGraph) -> io::Result<NodeTable> {
         keys.push(key);
     }
     Ok((ids, keys, id_map, key_map))
+}
+
+struct ReadSnapshotGuard<'a> {
+    conn: &'a rusqlite::Connection,
+    started: bool,
+}
+
+impl<'a> ReadSnapshotGuard<'a> {
+    fn begin(conn: &'a rusqlite::Connection) -> io::Result<Self> {
+        if conn.is_autocommit() {
+            conn.execute_batch("BEGIN DEFERRED").map_err(sqlite_to_io)?;
+            Ok(Self {
+                conn,
+                started: true,
+            })
+        } else {
+            Ok(Self {
+                conn,
+                started: false,
+            })
+        }
+    }
+}
+
+impl Drop for ReadSnapshotGuard<'_> {
+    fn drop(&mut self) {
+        if self.started {
+            let _ = self.conn.execute_batch("COMMIT");
+        }
+    }
 }
 
 type EdgeTable = (Vec<String>, HashMap<String, u32>, Vec<u64>, Vec<u64>);
