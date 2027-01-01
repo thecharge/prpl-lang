@@ -149,7 +149,20 @@ fn has_unbounded_loop(stmts: &[PirStmt]) -> bool {
         | PirStmt::ForRecordList { body, .. }
         | PirStmt::CapFor { body, .. }
         | PirStmt::MemLimit { body, .. } => has_unbounded_loop(body),
-        _ => false,
+        PirStmt::Let { .. }
+        | PirStmt::LetPattern { .. }
+        | PirStmt::LoadCsv { .. }
+        | PirStmt::Assign { .. }
+        | PirStmt::AssignTarget { .. }
+        | PirStmt::Skip
+        | PirStmt::Stop
+        | PirStmt::Defer(_)
+        | PirStmt::Yield(_)
+        | PirStmt::Return(_)
+        | PirStmt::Print(_)
+        | PirStmt::Assert { .. }
+        | PirStmt::Exit(_)
+        | PirStmt::Expr(_) => false,
     })
 }
 
@@ -620,7 +633,19 @@ fn collect_gen_vars<'a>(
                 collect_gen_vars(then_body, locals, defers, cursors, ranges);
                 collect_gen_vars(else_body, locals, defers, cursors, ranges);
             }
-            _ => {}
+            PirStmt::LoadCsv { .. }
+            | PirStmt::Assign { .. }
+            | PirStmt::AssignTarget { .. }
+            | PirStmt::CapFor { .. }
+            | PirStmt::Skip
+            | PirStmt::Stop
+            | PirStmt::Yield(_)
+            | PirStmt::MemLimit { .. }
+            | PirStmt::Return(_)
+            | PirStmt::Print(_)
+            | PirStmt::Assert { .. }
+            | PirStmt::Exit(_)
+            | PirStmt::Expr(_) => {}
         }
     }
 }

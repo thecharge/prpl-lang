@@ -73,6 +73,9 @@ pub fn import_svd_xml(xml: &str) -> Result<SvdImportResult, BoardError> {
         pins: BTreeMap::new(),
         ports,
         drivers: BTreeMap::new(),
+        memory: None,
+        mmio: BTreeMap::new(),
+        sim: None,
     };
     let errors = board.validate();
     if let Some(first) = errors.first() {

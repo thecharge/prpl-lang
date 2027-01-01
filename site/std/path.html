@@ -236,7 +236,7 @@
 <li><strong>Complexity:</strong> All path functions run in <code>O(n)</code> over path length.</li>
 </ul>
 <h2 id="runnable-example">Runnable example</h2>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvcGF0aGAKbGV0IGZ1bGwgPSBwYXRoLmpvaW4oYGRvY3NgLCBgc3RkL2luZGV4Lm1kYCkKYXNzZXJ0KHBhdGguYmFzZW5hbWUoZnVsbCkgPT0gYGluZGV4Lm1kYCAmJiBwYXRoLmV4dChmdWxsKSA9PSBgbWRgLCBgZXh0cmFjdHMgbmFtZSBhbmQgZXh0YCkKcHJpbnQoZnVsbCk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/path`</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvcGF0aGAKbGV0IGZ1bGwgPSBwYXRoLmpvaW4oYGRvY3NgLCBgc3RkL2luZGV4Lm1kYCkKYXNzZXJ0KHBhdGguYmFzZW5hbWUoZnVsbCkgPT0gYGluZGV4Lm1kYCAmJiBwYXRoLmV4dChmdWxsKSA9PSBgbWRgLCBgZXh0cmFjdHMgbmFtZSBhbmQgZXh0YCkKcHJpbnQoZnVsbCk">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/path`</span>
 <span class="tok-kw">let</span> full <span class="tok-op">=</span> path.join(<span class="tok-str">`docs`</span>, <span class="tok-str">`std/index.md`</span>)
 <span class="tok-bi">assert</span>(path.basename(full) <span class="tok-op">==</span> <span class="tok-str">`index.md`</span> <span class="tok-op">&amp;&amp;</span> path.ext(full) <span class="tok-op">==</span> <span class="tok-str">`md`</span>, <span class="tok-str">`extracts name and ext`</span>)
 <span class="tok-bi">print</span>(full)</code></pre></div>

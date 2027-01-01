@@ -1,0 +1,8 @@
+// Regression seed 05: for loops with skip and stop control flow.
+let mut sum = 0
+for i in 0..20 {
+    if (i % 3) == 0 { skip }
+    if i == 14 { stop }
+    sum += i * 2
+}
+print(`loop_sum={sum}`)

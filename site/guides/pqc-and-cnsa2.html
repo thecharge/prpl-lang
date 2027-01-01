@@ -254,7 +254,7 @@
 <p>Tampering either signature or the archive rejects the package with <code>E033</code>.</p>
 <h2 id="enforcing-crypto-agility-profiles">Enforcing Crypto-Agility Profiles</h2>
 <p>Set <code>[security] crypto_profile</code> in <code>pkg.toml</code> to enforce migration policy at compile time:</p>
-<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[security]
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre tabindex="0"><code class="lang-toml">[security]
 crypto_profile = &quot;pqc-cnsa2&quot;</code></pre></div>
 <ul>
 <li><code>pqc-hybrid</code>: warns (<code>W001</code>) on standalone <code>Ed25519</code>, <code>X25519</code>, and <code>P-256</code>, while permitting hybrid KEMs.</li>

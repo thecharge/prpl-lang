@@ -128,7 +128,25 @@ impl Visitor for MutatedGlobals<'_> {
                     self.local.insert(name.clone());
                 }
                 PirStmt::LetPattern { names, .. } => self.local.extend(names.iter().cloned()),
-                _ => {}
+                PirStmt::Assign { .. }
+                | PirStmt::AssignTarget { .. }
+                | PirStmt::If { .. }
+                | PirStmt::ForRange { .. }
+                | PirStmt::ForRecordList { .. }
+                | PirStmt::ForEach { .. }
+                | PirStmt::While { .. }
+                | PirStmt::Forever { .. }
+                | PirStmt::CapFor { .. }
+                | PirStmt::Skip
+                | PirStmt::Stop
+                | PirStmt::Defer(_)
+                | PirStmt::Yield(_)
+                | PirStmt::MemLimit { .. }
+                | PirStmt::Return(_)
+                | PirStmt::Print(_)
+                | PirStmt::Assert { .. }
+                | PirStmt::Exit(_)
+                | PirStmt::Expr(_) => {}
             }
         }
         self.local = saved;
@@ -161,7 +179,25 @@ impl Visitor for MutatedGlobals<'_> {
                 self.local = saved;
                 return Ok(());
             }
-            _ => {}
+            PirStmt::Let { .. }
+            | PirStmt::LetPattern { .. }
+            | PirStmt::LoadCsv { .. }
+            | PirStmt::AssignTarget { .. }
+            | PirStmt::If { .. }
+            | PirStmt::ForRecordList { .. }
+            | PirStmt::While { .. }
+            | PirStmt::Forever { .. }
+            | PirStmt::CapFor { .. }
+            | PirStmt::Skip
+            | PirStmt::Stop
+            | PirStmt::Defer(_)
+            | PirStmt::Yield(_)
+            | PirStmt::MemLimit { .. }
+            | PirStmt::Return(_)
+            | PirStmt::Print(_)
+            | PirStmt::Assert { .. }
+            | PirStmt::Exit(_)
+            | PirStmt::Expr(_) => {}
         }
         walk_stmt(self, stmt)
     }
@@ -215,7 +251,25 @@ fn count_top_level_bindings(stmts: &[PirStmt]) -> BTreeMap<String, usize> {
                     *counts.entry(name.clone()).or_insert(0) += 1;
                 }
             }
-            _ => {}
+            PirStmt::Assign { .. }
+            | PirStmt::AssignTarget { .. }
+            | PirStmt::If { .. }
+            | PirStmt::ForRange { .. }
+            | PirStmt::ForRecordList { .. }
+            | PirStmt::ForEach { .. }
+            | PirStmt::While { .. }
+            | PirStmt::Forever { .. }
+            | PirStmt::CapFor { .. }
+            | PirStmt::Skip
+            | PirStmt::Stop
+            | PirStmt::Defer(_)
+            | PirStmt::Yield(_)
+            | PirStmt::MemLimit { .. }
+            | PirStmt::Return(_)
+            | PirStmt::Print(_)
+            | PirStmt::Assert { .. }
+            | PirStmt::Exit(_)
+            | PirStmt::Expr(_) => {}
         }
     }
     counts
@@ -620,7 +674,22 @@ fn collect_local_bindings(stmts: &[PirStmt], out: &mut BTreeSet<String>) {
             PirStmt::While { body, .. } | PirStmt::Forever { body } => {
                 collect_local_bindings(body, out);
             }
-            _ => {}
+            PirStmt::LetPattern { .. }
+            | PirStmt::LoadCsv { .. }
+            | PirStmt::Assign { .. }
+            | PirStmt::AssignTarget { .. }
+            | PirStmt::ForRecordList { .. }
+            | PirStmt::CapFor { .. }
+            | PirStmt::Skip
+            | PirStmt::Stop
+            | PirStmt::Defer(_)
+            | PirStmt::Yield(_)
+            | PirStmt::MemLimit { .. }
+            | PirStmt::Return(_)
+            | PirStmt::Print(_)
+            | PirStmt::Assert { .. }
+            | PirStmt::Exit(_)
+            | PirStmt::Expr(_) => {}
         }
     }
 }

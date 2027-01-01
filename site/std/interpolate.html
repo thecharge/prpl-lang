@@ -236,7 +236,7 @@
 <li><strong>Complexity:</strong> Linear lookup runs in <code>O(log n)</code>. PCHIP setup runs in <code>O(n)</code>.</li>
 </ul>
 <h2 id="runnable-example">Runnable example</h2>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvaW50ZXJwb2xhdGVgCmxldCB5ID0gaW50ZXJwb2xhdGUubGluZWFyKFswLjAsIDIuMF0sIFsyLjAsIDYuMF0sIDEuMCkKYXNzZXJ0KHkgPT0gNC4wLCBgbWlkcG9pbnQgb2YgWzIsIDZdIGlzIDRgKQpwcmludCh5KQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/interpolate`</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvaW50ZXJwb2xhdGVgCmxldCB5ID0gaW50ZXJwb2xhdGUubGluZWFyKFswLjAsIDIuMF0sIFsyLjAsIDYuMF0sIDEuMCkKYXNzZXJ0KHkgPT0gNC4wLCBgbWlkcG9pbnQgb2YgWzIsIDZdIGlzIDRgKQpwcmludCh5KQ">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/interpolate`</span>
 <span class="tok-kw">let</span> y <span class="tok-op">=</span> interpolate.linear([<span class="tok-num">0.0</span>, <span class="tok-num">2.0</span>], [<span class="tok-num">2.0</span>, <span class="tok-num">6.0</span>], <span class="tok-num">1.0</span>)
 <span class="tok-bi">assert</span>(y <span class="tok-op">==</span> <span class="tok-num">4.0</span>, <span class="tok-str">`midpoint of [2, 6] is 4`</span>)
 <span class="tok-bi">print</span>(y)</code></pre></div>

@@ -27,21 +27,46 @@ static bool prpl_relay_select(prpl_relay *relay, prpl_val_t urls, prpl_val_t res
 
 static void prpl_relay_pin(void *context) { ((prpl_relay *)context)->requested = true; }
 
-static bool prpl_relay_target(const char *url, prpl_http_target *target) {
+static bool prpl_relay_target(const char *url, prpl_http_target *target, struct sockaddr_in *addr) {
     if (!url || !prpl_http_parse_url(url, target) || target->is_tls)
         return false;
     for (const unsigned char *p = (const unsigned char *)url; *p; ++p)
         if (*p <= 32 || *p > 126 || *p == '#')
             return false;
-    struct in_addr address;
-    if (inet_pton(AF_INET, target->host, &address) != 1)
+    memset(addr, 0, sizeof(*addr));
+    addr->sin_family = AF_INET;
+    if (inet_pton(AF_INET, target->host, &addr->sin_addr) != 1)
         return false;
     size_t port = 0;
     for (const char *p = target->port; *p; ++p) {
         if (*p < '0' || *p > '9' || (port = port * 10u + (size_t)(*p - '0')) > 65535)
             return false;
     }
-    return port > 0;
+    if (!port)
+        return false;
+    addr->sin_port = htons((uint16_t)port);
+    return true;
+}
+
+static int prpl_relay_connect(const struct sockaddr_in *addr, int64_t timeout_ms) {
+#ifdef SOCK_CLOEXEC
+    int s = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+#else
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+#endif
+    if (s < 0)
+        return -1;
+#ifndef SOCK_CLOEXEC
+    prpl_http_set_cloexec(s);
+#endif
+    int yes = 1;
+    setsockopt(s, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof(yes));
+    int64_t ms = timeout_ms > 0 ? timeout_ms : 2000;
+    if (prpl_client_timeout(s, ms) &&
+        prpl_connect_nonblock(s, (const struct sockaddr *)addr, sizeof(*addr), (int)ms))
+        return s;
+    close(s);
+    return -1;
 }
 
 static bool prpl_relay_wait(int fd, int64_t deadline) {
@@ -151,7 +176,7 @@ static bool prpl_relay_begin(int fd, const prpl_http_target *target, prpl_relay_
 
 static void prpl_relay_copy(int fd, int client, const prpl_relay *relay,
                             prpl_relay_buffer *buffer) {
-    char response[256];
+    PRPL_UNINIT_IO_BUF char response[256];
     int n = snprintf(response, sizeof(response),
                      PRPL_HTTP_RELAY_HEADER "%" PRId64
                                             "\r\nX-Route-Reload: %s\r\nContent-Length: %zu\r\n\r\n",
@@ -173,14 +198,15 @@ static void prpl_relay_copy(int fd, int client, const prpl_relay *relay,
 
 // Once a downstream header has been sent, terminate a short response by closing the socket.
 static void prpl_relay_send(int client, const prpl_relay *relay) {
-    prpl_http_target target;
-    int fd = prpl_relay_target(relay->url, &target) ? prpl_http_connect(&target, 2000) : -1;
-    prpl_relay_buffer *buffer = fd >= 0 ? malloc(sizeof(*buffer)) : NULL;
-    if (buffer && prpl_relay_begin(fd, &target, buffer))
-        prpl_relay_copy(fd, client, relay, buffer);
+    PRPL_UNINIT_IO_BUF prpl_http_target target;
+    struct sockaddr_in addr;
+    int fd = prpl_relay_target(relay->url, &target, &addr) ? prpl_relay_connect(&addr, 2000) : -1;
+    PRPL_UNINIT_IO_BUF prpl_relay_buffer buffer;
+    buffer.start = buffer.pending = buffer.length = 0;
+    if (fd >= 0 && prpl_relay_begin(fd, &target, &buffer))
+        prpl_relay_copy(fd, client, relay, &buffer);
     else
         prpl_relay_write(client, PRPL_HTTP_RELAY_ERROR, strlen(PRPL_HTTP_RELAY_ERROR));
-    free(buffer);
     if (fd >= 0)
         close(fd);
 }

@@ -23,6 +23,8 @@ test `counter saturates at limit and holds when disabled` {
     assert(c5 == 4, `saturates at limit 4`)
     assert(next_count(c5, false, 4) == 4, `holds when disabled`)
     assert(next_count(0, true, 0) == 0, `zero limit stays zero`)
+    assert(next_count(-1, true, 5) == 0, `negative count resets to zero`)
+    assert(next_count(3, true, -1) == 0, `negative limit resets to zero`)
 }
 
 @unit

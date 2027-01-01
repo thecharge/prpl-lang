@@ -80,3 +80,59 @@ policy_id = "FUZZ-001"
 fixture_files = { "crates/prpl-lsp/src/dap.rs" = "const MAX_DAP_FRAME_BYTES: usize = 67_108_864;\n" }
 expect_verdict = "pass"
 expect_decision = "allow"
+
+[[test]]
+name = "fuzz002_detects_missing_section_items_bound"
+policy_id = "FUZZ-002"
+fixture_files = { "crates/prpl-query/src/sqlite_store/snapshot/codec.rs" = "fn decode() {}\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "fuzz002_passes_with_section_items_bound"
+policy_id = "FUZZ-002"
+fixture_files = { "crates/prpl-query/src/sqlite_store/snapshot/codec.rs" = "const MAX_SECTION_ITEMS: usize = 65_536;\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "fuzz003_detects_missing_fs_read_bound"
+policy_id = "FUZZ-003"
+fixture_files = { "crates/prpl-vm/src/builtins_rt/fs_regex/ops.rs" = "fn read_file() {}\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "fuzz003_passes_with_fs_read_bound"
+policy_id = "FUZZ-003"
+fixture_files = { "crates/prpl-vm/src/builtins_rt/fs_regex/ops.rs" = "const MAX_FS_READ_BYTES: usize = 67_108_864;\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "fuzz004_detects_missing_fuzz_target"
+policy_id = "FUZZ-004"
+fixture_files = { "fuzz/empty.rs" = "fn main() {}\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "fuzz004_passes_with_fuzz_target"
+policy_id = "FUZZ-004"
+fixture_files = { "fuzz/Cargo.toml" = "[package]\nname = \"prpl-fuzz\"\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "fuzz005_halts_on_fuzz_crash_trace"
+policy_id = "FUZZ-005"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('n0', CAST('run:fuzz_trace' AS BLOB)), ('n1', CAST('trace:parser_crash' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 'crash', 0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','n0',0),('e1','n1',1);"
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "fuzz005_passes_when_fuzz_traces_clean"
+policy_id = "FUZZ-005"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('n0', CAST('run:fuzz_trace' AS BLOB)), ('n1', CAST('trace:parser_ok' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 1, 0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','n0',0),('e1','n1',1);"
+expect_verdict = "pass"
+expect_decision = "allow"

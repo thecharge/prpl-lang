@@ -241,16 +241,19 @@ fn print_results(rep: &TestSuiteReport, show_cov: bool) {
         rep.unit_count, rep.integration_count, rep.e2e_count
     );
     if show_cov {
-        #[allow(clippy::cast_precision_loss)]
-        let pct = if rep.coverage.total_lines == 0 {
-            100.0
+        if rep.coverage.total_lines == 0 {
+            println!(
+                "coverage: {} of {} statements ran (N/A)",
+                rep.coverage.covered_lines, rep.coverage.total_lines
+            );
         } else {
-            (rep.coverage.covered_lines as f64 * 100.0) / rep.coverage.total_lines as f64
-        };
-        println!(
-            "coverage: {} of {} statements ran ({pct:.1}%)",
-            rep.coverage.covered_lines, rep.coverage.total_lines
-        );
+            #[allow(clippy::cast_precision_loss)]
+            let pct = (rep.coverage.covered_lines as f64 * 100.0) / rep.coverage.total_lines as f64;
+            println!(
+                "coverage: {} of {} statements ran ({pct:.1}%)",
+                rep.coverage.covered_lines, rep.coverage.total_lines
+            );
+        }
         for (fname, lines) in &rep.coverage.missed_by_file {
             let line_list = lines
                 .iter()

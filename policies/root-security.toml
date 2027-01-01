@@ -268,3 +268,59 @@ policy_id = "SEC-SANDBOX-001"
 fixture_files = { "crates/prpl-vm/src/builtins_rt/io.rs" = "fn read_all() { if self.cfg.sandbox_fs {} }\n", "crates/prpl-vm/src/builtins_rt/os_calls.rs" = "fn run_cmd() { if !vm.cfg.sandbox_fs {} }\n" }
 expect_verdict = "pass"
 expect_decision = "allow"
+
+[[test]]
+name = "sec001_halts_when_pqc_signature_support_missing"
+policy_id = "SEC-001"
+fixture_files = { "crates/prpl-pkg/src/fetch/signature.rs" = "fn verify() {}\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "sec001_passes_when_pqc_signature_support_present"
+policy_id = "SEC-001"
+fixture_files = { "crates/prpl-pkg/src/fetch/signature.rs" = "const ALGS: &[&str] = &[\"ed25519+mldsa87\", \"mldsa87\"]; fn check(trusted_pubkeys: &[String]) { let _ = (ALGS, trusted_pubkeys); }\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "sec003_halts_when_unsafe_code_forbid_missing"
+policy_id = "SEC-003"
+fixture_files = { "Cargo.toml" = "[workspace]\nmembers = []\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "sec003_passes_when_unsafe_code_forbid_present"
+policy_id = "SEC-003"
+fixture_files = { "Cargo.toml" = "[workspace.lints.rust]\nunsafe_code = \"forbid\"\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "sec004_halts_when_threat_model_incomplete"
+policy_id = "SEC-004"
+fixture_files = { "security/THREAT_MODEL.md" = "# Threat Model\n- S-01\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "sec004_passes_when_threat_model_complete"
+policy_id = "SEC-004"
+fixture_files = { "security/THREAT_MODEL.md" = "# Threat Model\nS-01 T-01 R-01 I-01 D-01 E-01\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "sec005_halts_when_release_baseline_incomplete"
+policy_id = "SEC-005"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{}}\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "sec005_passes_when_release_baseline_complete"
+policy_id = "SEC-005"
+fixture_files = { "security/release_baseline.json" = "{\"baseline_version\":\"1.0\",\"tolerances\":{},\"metrics\":{}}\n" }
+expect_verdict = "pass"
+expect_decision = "allow"

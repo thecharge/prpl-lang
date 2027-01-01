@@ -12,13 +12,13 @@ mod registry_guide;
 use prpl_config::lessons::{BUILTIN_REFERENCE, builtin_example};
 use prpl_stdlib::BUILTINS;
 use prpl_syntax::{AstVisitor, ast::Expr, parse, walk_expr, walk_program};
-use prpl_test_support::{TempWorkspace, conformance::header};
+use prpl_test_support::{ChildGuard, TempWorkspace, conformance::header};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 const CASES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/language/builtins");
 
@@ -100,20 +100,15 @@ fn execute(
     }
     let cache = work.path().join("cache");
     fs::create_dir(&cache).unwrap();
-    let mut child = cmd
-        .current_dir(work.path())
+    cmd.current_dir(work.path())
         .args(args)
         .args(["--level", "3", file])
         .env(prpl_constants::env::NO_CACHE, "1")
         .env(prpl_constants::CACHE_DIR_ENV, &cache)
-        .env("TMPDIR", work.path())
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
+        .env("TMPDIR", work.path());
+    let mut child = ChildGuard::spawn_with_stdin(&mut cmd).unwrap();
     if let Some(line) = header(source, "stdin") {
-        writeln!(child.stdin.take().unwrap(), "{line}").unwrap();
+        writeln!(child.take_stdin().unwrap(), "{line}").unwrap();
     }
     let result = child.wait_with_output().unwrap();
     assert!(fs::read_dir(cache).unwrap().next().is_none());

@@ -82,7 +82,7 @@ fn check_cache() {
     assert!(try_restore_cached_binary(&identity, snapshot));
     assert_eq!(fs::read(snapshot).unwrap(), bytes);
 
-    // Every fresh compile embeds a distinct staging path through __FILE__.
+    // Warm cache restores the exact cold binary without invoking the compiler.
     fs::write(output, b"stale").unwrap();
     let warm = compile_native_source(SOURCE, output, &opts).unwrap();
     assert_eq!(warm, cold);
@@ -90,12 +90,18 @@ fn check_cache() {
     reject_profile_reuse(snapshot, output);
     assert_eq!(fs::read(output).unwrap(), bytes);
 
-    // Reject a damaged artifact, rebuild, and verify that the repaired entry is reusable.
+    // Reject a damaged artifact, rebuild byte-for-byte reproducibly, and repair the cache entry.
+    fs::write(output, b"stale").unwrap();
     fs::write(format!("cache/cas/{identity}.bin"), b"broken").unwrap();
     let repaired = compile_native_source(SOURCE, output, &opts).unwrap();
-    assert_ne!(repaired.sha256, cold.sha256);
+    assert_eq!(repaired.sha256, cold.sha256);
+    assert_eq!(fs::read(output).unwrap(), bytes);
+    assert_eq!(
+        fs::read(format!("cache/cas/{identity}.bin")).unwrap(),
+        bytes
+    );
     assert!(try_restore_cached_binary(&identity, snapshot));
-    assert_eq!(fs::read(snapshot).unwrap(), fs::read(output).unwrap());
+    assert_eq!(fs::read(snapshot).unwrap(), bytes);
 }
 
 fn reject_profile_reuse(snapshot: &Path, output: &Path) {

@@ -230,19 +230,19 @@
 <p>---</p>
 <h2 id="1-quick-start">1. Quick Start</h2>
 <p>List loaded policy packs and active rules:</p>
-<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> graph policy list
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre tabindex="0"><code class="lang-sh"><span class="tok-kw">prpl</span> graph policy list
 <span class="tok-kw">prpl</span> graph policy list <span class="tok-op">--json</span></code></pre></div>
 <p>Run embedded self-tests across all policy packs:</p>
-<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> graph policy test policies/
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre tabindex="0"><code class="lang-sh"><span class="tok-kw">prpl</span> graph policy test policies/
 <span class="tok-kw">prpl</span> graph policy test policies/ <span class="tok-op">--json</span></code></pre></div>
 <p>Evaluate all policies against the live hypergraph and workspace:</p>
-<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> graph policy check <span class="tok-op">--strict</span>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre tabindex="0"><code class="lang-sh"><span class="tok-kw">prpl</span> graph policy check <span class="tok-op">--strict</span>
 <span class="tok-kw">prpl</span> graph policy check <span class="tok-op">--strict</span> <span class="tok-op">--json</span></code></pre></div>
 <p>Filter checks by language or lifecycle stage (<code>all</code>, <code>commit</code>, <code>release</code>):</p>
-<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> graph policy check <span class="tok-op">--lang</span> rust <span class="tok-op">--stage</span> commit
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre tabindex="0"><code class="lang-sh"><span class="tok-kw">prpl</span> graph policy check <span class="tok-op">--lang</span> rust <span class="tok-op">--stage</span> commit
 <span class="tok-kw">prpl</span> graph policy check <span class="tok-op">--stage</span> release <span class="tok-op">--strict</span></code></pre></div>
 <p>Inspect one rule and its overlay history:</p>
-<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> graph policy explain SEC-001
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre tabindex="0"><code class="lang-sh"><span class="tok-kw">prpl</span> graph policy explain SEC-001
 <span class="tok-kw">prpl</span> graph policy explain QUAL-003 <span class="tok-op">--overlay</span> policies/example-experiment-overlay.toml</code></pre></div>
 <p>---</p>
 <h2 id="2-four-tier-off-codebase-discovery">2. Four-Tier Off-Codebase Discovery</h2>
@@ -254,7 +254,7 @@
 <li><strong>Tier 4 (Overlay):</strong> <code>--overlay &lt;path&gt;</code> or <code>PRPL_POLICY_OVERLAY</code>.</li>
 </ol>
 <p>Configure project packs in <code>pkg.toml</code>:</p>
-<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[policy]
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre tabindex="0"><code class="lang-toml">[policy]
 dir = &quot;../org-policies&quot;
 overlays = [&quot;policies/local-overrides.toml&quot;]
 strict_ratchet = true
@@ -292,7 +292,7 @@ baseline_file = &quot;security/release_baseline.json&quot;</code></pre></div>
 <li><code>max_steps</code>: Optional VM step cap.</li>
 </ul>
 <p>The script prints one JSON verdict object to stdout:</p>
-<div class="code-block"><div class="code-bar"><span>json</span></div><pre><code class="lang-json">{&quot;verdict&quot;:&quot;pass&quot;,&quot;summary&quot;:&quot;verified&quot;,&quot;findings&quot;:[]}</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>json</span></div><pre tabindex="0"><code class="lang-json">{&quot;verdict&quot;:&quot;pass&quot;,&quot;summary&quot;:&quot;verified&quot;,&quot;findings&quot;:[]}</code></pre></div>
 <p>Symlink escapes outside the pack root fail closed with <code>verdict = &quot;error&quot;</code>.</p>
 <h3 id="5-3-evaluator-metric-ratchet">5.3 <code>evaluator = &quot;metric_ratchet&quot;</code></h3>
 <p>Compares a live integer metric against <code>security/release_baseline.json</code> using exact <code>u128</code> basis points.</p>
@@ -322,7 +322,7 @@ baseline_file = &quot;security/release_baseline.json&quot;</code></pre></div>
 <p>Every recipe below is copy-pasteable and testable with <code>prpl graph policy test</code>.</p>
 <h3 id="6-1-memory-peak-rss-ratchet-and-prpl-allocation-script">6.1 Memory: Peak RSS Ratchet and PRPL Allocation Script</h3>
 <p>Combine a <code>metric_ratchet</code> RSS ceiling with a sandboxed PRPL script (<code>policies/rules/check_memory_budget.prpl</code>).</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcG9saWNpZXMvcnVsZXMvY2hlY2tfbWVtb3J5X2J1ZGdldC5wcnBsCnVzZSBgc3RkL2pzb25gCgpmbiBtYWluKGFyZ3M6IGxpc3QgPCB0ZXh0ID4pOiBpbnQgewogICAgaWYgYXJncy5sZW4gPT0gMCB7CiAgICAgICAgcHJpbnQoanNvbi5mb3JtYXQoeyB2ZXJkaWN0OiBgZXJyb3JgLCBzdW1tYXJ5OiBgbWlzc2luZyBKU09OIHBvbGljeSBpbnB1dGAsIGZpbmRpbmdzOiBbXSB9KSkKICAgICAgICByZXR1cm4gMAogICAgfQogICAgbGV0IHBheWxvYWQgPSBhcmdzWzBdCiAgICBpZiBwYXlsb2FkLmNvbnRhaW5zKGBVTkJPVU5ERURfQUxMT0NgKSB7CiAgICAgICAgcHJpbnQoanNvbi5mb3JtYXQoewogICAgICAgICAgICB2ZXJkaWN0OiBgZmFpbGAsCiAgICAgICAgICAgIHN1bW1hcnk6IGB1bmJvdW5kZWQgYWxsb2NhdGlvbiBvciBSU1MgY2VpbGluZyBicmVhY2ggZGV0ZWN0ZWRgLAogICAgICAgICAgICBmaW5kaW5nczogW2BVTkJPVU5ERURfQUxMT0NgXQogICAgICAgIH0pKQogICAgICAgIHJldHVybiAwCiAgICB9CiAgICBwcmludChqc29uLmZvcm1hdCh7IHZlcmRpY3Q6IGBwYXNzYCwgc3VtbWFyeTogYG1lbW9yeSBidWRnZXQgdmVyaWZpZWRgLCBmaW5kaW5nczogW10gfSkpCiAgICByZXR1cm4gMAp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// policies/rules/check_memory_budget.prpl</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcG9saWNpZXMvcnVsZXMvY2hlY2tfbWVtb3J5X2J1ZGdldC5wcnBsCnVzZSBgc3RkL2pzb25gCgpmbiBtYWluKGFyZ3M6IGxpc3QgPCB0ZXh0ID4pOiBpbnQgewogICAgaWYgYXJncy5sZW4gPT0gMCB7CiAgICAgICAgcHJpbnQoanNvbi5mb3JtYXQoeyB2ZXJkaWN0OiBgZXJyb3JgLCBzdW1tYXJ5OiBgbWlzc2luZyBKU09OIHBvbGljeSBpbnB1dGAsIGZpbmRpbmdzOiBbXSB9KSkKICAgICAgICByZXR1cm4gMAogICAgfQogICAgbGV0IHBheWxvYWQgPSBhcmdzWzBdCiAgICBpZiBwYXlsb2FkLmNvbnRhaW5zKGBVTkJPVU5ERURfQUxMT0NgKSB7CiAgICAgICAgcHJpbnQoanNvbi5mb3JtYXQoewogICAgICAgICAgICB2ZXJkaWN0OiBgZmFpbGAsCiAgICAgICAgICAgIHN1bW1hcnk6IGB1bmJvdW5kZWQgYWxsb2NhdGlvbiBvciBSU1MgY2VpbGluZyBicmVhY2ggZGV0ZWN0ZWRgLAogICAgICAgICAgICBmaW5kaW5nczogW2BVTkJPVU5ERURfQUxMT0NgXQogICAgICAgIH0pKQogICAgICAgIHJldHVybiAwCiAgICB9CiAgICBwcmludChqc29uLmZvcm1hdCh7IHZlcmRpY3Q6IGBwYXNzYCwgc3VtbWFyeTogYG1lbW9yeSBidWRnZXQgdmVyaWZpZWRgLCBmaW5kaW5nczogW10gfSkpCiAgICByZXR1cm4gMAp9">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-com">// policies/rules/check_memory_budget.prpl</span>
 <span class="tok-kw">use</span> <span class="tok-str">`std/json`</span>
 
 <span class="tok-kw">fn</span> main(args: list <span class="tok-op">&lt;</span> <span class="tok-ty">text</span> <span class="tok-op">&gt;</span>): <span class="tok-ty">int</span> {
@@ -343,7 +343,7 @@ baseline_file = &quot;security/release_baseline.json&quot;</code></pre></div>
     <span class="tok-kw">return</span> <span class="tok-num">0</span>
 }</code></pre></div>
 <p>Pair the script with an RSS ratchet and self-tests:</p>
-<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[[policy]]
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre tabindex="0"><code class="lang-toml">[[policy]]
 id = &quot;MEM-001&quot;
 domain = &quot;memory&quot;
 threat_ids = [&quot;D-01&quot;, &quot;D-06&quot;]
@@ -376,7 +376,7 @@ expect_verdict = &quot;fail&quot;
 expect_decision = &quot;halt&quot;</code></pre></div>
 <h3 id="6-2-performance-throughput-and-cold-compile-ratchets">6.2 Performance: Throughput and Cold Compile Ratchets</h3>
 <p>Guard throughput (<code>higher_is_better</code>) and compile latency (<code>lower_is_better</code>) against regressions:</p>
-<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[[policy]]
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre tabindex="0"><code class="lang-toml">[[policy]]
 id = &quot;PERF-001&quot;
 domain = &quot;performance&quot;
 threat_ids = []
@@ -410,7 +410,7 @@ expect_verdict = &quot;fail&quot;
 expect_decision = &quot;halt&quot;</code></pre></div>
 <h3 id="6-3-security-unsafe-c11-ban-and-secret-zeroization-script">6.3 Security: Unsafe C11 Ban and Secret Zeroization Script</h3>
 <p>Combine static <code>pattern</code> rules with a PRPL script (<code>policies/rules/check_crypto_zeroize.prpl</code>) over <code>v_stride</code>:</p>
-<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[[policy]]
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre tabindex="0"><code class="lang-toml">[[policy]]
 id = &quot;SEC-002&quot;
 domain = &quot;security&quot;
 threat_ids = [&quot;T-01&quot;, &quot;T-02&quot;, &quot;T-03&quot;, &quot;E-02&quot;]
@@ -442,7 +442,7 @@ expect_verdict = &quot;fail&quot;
 expect_decision = &quot;halt&quot;</code></pre></div>
 <h3 id="6-4-compliance-zero-copyleft-mutation-freshness-and-formal-proofs">6.4 Compliance: Zero Copyleft, Mutation Freshness, and Formal Proofs</h3>
 <p>Enforce licensing, mutation kill scores, and formal proof coverage with <code>pattern</code> and <code>hql</code>:</p>
-<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[[policy]]
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre tabindex="0"><code class="lang-toml">[[policy]]
 id = &quot;COMP-001&quot;
 domain = &quot;compliance&quot;
 threat_ids = [&quot;T-03&quot;, &quot;E-03&quot;]
@@ -481,7 +481,7 @@ params = { sql = &quot;SELECT artifact_id, path, kind FROM v_formal&quot;, min_r
 <p>Use <code>WITH RECURSIVE ... AS MATERIALIZED</code> over <code>v_calls</code> to trace full callstacks.</p>
 <p>Always cap recursion depth and guard cycles with <code>instr(call_path, &#x27;|&#x27; || callee || &#x27;|&#x27;) = 0</code>.</p>
 <p><code>SEC-CHAIN-001</code> catches multi-hop handler chains reaching <code>os.run</code> or <code>fs.read</code> without <code>fs.safe_path</code>:</p>
-<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[[policy]]
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre tabindex="0"><code class="lang-toml">[[policy]]
 id = &quot;SEC-CHAIN-001&quot;
 domain = &quot;security&quot;
 threat_ids = [&quot;T-01&quot;, &quot;E-01&quot;, &quot;E-02&quot;]
@@ -496,7 +496,7 @@ params = { sql = &quot;WITH RECURSIVE chain(entry_fn, curr_fn, file, depth, sani
 <p>Query <code>v_opt_candidates</code> and <code>v_vectors</code> to rank compiler and PRPL optimization points.</p>
 <p><code>OPT-CHAIN-001</code> flags deep call chains (<code>depth &gt;= 6</code>) and high fan-in hot paths.</p>
 <p><code>OPT-VEC-001</code> joins <code>v_opt_candidates</code> with <code>v_vectors</code> to surface clone and fusion clusters:</p>
-<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[[policy]]
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre tabindex="0"><code class="lang-toml">[[policy]]
 id = &quot;OPT-VEC-001&quot;
 domain = &quot;optimization&quot;
 threat_ids = []
@@ -541,17 +541,17 @@ params = { sql = &quot;SELECT o.file AS file, o.name AS name, v.kind AS kind, v.
 <li>Use <code>fixture_metrics</code> for mock live metrics.</li>
 </ul>
 <p>Run every self-test before rollout:</p>
-<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> graph policy test policies/ <span class="tok-op">--json</span>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre tabindex="0"><code class="lang-sh"><span class="tok-kw">prpl</span> graph policy test policies/ <span class="tok-op">--json</span>
 <span class="tok-kw">prpl</span> graph policy test policies/example-experiment-overlay.toml <span class="tok-op">--json</span></code></pre></div>
 <p>---</p>
 <h2 id="8-overriding-built-in-packs-safely">8. Overriding Built-In Packs Safely</h2>
 <p>Pass an experiment overlay via <code>--overlay</code> or <code>PRPL_POLICY_OVERLAY</code>:</p>
-<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> graph policy check <span class="tok-op">--overlay</span> policies/example-experiment-overlay.toml</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre tabindex="0"><code class="lang-sh"><span class="tok-kw">prpl</span> graph policy check <span class="tok-op">--overlay</span> policies/example-experiment-overlay.toml</code></pre></div>
 <p>Toggle an unlocked rule inside a local overlay file:</p>
-<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> graph policy disable QUAL-003 <span class="tok-op">--overlay</span> policies/local-overlay.toml
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre tabindex="0"><code class="lang-sh"><span class="tok-kw">prpl</span> graph policy disable QUAL-003 <span class="tok-op">--overlay</span> policies/local-overlay.toml
 <span class="tok-kw">prpl</span> graph policy enable QUAL-003 <span class="tok-op">--overlay</span> policies/local-overlay.toml</code></pre></div>
 <p>Inspect the effective mode and overlay chain for any rule:</p>
-<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> graph policy explain SEC-001 <span class="tok-op">--overlay</span> policies/local-overlay.toml</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre tabindex="0"><code class="lang-sh"><span class="tok-kw">prpl</span> graph policy explain SEC-001 <span class="tok-op">--overlay</span> policies/local-overlay.toml</code></pre></div>
 <p>Attempting to weaken, disable, or remove a locked rule fails closed.</p>
 <p>The engine keeps <code>mode = &quot;enforce&quot;</code>, <code>stoppable = true</code>, and <code>locked = true</code>.</p>
 <p>---</p>
@@ -564,7 +564,7 @@ params = { sql = &quot;SELECT o.file AS file, o.name AS name, v.kind AS kind, v.
 <li><strong>Lock enforcement in the Root Pack:</strong> Promote the rule to <code>mode = &quot;enforce&quot;</code>, <code>stoppable = true</code>, and <code>locked = true</code> under <code>PRPL_ROOT_POLICY_DIR</code> or <code>--root-policy-dir</code>. No project overlay can disable or weaken a locked root rule.</li>
 <li><strong>Pin deterministically in CI:</strong> Record the pack SHA-256 alongside <code>prpl audit --cbom</code> and <code>prpl lock --check</code> so every downstream pipeline enforces it forever.</li>
 </ol>
-<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> graph policy test advisories/CVE-YYYY-NNNN.toml <span class="tok-op">--json</span>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre tabindex="0"><code class="lang-sh"><span class="tok-kw">prpl</span> graph policy test advisories/CVE-YYYY-NNNN.toml <span class="tok-op">--json</span>
 <span class="tok-kw">prpl</span> graph policy check <span class="tok-op">--root-policy-dir</span> advisories/ <span class="tok-op">--strict</span>
 <span class="tok-kw">prpl</span> audit <span class="tok-op">--cbom</span> &amp;&amp; prpl lock <span class="tok-op">--check</span></code></pre></div>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/packaging-install.html"><span class="dir">← Previous</span><span class="title">Packaging and Clean-Host Install Guide</span></a><a class="next" href="../guides/pqc-and-cnsa2.html"><span class="dir">Next →</span><span class="title">Post-Quantum Cryptography and CNSA 2.0 Guide</span></a></nav>

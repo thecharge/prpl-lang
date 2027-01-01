@@ -1,0 +1,12 @@
+// Regression seed 04: checked integer div/rem and IEEE-754 float ops.
+fn mix(x: int, y: int): int {
+    let q = div(x, y)
+    let r = x % y
+    return q * y + r
+}
+
+let v1 = mix(1234567, 97)
+let v2 = mix(-98765, 13)
+let f1 = (v1 as float or 0.0) / 4.0
+let f2 = (v2 as float or 0.0) * 0.5
+print(`v1={v1} v2={v2} cmp={f1 > f2}`)

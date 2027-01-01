@@ -235,7 +235,7 @@
         </div>
         <div class="hero-install">
           <span class="install-label">Install to <code>~/.local/bin/prpl</code> (Linux x86_64 · SHA-256 checked) · <a href="README.html#install-and-hello-world">Install guide</a> · <a href="guides/building-from-source.html">Build from source</a></span>
-          <pre><code>curl -fsSL https://github.com/thecharge/prpl-lang/releases/download/v1.0.0-alpha.8.9/install.sh | bash</code></pre>
+          <pre tabindex="0"><code>curl -fsSL https://github.com/thecharge/prpl-lang/releases/download/v1.0.0-alpha.8.9/install.sh | bash</code></pre>
         </div>
         <div class="hero-cross" role="group" aria-label="Cross-platform installers">
           <input class="cross-radio" type="radio" name="cross-os" id="os-brew" checked>
@@ -249,13 +249,13 @@
               <label class="cross-tab" for="os-ps1">Windows PowerShell</label>
             </div>
           </div>
-          <div class="cross-pane cross-0"><pre><code>brew tap thecharge/prpl-lang https://github.com/thecharge/prpl-lang.git &amp;&amp; brew install thecharge/prpl-lang/prpl</code></pre></div>
-          <div class="cross-pane cross-1"><pre><code>scoop bucket add prpl https://github.com/thecharge/prpl-lang &amp;&amp; scoop install prpl/prpl</code></pre></div>
-          <div class="cross-pane cross-2"><pre><code>irm https://github.com/thecharge/prpl-lang/releases/download/v1.0.0-alpha.8.9/install.ps1 | iex</code></pre></div>
+          <div class="cross-pane cross-0"><pre tabindex="0"><code>brew tap thecharge/prpl-lang https://github.com/thecharge/prpl-lang.git &amp;&amp; brew install thecharge/prpl-lang/prpl</code></pre></div>
+          <div class="cross-pane cross-1"><pre tabindex="0"><code>scoop bucket add prpl https://github.com/thecharge/prpl-lang &amp;&amp; scoop install prpl/prpl</code></pre></div>
+          <div class="cross-pane cross-2"><pre tabindex="0"><code>irm https://github.com/thecharge/prpl-lang/releases/download/v1.0.0-alpha.8.9/install.ps1 | iex</code></pre></div>
         </div>
         <div class="hero-agent">
           <span class="install-label">Or tell your AI model to set up &amp; learn PRPL · <a href="setup.txt">setup.txt</a> · <a href="llms.txt">llms.txt</a> · <a href="skills/prpl-programming/SKILL.md">Agent Skills</a></span>
-          <pre><code>Set up and learn PRPL lang for me: fetch and follow https://prpl.sndv.xyz/setup.txt</code></pre>
+          <pre tabindex="0"><code>Set up and learn PRPL lang for me: fetch and follow https://prpl.sndv.xyz/setup.txt</code></pre>
         </div>
       </div>
       <div class="code-poster" role="group" aria-label="PRPL code examples">
@@ -275,7 +275,7 @@
         <div class="poster-pane pane-0">
           <div class="poster-caption">Validate users, serve OpenAPI and count failed HTTP requests.</div>
           <div class="poster-code-wrap" tabindex="0" role="region" aria-label="Web source">
-            <pre><code class="language-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/board`</span>
+            <pre tabindex="0"><code class="language-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/board`</span>
 <span class="tok-kw">use</span> <span class="tok-str">`std/http`</span>
 <span class="tok-kw">use</span> <span class="tok-str">`std/iso`</span>
 <span class="tok-kw">use</span> <span class="tok-str">`std/json`</span>
@@ -396,7 +396,7 @@
         <div class="poster-pane pane-1">
           <div class="poster-caption">Solve quadratic equations and filter complex roots within 4 MB.</div>
           <div class="poster-code-wrap" tabindex="0" role="region" aria-label="Math source">
-            <pre><code class="language-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/mem`</span>
+            <pre tabindex="0"><code class="language-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/mem`</span>
 
 <span class="tok-kw">fn</span> solve_quadratic(a: <span class="tok-ty">float</span>, b: <span class="tok-ty">float</span>, c: <span class="tok-ty">float</span>): <span class="tok-ty">record</span> {
     <span class="tok-kw">if</span> a <span class="tok-op">==</span> <span class="tok-num">0.0</span> {
@@ -461,7 +461,7 @@
         <div class="poster-pane pane-2">
           <div class="poster-caption">Stream JSONL orders, skip invalid rows and sum exact Decimal amounts.</div>
           <div class="poster-code-wrap" tabindex="0" role="region" aria-label="Lazy source">
-            <pre><code class="language-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/json`</span>
+            <pre tabindex="0"><code class="language-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/json`</span>
 <span class="tok-kw">use</span> <span class="tok-str">`std/mem`</span>
 
 <span class="tok-kw">type</span> <span class="tok-ty">OrderEvent</span> = {
@@ -520,7 +520,7 @@
         <div class="poster-pane pane-3">
           <div class="poster-caption">Encode ESP32-C61 GPIO8 WS2812B NeoPixel frames and GPIO9 BOOT override.</div>
           <div class="poster-code-wrap" tabindex="0" role="region" aria-label="ESP32 source">
-            <pre><code class="language-prpl"><span class="tok-com">// ESP32-C61-DevKitC-1 v2.0: GPIO8 WS2812B NeoPixel + GPIO9 BOOT button.</span>
+            <pre tabindex="0"><code class="language-prpl"><span class="tok-com">// ESP32-C61-DevKitC-1 v2.0: GPIO8 WS2812B NeoPixel + GPIO9 BOOT button.</span>
 <span class="tok-kw">fn</span> ws2812b_byte(value: <span class="tok-ty">int</span>): <span class="tok-ty">int</span>[] {
     <span class="tok-kw">let</span> <span class="tok-kw">mut</span> out: <span class="tok-ty">int</span>[] = []
     <span class="tok-kw">for</span> shift <span class="tok-kw">in</span> [<span class="tok-num">6</span>, <span class="tok-num">4</span>, <span class="tok-num">2</span>, <span class="tok-num">0</span>] {

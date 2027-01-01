@@ -21,7 +21,26 @@ impl AstVisitor for MayWrite {
                     if matches!(value.as_ref(), Expr::Ident { name, .. } if name == "map")
                         && matches!(field.as_str(), "get" | "has" | "len")),
             Expr::Pipe { .. } | Expr::As { .. } => true,
-            _ => false,
+            Expr::Int { .. }
+            | Expr::WideInt { .. }
+            | Expr::Float { .. }
+            | Expr::Decimal { .. }
+            | Expr::Bool { .. }
+            | Expr::Null { .. }
+            | Expr::Str { .. }
+            | Expr::Ident { .. }
+            | Expr::List { .. }
+            | Expr::Record { .. }
+            | Expr::Unary { .. }
+            | Expr::Binary { .. }
+            | Expr::Ternary { .. }
+            | Expr::Range { .. }
+            | Expr::Is { .. }
+            | Expr::Or { .. }
+            | Expr::Field { .. }
+            | Expr::Index { .. }
+            | Expr::Lambda { .. }
+            | Expr::For { .. } => false,
         };
         self.0 |= may_write;
         if !self.0 {

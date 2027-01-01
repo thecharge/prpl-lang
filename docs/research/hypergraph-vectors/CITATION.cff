@@ -30,14 +30,17 @@ abstract: >-
   HyperVec is a language-agnostic static and dynamic analysis architecture
   that pairs an embedded 3-table UUIDv7 SQLite hypergraph with deterministic,
   offline 8-bit scalar quantized (SQ8) structural vector embeddings for
-  polyglot codebases and compilers. Evaluated empirically on prpl-lang
-  (3,191 files, 16,219 functions) across six foundational hypotheses and five
-  extended pillars—unit-weight Laplacian diffusion with [0, 1] clamp,
-  closed-loop guided fuzzing, a labeled-edge symmetric-difference temporal
-  metric with SQ8 vector drift, structural graph-intervention reachability
-  impact, and O(1) predictable-memory guarantees—plus Proof-Carrying
+  polyglot codebases and compilers. Version 1.0.3 evaluates six foundational
+  hypotheses, five extended pillars—unit-weight Laplacian diffusion with
+  [0, 1] clamp, closed-loop guided fuzzing, a labeled-edge symmetric-difference
+  temporal metric with SQ8 vector drift, structural graph-intervention
+  reachability impact, and O(1) predictable-memory guarantees—Proof-Carrying
   Incremental Computation (packed CSR projection, 5-state evidence lattice,
-  SQ8 vector dictionary interning, and proof-carrying optimization),
-  classified into four evidence tiers with twenty-five Z3 4.13.4 SMT-LIB2 model
-  proofs (24 unsat, 1 sat counterexample) plus 55 systems-primitive and 47
-  Annex H compiler obligations.
+  SQ8 vector dictionary interning, and proof-carrying optimization), tiered
+  O(1) bidirectional Pohl MM search, centered Welford SQ8 geometry with
+  Q16.16 GBDT ranking, eight Lemire SIMD/bitset/FastRange/fast_float/simdjson
+  kernels, monotonic regression gates, and a pluggable off-codebase hypergraph
+  policy engine empirically on prpl-lang (3,246 files, 16,783 functions,
+  107,278 nodes, 108,577 hyperedges), classified into four evidence tiers with
+  twenty-five Z3 4.13.4 SMT-LIB2 model proofs (24 unsat, 1 sat counterexample)
+  plus 55 systems-primitive and 47 Annex H compiler obligations.

@@ -35,7 +35,27 @@ fn frame_body<'a>(stmts: &'a [PirStmt], names: &mut BTreeSet<&'a str>) -> bool {
          ) && frame_body(then_body, names) && frame_body(else_body, names),
         PirStmt::ForRange { var, start: PirExpr::Int(_), end: PirExpr::Int(_), inclusive: false, body } =>
             names.insert(var) && frame_body(body, names),
-        _ => false,
+        PirStmt::Let { .. }
+        | PirStmt::LetPattern { .. }
+        | PirStmt::LoadCsv { .. }
+        | PirStmt::Assign { .. }
+        | PirStmt::AssignTarget { .. }
+        | PirStmt::ForRange { .. }
+        | PirStmt::ForRecordList { .. }
+        | PirStmt::ForEach { .. }
+        | PirStmt::While { .. }
+        | PirStmt::Forever { .. }
+        | PirStmt::CapFor { .. }
+        | PirStmt::Skip
+        | PirStmt::Stop
+        | PirStmt::Defer(_)
+        | PirStmt::Yield(_)
+        | PirStmt::MemLimit { .. }
+        | PirStmt::Return(_)
+        | PirStmt::Print(_)
+        | PirStmt::Assert { .. }
+        | PirStmt::Exit(_)
+        | PirStmt::Expr(_) => false,
     })
 }
 

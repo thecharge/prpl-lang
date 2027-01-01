@@ -183,7 +183,37 @@ impl Visitor for WritesVar<'_, '_> {
                 }
             }
             PirExpr::IndirectCall { .. } => return Err(()),
-            _ => {}
+            PirExpr::Int(_)
+            | PirExpr::Word { .. }
+            | PirExpr::Float(_)
+            | PirExpr::Decimal(_)
+            | PirExpr::Bool(_)
+            | PirExpr::Null
+            | PirExpr::Text(_)
+            | PirExpr::Format(_)
+            | PirExpr::Var(_, _)
+            | PirExpr::List { .. }
+            | PirExpr::RecordLit { .. }
+            | PirExpr::CheckContract { .. }
+            | PirExpr::CheckRecord { .. }
+            | PirExpr::Ternary { .. }
+            | PirExpr::Range { .. }
+            | PirExpr::Field { .. }
+            | PirExpr::FieldExpr { .. }
+            | PirExpr::ListLen(_)
+            | PirExpr::Unary { .. }
+            | PirExpr::Binary { .. }
+            | PirExpr::MethodCall { .. }
+            | PirExpr::Index { .. }
+            | PirExpr::Slice { .. }
+            | PirExpr::As { .. }
+            | PirExpr::Quantity { .. }
+            | PirExpr::CheckRange { .. }
+            | PirExpr::Is { .. }
+            | PirExpr::OrElse { .. }
+            | PirExpr::Lambda { .. }
+            | PirExpr::Spread(_)
+            | PirExpr::ForExpr(_, _) => {}
         }
         visit::walk_expr(self, expr)
     }
@@ -196,7 +226,28 @@ impl Visitor for WritesVar<'_, '_> {
             {
                 return Err(());
             }
-            _ => {}
+            PirStmt::Let { .. }
+            | PirStmt::LetPattern { .. }
+            | PirStmt::LoadCsv { .. }
+            | PirStmt::Assign { .. }
+            | PirStmt::AssignTarget { .. }
+            | PirStmt::If { .. }
+            | PirStmt::ForRange { .. }
+            | PirStmt::ForRecordList { .. }
+            | PirStmt::ForEach { .. }
+            | PirStmt::While { .. }
+            | PirStmt::Forever { .. }
+            | PirStmt::CapFor { .. }
+            | PirStmt::Skip
+            | PirStmt::Stop
+            | PirStmt::Defer(_)
+            | PirStmt::Yield(_)
+            | PirStmt::MemLimit { .. }
+            | PirStmt::Return(_)
+            | PirStmt::Print(_)
+            | PirStmt::Assert { .. }
+            | PirStmt::Exit(_)
+            | PirStmt::Expr(_) => {}
         }
         visit::walk_stmt(self, stmt)
     }

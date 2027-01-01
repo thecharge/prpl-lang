@@ -135,7 +135,14 @@ fn transfer(stmt: &Stmt, values: &mut Masks, sec: &mut SecCtx<'_>, exits: &mut E
         } => {
             eval_expr_security(expr, values, sec);
         }
-        _ => {}
+        Stmt::Let { .. }
+        | Stmt::Assign { .. }
+        | Stmt::If { .. }
+        | Stmt::Return { value: None, .. }
+        | Stmt::Yield { .. }
+        | Stmt::Defer { .. }
+        | Stmt::Exit { message: None, .. }
+        | Stmt::Expr { .. } => {}
     }
     false
 }

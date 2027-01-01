@@ -1,13 +1,54 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { writeFileSync, readFileSync } from "node:fs";
+import { writeFileSync, readFileSync, mkdirSync, existsSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { dirname, resolve } from "node:path";
 import net from "node:net";
 import { performance } from "node:perf_hooks";
 
-const workDir = process.argv[2];
-const binary = process.argv[3];
-const saveFlag = process.argv[4] === "--save";
-assert.ok(workDir && binary, "usage: node measure.mjs <workDir> <binary> [--save]");
+const positional = [];
+let saveFlag = false;
+let fullFlag = false;
+let outFlag = null;
+let compilerPath = null;
+for (let i = 2; i < process.argv.length; i++) {
+  const arg = process.argv[i];
+  if (arg === "--save") {
+    saveFlag = true;
+  } else if (arg === "--full") {
+    fullFlag = true;
+  } else if (arg === "--out") {
+    outFlag = process.argv[++i];
+    assert.ok(outFlag, "--out requires a path");
+  } else if (arg === "--compiler") {
+    compilerPath = process.argv[++i];
+    assert.ok(compilerPath, "--compiler requires a path");
+  } else {
+    positional.push(arg);
+  }
+}
+const workDir = positional[0];
+const binary = positional[1];
+assert.ok(
+  workDir && binary,
+  "usage: node measure.mjs <workDir> <binary> [--full] [--out <path>] [--compiler <path>] [--save]",
+);
+const fullWorkload = saveFlag || fullFlag || Boolean(outFlag);
+const receiptOut = outFlag
+  ? resolve(outFlag)
+  : (fullWorkload && process.env.PRPL_GAUNTLET_REDIS_OUT
+      ? resolve(process.env.PRPL_GAUNTLET_REDIS_OUT)
+      : (fullWorkload && process.env.PRPL_GAUNTLET_RUN_DIR
+          ? resolve(process.env.PRPL_GAUNTLET_RUN_DIR, "redis_lite.json")
+          : null));
+
+function resolveCompilerSha256() {
+  const candidate = compilerPath ?? process.env.PRPL;
+  if (candidate && existsSync(candidate)) {
+    return createHash("sha256").update(readFileSync(candidate)).digest("hex");
+  }
+  return process.env.PRPL_GAUNTLET_COMPILER_SHA256 ?? null;
+}
 
 function encodeResp(words) {
   let out = `*${words.length}\r\n`;
@@ -203,9 +244,9 @@ try {
   pub.close();
 
   // 3. High-concurrency pipelined TCP throughput benchmark (50 clients, pipeline p=16)
-  const clientsCount = saveFlag ? 50 : 10;
+  const clientsCount = fullWorkload ? 50 : 10;
   const pipeline = 16;
-  const roundsPerClient = saveFlag ? 125 : 40;
+  const roundsPerClient = fullWorkload ? 125 : 40;
   const cmdsPerClient = pipeline * roundsPerClient;
   const totalCmds = clientsCount * cmdsPerClient;
   const workers = [];
@@ -248,7 +289,20 @@ try {
     peakKiB,
   };
   writeFileSync(`${workDir}/redis_lite.json`, JSON.stringify(report, null, 2) + "\n");
+  if (receiptOut) {
+    mkdirSync(dirname(receiptOut), { recursive: true });
+    const receipt = {
+      ...report,
+      run_id: process.env.PRPL_GAUNTLET_RUN_ID ?? null,
+      compiler_sha256: resolveCompilerSha256(),
+    };
+    writeFileSync(receiptOut, JSON.stringify(receipt, null, 2) + "\n");
+  }
   if (saveFlag) {
+    assert.ok(
+      !process.env.PRPL_GAUNTLET_RUN_DIR,
+      "refusing to mutate tracked benchmarks/redis_lite/redis_lite.json during a gauntlet run",
+    );
     writeFileSync("benchmarks/redis_lite/redis_lite.json", JSON.stringify(report, null, 2) + "\n");
   }
   console.log("Redis-Lite TCP RESP & PUB/SUB passed:", JSON.stringify(report));

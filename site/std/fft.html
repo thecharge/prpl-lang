@@ -236,7 +236,7 @@
 <li><strong>Complexity:</strong> Transforms run in <code>O(n log n)</code> time.</li>
 </ul>
 <h2 id="runnable-example">Runnable example</h2>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvZmZ0YApsZXQgc2lnbmFsID0gWzMuMCwgMS4wLCAzLjAsIDEuMF0KbGV0IGJpbnMgPSBmZnQucmZmdChzaWduYWwpCmxldCBiYWNrID0gZmZ0LmlyZmZ0KGJpbnMucmVhbCwgYmlucy5pbWFnLCBzaWduYWwubGVuKQphc3NlcnQoYmlucy5yZWFsWzBdID09IDguMCAmJiBiYWNrWzBdID09IDMuMCwgYHJmZnQgYW5kIGlyZmZ0IGludmVydCBjbGVhbmx5YCkKcHJpbnQoYmlucy5yZWFsKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/fft`</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvZmZ0YApsZXQgc2lnbmFsID0gWzMuMCwgMS4wLCAzLjAsIDEuMF0KbGV0IGJpbnMgPSBmZnQucmZmdChzaWduYWwpCmxldCBiYWNrID0gZmZ0LmlyZmZ0KGJpbnMucmVhbCwgYmlucy5pbWFnLCBzaWduYWwubGVuKQphc3NlcnQoYmlucy5yZWFsWzBdID09IDguMCAmJiBiYWNrWzBdID09IDMuMCwgYHJmZnQgYW5kIGlyZmZ0IGludmVydCBjbGVhbmx5YCkKcHJpbnQoYmlucy5yZWFsKQ">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/fft`</span>
 <span class="tok-kw">let</span> signal <span class="tok-op">=</span> [<span class="tok-num">3.0</span>, <span class="tok-num">1.0</span>, <span class="tok-num">3.0</span>, <span class="tok-num">1.0</span>]
 <span class="tok-kw">let</span> bins <span class="tok-op">=</span> fft.rfft(signal)
 <span class="tok-kw">let</span> back <span class="tok-op">=</span> fft.irfft(bins.real, bins.imag, signal.len)

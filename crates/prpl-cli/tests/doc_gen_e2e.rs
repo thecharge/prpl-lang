@@ -4,7 +4,7 @@
 //! Run with `PRPL_WRITE_DOCS=1 cargo test -p prpl-cli --test doc_gen_e2e` to
 //! regenerate docs from verified test runs; normal `cargo test` verifies zero drift.
 
-use prpl_test_support::{ManifestBuilder, TempWorkspace};
+use prpl_test_support::{ChildGuard, ManifestBuilder, TempWorkspace};
 use std::fmt::Write as _;
 use std::fs;
 use std::path::PathBuf;
@@ -400,7 +400,6 @@ fn read_response(socket: &mut impl std::io::Read) -> String {
 fn e2e_verifies_live_http_server() {
     use std::io::{Read, Write};
     use std::net::{TcpListener, TcpStream};
-    use std::process::Stdio;
     use std::time::Duration;
 
     let root = repo_root();
@@ -427,12 +426,9 @@ fn e2e_verifies_live_http_server() {
     drop(probe);
     let addr = format!("127.0.0.1:{port}");
 
-    let mut child = Command::new(&srv_bin)
-        .args([&addr, "4"])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("spawn http server");
+    let mut cmd = Command::new(&srv_bin);
+    cmd.args([&addr, "4"]);
+    let child = ChildGuard::spawn_piped(&mut cmd).expect("spawn http server");
 
     let mut socket = (0..50)
         .find_map(|_| {
@@ -490,14 +486,10 @@ fn e2e_verifies_live_http_server() {
 #[test]
 fn e2e_verifies_prpl_dap_stdio() {
     use std::io::Write;
-    use std::process::Stdio;
 
-    let mut dap = Command::new(prpl_bin())
-        .arg("dap")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("spawn prpl dap");
+    let mut cmd = Command::new(prpl_bin());
+    cmd.arg("dap");
+    let mut dap = ChildGuard::spawn_with_stdin(&mut cmd).expect("spawn prpl dap");
     let init =
         r#"{"seq":1,"type":"request","command":"initialize","arguments":{"adapterID":"prpl"}}"#;
     let disc = r#"{"seq":2,"type":"request","command":"disconnect"}"#;
@@ -508,8 +500,7 @@ fn e2e_verifies_prpl_dap_stdio() {
         disc.len(),
         disc
     );
-    dap.stdin
-        .as_mut()
+    dap.stdin_mut()
         .expect("dap stdin")
         .write_all(framed.as_bytes())
         .expect("write dap");

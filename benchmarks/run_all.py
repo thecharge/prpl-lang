@@ -9,6 +9,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 import subprocess
 import sys
@@ -21,7 +22,7 @@ SUITES: dict[str, list[str]] = {
     "otlp": [sys.executable, str(ROOT / "examples/observability_otlp/bench_64mb.py")],
     "durable": [sys.executable, str(ROOT / "examples/durable_orchestrator/bench_durable_64mb.py")],
     "bpe": [
-        shutil.which("uv") or "/home/thecharge/.local/bin/uv",
+        os.environ.get("UV_BIN") or shutil.which("uv") or "uv",
         "run",
         "--with",
         "tokenizers==0.21.4",

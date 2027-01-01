@@ -1633,6 +1633,7 @@ name = "prpl-stdlib"
 version = "1.0.0-alpha.8.9"
 dependencies = [
  "csv",
+ "getrandom",
  "libm",
  "proptest",
  "prpl-constants",

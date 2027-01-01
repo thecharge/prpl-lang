@@ -228,7 +228,7 @@
 <h2 id="1-install-prpl">1. Install PRPL</h2>
 <h3 id="linux-x86-64-and-aarch64">Linux (<code>x86_64</code> and <code>aarch64</code>)</h3>
 <p>Run the SHA-256 verified shell installer, or install with Homebrew or Snap.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-com"># SHA-256 verified shell installer</span>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-com"># SHA-256 verified shell installer</span>
 curl <span class="tok-op">-fsSL</span> https://github.com/thecharge/prpl-lang/releases/latest/download/install.sh | bash
 export PATH=&quot;$HOME/.local/bin:$PATH&quot;
 
@@ -240,11 +240,11 @@ brew install thecharge/prpl-lang/prpl
 snap install prpl <span class="tok-op">--classic</span></code></pre></div>
 <h3 id="macos-apple-silicon-arm64-and-intel-x86-64">macOS (Apple Silicon <code>arm64</code> and Intel <code>x86_64</code>)</h3>
 <p>Install PRPL with the official Homebrew tap.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">brew tap thecharge/prpl-lang https://github.com/thecharge/prpl-lang.git
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash">brew tap thecharge/prpl-lang https://github.com/thecharge/prpl-lang.git
 brew install thecharge/prpl-lang/prpl</code></pre></div>
 <h3 id="windows-x86-64-and-arm64">Windows (<code>x86_64</code> and <code>arm64</code>)</h3>
 <p>Install PRPL with PowerShell, Scoop, or Winget.</p>
-<div class="code-block"><div class="code-bar"><span>powershell</span></div><pre><code class="lang-powershell"># PowerShell SHA-256 verified installer
+<div class="code-block"><div class="code-bar"><span>powershell</span></div><pre tabindex="0"><code class="lang-powershell"># PowerShell SHA-256 verified installer
 irm https://github.com/thecharge/prpl-lang/releases/latest/download/install.ps1 | iex
 
 # Or Scoop
@@ -256,21 +256,21 @@ winget install thecharge.prpl</code></pre></div>
 <h3 id="build-from-source">Build From Source</h3>
 <p>Build <code>prpl</code> on any supported host with Rust 1.88+, CMake 3.20+, and a C++ compiler.</p>
 <p>Install Zig 0.14+ if you want static musl Linux binaries from <code>prpl build</code>.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">git</span> clone <span class="tok-op">--depth</span> 1 https://github.com/thecharge/prpl-lang.git
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">git</span> clone <span class="tok-op">--depth</span> 1 https://github.com/thecharge/prpl-lang.git
 cd prpl-lang
 <span class="tok-kw">cargo</span> build <span class="tok-op">--release</span> <span class="tok-op">--locked</span> <span class="tok-op">-p</span> prpl-cli
 <span class="tok-kw">./target/release/prpl</span> <span class="tok-op">--version</span></code></pre></div>
 <h3 id="verify-your-installation">Verify Your Installation</h3>
 <p>Check the compiler version and build metadata.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> <span class="tok-op">--version</span>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span> <span class="tok-op">--version</span>
 <span class="tok-kw">prpl</span> about</code></pre></div>
 <h2 id="2-visual-studio-code">2. Visual Studio Code</h2>
 <p>PRPL ships a zero-dependency VS Code extension in <code>editors/vscode-prpl/</code>.</p>
 <p>It bundles TextMate syntax highlighting, live <code>prpl lsp</code> integration, and <code>prpl dap</code> debugging.</p>
 <p>Link the extension into your VS Code extensions folder and reload the window:</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">ln <span class="tok-op">-s</span> &quot;$PWD/editors/vscode-prpl&quot; &quot;$HOME/.vscode/extensions/prpl-lang&quot;</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash">ln <span class="tok-op">-s</span> &quot;$PWD/editors/vscode-prpl&quot; &quot;$HOME/.vscode/extensions/prpl-lang&quot;</code></pre></div>
 <p>Configure the compiler path and quality level in VS Code user settings:</p>
-<div class="code-block"><div class="code-bar"><span>json</span></div><pre><code class="lang-json">{
+<div class="code-block"><div class="code-bar"><span>json</span></div><pre tabindex="0"><code class="lang-json">{
   &quot;prpl.serverPath&quot;: &quot;/path/to/prpl&quot;,
   &quot;prpl.level&quot;: 3
 }</code></pre></div>
@@ -288,7 +288,7 @@ cd prpl-lang
 <li>Link <code>editors/vscode-prpl/</code> into <code>~/.cursor/extensions/prpl-lang</code> (Cursor) or <code>~/.windsurf/extensions/prpl-lang</code> (Windsurf).</li>
 <li>Add <code>prpl mcp</code> to your project <code>.cursor/mcp.json</code> or Windsurf MCP configuration:</li>
 </ol>
-<div class="code-block"><div class="code-bar"><span>json</span></div><pre><code class="lang-json">{
+<div class="code-block"><div class="code-bar"><span>json</span></div><pre tabindex="0"><code class="lang-json">{
   &quot;mcpServers&quot;: {
     &quot;prpl&quot;: {
       &quot;command&quot;: &quot;prpl&quot;,
@@ -301,10 +301,10 @@ cd prpl-lang
 <h2 id="4-neovim-0-11-native-lsp">4. Neovim (0.11+ Native LSP)</h2>
 <p>Load <code>editors/neovim/prpl.lua</code> from <code>~/.config/nvim/init.lua</code>.</p>
 <p>The script registers the <code>prpl</code> filetype, locates <code>prpl</code>, and attaches <code>prpl lsp</code> at <code>pkg.toml</code>, <code>prpl.lock</code>, or <code>.git</code>.</p>
-<div class="code-block"><div class="code-bar"><span>lua</span></div><pre><code class="lang-lua">-- ~/.config/nvim/init.lua
+<div class="code-block"><div class="code-bar"><span>lua</span></div><pre tabindex="0"><code class="lang-lua">-- ~/.config/nvim/init.lua
 dofile(&quot;/path/to/prpl-lang/editors/neovim/prpl.lua&quot;)</code></pre></div>
 <p>For Neovim 0.11 native LSP configuration without <code>dofile</code>, register <code>prpl</code> directly:</p>
-<div class="code-block"><div class="code-bar"><span>lua</span></div><pre><code class="lang-lua">vim.filetype.add({ extension = { prpl = &quot;prpl&quot; } })
+<div class="code-block"><div class="code-bar"><span>lua</span></div><pre tabindex="0"><code class="lang-lua">vim.filetype.add({ extension = { prpl = &quot;prpl&quot; } })
 vim.lsp.config(&quot;prpl&quot;, {
   cmd = { &quot;prpl&quot;, &quot;lsp&quot; },
   filetypes = { &quot;prpl&quot; },
@@ -313,7 +313,7 @@ vim.lsp.config(&quot;prpl&quot;, {
 vim.lsp.enable(&quot;prpl&quot;)</code></pre></div>
 <h2 id="5-helix">5. Helix</h2>
 <p>Append <code>editors/helix/languages.toml</code> to <code>~/.config/helix/languages.toml</code> for <code>prpl lsp</code> and <code>tree-sitter</code> highlighting.</p>
-<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[language-server.prpl-lsp]
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre tabindex="0"><code class="lang-toml">[language-server.prpl-lsp]
 command = &quot;prpl&quot;
 args = [&quot;lsp&quot;]
 
@@ -336,15 +336,15 @@ language-servers = [&quot;prpl-lsp&quot;]</code></pre></div>
 </ol>
 <h2 id="7-vim-9-vim-lsp">7. Vim 9 (<code>vim-lsp</code>)</h2>
 <p>Source <code>editors/vim/prpl.vim</code> from <code>~/.vimrc</code> to enable filetype detection, 4-space indentation, syntax highlighting, and <code>prpl lsp</code>.</p>
-<div class="code-block"><div class="code-bar"><span>vim</span></div><pre><code class="lang-vim">source /path/to/prpl-lang/editors/vim/prpl.vim</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>vim</span></div><pre tabindex="0"><code class="lang-vim">source /path/to/prpl-lang/editors/vim/prpl.vim</code></pre></div>
 <h2 id="8-tree-sitter-and-textmate-grammar-generation">8. <code>tree-sitter</code> and TextMate Grammar Generation</h2>
 <p>PRPL generates TextMate (<code>editors/textmate/</code>) and <code>tree-sitter</code> (<code>editors/tree-sitter/</code>, <code>editors/tree-sitter-prpl/</code>) grammars from <code>tests/grammar/prpl.gbnf</code>.</p>
 <p>Check that all generated grammars match the canonical specification:</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">python3</span> editors/gen_grammars.py <span class="tok-op">--check</span></code></pre></div>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">python3</span> editors/gen_grammars.py <span class="tok-op">--check</span></code></pre></div>
 <p>Run <code>python3 editors/gen_grammars.py</code> without <code>--check</code> to regenerate grammars after editing <code>tests/grammar/prpl.gbnf</code>.</p>
 <h2 id="9-browser-ide-walkthrough-site-ide-index-html">9. Browser IDE Walkthrough (<code>site/ide/index.html</code>)</h2>
 <p>Open the Browser IDE online or serve <code>site/</code> locally without any backend server:</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">python3</span> <span class="tok-op">-m</span> http.server 8090 <span class="tok-op">--directory</span> site
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">python3</span> <span class="tok-op">-m</span> http.server 8090 <span class="tok-op">--directory</span> site
 <span class="tok-com"># Open http://localhost:8090/ide/index.html</span></code></pre></div>
 <ul>
 <li><strong>Two WebAssembly Engines</strong>: Switch between <strong>Rust Tier-0 VM (WASM)</strong> and <strong>Browser WASM-JIT (<code>wasm-lite</code>)</strong>. Inspect generated WebAssembly text in the <strong>WAT / WASM-JIT</strong> tab.</li>
@@ -368,7 +368,7 @@ language-servers = [&quot;prpl-lsp&quot;]</code></pre></div>
 <li><strong>Machine-Readable Specs</strong>: <code>https://prpl.sndv.xyz/prpl.gbnf</code> and <code>https://prpl.sndv.xyz/docs/kb.json</code>.</li>
 </ul>
 <p>Run the standard verification loop on every agent-authored change:</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> fmt <span class="tok-op">--check</span> .
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span> fmt <span class="tok-op">--check</span> .
 <span class="tok-kw">prpl</span> check <span class="tok-op">--level</span> 3 <span class="tok-op">--json</span> .
 <span class="tok-kw">prpl</span> test <span class="tok-op">--level</span> 3 <span class="tok-op">--json</span> .
 <span class="tok-kw">prpl</span> prove .

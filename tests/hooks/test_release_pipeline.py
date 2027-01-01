@@ -829,5 +829,85 @@ class ReleaseControlPlaneAcceptanceTests(unittest.TestCase):
         self.assertFalse(ok_pq)
 
 
+class ReleasePipelineDirectNoBypassTests(unittest.TestCase):
+    def setUp(self):
+        self.work = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.home = self.work / "home"
+        self.home.mkdir()
+        self.enterContext(patch.dict(os.environ, {"HOME": str(self.home)}))
+
+    def test_direct_blocks_failing_gates_before_commit_tag_or_push(self):
+        plan = {
+            "gates_passed": False,
+            "gate_violations": 2,
+            "dirty_tasks": ["gate-standards"],
+            "cached_tasks": [],
+            "gate_plans": [],
+            "requires_package_rebuild": False,
+            "requires_site_rebuild": False,
+            "requires_zenodo_publish": False,
+            "ready_to_release": False,
+        }
+        with (
+            patch.object(release_pipeline, "run"),
+            patch.object(release_pipeline, "read_version", return_value="0.9.9"),
+            patch.object(release_pipeline, "resolve_prpl_bin", return_value="/fake/prpl"),
+            patch.object(release_pipeline, "query_release_plan", return_value=plan),
+            patch.object(release_pipeline, "maybe_commit") as mock_commit,
+            patch.object(release_pipeline, "ensure_tag") as mock_tag,
+            patch.object(release_pipeline, "seal_local_qualification") as mock_seal,
+            patch.object(release_pipeline, "push_release_refs") as mock_push,
+        ):
+            with self.assertRaises(SystemExit) as ctx:
+                release_pipeline.main(["--direct", "--commit", "chore: direct test"])
+        self.assertIn("Hypergraph gates failed", str(ctx.exception))
+        mock_commit.assert_not_called()
+        mock_tag.assert_not_called()
+        mock_seal.assert_not_called()
+        mock_push.assert_not_called()
+
+    def test_direct_enforces_seal_and_blocks_tag_and_push_on_seal_failure(self):
+        receipts_path = self.work / "direct-receipts.jsonl"
+        rows = make_full_receipts(cold=False, candidate_sha=CANDIDATE_SHA)
+        receipts_path.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+        plan = {
+            "gates_passed": True,
+            "gate_violations": 0,
+            "dirty_tasks": [],
+            "cached_tasks": ["gate-formal"],
+            "gate_plans": [{"task": "gate-formal", "status": "cached", "closure_digest": VALID_SHA}],
+            "requires_package_rebuild": False,
+            "requires_site_rebuild": False,
+            "requires_zenodo_publish": False,
+            "ready_to_release": True,
+        }
+        with (
+            patch.object(release_pipeline, "run"),
+            patch.object(release_pipeline, "read_version", return_value="0.9.9"),
+            patch.object(release_pipeline, "resolve_prpl_bin", return_value="/fake/prpl"),
+            patch.object(release_pipeline, "resolve_task_bin", return_value="/fake/prpl-task"),
+            patch.object(release_pipeline, "query_release_plan", return_value=plan),
+            patch.object(release_pipeline, "_candidate_sha256", return_value=CANDIDATE_SHA),
+            patch.object(release_pipeline, "enforce_hypergraph_policies", return_value={"passed": True, "decision": "allow"}),
+            patch.object(release_pipeline, "maybe_commit"),
+            patch.object(release_pipeline, "seal_local_qualification", side_effect=SystemExit("seal rejected")) as mock_seal,
+            patch.object(release_pipeline, "ensure_tag") as mock_tag,
+            patch.object(release_pipeline, "push_release_refs") as mock_push,
+        ):
+            with self.assertRaises(SystemExit) as ctx:
+                release_pipeline.main(["--direct", "--receipts", str(receipts_path)])
+        self.assertIn("seal rejected", str(ctx.exception))
+        mock_seal.assert_called_once_with(str(receipts_path))
+        mock_tag.assert_not_called()
+        mock_push.assert_not_called()
+
+    def test_push_release_refs_never_passes_no_verify(self):
+        for direct in (False, True):
+            with patch.object(release_pipeline, "run") as mock_run:
+                release_pipeline.push_release_refs("v0.9.9", direct=direct)
+            mock_run.assert_called_once_with(["git", "push", "--atomic", "origin", "main", "v0.9.9"])
+            self.assertNotIn("--no-verify", mock_run.call_args[0][0])
+
+
 if __name__ == "__main__":
     unittest.main()

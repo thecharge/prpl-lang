@@ -11,7 +11,7 @@ import c61_results
 ROOT = Path(__file__).resolve().parents[1]
 DEMO = Path("examples/embedded_mcu/telemetry_replay")
 RECEIPT = Path("benchmarks/embedded/telemetry.json")
-REVIEWED = "79fc40d7cda852a87fa194747650afa1abe25cb2887ee31bdaea6ea562e210e3"
+REVIEWED = "1238bae35a944eecc245d4374a2a0d04a975c44b2a2e260e125d7b5c1afd4cd8"
 sys.path.insert(0, str(ROOT/DEMO))
 import replay
 

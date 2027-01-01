@@ -511,7 +511,10 @@ fn collect_block_mutants(
                     collect_block_mutants(file_base, is_test_file, fn_name, &tmp, line_occ, out);
                 }
             }
-            _ => {}
+            Stmt::Return { value: None, .. }
+            | Stmt::Exit { message: None, .. }
+            | Stmt::Skip { .. }
+            | Stmt::Stop { .. } => {}
         }
     }
 }

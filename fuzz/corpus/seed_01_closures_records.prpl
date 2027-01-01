@@ -1,0 +1,10 @@
+// Regression seed 01: closures, records, and list indexing.
+fn compute(seed: int): int {
+    let add_bias = (x) => x * 3 - 5
+    let rec = { a: add_bias(seed), b: seed + 11 }
+    let xs = [rec.a, rec.b, rec.a - rec.b]
+    return xs[0] + xs[1] + xs[2]
+}
+
+print(compute(7))
+print(compute(-4))

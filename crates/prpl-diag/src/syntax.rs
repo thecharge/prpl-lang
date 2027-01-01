@@ -187,6 +187,25 @@ pub fn unterminated_interpolation(source: impl Into<String>, line: usize) -> Dia
     )
 }
 
+/// Invalid hex or Unicode escape sequence inside a text literal.
+pub fn invalid_escape(
+    source: impl Into<String>,
+    line: usize,
+    span: crate::Span,
+    detail: impl Into<String>,
+    fix: impl Into<String>,
+) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E001,
+        source,
+        line,
+        detail,
+        "Hex escapes need two hex digits and Unicode escapes need four non-surrogate hex digits.",
+        fix,
+    )
+    .with_span(Some(span))
+}
+
 /// Unterminated multiline text.
 pub fn unterminated_multiline_text(source: impl Into<String>, source_line: usize) -> Diagnostic {
     Diagnostic::error(

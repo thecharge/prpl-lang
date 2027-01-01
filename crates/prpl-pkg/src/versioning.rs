@@ -193,7 +193,22 @@ fn collect_exported_item(item: &Item, outer_decs: &[Decorator], surface: &mut Ap
                 surface.constants.insert(name.clone(), ty_str);
             }
         }
-        _ => {}
+        Item::Stmt(
+            Stmt::Assign { .. }
+            | Stmt::If { .. }
+            | Stmt::Return { .. }
+            | Stmt::Yield { .. }
+            | Stmt::Defer { .. }
+            | Stmt::Exit { .. }
+            | Stmt::Skip { .. }
+            | Stmt::Stop { .. }
+            | Stmt::Expr { .. },
+        )
+        | Item::Use { .. }
+        | Item::Export { .. }
+        | Item::ExternDecl(_)
+        | Item::TestDecl(_)
+        | Item::ProveDecl(_) => {}
     }
 }
 

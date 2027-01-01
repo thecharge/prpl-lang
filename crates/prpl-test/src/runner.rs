@@ -150,8 +150,8 @@ pub struct CoverageReport {
     pub covered_lines: usize,
     /// Total executable statements in tested module.
     pub total_lines: usize,
-    /// Integer coverage percentage (`0..=100`).
-    pub percent: u8,
+    /// Integer coverage percentage (`0..=100`), or `None` when zero executable statements exist.
+    pub percent: Option<u8>,
     /// Unexecuted statement line numbers grouped by file basename.
     pub missed_by_file: BTreeMap<String, Vec<usize>>,
 }
@@ -350,7 +350,7 @@ fn enforce_tier_and_coverage(
     #[allow(clippy::cast_possible_truncation)]
     let pct = (covered_lines * 100)
         .checked_div(total_lines)
-        .map_or(100u8, |p| p.min(100) as u8);
+        .map(|p| p.min(100) as u8);
     report.coverage = CoverageReport {
         covered_lines,
         total_lines,
@@ -362,6 +362,7 @@ fn enforce_tier_and_coverage(
             .diagnostics
             .push(prpl_diag::testing::no_coverage(file));
     } else if let Some(min_pct) = cfg.min_coverage_pct
+        && let Some(pct) = pct
         && pct < min_pct
     {
         report
@@ -510,4 +511,23 @@ pub fn testing_run(src: &str, work_dir: &Path) -> VmOutcome {
         ..VmConfig::default()
     };
     run_program(&parsed.program, &cfg)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zero_executable_lines_reports_none_and_null_json() {
+        let rep = run_test_source(
+            "empty_cov.prpl",
+            "test `ok` { assert(true, `ok`) }\n",
+            &TestRunConfig::default(),
+        );
+        assert_eq!(rep.coverage.covered_lines, 0);
+        assert_eq!(rep.coverage.total_lines, 0);
+        assert_eq!(rep.coverage.percent, None);
+        let json = serde_json::to_value(&rep.coverage).unwrap();
+        assert!(json["percent"].is_null(), "expected null, got {json}");
+    }
 }

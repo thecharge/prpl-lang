@@ -1,16 +1,43 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { fork, spawn } from "node:child_process";
-import { writeFileSync, readFileSync, openSync, closeSync } from "node:fs";
+import { writeFileSync, readFileSync, openSync, closeSync, mkdirSync, existsSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { dirname, resolve } from "node:path";
 import http from "node:http";
 import { performance } from "node:perf_hooks";
 import { outage, latency } from "./traffic.mjs";
 
-const workDir = process.argv[2];
-const binary = process.argv[3];
-const tracing = process.argv[4] ?? "off";
+const positional = [];
+let outFlag = null;
+for (let i = 2; i < process.argv.length; i++) {
+  if (process.argv[i] === "--out") {
+    outFlag = process.argv[++i];
+    assert.ok(outFlag, "--out requires a path");
+  } else {
+    positional.push(process.argv[i]);
+  }
+}
+const workDir = positional[0];
+const binary = positional[1];
+const tracing = positional[2] ?? "off";
 assert.ok(workDir && binary && ["off", "stream"].includes(tracing),
-  "usage: node measure.mjs <workDir> <binary> [off|stream]");
+  "usage: node measure.mjs <workDir> <binary> [off|stream] [--out <path>]");
+
+function resolveGauntletOut() {
+  if (outFlag) return resolve(outFlag);
+  if (tracing !== "off") return null;
+  if (process.env.PRPL_GAUNTLET_GATEWAY_OUT) return resolve(process.env.PRPL_GAUNTLET_GATEWAY_OUT);
+  if (process.env.PRPL_GAUNTLET_RUN_DIR) return resolve(process.env.PRPL_GAUNTLET_RUN_DIR, "gateway.json");
+  return null;
+}
+
+function resolveCompilerSha256() {
+  if (process.env.PRPL && existsSync(process.env.PRPL)) {
+    return createHash("sha256").update(readFileSync(process.env.PRPL)).digest("hex");
+  }
+  return process.env.PRPL_GAUNTLET_COMPILER_SHA256 ?? null;
+}
 
 writeFileSync(workDir + "/upstreams.jsonl", "", {flag: "wx"});
 
@@ -253,6 +280,16 @@ try {
   report.workers = workers;
   const summary = JSON.stringify(report, null, 2) + "\n";
   writeFileSync(workDir + "/gateway.json", summary);
+  const gauntletOut = resolveGauntletOut();
+  if (gauntletOut) {
+    mkdirSync(dirname(gauntletOut), { recursive: true });
+    const receipt = {
+      ...report,
+      run_id: process.env.PRPL_GAUNTLET_RUN_ID ?? null,
+      compiler_sha256: resolveCompilerSha256(),
+    };
+    writeFileSync(gauntletOut, JSON.stringify(receipt, null, 2) + "\n");
+  }
   console.log("Gateway failover & benchmark passed:", JSON.stringify(report));
 } finally {
   agent.destroy();

@@ -33,6 +33,6 @@ In a second terminal, run the live checks:
 ## Environment Variables
 
 - `TASKS_LISTEN`: Listen address. Default is `127.0.0.1:8090`.
-- `TASKS_API_TOKEN`: Bearer token for `/api/v1/*` routes. Default is `secret123`.
+- `TASKS_API_TOKEN`: Bearer token for `/api/v1/*` routes. Required when running the compiled binary directly; `./run.sh` and `./test.sh` default to `secret123` for disposable local demo runs.
 - Set `TASKS_DB_PATH` to an unused writable path for JSON snapshots. Leave it empty to disable writes.
 - `PRPL_OTEL_MODE`: Set to `stream` to print OTel spans on `stderr`.

@@ -391,7 +391,26 @@ fn append_local_var_completions(uri: &str, text: &str, cursor: usize, items: &mu
                     }
                 }
             }
-            _ => {}
+            Item::Stmt(
+                Stmt::Let { .. }
+                | Stmt::Assign { .. }
+                | Stmt::If { .. }
+                | Stmt::Return { .. }
+                | Stmt::Yield { .. }
+                | Stmt::Defer { .. }
+                | Stmt::Exit { .. }
+                | Stmt::Skip { .. }
+                | Stmt::Stop { .. }
+                | Stmt::Expr { .. },
+            )
+            | Item::FnDecl(_)
+            | Item::Use { .. }
+            | Item::Export { .. }
+            | Item::TypeDecl(_)
+            | Item::EnumDecl(_)
+            | Item::ExternDecl(_)
+            | Item::TestDecl(_)
+            | Item::ProveDecl(_) => {}
         }
     }
 }

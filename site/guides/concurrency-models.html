@@ -229,7 +229,7 @@
 <p>An invariant is a condition that must hold after each step.</p>
 <p>Install Quint and Java, or build the project toolchain image with Docker.</p>
 <p>Run the checks from the repository root.</p>
-<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">python3</span> <span class="tok-op">-B</span> formal/quint/verify_quint.py</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre tabindex="0"><code class="lang-sh"><span class="tok-kw">python3</span> <span class="tok-op">-B</span> formal/quint/verify_quint.py</code></pre></div>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Model</th><th>Maximum steps</th><th>Checked invariants</th></tr></thead><tbody><tr><td><code>scheduler_cap.qnt</code></td><td>8</td><td><code>inv_no_leaked_defers</code>, <code>inv_structured_cancel</code>, <code>inv_cap_and_mode</code></td></tr><tr><td><code>mvcc_board.qnt</code></td><td>8</td><td><code>inv_monotonic_linearizable</code>, <code>inv_snapshot_isolated</code>, <code>inv_single_flight</code></td></tr><tr><td><code>stage_checkpoint.qnt</code></td><td>8</td><td><code>inv_no_split_brain_commit</code>, <code>inv_owner_and_monotonic</code></td></tr></tbody></table></div>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/building-from-source.html"><span class="dir">← Previous</span><span class="title">Building PRPL From Source</span></a><a class="next" href="../guides/decorators-and-quality.html"><span class="dir">Next →</span><span class="title">Decorators, Code Quality, Spell Check &amp; Profiling</span></a></nav>
       <footer class="site-footer">

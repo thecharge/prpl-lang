@@ -236,7 +236,7 @@
 <li><strong>Complexity:</strong> Reads and writes run in <code>O(1)</code> average time.</li>
 </ul>
 <h2 id="runnable-example">Runnable example</h2>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvYm9hcmRgCmxldCBiOiBCb2FyZDxpbnQ-ID0gYm9hcmQub3BlbigpCmJvYXJkLnB1dChiLCBgaGl0c2AsIDQyKQpsZXQgaGl0cyA9IGJvYXJkLmdldChiLCBgaGl0c2ApIG9yIDAKYXNzZXJ0KGhpdHMgPT0gNDIgJiYgYm9hcmQubGVuKGIpID09IDEsIGBib2FyZCBzdG9yZXMgYW5kIHJlYWRzIGtleWApCnByaW50KGhpdHMp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/board`</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvYm9hcmRgCmxldCBiOiBCb2FyZDxpbnQ-ID0gYm9hcmQub3BlbigpCmJvYXJkLnB1dChiLCBgaGl0c2AsIDQyKQpsZXQgaGl0cyA9IGJvYXJkLmdldChiLCBgaGl0c2ApIG9yIDAKYXNzZXJ0KGhpdHMgPT0gNDIgJiYgYm9hcmQubGVuKGIpID09IDEsIGBib2FyZCBzdG9yZXMgYW5kIHJlYWRzIGtleWApCnByaW50KGhpdHMp">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/board`</span>
 <span class="tok-kw">let</span> b: <span class="tok-ty">Board</span><span class="tok-op">&lt;</span><span class="tok-ty">int</span><span class="tok-op">&gt;</span> <span class="tok-op">=</span> board.<span class="tok-bi">open</span>()
 board.put(b, <span class="tok-str">`hits`</span>, <span class="tok-num">42</span>)
 <span class="tok-kw">let</span> hits <span class="tok-op">=</span> board.get(b, <span class="tok-str">`hits`</span>) <span class="tok-kw">or</span> <span class="tok-num">0</span>

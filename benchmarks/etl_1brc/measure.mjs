@@ -1,13 +1,29 @@
 // Generate the file in bounded chunks and calculate the oracle from the integer source.
-import {openSync, closeSync, copyFileSync, writeFileSync, writeSync, readFileSync} from "node:fs";
+import {openSync, closeSync, copyFileSync, mkdirSync, writeFileSync, writeSync, readFileSync} from "node:fs";
 import {spawn} from "node:child_process";
 import {once} from "node:events";
-import {resolve} from "node:path";
+import {dirname, resolve} from "node:path";
 import {createHash} from "node:crypto";
 import assert from "node:assert/strict";
 import {residentKiB} from "../vector_db/socket.mjs";
 
-const [folder, compiler] = process.argv.slice(2).map(p=>resolve(p));
+const positional = [];
+let outFlag = null;
+for (let i = 2; i < process.argv.length; i++) {
+  if (process.argv[i] === "--out") {
+    outFlag = process.argv[++i];
+    assert.ok(outFlag, "--out requires a path");
+  } else {
+    positional.push(process.argv[i]);
+  }
+}
+const [folder, compiler] = positional.map(p=>resolve(p));
+assert.ok(folder && compiler, "usage: node measure.mjs <folder> <compiler> [--out <path>]");
+const gauntletOut = outFlag
+  ? resolve(outFlag)
+  : (process.env.PRPL_GAUNTLET_ETL_OUT
+      ? resolve(process.env.PRPL_GAUNTLET_ETL_OUT)
+      : (process.env.PRPL_GAUNTLET_RUN_DIR ? resolve(process.env.PRPL_GAUNTLET_RUN_DIR, "etl.json") : null));
 function generate(count) {
   const sums = new Map();
   const file = openSync(resolve(folder,"stations.txt"),"w");
@@ -71,6 +87,17 @@ for (const workers of [1,8,16]) {
   results.push(await measure("C11",10000000,full,native,[],workers));
 }
 writeFileSync(resolve(folder,"etl.json"),JSON.stringify(results,null,2));
+if (gauntletOut) {
+  mkdirSync(dirname(gauntletOut), {recursive: true});
+  const compilerSha256 = createHash("sha256").update(readFileSync(compiler)).digest("hex");
+  const receipt = {
+    suite: "etl_1brc",
+    run_id: process.env.PRPL_GAUNTLET_RUN_ID ?? null,
+    compiler_sha256: compilerSha256,
+    results,
+  };
+  writeFileSync(gauntletOut, JSON.stringify(receipt, null, 2) + "\n");
+}
 for (const row of results.slice(2)) {
   assert.equal(row.sha256,"a4438684c4d0c405cb9190618d4b547c29e9be66dead5a0027003f4ebffd030a");
   assert.ok(row.peakKiB < 16384 && row.seconds < 2, JSON.stringify(row));

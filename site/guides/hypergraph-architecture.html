@@ -227,14 +227,16 @@
 <p>This guide explains how that graph is built, queried, and used by the compiler and by PRPL programs.</p>
 <h2 id="1-two-layers-durable-sqlite-fast-packed-csr">1. Two Layers: Durable SQLite + Fast Packed CSR</h2>
 <p>The hypergraph separates durable storage from fast memory queries.</p>
-<div class="mermaid-wrap"><div class="mermaid">flowchart LR
+<figure class="guide-figure" data-diagram="270932eefdc40920c7a9b15b4cd286c07d2da50cebc188123bbb9cfabc5eb02a">
+      <figcaption>How do SQLite, Packed CSR, and delta overlays stay in sync?</figcaption><div class="mermaid-wrap"><div class="mermaid">flowchart LR
     Src[&quot;Source files (.prpl, .rs, .c, .py)&quot;] --&gt; Idx[&quot;prpl graph index&quot;]
     Idx --&gt; DB[&quot;.prpl/hypergraph.sqlite\n(nodes, edges, incidence)&quot;]
     DB --&gt; CSR[&quot;Packed CSR Projection\n(in-memory contiguous arrays)&quot;]
     Delta[&quot;Sorted Delta Overlay\n(live edits, 23.7 us)&quot;] --&gt; CSR
     CSR --&gt; Q1[&quot;Impact &amp; Affected Gates&quot;]
     CSR --&gt; Q2[&quot;Risk Propagation &amp; Fuzz Targets&quot;]
-    CSR --&gt; Q3[&quot;Incremental Mutation Selection&quot;]</div></div>
+    CSR --&gt; Q3[&quot;Incremental Mutation Selection&quot;]</div></div><details><summary>Check the source</summary>
+      <ul><li><code>crates/prpl-query/src/packed_csr.rs</code></li><li><code>crates/prpl-query/src/red_green.rs</code></li><li><code>crates/prpl-query/src/evidence.rs</code></li></ul><p>Input revision SHA-256 <code>36bf2bfc7c49d1a8bb02b15940be20985e655c7fa430b1199e44e04776e40c8d</code></p></details></figure>
 <ul>
 <li><strong>SQLite is the source of truth.</strong> It holds three simple tables: <code>nodes</code>, <code>edges</code>, and <code>incidence</code>. Each record has a <code>UUIDv7</code> key and a content hash.</li>
 <li><strong>Packed CSR is a disposable read view.</strong> Heavy traversals project the SQLite incidence table into contiguous <code>u32</code> offset arrays in memory.</li>
@@ -258,7 +260,7 @@
 <li><strong>Red-green cutoff:</strong> Body-only edits keep downstream callers green when signatures, contracts, and effects stay unchanged. If the signature or contract changes, downstream dependents mark dirty (red) and recompute through Tarjan strongly connected components.</li>
 </ol>
 <p>Inspect facet changes at any time with:</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> graph diff-facets <span class="tok-op">--json</span></code></pre></div>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span> graph diff-facets <span class="tok-op">--json</span></code></pre></div>
 <h2 id="3-five-state-evidence-lattice-proved-to-failed">3. Five-State Evidence Lattice (<code>PROVED</code> to <code>FAILED</code>)</h2>
 <p>Every verification command emits a typed <code>EvidenceLevel</code> instead of an untyped pass/fail boolean:</p>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Level</th><th>Meaning</th><th>Can enable unsafe/unchecked optimizations?</th></tr></thead><tbody><tr><td><code>PROVED</code></td><td>Mathematically verified by Z3/SMT (unsat)</td><td>Yes (via <code>PcoLedger</code>)</td></tr><tr><td><code>BOUNDED</code></td><td>Checked up to a finite bound or sample count</td><td>No</td></tr><tr><td><code>TESTED</code></td><td>Passed runtime unit/integration/e2e tests</td><td>No</td></tr><tr><td><code>UNKNOWN</code></td><td>Not checked or solver timed out</td><td>No (fails closed)</td></tr><tr><td><code>FAILED</code></td><td>Counterexample, fault, or test failure found</td><td>No (blocks release)</td></tr></tbody></table></div>
@@ -285,11 +287,11 @@
 <li><strong>Stream fusion &amp; buffer reuse:</strong> Collapses chained <code>yield</code> loops and reuses unique buffers in place. It falls back to checked allocation when uniqueness is <code>UNKNOWN</code>.</li>
 </ul>
 <p>Emit and verify the optimization receipt for any build:</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> build <span class="tok-op">--backend</span> c11 <span class="tok-op">--emit-pco</span> pco.json examples/x_algorithm/main.prpl <span class="tok-op">-o</span> /tmp/x_algo
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span> build <span class="tok-op">--backend</span> c11 <span class="tok-op">--emit-pco</span> pco.json examples/x_algorithm/main.prpl <span class="tok-op">-o</span> /tmp/x_algo
 <span class="tok-kw">python3</span> <span class="tok-op">-B</span> scripts/verify_pco_receipt.py pco.json</code></pre></div>
 <h2 id="7-using-std-graph-inside-prpl-programs">7. Using <code>std/graph</code> Inside PRPL Programs</h2>
 <p>PRPL programs can build and query bounded in-memory hypergraphs directly using <code>std/graph</code>:</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvZ3JhcGhgCgpsZXQgbXV0IGcgPSBncmFwaC5uZXcoKQpnID0gZ3JhcGguYWRkX25vZGUoZywgYHBhcnNlYCkKZyA9IGdyYXBoLmFkZF9ub2RlKGcsIGBjaGVja2ApCmcgPSBncmFwaC5hZGRfZWRnZShnLCBbYHBhcnNlYCwgYGNoZWNrYF0sIDEpCmxldCBjc3IgPSBncmFwaC5wYWNrKGcpCmxldCBoaXQgPSBncmFwaC5hZmZlY3RlZChnLCBbYHBhcnNlYF0pCmFzc2VydChjc3Iubm9kZV9jb3VudCA9PSAyICYmIGhpdC5sZW4gPT0gMiwgYHBhY2tlZCBjc3IgYW5kIGltcGFjdCBtYXRjaGAp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/graph`</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvZ3JhcGhgCgpsZXQgbXV0IGcgPSBncmFwaC5uZXcoKQpnID0gZ3JhcGguYWRkX25vZGUoZywgYHBhcnNlYCkKZyA9IGdyYXBoLmFkZF9ub2RlKGcsIGBjaGVja2ApCmcgPSBncmFwaC5hZGRfZWRnZShnLCBbYHBhcnNlYCwgYGNoZWNrYF0sIDEpCmxldCBjc3IgPSBncmFwaC5wYWNrKGcpCmxldCBoaXQgPSBncmFwaC5hZmZlY3RlZChnLCBbYHBhcnNlYF0pCmFzc2VydChjc3Iubm9kZV9jb3VudCA9PSAyICYmIGhpdC5sZW4gPT0gMiwgYHBhY2tlZCBjc3IgYW5kIGltcGFjdCBtYXRjaGAp">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/graph`</span>
 
 <span class="tok-kw">let</span> <span class="tok-kw">mut</span> g <span class="tok-op">=</span> graph.new()
 g <span class="tok-op">=</span> graph.add_node(g, <span class="tok-str">`parse`</span>)
@@ -308,13 +310,13 @@ g <span class="tok-op">=</span> graph.add_edge(g, [<span class="tok-str">`parse`
 <p>PRPL turns the same hypergraph and <code>HyperVec</code> index into an extensible program analyzer.</p>
 <p>One shared <code>AnalysisContext</code> loads SQLite, Packed CSR, and SQ8 vectors once.</p>
 <p>Each registered <code>AnalysisStrategy</code> borrows that context without repeating traversals.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> graph analyze <span class="tok-op">--json</span>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span> graph analyze <span class="tok-op">--json</span>
 <span class="tok-kw">prpl</span> graph analyze <span class="tok-op">--domain</span> sast_cxast <span class="tok-op">--strict</span>
 <span class="tok-kw">prpl</span> graph analyze <span class="tok-op">--config</span> pkg.toml</code></pre></div>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Strategy ID</th><th>Domain</th><th>What It Checks</th></tr></thead><tbody><tr><td><code>sast_cxast</code></td><td>Security</td><td>Secret sinks, cross-crate env-to-sink paths, <code>unsafe</code> policy, and dynamic <code>STRIDE</code> test links</td></tr><tr><td><code>memory_leaks</code></td><td>Memory</td><td>Transitive non-rewinding loop leaks, allocation hotspots, and C11 memory sinks</td></tr><tr><td><code>perf_clones</code></td><td>Performance</td><td>High-complexity or high-fan-out functions and <code>HyperVec</code> Type-2/Type-3 clones</td></tr><tr><td><code>mutant_test_gaps</code></td><td>Quality</td><td>Production files with mutable sites and zero unit tests before mutation runs</td></tr><tr><td><code>spec_traceability</code></td><td>Specs</td><td>Requirement-to-code and test links across configured Markdown spec directories</td></tr></tbody></table></div>
 <h3 id="configure-without-openspec-or-hardcoded-rules">Configure Without OpenSpec or Hardcoded Rules</h3>
 <p>Add an optional <code>[analysis]</code> section to <code>pkg.toml</code> to tune thresholds, sinks, or spec directories:</p>
-<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[analysis]
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre tabindex="0"><code class="lang-toml">[analysis]
 spec_dirs = [&quot;specs&quot;, &quot;docs/requirements&quot;]
 disabled_strategies = []
 fail_on_severity = &quot;High&quot;
@@ -331,13 +333,13 @@ critical_c11_sinks = [&quot;system&quot;, &quot;popen&quot;, &quot;dlopen&quot;]
 <p>Migrations preserve cached unit-test and mutation receipts across schema upgrades.</p>
 <p>A cold-start database reaches the exact same schema as an upgraded database.</p>
 <p>Opening a database with a newer unsupported schema version fails closed without mutating data.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> graph migrate <span class="tok-op">--json</span></code></pre></div>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span> graph migrate <span class="tok-op">--json</span></code></pre></div>
 <h3 id="compact-portable-snapshots-prplg">Compact Portable Snapshots (<code>.prplg</code>)</h3>
 <p>Export the local SQLite hypergraph into a compact, deterministic <code>.prplg</code> archive.</p>
 <p>Each archive stores a fixed header, Gzip-compressed graph payload, and SHA-256 digest.</p>
 <p><code>prpl graph import</code> verifies the magic header and checksum before modifying the target database.</p>
 <p>Importing an older snapshot automatically migrates it to the current schema version.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> graph export graph.prplg <span class="tok-op">--json</span>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span> graph export graph.prplg <span class="tok-op">--json</span>
 <span class="tok-kw">prpl</span> graph inspect-snapshot graph.prplg <span class="tok-op">--json</span>
 <span class="tok-kw">prpl</span> graph import graph.prplg <span class="tok-op">--json</span></code></pre></div>
 <h3 id="closure-cached-crate-unit-tests-prpl-graph-test-crates">Closure-Cached Crate Unit Tests (<code>prpl graph test-crates</code>)</h3>
@@ -346,7 +348,7 @@ critical_c11_sinks = [&quot;system&quot;, &quot;popen&quot;, &quot;dlopen&quot;]
 <p>Unchanged crates return cached pass results in zero milliseconds.</p>
 <p>Any transitive source or dependency edit invalidates the cache and reruns that crate.</p>
 <p>Omit <code>--crate</code> to test all crates changed since the release base revision.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> graph test-crates <span class="tok-op">--json</span>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span> graph test-crates <span class="tok-op">--json</span>
 <span class="tok-kw">prpl</span> graph test-crates <span class="tok-op">--crate</span> prpl-query <span class="tok-op">--nextest</span> <span class="tok-op">--json</span></code></pre></div>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/http-services.html"><span class="dir">← Previous</span><span class="title">Web · browser and HTTP server</span></a><a class="next" href="../guides/incremental-native-builds.html"><span class="dir">Next →</span><span class="title">Rebuild a native workspace</span></a></nav>
       <footer class="site-footer">

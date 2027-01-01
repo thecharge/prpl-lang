@@ -5,9 +5,9 @@
     "sources": {
       "benchmarks/grep_rg/prpl_grep.prpl": "3f3cca9f41f52b85db5eeab2b43a2ae9505df77432cf28c612eea47cd2f95ec8",
       "examples/prpl_jq/main.prpl": "e250e38967e4286a3784b29b66ec6cd417530efec83e8845ecd05701e0d3cab1",
-      "examples/prpl_task/main.prpl": "4fd91675bc89ff06f85558c0a9aeb99c3cc74ca018774d03a8ac57caf6c28ef3",
-      "scripts/pack_cli_archive.sh": "323a632afa8ac940ab666f536610ea8bd7ffdc4d4afde612f2cc7c043a50172d",
-      "scripts/package_release.sh": "674b73ec3534b6f1f91fe28f1e062e923b8451f3e6908d08a142304517474f55"
+      "examples/prpl_task/main.prpl": "d89e3a43cd7cffb47ce39548ef2baed20c14aec48cb9d26fb7a87d8b0a861aa3",
+      "scripts/pack_cli_archive.sh": "6b38ee9987617af1185e18636713a21db16f878340e063827d99085d9b7dc944",
+      "scripts/package_release.sh": "ba6c0b679abca5aac478108f54849fb8bdf5ac0ea14f9aae441b40b85dc2b238"
     }
   },
   "cli-reference": {
@@ -38,9 +38,9 @@
     "diagram": "270932eefdc40920c7a9b15b4cd286c07d2da50cebc188123bbb9cfabc5eb02a",
     "question": "How do SQLite, Packed CSR, and delta overlays stay in sync?",
     "sources": {
-      "crates/prpl-query/src/evidence.rs": "6d4c2d29cc43cbe0c92c131f1cde2deda5973d92dc897213920067effa4fc061",
-      "crates/prpl-query/src/packed_csr.rs": "b27a8198d30f55b9bb17f2555814c5a293bbbf92ba16cb7e2fc858c294c1cc2a",
-      "crates/prpl-query/src/red_green.rs": "3da9faa7d8ade5b9e9b8ebdd1cef29ed087d9610d9518dc38ca981749b9d68c8"
+      "crates/prpl-query/src/evidence.rs": "5c74df11dd8252ef3b065b97193734299619fefd60e9b08926e07d6060c28ecc",
+      "crates/prpl-query/src/packed_csr.rs": "df6a93228b6c9c28a67d5818b29f4b662671d0f514fbb1d543c34102c43b8a4c",
+      "crates/prpl-query/src/red_green.rs": "a19a22d2b9368907d62b8c1836fa311d6e48ed2fd3b36e129a4ec4908c68ca5b"
     }
   },
   "packages-and-deps": {
@@ -56,7 +56,7 @@
     "diagram": "ff261d8d4f5759a357f487a91177e672c2a7a8f49b647a93fde2332e8e4ca3f2",
     "question": "What does the installer check before running the compiler?",
     "sources": {
-      "scripts/install.sh": "16524812d4be95653ae7ff1d5276f9efce395c224141b336d054870450a85f77",
+      "scripts/install.sh": "98948bb0698091ba62cccd5a662fa8ee105e94072b552e921d3b28d71d63f47f",
       "scripts/verify_linux_archive.sh": "7b050c135bd6ced46c6aebc2a0cbc6db8d58935c5002124f856f6c78d8a32e04"
     }
   },
@@ -64,16 +64,16 @@
     "diagram": "cff104946a74b497e8b18c62a76588df2d2a31ecfc7e0f98b4d1054b098fc5e6",
     "question": "How does the hypergraph skip unchanged gates while failing fast?",
     "sources": {
-      "Taskfile.yml": "10ede767a150f90cb97d82e750d7704297777bdeed5ef6e8833929bf2a154fdc",
-      "crates/prpl-query/src/release_plan.rs": "41a2e61e74347caf4e177a913041521a7803200f1cf438d4a8049552e6f6b04d",
-      "scripts/release_pipeline.py": "7c8285f877d9f31e89d8a863f483dcc15b5ba14be46ac6a56190678e79091b41"
+      "Taskfile.yml": "b27a9be9ca4ba06e6d5fc3b1ffd0019a53831e8916a44c7df4c7339761353e87",
+      "crates/prpl-query/src/release_plan.rs": "ea4e55b500f1926e5fe6faa647a85b3c54faf9899b062617545c1f389eb05c9f",
+      "scripts/release_pipeline.py": "8a33474938d43d0b09e3542d61c0b52d8fca911b25051a9d7104f640319d988d"
     }
   },
   "stdlib-reference": {
     "diagram": "9839e48ce81d899a28ab9c1d95a2223bb34078dcff00beacb0b1fd125bdec447",
     "question": "Why does the order round up to six metres?",
     "sources": {
-      "crates/prpl-cli/tests/builtin_reference.rs": "8ecb63674761928daa55b36db05f10a86346c518564f8787bafd6fb98b550f8e",
+      "crates/prpl-cli/tests/builtin_reference.rs": "8704bb085b65243a5ca1a0ceb190f480bc52729d3eae82375400fe3bf36c9653",
       "crates/prpl-config/templates/builtin-guide.md.in": "93fbb1ea5bc82f8f0d11bcbd14e089ec6f38bc3e4de57a309fe9a1e03fcca6de"
     }
   },
@@ -81,7 +81,7 @@
     "diagram": "1769fd7905f4470600a711057fb0caec6052d0c8dfb675ef4470625b4a73a5e3",
     "question": "Which output needs a firmware linker?",
     "sources": {
-      "crates/prpl-cli/tests/cli_options.rs": "bd5432bbdf424232e014d55a87db1603024ff85f3dc9d307b92f5f88c003fc21"
+      "crates/prpl-cli/tests/cli_options.rs": "bd157d0155fa48fb0d8444fa3f0dc5594a506ac0eb44388c5e7088d344e74e0a"
     }
   }
 }

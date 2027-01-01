@@ -385,6 +385,7 @@ def build_site(out_dir: Path) -> None:
     write_experiments(out_dir, groups, sections)
     write_benchmark_page(out_dir, groups, sections)
     write_docs(out_dir, groups, sections)
+    _ensure_scrollable_focusable(out_dir)
     write_search_index(out_dir, sections)
     copy_ide(out_dir)
     write_host_files(out_dir)
@@ -764,6 +765,18 @@ def _copy_reference_assets(out_dir: Path) -> None:
             shutil.copy2(sf, out_dir / "schemas" / sf.name)
 
 
+def _ensure_scrollable_focusable(out_dir: Path) -> None:
+    """Ensure every rendered <pre> block is keyboard-focusable for horizontal scrolling."""
+    pre_re = re.compile(r"<pre(?![^>]*\btabindex=)(?=[\s>])")
+    for html_page in sorted(out_dir.rglob("*.html")):
+        if "ide" in html_page.parts or "vendor" in html_page.parts:
+            continue
+        text = html_page.read_text(encoding="utf-8")
+        updated = pre_re.sub('<pre tabindex="0"', text)
+        if updated != text:
+            html_page.write_text(updated, encoding="utf-8")
+
+
 def write_search_index(out_dir: Path, sections: dict[str, str]) -> None:
     # 5. Copy canonical docs/kb.json, LICENSE, llms.txt, llms-full.txt, and emit complete site-wide search index
     _copy_reference_assets(out_dir)
@@ -802,7 +815,7 @@ def copy_ide(out_dir: Path) -> None:
         src_f = ROOT / "web" / fname
         if public_file(src_f):
             shutil.copy2(src_f, ide_dst / fname)
-    for tour_f in ("index.html", "tour.js"):
+    for tour_f in ("tour.js",):
         cand = ROOT / "site/ide" / tour_f
         if cand.is_file():
             shutil.copy2(cand, ide_dst / tour_f)

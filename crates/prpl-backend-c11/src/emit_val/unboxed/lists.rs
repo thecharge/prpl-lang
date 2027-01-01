@@ -166,7 +166,25 @@ pub(super) fn check_loop_stmt(
                 && check_block(body, env, sigs, consts, allocs)
         }
         PirStmt::Forever { body } => check_block(body, env, sigs, consts, allocs),
-        _ => false,
+        PirStmt::Let { .. }
+        | PirStmt::LetPattern { .. }
+        | PirStmt::LoadCsv { .. }
+        | PirStmt::Assign { .. }
+        | PirStmt::AssignTarget { .. }
+        | PirStmt::If { .. }
+        | PirStmt::ForRecordList { .. }
+        | PirStmt::ForEach { cap: Some(_), .. }
+        | PirStmt::CapFor { .. }
+        | PirStmt::Skip
+        | PirStmt::Stop
+        | PirStmt::Defer(_)
+        | PirStmt::Yield(_)
+        | PirStmt::MemLimit { .. }
+        | PirStmt::Return(_)
+        | PirStmt::Print(_)
+        | PirStmt::Assert { .. }
+        | PirStmt::Exit(_)
+        | PirStmt::Expr(_) => false,
     }
 }
 
@@ -455,7 +473,25 @@ pub(super) fn emit_loop_stmt(
             ctx.emit_block(out, body, env, indent + 1);
             let _ = writeln!(out, "{pad}}}");
         }
-        _ => {}
+        PirStmt::Let { .. }
+        | PirStmt::LetPattern { .. }
+        | PirStmt::LoadCsv { .. }
+        | PirStmt::Assign { .. }
+        | PirStmt::AssignTarget { .. }
+        | PirStmt::If { .. }
+        | PirStmt::ForRecordList { .. }
+        | PirStmt::ForEach { cap: Some(_), .. }
+        | PirStmt::CapFor { .. }
+        | PirStmt::Skip
+        | PirStmt::Stop
+        | PirStmt::Defer(_)
+        | PirStmt::Yield(_)
+        | PirStmt::MemLimit { .. }
+        | PirStmt::Return(_)
+        | PirStmt::Print(_)
+        | PirStmt::Assert { .. }
+        | PirStmt::Exit(_)
+        | PirStmt::Expr(_) => {}
     }
 }
 
@@ -866,7 +902,27 @@ pub(super) fn has_packed_int_dot(stmts: &[PirStmt]) -> bool {
                     && matches!(right.as_ref(), PirExpr::Index { .. })
             )
         }),
-        _ => false,
+        PirStmt::Let { .. }
+        | PirStmt::LetPattern { .. }
+        | PirStmt::LoadCsv { .. }
+        | PirStmt::Assign { .. }
+        | PirStmt::AssignTarget { .. }
+        | PirStmt::If { .. }
+        | PirStmt::ForRecordList { .. }
+        | PirStmt::ForEach { .. }
+        | PirStmt::While { .. }
+        | PirStmt::Forever { .. }
+        | PirStmt::CapFor { .. }
+        | PirStmt::Skip
+        | PirStmt::Stop
+        | PirStmt::Defer(_)
+        | PirStmt::Yield(_)
+        | PirStmt::MemLimit { .. }
+        | PirStmt::Return(_)
+        | PirStmt::Print(_)
+        | PirStmt::Assert { .. }
+        | PirStmt::Exit(_)
+        | PirStmt::Expr(_) => false,
     })
 }
 

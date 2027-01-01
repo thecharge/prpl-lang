@@ -1,8 +1,10 @@
 use `peripherals`
 
 @allow_unsafe(`adapter bounds each read to the command header or the input buffer`)
+@stack_bytes(128)
 extern fn board_stream_read(section: int, index: int): int
 @allow_unsafe(`adapter records one bus write or one signed sample`)
+@stack_bytes(64)
 extern fn board_stream_write(x: int, y: int, value: int): int
 
 fn field(index: int): int {

@@ -760,11 +760,20 @@ fn is_fallible_error_return(fd: &FnDecl, value: &Value) -> bool {
 }
 
 fn matches_named_type(ty: &prpl_syntax::ast::TypeExpr, name: &str) -> bool {
+    use prpl_syntax::ast::TypeExpr;
     match ty {
-        prpl_syntax::ast::TypeExpr::Named { path, .. } => path.last().is_some_and(|p| p == name),
-        prpl_syntax::ast::TypeExpr::Union(items) => {
-            items.iter().any(|item| matches_named_type(item, name))
-        }
-        _ => false,
+        TypeExpr::Named { path, .. } => path.last().is_some_and(|p| p == name),
+        TypeExpr::Union(items) => items.iter().any(|item| matches_named_type(item, name)),
+        TypeExpr::Mapped(_)
+        | TypeExpr::Literal(_, _)
+        | TypeExpr::Indexed { .. }
+        | TypeExpr::Record(_)
+        | TypeExpr::Fn { .. }
+        | TypeExpr::List(_)
+        | TypeExpr::Array { .. }
+        | TypeExpr::Optional(_)
+        | TypeExpr::Limits { .. }
+        | TypeExpr::Check { .. }
+        | TypeExpr::Intersection(_) => false,
     }
 }

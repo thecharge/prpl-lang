@@ -236,7 +236,7 @@
 <li><strong>Complexity:</strong> Token resolution and ANSI styling run in <code>O(n)</code> time.</li>
 </ul>
 <h2 id="runnable-example">Runnable example</h2>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvdWlgCmxldCBzdHlsZWQgPSB1aS5hbnNpX3N0eWxlKGByZWFkeWAsIGBncmVlbmApCmxldCBwbGFpbiA9IHVpLnN0cmlwX2Fuc2koc3R5bGVkKQphc3NlcnQocGxhaW4gPT0gYHJlYWR5YCAmJiBzdHlsZWQubGVuID4gcGxhaW4ubGVuLCBgQU5TSSBzdHlsZSB3cmFwcyBhbmQgc3RyaXBzIGNsZWFubHlgKQpwcmludChwbGFpbik">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/ui`</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvdWlgCmxldCBzdHlsZWQgPSB1aS5hbnNpX3N0eWxlKGByZWFkeWAsIGBncmVlbmApCmxldCBwbGFpbiA9IHVpLnN0cmlwX2Fuc2koc3R5bGVkKQphc3NlcnQocGxhaW4gPT0gYHJlYWR5YCAmJiBzdHlsZWQubGVuID4gcGxhaW4ubGVuLCBgQU5TSSBzdHlsZSB3cmFwcyBhbmQgc3RyaXBzIGNsZWFubHlgKQpwcmludChwbGFpbik">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/ui`</span>
 <span class="tok-kw">let</span> styled <span class="tok-op">=</span> ui.ansi_style(<span class="tok-str">`ready`</span>, <span class="tok-str">`green`</span>)
 <span class="tok-kw">let</span> plain <span class="tok-op">=</span> ui.strip_ansi(styled)
 <span class="tok-bi">assert</span>(plain <span class="tok-op">==</span> <span class="tok-str">`ready`</span> <span class="tok-op">&amp;&amp;</span> styled.len <span class="tok-op">&gt;</span> plain.len, <span class="tok-str">`ANSI style wraps and strips cleanly`</span>)

@@ -229,19 +229,19 @@
 <h2 id="1-same-machine-from-1-thread-to-all-cpu-cores-cap">1. Same Machine: From 1 Thread to All CPU Cores (<code>cap</code>)</h2>
 <p>A worker processes one input at a time. A lane is its numbered position in this calculation.</p>
 <p>The limit controls how many workers can run at once. It never promises that many physical cores.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=bGV0IHJlc3VsdHMgPSBmb3IgaWQgaW4gMC4uNiBjYXAgMiB7CiAgICB5aWVsZCBjaGVja3N1bShpZCkKfQpwcmludChyZXN1bHRzKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">let</span> results <span class="tok-op">=</span> <span class="tok-kw">for</span> id <span class="tok-kw">in</span> <span class="tok-num">0</span><span class="tok-op">..</span><span class="tok-num">6</span> <span class="tok-kw">cap</span> <span class="tok-num">2</span> {
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=bGV0IHJlc3VsdHMgPSBmb3IgaWQgaW4gMC4uNiBjYXAgMiB7CiAgICB5aWVsZCBjaGVja3N1bShpZCkKfQpwcmludChyZXN1bHRzKQ">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">let</span> results <span class="tok-op">=</span> <span class="tok-kw">for</span> id <span class="tok-kw">in</span> <span class="tok-num">0</span><span class="tok-op">..</span><span class="tok-num">6</span> <span class="tok-kw">cap</span> <span class="tok-num">2</span> {
     <span class="tok-kw">yield</span> checksum(id)
 }
 <span class="tok-bi">print</span>(results)</code></pre></div>
 <p>The loop passes IDs zero through five to <code>checksum</code>. Each call adds 50,000 numbered samples and keeps the remainder modulo 65,521.</p>
 <p>Each <code>yield</code> contributes one value. The list preserves input order even if a later call finishes first.</p>
 <p>From the checkout on Linux, build the compiler and run the complete program.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">cargo</span> build <span class="tok-op">--locked</span> <span class="tok-op">-p</span> prpl-cli
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">cargo</span> build <span class="tok-op">--locked</span> <span class="tok-op">-p</span> prpl-cli
 target/debug/prpl run <span class="tok-op">--level</span> 2 <span class="tok-op">--vm</span> benchmarks/workers/overlap.prpl
 PRPL_THREADS=3 target/debug/prpl run <span class="tok-op">--level</span> 2 benchmarks/workers/overlap.prpl
 <span class="tok-kw">python3</span> <span class="tok-op">-B</span> scripts/execution_capture.py target/debug/prpl</code></pre></div>
 <p>Both program runs print the same list.</p>
-<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">[30883, 15362, 65362, 49841, 34320, 18799]</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre tabindex="0"><code class="lang-text">[30883, 15362, 65362, 49841, 34320, 18799]</code></pre></div>
 <p>The last command needs GCC and three available CPUs. It records starts, finishes and faults around the compiled loop.</p>
 <p>It also checks the returned list against the VM and a separate calculation.</p>
 <p>Times in the table are microseconds since the first start. Logging itself takes time. Shorter examples can finish before the next worker starts.</p>
@@ -261,7 +261,7 @@ PRPL_THREADS=3 target/debug/prpl run <span class="tok-op">--level</span> 2 bench
 <p>The coordinator calls <code>count_errors</code> and adds the result to ten.</p>
 <p>The fallback <code>or 0</code> counts a failed call as zero. The assertion catches that mistake for these inputs.</p>
 <p>Run these commands from the checkout on Linux with GCC installed. Keep the terminal open.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">cli=&quot;$PWD/target/debug/prpl&quot;
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash">cli=&quot;$PWD/target/debug/prpl&quot;
 work=$(mktemp <span class="tok-op">-d</span>)
 cp examples/14_distributed_stage_checkpoint.prpl &quot;$work/main.prpl&quot;
 cd &quot;$work&quot;
@@ -272,7 +272,7 @@ PRPL_NODE_ID=worker PRPL_OTEL_OUT=worker.jsonl PRPL_STAGE_ONCE=1 \
   <span class="tok-kw">./app</span> <span class="tok-op">--serve-stage</span> scan <span class="tok-op">--listen</span> 127.0.0.1:9001 &amp;</code></pre></div>
 <p>Wait for the listening message. Run the coordinator in the same terminal.</p>
 <p>The address points to a single worker on this computer. The worker exits after one connection.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">PRPL_NODE_ID=coordinator PRPL_OTEL_OUT=coord.jsonl \
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash">PRPL_NODE_ID=coordinator PRPL_OTEL_OUT=coord.jsonl \
   PRPL_STAGE_SCAN_ADDR=127.0.0.1:9001 \
   PRPL_CHECKPOINT_PROGRAM=main.prpl PRPL_CHECKPOINT_OUT=state.json \
   PRPL_CHECKPOINT_SHA256=$(sha256sum main.prpl | cut <span class="tok-op">-d</span>&#x27; &#x27; <span class="tok-op">-f1</span>) ./app
@@ -283,7 +283,7 @@ cat coord.jsonl worker.jsonl</code></pre></div>
 <h2 id="3-read-the-checkpoint">3. Read the checkpoint</h2>
 <p>The <code>@checkpoint</code> on <code>run_job</code> saves the return value when you set <code>PRPL_CHECKPOINT_OUT</code>.</p>
 <p>Inspect the saved value and resume this example from the same directory.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">cat state.json
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash">cat state.json
 &quot;$cli&quot; resume state.json</code></pre></div>
 <p>The VM checks the source digest and runs the top-level code again. It prints <code>stage_checkpoint_total=12</code>.</p>
 <p>Then it passes the saved 12 to <code>run_job</code>. Counting the two lines again gives 14.</p>

@@ -13,7 +13,13 @@ It talks to any model server that speaks the OpenAI chat format.
 | --- | --- |
 | `TITAN_URL` | `http://127.0.0.1:11434/v1/chat/completions` (Ollama on your machine) |
 | `TITAN_MODEL` | `qwen3-coder` |
-| `TITAN_KEY` | empty, sent as a bearer token to `https` addresses |
+| `TITAN_PROVIDER` | `auto` (`openai`, `openai_responses`, `anthropic`, `gemini`, `ollama`) |
+| `OPENAI_API_KEY` | empty; bound strictly to `openai` / `openai_responses` on `https://api.openai.com` |
+| `ANTHROPIC_API_KEY` | empty; bound strictly to `anthropic` on `https://api.anthropic.com` |
+| `GEMINI_API_KEY` | empty; bound strictly to `gemini` on `https://generativelanguage.googleapis.com` |
+| `TITAN_KEY` | empty; bound strictly to `ollama` / custom `https://` endpoints when explicitly selected |
+
+Credentials stay scoped per provider and approved HTTPS origin. Titan never falls back to another provider's API key. Any credentialed request over cleartext `http://` fails before opening a socket. Local unauthenticated `http://127.0.0.1` or `http://localhost` works without credentials.
 
 ## What it can do
 

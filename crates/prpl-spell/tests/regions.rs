@@ -123,3 +123,43 @@ fn rejects_shadowing_and_updates_references_inside_interpolations() {
     assert_eq!(actions.len(), 1);
     assert_eq!(actions[0].len(), 3);
 }
+
+#[test]
+fn accepts_domain_and_english_example_vocabulary_while_catching_typos() {
+    let checker = SpellChecker::new(SpellConfig::default());
+    for valid in [
+        "swing",
+        "tilt",
+        "luminance",
+        "abs",
+        "ripple",
+        "pounds",
+        "neighbour",
+        "harbour",
+        "colour",
+        "argsort",
+        "trough",
+        "checkbox",
+        "kitchen",
+        "ctor",
+        "denom",
+        "readlink",
+        "clz",
+        "sku",
+    ] {
+        assert_eq!(checker.check_word(valid), None, "should accept {valid}");
+    }
+    for typo in [
+        "performace",
+        "luminnce",
+        "swiing",
+        "kitchne",
+        "desciptor",
+        "recieve",
+    ] {
+        assert!(
+            checker.check_word(typo).is_some(),
+            "should flag typo {typo}"
+        );
+    }
+}

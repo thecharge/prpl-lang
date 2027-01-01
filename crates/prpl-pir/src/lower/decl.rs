@@ -179,7 +179,15 @@ fn is_quantity(ty: &TypeExpr) -> bool {
         TypeExpr::Limits { base, .. } | TypeExpr::Check { base, .. } | TypeExpr::Optional(base) => {
             is_quantity(base)
         }
-        _ => false,
+        TypeExpr::Mapped(_)
+        | TypeExpr::Literal(_, _)
+        | TypeExpr::Indexed { .. }
+        | TypeExpr::Record(_)
+        | TypeExpr::Fn { .. }
+        | TypeExpr::List(_)
+        | TypeExpr::Array { .. }
+        | TypeExpr::Union(_)
+        | TypeExpr::Intersection(_) => false,
     }
 }
 
@@ -671,7 +679,14 @@ fn body_may_wait(stmts: &[PirStmt]) -> bool {
         | PirStmt::AssignTarget { value, .. }
         | PirStmt::Expr(value)
         | PirStmt::Return(Some(value)) => expr_may_wait(value),
-        _ => false,
+        PirStmt::LoadCsv { .. }
+        | PirStmt::Skip
+        | PirStmt::Stop
+        | PirStmt::Defer(_)
+        | PirStmt::Return(None)
+        | PirStmt::Print(_)
+        | PirStmt::Assert { .. }
+        | PirStmt::Exit(_) => false,
     })
 }
 
@@ -691,7 +706,31 @@ fn expr_may_wait(expr: &PirExpr) -> bool {
         PirExpr::Unary { expr: inner, .. }
         | PirExpr::As { expr: inner, .. }
         | PirExpr::Is { expr: inner, .. } => expr_may_wait(inner),
-        _ => false,
+        PirExpr::Int(_)
+        | PirExpr::Word { .. }
+        | PirExpr::Float(_)
+        | PirExpr::Decimal(_)
+        | PirExpr::Bool(_)
+        | PirExpr::Null
+        | PirExpr::Text(_)
+        | PirExpr::Format(_)
+        | PirExpr::Var(_, _)
+        | PirExpr::List { .. }
+        | PirExpr::RecordLit { .. }
+        | PirExpr::CheckContract { .. }
+        | PirExpr::CheckRecord { .. }
+        | PirExpr::Ternary { .. }
+        | PirExpr::Range { .. }
+        | PirExpr::Field { .. }
+        | PirExpr::FieldExpr { .. }
+        | PirExpr::ListLen(_)
+        | PirExpr::IndirectCall { .. }
+        | PirExpr::Index { .. }
+        | PirExpr::Slice { .. }
+        | PirExpr::Quantity { .. }
+        | PirExpr::CheckRange { .. }
+        | PirExpr::Lambda { .. }
+        | PirExpr::Spread(_) => false,
     }
 }
 

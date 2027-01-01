@@ -51,10 +51,46 @@ impl ChildGuard {
         self.child.as_mut().and_then(|child| child.stdin.as_mut())
     }
 
+    /// Take ownership of the child's piped stdin handle, if available.
+    pub fn take_stdin(&mut self) -> Option<std::process::ChildStdin> {
+        self.child.as_mut().and_then(|child| child.stdin.take())
+    }
+
+    /// Take ownership of the child's piped stdout handle, if available.
+    pub fn take_stdout(&mut self) -> Option<std::process::ChildStdout> {
+        self.child.as_mut().and_then(|child| child.stdout.take())
+    }
+
+    /// Take ownership of the child's piped stderr handle, if available.
+    pub fn take_stderr(&mut self) -> Option<std::process::ChildStderr> {
+        self.child.as_mut().and_then(|child| child.stderr.take())
+    }
+
     /// Return the OS-assigned process identifier if the child is still managed.
     #[must_use]
     pub fn id(&self) -> Option<u32> {
         self.child.as_ref().map(Child::id)
+    }
+
+    /// Non-blocking check for whether the child has exited, clearing the guard once reaped.
+    pub fn try_wait(&mut self) -> io::Result<Option<std::process::ExitStatus>> {
+        let Some(child) = self.child.as_mut() else {
+            return Err(io::Error::from(io::ErrorKind::InvalidInput));
+        };
+        let status = child.try_wait()?;
+        if status.is_some() {
+            self.child = None;
+        }
+        Ok(status)
+    }
+
+    /// Consume the guard and wait for the child to exit.
+    pub fn wait(mut self) -> io::Result<std::process::ExitStatus> {
+        let mut child = self
+            .child
+            .take()
+            .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
+        child.wait()
     }
 
     /// Consume the guard and wait for the child to exit, collecting its output.

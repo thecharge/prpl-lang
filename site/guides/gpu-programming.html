@@ -228,7 +228,7 @@
 <h2 id="supported-gpu-backends">Supported GPU backends</h2>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Backend</th><th>CLI flag</th><th>Output artifact</th><th>Typical hardware</th></tr></thead><tbody><tr><td>WebGPU</td><td><code>--backend gpu --gpu-format wgsl</code></td><td><code>.wgsl</code> shader</td><td>Browsers, Dawn, wgpu</td></tr><tr><td>Vulkan</td><td><code>--backend gpu --gpu-format spirv</code></td><td><code>.spv</code> binary</td><td>Linux, Windows, Android GPUs</td></tr><tr><td>NVIDIA CUDA</td><td><code>--backend gpu --gpu-format ptx</code></td><td><code>.ptx</code> assembly (<code>sm_52</code>–<code>sm_90</code>)</td><td>NVIDIA RTX, Ada, Hopper</td></tr><tr><td>AMD ROCm</td><td><code>--backend gpu --gpu-format hip</code></td><td><code>.hip</code> / AMDGPU code object</td><td>AMD Instinct, Radeon</td></tr></tbody></table></div>
 <p>Declare Level 3 and GPU capability in <code>pkg.toml</code> before building kernels:</p>
-<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[package]
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre tabindex="0"><code class="lang-toml">[package]
 name = &quot;gpu_compute&quot;
 version = &quot;0.1.0&quot;
 level = 3
@@ -255,7 +255,7 @@ gpu = true</code></pre></div>
 <h2 id="writing-and-running-a-portable-kernel">Writing and running a portable kernel</h2>
 <p>Execute <code>@gpu</code> kernels directly through <code>gpu.run(kernel, count, ...)</code> in tests and host tools.</p>
 <p>The runtime checks lane bounds and executes identical math on host VM or compiled GPU backends.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvZ3B1YAoKQGdwdQpAYWxsb3dfbXV0YXRpb24oYHdyaXRlIFNBWFBZIG91dHB1dCBsYW5lIGluIHBsYWNlYCkKZm4gc2F4cHkoaTogaW50LCBhbHBoYTogZmxvYXQsIHg6IGZsb2F0W10sIG11dCB5OiBmbG9hdFtdKSB7CiAgICB5W2ldID0gYWxwaGEgKiB4W2ldICsgeVtpXQp9CgpAZ3B1CkBhbGxvd19tdXRhdGlvbihgY2xhbXAgc2NhbGVkIHBpeGVsIGx1bWluYW5jZSB0byAyNTUuMGApCmZuIGJyaWdodGVuKGk6IGludCwgZ2FpbjogZmxvYXQsIHNyYzogZmxvYXRbXSwgbXV0IGRzdDogZmxvYXRbXSkgewogICAgbGV0IHYgPSBzcmNbaV0gKiBnYWluCiAgICBpZiB2ID4gMjU1LjAgewogICAgICAgIGRzdFtpXSA9IDI1NS4wCiAgICB9IGVsc2UgewogICAgICAgIGRzdFtpXSA9IHYKICAgIH0KfQoKQHVuaXQKdGVzdCBgR1BVIGtlcm5lbHMgbWF0Y2ggaG9zdCByZWZlcmVuY2UgbWF0aGAgewogICAgbGV0IHggPSBbMS4wLCAyLjAsIDMuMCwgNC4wXQogICAgbGV0IHkwID0gWzEwLjAsIDIwLjAsIDMwLjAsIDQwLjBdCiAgICBAYWxsb3dfbXV0YXRpb24oYGhvc3Qgc3RhZ2luZyBidWZmZXIgZm9yIFNBWFBZYCkKICAgIGxldCBtdXQgeSA9IFsxMC4wLCAyMC4wLCAzMC4wLCA0MC4wXQoKICAgIGdwdS5ydW4oc2F4cHksIDQsIDIuNSwgeCwgeSkKICAgIGZvciBpIGluIDAuLjQgewogICAgICAgIGFzc2VydCh5W2ldID09IDIuNSAqIHhbaV0gKyB5MFtpXSwgYFNBWFBZIGxhbmUgbWF0Y2hlcyByZWZlcmVuY2VgKQogICAgfQoKICAgIGxldCBwaXhlbHMgPSBbNTAuMCwgMTIwLjAsIDIwMC4wLCAyNTUuMF0KICAgIEBhbGxvd19tdXRhdGlvbihgaG9zdCBzdGFnaW5nIGJ1ZmZlciBmb3IgYnJpZ2h0ZW5gKQogICAgbGV0IG11dCBvdXQgPSBbMC4wLCAwLjAsIDAuMCwgMC4wXQogICAgZ3B1LnJ1bihicmlnaHRlbiwgNCwgMS41LCBwaXhlbHMsIG91dCkKICAgIGFzc2VydChvdXQgPT0gWzc1LjAsIDE4MC4wLCAyNTUuMCwgMjU1LjBdLCBgYnJpZ2h0ZW4gc2F0dXJhdGVzIGF0IDI1NS4wYCkKICAgIHByaW50KGBzYXhweT17eX0gYnJpZ2h0PXtvdXR9YCkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/gpu`</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvZ3B1YAoKQGdwdQpAYWxsb3dfbXV0YXRpb24oYHdyaXRlIFNBWFBZIG91dHB1dCBsYW5lIGluIHBsYWNlYCkKZm4gc2F4cHkoaTogaW50LCBhbHBoYTogZmxvYXQsIHg6IGZsb2F0W10sIG11dCB5OiBmbG9hdFtdKSB7CiAgICB5W2ldID0gYWxwaGEgKiB4W2ldICsgeVtpXQp9CgpAZ3B1CkBhbGxvd19tdXRhdGlvbihgY2xhbXAgc2NhbGVkIHBpeGVsIGx1bWluYW5jZSB0byAyNTUuMGApCmZuIGJyaWdodGVuKGk6IGludCwgZ2FpbjogZmxvYXQsIHNyYzogZmxvYXRbXSwgbXV0IGRzdDogZmxvYXRbXSkgewogICAgbGV0IHYgPSBzcmNbaV0gKiBnYWluCiAgICBpZiB2ID4gMjU1LjAgewogICAgICAgIGRzdFtpXSA9IDI1NS4wCiAgICB9IGVsc2UgewogICAgICAgIGRzdFtpXSA9IHYKICAgIH0KfQoKQHVuaXQKdGVzdCBgR1BVIGtlcm5lbHMgbWF0Y2ggaG9zdCByZWZlcmVuY2UgbWF0aGAgewogICAgbGV0IHggPSBbMS4wLCAyLjAsIDMuMCwgNC4wXQogICAgbGV0IHkwID0gWzEwLjAsIDIwLjAsIDMwLjAsIDQwLjBdCiAgICBAYWxsb3dfbXV0YXRpb24oYGhvc3Qgc3RhZ2luZyBidWZmZXIgZm9yIFNBWFBZYCkKICAgIGxldCBtdXQgeSA9IFsxMC4wLCAyMC4wLCAzMC4wLCA0MC4wXQoKICAgIGdwdS5ydW4oc2F4cHksIDQsIDIuNSwgeCwgeSkKICAgIGZvciBpIGluIDAuLjQgewogICAgICAgIGFzc2VydCh5W2ldID09IDIuNSAqIHhbaV0gKyB5MFtpXSwgYFNBWFBZIGxhbmUgbWF0Y2hlcyByZWZlcmVuY2VgKQogICAgfQoKICAgIGxldCBwaXhlbHMgPSBbNTAuMCwgMTIwLjAsIDIwMC4wLCAyNTUuMF0KICAgIEBhbGxvd19tdXRhdGlvbihgaG9zdCBzdGFnaW5nIGJ1ZmZlciBmb3IgYnJpZ2h0ZW5gKQogICAgbGV0IG11dCBvdXQgPSBbMC4wLCAwLjAsIDAuMCwgMC4wXQogICAgZ3B1LnJ1bihicmlnaHRlbiwgNCwgMS41LCBwaXhlbHMsIG91dCkKICAgIGFzc2VydChvdXQgPT0gWzc1LjAsIDE4MC4wLCAyNTUuMCwgMjU1LjBdLCBgYnJpZ2h0ZW4gc2F0dXJhdGVzIGF0IDI1NS4wYCkKICAgIHByaW50KGBzYXhweT17eX0gYnJpZ2h0PXtvdXR9YCkKfQ">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/gpu`</span>
 
 <span class="tok-dec">@gpu</span>
 <span class="tok-dec">@allow_mutation</span>(<span class="tok-str">`write SAXPY output lane in place`</span>)
@@ -295,7 +295,7 @@ gpu = true</code></pre></div>
 }</code></pre></div>
 <h2 id="emitting-shaders-for-all-four-targets">Emitting shaders for all four targets</h2>
 <p>Compile the same source file into each GPU backend artifact:</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> build <span class="tok-op">--level</span> 3 <span class="tok-op">--backend</span> gpu <span class="tok-op">--gpu-format</span> wgsl kernel.prpl <span class="tok-op">-o</span> kernel.wgsl
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span> build <span class="tok-op">--level</span> 3 <span class="tok-op">--backend</span> gpu <span class="tok-op">--gpu-format</span> wgsl kernel.prpl <span class="tok-op">-o</span> kernel.wgsl
 <span class="tok-kw">prpl</span> build <span class="tok-op">--level</span> 3 <span class="tok-op">--backend</span> gpu <span class="tok-op">--gpu-format</span> spirv kernel.prpl <span class="tok-op">-o</span> kernel.spv
 <span class="tok-kw">prpl</span> build <span class="tok-op">--level</span> 3 <span class="tok-op">--backend</span> gpu <span class="tok-op">--gpu-format</span> ptx kernel.prpl <span class="tok-op">-o</span> kernel.ptx
 <span class="tok-kw">prpl</span> build <span class="tok-op">--level</span> 3 <span class="tok-op">--backend</span> gpu <span class="tok-op">--gpu-format</span> hip kernel.prpl <span class="tok-op">-o</span> kernel.hip</code></pre></div>
@@ -319,7 +319,7 @@ gpu = true</code></pre></div>
 <p>GPUs run 32-bit floats (<code>binary32</code>) fastest.</p>
 <p>PRPL&#x27;s <a href="../std/math.html"><code>std/math</code></a> provides explicit <code>_f32</code> variants (<code>sqrt_f32</code>, <code>fma_f32</code>, <code>sin_f32</code>, <code>cos_f32</code>, <code>exp_f32</code>, <code>log_f32</code>).</p>
 <p>Use them so CPU tests match exact 32-bit GPU rounding.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbWF0aGAKCmZuIHdpdGhpbl9lcHMoYTogZmxvYXQsIGI6IGZsb2F0LCBlcHM6IGZsb2F0KTogYm9vbCB7CiAgICByZXR1cm4gbWF0aC5hYnMoYSAtIGIpIDw9IGVwcwp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/math`</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbWF0aGAKCmZuIHdpdGhpbl9lcHMoYTogZmxvYXQsIGI6IGZsb2F0LCBlcHM6IGZsb2F0KTogYm9vbCB7CiAgICByZXR1cm4gbWF0aC5hYnMoYSAtIGIpIDw9IGVwcwp9">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/math`</span>
 
 <span class="tok-kw">fn</span> within_eps(a: <span class="tok-ty">float</span>, b: <span class="tok-ty">float</span>, eps: <span class="tok-ty">float</span>): <span class="tok-ty">bool</span> {
     <span class="tok-kw">return</span> math.<span class="tok-bi">abs</span>(a <span class="tok-op">-</span> b) <span class="tok-op">&lt;=</span> eps
@@ -349,7 +349,7 @@ gpu = true</code></pre></div>
 </ul>
 <h2 id="tier-3-real-hardware-smoke-setup">Tier-3 real-hardware smoke setup</h2>
 <p>Run opt-in real-hardware smoke tests on local NVIDIA CUDA, AMD ROCm, Apple Silicon Metal, or Modal T4:</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">python3</span> scripts/verify_gpu_hardware.py <span class="tok-op">--dry-run</span>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">python3</span> scripts/verify_gpu_hardware.py <span class="tok-op">--dry-run</span>
 <span class="tok-kw">python3</span> scripts/verify_gpu_hardware.py <span class="tok-op">--provider</span> cuda
 <span class="tok-kw">python3</span> scripts/verify_gpu_hardware.py <span class="tok-op">--provider</span> rocm
 <span class="tok-kw">python3</span> scripts/verify_gpu_hardware.py <span class="tok-op">--provider</span> metal
@@ -358,7 +358,7 @@ gpu = true</code></pre></div>
 <p>Passing runs write a verified receipt to <code>benchmarks/gpu_compute/hardware_receipt.json</code>.</p>
 <h2 id="profiling-and-troubleshooting">Profiling and troubleshooting</h2>
 <p>Profile host dispatch overhead and memory traffic with <code>prpl profile</code>:</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> profile <span class="tok-op">--native</span> <span class="tok-op">--slots</span> kernel.prpl</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span> profile <span class="tok-op">--native</span> <span class="tok-op">--slots</span> kernel.prpl</code></pre></div>
 <p>Common driver and compiler issues:</p>
 <ul>
 <li><strong><code>E030: @gpu requires PRPL Level 3</code>:</strong> Set <code>level = 3</code> in <code>pkg.toml</code> or pass <code>--level 3</code>.</li>

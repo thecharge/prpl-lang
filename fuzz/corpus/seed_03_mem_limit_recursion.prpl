@@ -1,0 +1,13 @@
+// Regression seed 03: mem.limit scope with bounded recursion.
+use `std/mem`
+
+fn fib_acc(n: int, a: int, b: int): int {
+    if n <= 0 { return a }
+    return fib_acc(n - 1, b, a + b)
+}
+
+let out = mem.limit(4<MB>) {
+    let xs = [fib_acc(5, 0, 1), fib_acc(8, 0, 1), fib_acc(10, 0, 1)]
+    return xs[0] + xs[1] + xs[2]
+} or -1
+print(`fib_sum={out}`)

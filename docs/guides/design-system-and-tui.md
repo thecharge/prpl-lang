@@ -142,4 +142,6 @@ prpl prove examples/design_tokens_tui/main.prpl
 python3 examples/design_tokens_tui/bench_design_system.py
 ```
 
+Compare the startup measurements in the [design-tokens benchmark suite](../benchmarks.html?suite=design_tokens_tui).
+
 See also [Chapter 1: Install and Hello World](../language/01-hello-and-install.md) and [`std/ui`](../std/ui.md).

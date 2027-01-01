@@ -86,7 +86,12 @@ fn collect_stmts_mutants(
             PirStmt::LetPattern { value, .. } | PirStmt::AssignTarget { value, .. } => {
                 collect_expr_mutants(fn_name, value, next_id, out);
             }
-            _ => {}
+            PirStmt::LoadCsv { .. }
+            | PirStmt::Skip
+            | PirStmt::Stop
+            | PirStmt::Return(None)
+            | PirStmt::Print(_)
+            | PirStmt::Exit(_) => {}
         }
     }
 }
@@ -127,7 +132,34 @@ fn collect_expr_mutants(
             collect_expr_mutants(fn_name, left, next_id, out);
             collect_expr_mutants(fn_name, fallback, next_id, out);
         }
-        _ => {}
+        PirExpr::Int(_)
+        | PirExpr::Word { .. }
+        | PirExpr::Float(_)
+        | PirExpr::Decimal(_)
+        | PirExpr::Bool(_)
+        | PirExpr::Null
+        | PirExpr::Text(_)
+        | PirExpr::Format(_)
+        | PirExpr::Var(_, _)
+        | PirExpr::List { .. }
+        | PirExpr::RecordLit { .. }
+        | PirExpr::CheckContract { .. }
+        | PirExpr::CheckRecord { .. }
+        | PirExpr::Ternary { .. }
+        | PirExpr::Range { .. }
+        | PirExpr::Field { .. }
+        | PirExpr::FieldExpr { .. }
+        | PirExpr::ListLen(_)
+        | PirExpr::MethodCall { .. }
+        | PirExpr::IndirectCall { .. }
+        | PirExpr::Slice { .. }
+        | PirExpr::As { .. }
+        | PirExpr::Quantity { .. }
+        | PirExpr::CheckRange { .. }
+        | PirExpr::Is { .. }
+        | PirExpr::Lambda { .. }
+        | PirExpr::Spread(_)
+        | PirExpr::ForExpr(_, _) => {}
     }
 }
 

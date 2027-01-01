@@ -236,7 +236,7 @@
 <li><strong>Complexity:</strong> Escaping runs in <code>O(n)</code> time over input length.</li>
 </ul>
 <h2 id="runnable-example">Runnable example</h2>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvaHRtbGAKbGV0IHNhZmUgPSBodG1sLmVzY2FwZShgPGI-ImhpIjwvYj5gKQphc3NlcnQoc2FmZSA9PSBgJmx0O2ImZ3Q7JnF1b3Q7aGkmcXVvdDsmbHQ7L2ImZ3Q7YCwgYGVzY2FwZXMgYW5nbGUgYnJhY2tldHMgYW5kIHF1b3Rlc2ApCnByaW50KHNhZmUp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/html`</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvaHRtbGAKbGV0IHNhZmUgPSBodG1sLmVzY2FwZShgPGI-ImhpIjwvYj5gKQphc3NlcnQoc2FmZSA9PSBgJmx0O2ImZ3Q7JnF1b3Q7aGkmcXVvdDsmbHQ7L2ImZ3Q7YCwgYGVzY2FwZXMgYW5nbGUgYnJhY2tldHMgYW5kIHF1b3Rlc2ApCnByaW50KHNhZmUp">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/html`</span>
 <span class="tok-kw">let</span> safe <span class="tok-op">=</span> html.escape(<span class="tok-str">`&lt;b&gt;&quot;hi&quot;&lt;/b&gt;`</span>)
 <span class="tok-bi">assert</span>(safe <span class="tok-op">==</span> <span class="tok-str">`&amp;lt;b&amp;gt;&amp;quot;hi&amp;quot;&amp;lt;/b&amp;gt;`</span>, <span class="tok-str">`escapes angle brackets and quotes`</span>)
 <span class="tok-bi">print</span>(safe)</code></pre></div>

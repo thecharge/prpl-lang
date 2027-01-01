@@ -236,7 +236,7 @@
 <li><strong>Complexity:</strong> Filtering and labeling run in <code>O(rows * cols)</code> time.</li>
 </ul>
 <h2 id="runnable-example">Runnable example</h2>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbmRpbWFnZWAKbGV0IHBpeGVscyA9IFtbMS4wLCAwLjBdLCBbMC4wLCAxLjBdXQpsZXQgZGlyZWN0ID0gbmRpbWFnZS5sYWJlbChwaXhlbHMsIDQpCmFzc2VydChkaXJlY3QuY291bnQgPT0gMiwgYGZpbmRzIHR3byA0LWNvbm5lY3RlZCByZWdpb25zYCkKcHJpbnQoZGlyZWN0LmNvdW50KQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/ndimage`</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbmRpbWFnZWAKbGV0IHBpeGVscyA9IFtbMS4wLCAwLjBdLCBbMC4wLCAxLjBdXQpsZXQgZGlyZWN0ID0gbmRpbWFnZS5sYWJlbChwaXhlbHMsIDQpCmFzc2VydChkaXJlY3QuY291bnQgPT0gMiwgYGZpbmRzIHR3byA0LWNvbm5lY3RlZCByZWdpb25zYCkKcHJpbnQoZGlyZWN0LmNvdW50KQ">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/ndimage`</span>
 <span class="tok-kw">let</span> pixels <span class="tok-op">=</span> [[<span class="tok-num">1.0</span>, <span class="tok-num">0.0</span>], [<span class="tok-num">0.0</span>, <span class="tok-num">1.0</span>]]
 <span class="tok-kw">let</span> direct <span class="tok-op">=</span> ndimage.label(pixels, <span class="tok-num">4</span>)
 <span class="tok-bi">assert</span>(direct.count <span class="tok-op">==</span> <span class="tok-num">2</span>, <span class="tok-str">`finds two 4-connected regions`</span>)

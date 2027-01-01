@@ -236,7 +236,7 @@
 <li><strong>Complexity:</strong> Encoding runs in <code>O(n log n)</code> over input UTF-8 bytes.</li>
 </ul>
 <h2 id="runnable-example">Runnable example</h2>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvYnBlYApsZXQgc2l6ZSA9IGJwZS52b2NhYl9zaXplKCkKbGV0IGVyciA9IGJwZS5sYXN0X2Vycm9yKCkKYXNzZXJ0KHNpemUgPj0gMCAmJiBlcnIubGVuID49IDAsIGBpbnNwZWN0cyBCUEUgdm9jYWIgc2l6ZSBhbmQgZXJyb3Igc3RhdGVgKQpwcmludChzaXplKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/bpe`</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvYnBlYApsZXQgc2l6ZSA9IGJwZS52b2NhYl9zaXplKCkKbGV0IGVyciA9IGJwZS5sYXN0X2Vycm9yKCkKYXNzZXJ0KHNpemUgPj0gMCAmJiBlcnIubGVuID49IDAsIGBpbnNwZWN0cyBCUEUgdm9jYWIgc2l6ZSBhbmQgZXJyb3Igc3RhdGVgKQpwcmludChzaXplKQ">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/bpe`</span>
 <span class="tok-kw">let</span> size <span class="tok-op">=</span> bpe.vocab_size()
 <span class="tok-kw">let</span> err <span class="tok-op">=</span> bpe.last_error()
 <span class="tok-bi">assert</span>(size <span class="tok-op">&gt;=</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> err.len <span class="tok-op">&gt;=</span> <span class="tok-num">0</span>, <span class="tok-str">`inspects BPE vocab size and error state`</span>)

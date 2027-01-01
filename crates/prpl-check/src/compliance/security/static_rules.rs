@@ -59,7 +59,26 @@ impl AstVisitor for Rules<'_> {
             Expr::Pipe { right, line, .. } if !matches!(right.as_ref(), Expr::Call { .. }) => {
                 self.call(right, &[], *line);
             }
-            _ => {}
+            Expr::Int { .. }
+            | Expr::WideInt { .. }
+            | Expr::Float { .. }
+            | Expr::Decimal { .. }
+            | Expr::Bool { .. }
+            | Expr::Null { .. }
+            | Expr::Ident { .. }
+            | Expr::List { .. }
+            | Expr::Record { .. }
+            | Expr::Unary { .. }
+            | Expr::Ternary { .. }
+            | Expr::Range { .. }
+            | Expr::As { .. }
+            | Expr::Is { .. }
+            | Expr::Or { .. }
+            | Expr::Pipe { .. }
+            | Expr::Field { .. }
+            | Expr::Index { .. }
+            | Expr::Lambda { .. }
+            | Expr::For { .. } => {}
         }
         visitor::walk_expr(self, expr);
     }

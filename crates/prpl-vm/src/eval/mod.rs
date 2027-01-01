@@ -337,6 +337,8 @@ pub(crate) struct Vm<'a> {
     pub(crate) round_sleep_ms: u64,
     pub(crate) probe: ProbeCounter,
     completed_request_steps: u64,
+    #[cfg(not(target_arch = "wasm32"))]
+    started_at: std::time::Instant,
     pub(crate) excluded: bool,
     pub(crate) boundaries: Vec<MemBoundary>,
     regions: regions::Regions,
@@ -597,6 +599,8 @@ impl<'a> Vm<'a> {
             round_sleep_ms: 0,
             probe: ProbeCounter::default(),
             completed_request_steps: 0,
+            #[cfg(not(target_arch = "wasm32"))]
+            started_at: std::time::Instant::now(),
             excluded: false,
             boundaries: Vec::new(),
             regions: regions::Regions::new(cfg.backend(cfg.root())),
@@ -809,23 +813,43 @@ impl<'a> Vm<'a> {
             .saturating_sub(self.completed_request_steps)
     }
 
+    fn elapsed_ms(&self) -> u64 {
+        #[cfg(not(target_arch = "wasm32"))]
+        return u64::try_from(self.started_at.elapsed().as_millis()).unwrap_or(u64::MAX);
+        #[cfg(target_arch = "wasm32")]
+        0
+    }
+
     pub(super) fn step(&mut self, line: usize) -> Result<(), Control> {
         self.probe.add_steps(1);
         if let Some((deadline, limit)) = self.cfg.test_deadline
             && self.probe.steps.is_multiple_of(256)
             && std::time::Instant::now() >= deadline
         {
+            let msg = format!(
+                "{} (elapsed_ms={}, steps={})",
+                prpl_diag::testing::timeout(limit),
+                self.elapsed_ms(),
+                self.active_steps()
+            );
             return Err(Control::Fault(VmFault::new(
                 prpl_diag::code::F006,
                 line,
-                prpl_diag::testing::timeout(limit),
+                msg,
             )));
         }
-        if self.active_steps() > self.cfg.max_steps {
+        let steps = self.active_steps();
+        if steps > self.cfg.max_steps {
+            let msg = format!(
+                "{} (steps={steps}, limit={}, elapsed_ms={})",
+                prpl_diag::runtime::STEP_LIMIT,
+                self.cfg.max_steps,
+                self.elapsed_ms()
+            );
             return Err(Control::Fault(VmFault::new(
                 prpl_diag::code::F006,
                 line,
-                prpl_diag::runtime::STEP_LIMIT,
+                msg,
             )));
         }
         Ok(())

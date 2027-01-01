@@ -5,6 +5,7 @@ use `std/json`
 use `std/map`
 use `std/net`
 use `std/os`
+use `std/text`
 
 export type Call = { id: text, name: text, args: text }
 
@@ -299,9 +300,23 @@ fn parse_stream_lines(provider: text, lines: text[], emit: bool): Answer {
     return out
 }
 
-fn build_http_sse_request(host: text, path: text, body: text, api_key: text): text {
-    let auth = api_key != ``? `Authorization: Bearer {api_key}\r\n`: ``
-    return `POST {path} HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nAccept: text/event-stream\r\n{auth}Connection: close\r\nContent-Length: {byte_len(body)}\r\n\r\n{body}`
+/// Reject sending any non-empty credential over cleartext `http://`.
+/// Returns empty text when transport is allowed, or a redacted security error message.
+export fn validate_wire_transport(url: text, api_key: text): text {
+    let parts = http.url_parse(url) or return redact_wire_error(`Invalid address: {url}`, api_key)
+    let scheme = text.lower(parts.scheme)
+    if scheme == `https` { return `` }
+    if scheme == `http` {
+        if api_key.trim() != `` {
+            return redact_wire_error(`Security error: refusing to send credentials over cleartext HTTP ({parts.host}). Use https:// instead.`, api_key)
+        }
+        return ``
+    }
+    return redact_wire_error(`Unsupported URL scheme: {parts.scheme}`, api_key)
+}
+
+fn build_http_sse_request(host: text, path: text, body: text): text {
+    return `POST {path} HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nAccept: text/event-stream\r\nConnection: close\r\nContent-Length: {byte_len(body)}\r\n\r\n{body}`
 }
 
 fn drain_sse_chunk(rest: text, more: text, provider: text, so_far: Answer): record {
@@ -311,10 +326,10 @@ fn drain_sse_chunk(rest: text, more: text, provider: text, so_far: Answer): reco
     return { out: out, rest: parts[len(parts) - 1] }
 }
 
-fn ask_live(host: text, path: text, body: text, provider: text, window: text, api_key: text): Answer {
+fn ask_live(host: text, path: text, body: text, provider: text, window: text): Answer {
     let mut out = empty_answer()
-    let c = net.tcp_connect(host, 4000) or return { ...out, fault: redact_wire_error(`Nothing answers at {host}.`, api_key) }
-    let _ = net.tcp_write(c, build_http_sse_request(host, path, body, api_key))
+    let c = net.tcp_connect(host, 4000) or return { ...out, fault: `Nothing answers at {host}.` }
+    let _ = net.tcp_write(c, build_http_sse_request(host, path, body))
     let mut rest = ``
     let mut quiet = 0
     for quiet < 30000 {
@@ -354,15 +369,19 @@ fn ask_https(url: text, body: text, provider: text, window: text, api_key: text)
     return { ...empty_answer(), fault: redact_wire_error(`The model at {url} did not answer.`, api_key) }
 }
 
-/// Send the conversation to any supported provider with cancellation and secret redaction.
+/// Send the conversation to any supported provider with cancellation, HTTPS-only credentials, and secret redaction.
 export fn ask_provider(url: text, body: text, provider_hint: text, api_key: text, window: text): Answer {
+    let transport_err = validate_wire_transport(url, api_key)
+    if transport_err != `` { return { ...empty_answer(), fault: transport_err } }
     let parts = http.url_parse(url) or return { ...empty_answer(), fault: redact_wire_error(`Invalid address: {url}`, api_key) }
     let provider = detect_provider(url, provider_hint)
-    if parts.scheme == `http` { return ask_live(`{parts.host}:{parts.port}`, parts.path, body, provider, window, api_key) }
+    if text.lower(parts.scheme) == `http` {
+        return ask_live(`{parts.host}:{parts.port}`, parts.path, body, provider, window)
+    }
     return ask_https(url, body, provider, window, api_key)
 }
 
 export fn ask(url: text, body: text, window: text): Answer {
-    let key = os.env(`TITAN_KEY`) or ``
-    return ask_provider(url, body, `auto`, key, window)
+    let bound = resolve_provider_credential(url, `auto`, read_env_keys())
+    return ask_provider(url, body, bound.provider, bound.key, window)
 }

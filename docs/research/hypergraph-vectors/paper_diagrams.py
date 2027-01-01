@@ -76,13 +76,13 @@ def svg_architecture() -> str:
         '<text x="26" y="156" font-size="9.5" font-weight="700" fill="#1e3a5f">EXACT HYPERGRAPH TRACK (PROVES &amp; BLOCKS)</text>',
         '<rect x="386" y="138" width="340" height="284" rx="8" fill="#f0fdfa" stroke="#99f6e4" stroke-dasharray="4,3"/>',
         '<text x="398" y="156" font-size="9.5" font-weight="700" fill="#0f766e">SQ8 VECTOR TRACK (RANKS &amp; TRIAGES)</text>',
-        _box(160, 10, 420, 44, "Source Tree (Rust, C11, PRPL, JS, Python, Cargo.lock)", "3,191 scanned files across 16 repository roots", "#eff6ff", "#1d4ed8", "#1e3a8a"),
-        _box(160, 74, 420, 44, "Incremental Delta Walker & AST / Metrics Indexer", "file_sha delta check (350 ms) + prpl_syntax / brace / Cargo", "#eff6ff", "#1d4ed8", "#1e3a8a"),
-        _box(32, 168, 304, 52, "3-Table UUIDv7 SQLite Hypergraph", "nodes, edges, incidence (61,170 nodes; 117,454 edges)", "#ffffff", "#1e3a5f", "#1e3a5f"),
+        _box(160, 10, 420, 44, "Source Tree (Rust, C11, PRPL, JS, Python, Cargo.lock)", "3,246 scanned files in v1.0.3 (3,191 in v1.0.0 baseline)", "#eff6ff", "#1d4ed8", "#1e3a8a"),
+        _box(160, 74, 420, 44, "Incremental Delta Walker & AST / Metrics Indexer", "file_sha delta check (350 ms v1.0.0) + prpl_syntax / Cargo", "#eff6ff", "#1d4ed8", "#1e3a8a"),
+        _box(32, 168, 304, 52, "3-Table UUIDv7 SQLite Hypergraph", "nodes, edges, incidence (107,278 nodes; 108,577 edges)", "#ffffff", "#1e3a5f", "#1e3a5f"),
         _box(32, 246, 304, 52, "Exact SQLite Recursive CTEs", "idx:dep closure, loop_leak, STRIDE, C11 sinks", "#ffffff", "#1e3a5f", "#1e3a5f"),
         _box(32, 338, 304, 62, "Fail-Closed Quality & Security Gate", "Blocks CI on exact faults (Score 2.5 - 3.5)", "#fef2f2", "#991b1b", "#991b1b", "#7f1d1d"),
         _box(404, 168, 304, 52, "Deterministic 64-Dim Feature + SQ8 Quantizer", "AST 3-grams + Metrics + Risk -> int8 in [-127, 127]", "#ffffff", "#0f766e", "#115e59"),
-        _box(404, 246, 304, 52, "node_vectors Sidecar & SQ8 Top-K Retriever", "1.11 MiB RAM (16.2K fns) | < 0.15 ms integer dot", "#ffffff", "#0f766e", "#115e59"),
+        _box(404, 246, 304, 52, "node_vectors Sidecar & SQ8 Top-K Retriever", "16,783 fns v1.0.3 (1.11 MiB / <0.15 ms v1.0.0)", "#ffffff", "#0f766e", "#115e59"),
         _box(404, 338, 304, 62, "Clone, Mutation & Defect Triage", "Ranks candidates only (Score 1.0 - 2.0)", "#fffbeb", "#b45309", "#92400e", "#78350f"),
         _arrow(370, 54, 370, 72),
         '<path d="M 370 118 V 128 H 184 V 166" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-slate)"/>',
@@ -198,7 +198,7 @@ def svg_ram_footprint() -> str:
     parts = [
         '<svg viewBox="0 0 740 282" width="100%" xmlns="http://www.w3.org/2000/svg" '
         'style="font-family:system-ui,-apple-system,sans-serif">',
-        '<text x="370" y="22" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">Vector RAM Footprint in MiB: f32 vs SQ8 (PRPL Repository Scales)</text>',
+        '<text x="370" y="22" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">Vector RAM Footprint in MiB: f32 vs SQ8 (v1.0.0 Baseline Scales)</text>',
         '<rect x="498" y="34" width="12" height="10" rx="2" fill="#94a3b8"/>',
         '<text x="515" y="43" font-size="10" fill="#334155">f32 (4 B/dim)</text>',
         '<rect x="598" y="34" width="12" height="10" rx="2" fill="#0f766e"/>',
@@ -223,7 +223,7 @@ def svg_ram_footprint() -> str:
         parts.append(f'<text x="{gx+39:.1f}" y="{y0+16}" text-anchor="middle" font-size="9.5" font-weight="600" fill="#1e293b">{html.escape(l1)}</text>')
         parts.append(f'<text x="{gx+39:.1f}" y="{y0+29}" text-anchor="middle" font-size="9" fill="#64748b">{html.escape(l2)}</text>')
     parts.append("</svg>")
-    return _wrap_figure("\n".join(parts), "Figure 4: Vector RAM footprint across PRPL repository scales (f32 vs SQ8).", "chart-card")
+    return _wrap_figure("\n".join(parts), "Figure 4: Vector RAM footprint across PRPL v1.0.0 baseline scales (f32 vs SQ8).", "chart-card")
 
 
 def svg_sq8_error_chart() -> str:
@@ -389,10 +389,10 @@ def svg_temporal_causal() -> str:
 def svg_perf_o1_memory_chart() -> str:
     """Chart 4: O(1) Predictable Memory & Measured Performance Benchmarks (prpl-lang)."""
     rows = [
-        ("Incremental Index + SQ8 (3,191 files, 3,151 skipped)", 350.0, 400.0, "#1d4ed8", "350 ms  | O(Delta)"),
+        ("Incremental Index + SQ8 (3,191 files, v1.0.0)", 350.0, 400.0, "#1d4ed8", "350 ms  | O(Delta)"),
         ("Flat-Memory map.set (100,000 updates)", 5.425, 10.0, "#0f766e", "5.425 ms | Flat RSS"),
         ("Zero-Copy Packed-List Search (8,000 items)", 1.475, 10.0, "#0284c7", "1.475 ms | O(log n)"),
-        ("SQ8 Top-K Scan (16,219 functions, d=64)", 0.15, 10.0, "#0d9488", "< 0.15 ms | 1.11 MiB"),
+        ("SQ8 Top-K Scan (16,219 fns, v1.0.0, d=64)", 0.15, 10.0, "#0d9488", "< 0.15 ms | 1.11 MiB"),
     ]
     x0, bar_w = 278, 300
     parts = [
@@ -411,7 +411,7 @@ def svg_perf_o1_memory_chart() -> str:
     parts.append(_box(24, 198, 336, 52, "X Algorithm Feed Ranker (Native PRPL)", "3.1x 1T-vs-1T (654/s) | 3,574/s @ 8T | 39.7 MiB", "#f0fdfa", "#0f766e", "#115e59"))
     parts.append(_box(380, 198, 336, 52, "O(1) Loop Scratch-Arena & mem.limit", "290 rewindable loops verified by idx:loop_leak CTE", "#eff6ff", "#1d4ed8", "#1e3a8a"))
     parts.append("</svg>")
-    return _wrap_figure("\n".join(parts), "Chart 4: Measured prpl-lang latency, throughput, and O(1) predictable-memory guarantees.", "chart-card")
+    return _wrap_figure("\n".join(parts), "Chart 4: Measured prpl-lang v1.0.0 baseline latency, throughput, and O(1) predictable-memory guarantees.", "chart-card")
 
 
 def svg_lemire_simd_chart() -> str:

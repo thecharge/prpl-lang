@@ -331,34 +331,7 @@ pub enum Stmt {
     },
 }
 
-/// Statement loops and branches share the current yield destination. A loop
-/// used as the value of a binding or another expression has its own collector.
-pub fn block_has_yield(block: &Block) -> bool {
-    block.stmts.iter().any(statement_yields)
-}
-
-fn statement_yields(stmt: &Stmt) -> bool {
-    match stmt {
-        Stmt::Yield { .. } => true,
-        Stmt::Expr {
-            expr: Expr::For { body, .. },
-            ..
-        } => block_has_yield(body),
-        Stmt::If {
-            then_block,
-            else_branch,
-            ..
-        } => {
-            block_has_yield(then_block)
-                || match else_branch {
-                    Some(ElseBranch::Block(b)) => block_has_yield(b),
-                    Some(ElseBranch::ElseIf(next)) => statement_yields(next),
-                    None => false,
-                }
-        }
-        _ => false,
-    }
-}
+pub use crate::ast_yield::block_has_yield;
 
 /// Else branch of an `if` statement.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

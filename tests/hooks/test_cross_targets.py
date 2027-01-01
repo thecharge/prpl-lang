@@ -13,7 +13,12 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 PRPL_BIN = Path(os.environ.get("PRPL_BIN", str(ROOT / "target/debug/prpl")))
-ZIG_BIN_DIR = Path("/home/thecharge/.local/bin")
+ZIG_BIN_DIR = (
+    Path(os.environ["ZIG_BIN_DIR"])
+    if os.environ.get("ZIG_BIN_DIR")
+    else (Path.home() / ".local/bin")
+)
+REQUIRE_QEMU_CLI = False
 EXAMPLE_PROGRAM = ROOT / "tests/language/bit_patterns.prpl"
 CROSS_BEHAVIOR_SUITE = ROOT / "tests/cross_behavior/suite.prpl"
 CROSS_BEHAVIOR_32BIT = ROOT / "tests/cross_behavior/core_32bit.prpl"
@@ -48,9 +53,15 @@ BSD_TARGETS = [
 
 def build_env():
     env = os.environ.copy()
-    if ZIG_BIN_DIR.is_dir():
-        env["PATH"] = f"{ZIG_BIN_DIR}:{env.get('PATH', '')}"
+    path_entries = env.get("PATH", "").split(os.pathsep) if env.get("PATH") else []
+    if ZIG_BIN_DIR.is_dir() and str(ZIG_BIN_DIR) not in path_entries:
+        env["PATH"] = os.pathsep.join([str(ZIG_BIN_DIR), *path_entries])
     return env
+
+
+def require_qemu_enabled():
+    env_flag = os.environ.get("PRPL_REQUIRE_QEMU", "").strip().lower()
+    return REQUIRE_QEMU_CLI or env_flag in {"1", "true", "yes"}
 
 
 def parse_elf_header(data):
@@ -253,6 +264,7 @@ class CrossTargetTests(unittest.TestCase):
         self.assertEqual(host_run.returncode, 0, host_run.stderr)
         self.assertEqual(host_run.stdout, expected_stdout, "x86_64-linux-musl != VM")
 
+        compile_verified = []
         qemu_executed = []
         qemu_absent = []
         for triple, qemu_bin, exp_fmt, exp_machine, suite_path in QEMU_BEHAVIOR_TARGETS:
@@ -290,6 +302,7 @@ class CrossTargetTests(unittest.TestCase):
                 hdr = parse_binary_header(out.read_bytes())
                 self.assertEqual(hdr["format"], exp_fmt, f"{triple}: {hdr}")
                 self.assertEqual(hdr["machine"], exp_machine, f"{triple}: {hdr}")
+                compile_verified.append(triple)
                 qemu_path = shutil.which(qemu_bin)
                 if qemu_path:
                     qrun = subprocess.run(
@@ -304,10 +317,20 @@ class CrossTargetTests(unittest.TestCase):
                 else:
                     qemu_absent.append(f"{triple} ({qemu_bin} not installed)")
 
-        print(
-            f"\nCross-behavior parity: x86_64-linux-musl == VM verified; "
-            f"QEMU executed={qemu_executed}; QEMU absent={qemu_absent}"
-        )
+        require_qemu = require_qemu_enabled()
+        receipt = {
+            "host_parity": "x86_64-linux-musl == VM",
+            "mode": "require_qemu" if require_qemu else "compile_only_fallback",
+            "compile_verified": compile_verified,
+            "qemu_executed": qemu_executed,
+            "qemu_absent": qemu_absent,
+        }
+        print(f"\nCross-behavior parity receipt: {json.dumps(receipt)}")
+        if require_qemu and qemu_absent:
+            self.fail(
+                "QEMU qualification failed (PRPL_REQUIRE_QEMU=1 / --require-qemu): "
+                f"missing emulators for {qemu_absent}"
+            )
 
 
 class PackagingManifestTests(unittest.TestCase):
@@ -450,4 +473,7 @@ class PackagingManifestTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    if "--require-qemu" in sys.argv:
+        REQUIRE_QEMU_CLI = True
+        sys.argv.remove("--require-qemu")
     unittest.main()

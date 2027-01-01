@@ -171,7 +171,26 @@ impl AstVisitor for References<'_> {
                     collect_type_refs(ty, self.0);
                 }
             }
-            _ => {}
+            Expr::Int { .. }
+            | Expr::WideInt { .. }
+            | Expr::Float { .. }
+            | Expr::Decimal { .. }
+            | Expr::Bool { .. }
+            | Expr::Null { .. }
+            | Expr::Str { .. }
+            | Expr::List { .. }
+            | Expr::Record { .. }
+            | Expr::Unary { .. }
+            | Expr::Binary { .. }
+            | Expr::Ternary { .. }
+            | Expr::Range { .. }
+            | Expr::Is { .. }
+            | Expr::Or { .. }
+            | Expr::Pipe { .. }
+            | Expr::Call { .. }
+            | Expr::Field { .. }
+            | Expr::Index { .. }
+            | Expr::For { .. } => {}
         }
         visitor::walk_expr(self, expr);
     }

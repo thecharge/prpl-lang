@@ -109,3 +109,40 @@ let b = `\u001b[1m{x}\x21`";
     assert_eq!(parts_b[0], StrPart::Literal("\x1b[1m".to_owned()));
     assert_eq!(parts_b[2], StrPart::Literal("!".to_owned()));
 }
+
+#[test]
+fn valid_control_and_punctuation_escapes_decode_cleanly() {
+    use prpl_syntax::ast::StrPart;
+    let source = r"let s = `\n\r\t\\\{\}\`\0\x41\u0042`";
+    let parsed = prpl_syntax::parse(source, "valid_escapes.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let Item::Stmt(Stmt::Let {
+        value: Expr::Str { parts, .. },
+        ..
+    }) = &parsed.program.items[0]
+    else {
+        panic!()
+    };
+    assert_eq!(parts, &[StrPart::Literal("\n\r\t\\{}`\0AB".to_owned())]);
+}
+
+#[test]
+fn malformed_hex_unicode_and_surrogate_escapes_emit_span_diagnostics() {
+    let source = r"let bad = `\u12QZ \xG1 \uD800 \uDFFF \x1`";
+    let parsed = prpl_syntax::parse(source, "malformed.prpl");
+    assert_eq!(parsed.diags.len(), 5, "{:?}", parsed.diags);
+    let expected = [
+        (r"\u12QZ", "invalid Unicode escape sequence"),
+        (r"\xG1", "invalid hex escape sequence"),
+        (r"\uD800", "invalid Unicode surrogate escape"),
+        (r"\uDFFF", "invalid Unicode surrogate escape"),
+        (r"\x1", "invalid hex escape sequence"),
+    ];
+    for (diag, (slice, msg)) in parsed.diags.iter().zip(expected) {
+        assert_eq!(diag.code, "E001");
+        assert_eq!(diag.line, 1);
+        assert_eq!(diag.message, msg);
+        let span = diag.span.expect("malformed escape should carry a span");
+        assert_eq!(&source[span.start..span.end], slice);
+    }
+}

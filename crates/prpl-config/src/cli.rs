@@ -59,7 +59,15 @@ fn requires_value(command: &str, flag: &str) -> bool {
             )
             | ("check", "--profile")
             | ("sec" | "audit", "--profile" | "--cbom")
-            | ("update", "--verify" | "--host")
+            | (
+                "update",
+                "--verify"
+                    | "--host"
+                    | "--trust-key"
+                    | "--payload"
+                    | "--provenance"
+                    | "--health-cmd",
+            )
             | ("test", "--tier" | "--filter" | "--seed" | "--timeout-ms")
             | ("mcp", "--root" | "--timeout-ms")
             | ("config", "--board")
@@ -310,8 +318,8 @@ pub const CLI_COMMANDS: &[CliCommandSpec] = &[
     },
     CliCommandSpec {
         name: "update",
-        usage: "prpl update [--verify <manifest.json>] [--host <host.json>] [--json]",
-        summary: "Verify signed Ed25519+SLSA OTA update bundles with atomic A/B rollback",
+        usage: "prpl update <inspect|verify|install> <manifest.json> [--trust-key <key>] [--payload <file>] [--provenance <file>] [--host <host.json>] [--health-cmd <cmd>] [--json]",
+        summary: "Inspect or verify signed Ed25519+SLSA OTA update bundles against a pinned trust key",
         group: CommandGroup::Package,
     },
     CliCommandSpec {

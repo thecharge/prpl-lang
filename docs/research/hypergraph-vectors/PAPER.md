@@ -27,7 +27,7 @@ HyperVec pairs a **hypergraph** (one edge linking many nodes) with **SQ8 quantiz
 
 ## 1. Executive Verdict Table
 
-HyperVec combines a 3-table **UUIDv7** (time-ordered unique ID) SQLite hypergraph with offline 8-bit structural vectors. Any multi-language codebase or compiler can adopt this design. We test six core hypotheses and five extended pillars on `prpl-lang`. Z3 5.4.1 checks every bound.
+HyperVec combines a 3-table **UUIDv7** (time-ordered unique ID) SQLite hypergraph with offline 8-bit structural vectors. Any multi-language codebase or compiler can adopt this design. We test six core hypotheses and five extended pillars on `prpl-lang`. Z3 4.13.4 checks every bound.
 
 ### 1.1 Foundational Hypotheses (H1–H6)
 
@@ -48,7 +48,7 @@ HyperVec combines a 3-table **UUIDv7** (time-ordered unique ID) SQLite hypergrap
 | **P2** | **Closed-Loop Guided Fuzzer** | **Proved (Model)** | Ranks unobserved high-risk edges, generates fuzz targets, and ingests `run:fuzz_trace` back into edge weights. | Proof 06 (`unsat`): strictly reduces unobserved high-risk mass; crashes strictly dominate heuristics (`[2.5, 3.5]`). |
 | **P3** | **Temporal Graph & Vector Drift** | **Proved (Model)** | Tracks commit snapshots $H_{t-1} \to H_t$ with a labeled-edge symmetric-difference metric and per-function SQ8 drift $\Delta_v(t)$. | Proof 07 (`unsat`): proves all four metric axioms and exact bounded drift $\Delta_v \in [0, 2]$. |
 | **P4** | **Structural Graph-Intervention Impact** | **Proved (Model)** | Removes a target edge or node via `impact` and computes structural reachability blast-radius ratio $\mathcal{S}(e)$. | Proof 08 (`unsat`): proves $\mathcal{S}(e) \in [0, 1]$, subgraph monotonicity, and strict positivity iff $e$ is critical. |
-| **P5** | **$O(1)$ Memory & Performance** | **Verified Live** | Unifies $O(\Delta)$ indexing, $O(1)$ loop scratch-arena rewind (`mem.limit`), zero-copy search, and flat-memory maps. | `350 ms` incremental (`3,191` files); `1.475 ms` 8k search; `5.425 ms` 100k `map.set`; `3.1x` 1T feed ranker (`654` vs `210 feeds/s`). |
+| **P5** | **$O(1)$ Memory & Performance** | **Verified Live** | Unifies $O(\Delta)$ indexing, $O(1)$ loop scratch-arena rewind (`mem.limit`), zero-copy search, and flat-memory maps. | `350 ms` incremental (`3,191` files, `v1.0.0` baseline); `1.475 ms` 8k search; `5.425 ms` 100k `map.set`; `3.1x` 1T feed ranker (`654` vs `210 feeds/s`). |
 
 ---
 
@@ -82,7 +82,7 @@ HyperVec does not depend on one programming language. Any tool writing typed edg
    - Table `edges(id, samples, total_ns)` stores weighted hyperedges with execution counts and timing.
    - Table `incidence(edge_id, node_id, position)` links each edge to an ordered node tuple.
    - Index `incidence_by_node(node_id, edge_id)` makes reverse traversals fast.
-   - Incremental delta scanning checks `3,191` files across 10 languages in `350 ms` (`3,151` skipped).
+   - Incremental delta scanning checks `3,191` files across 10 languages in `350 ms` (`v1.0.0` baseline, `3,151` skipped).
 2. **Deterministic SQ8 Quantization & Vector Kernel** (`crates/prpl-query/src/vector_embed.rs`, `crates/prpl-backend-c11/c_src/std_array_sq8.c`):
    - **SQ8 quantization** maps each decimal in $[-1, 1]$ to one signed 8-bit integer in $[-127, 127]$.
    - Each 64-dim vector takes `64` bytes instead of `256` bytes for 32-bit floats.
@@ -100,9 +100,9 @@ A **hypergraph** lets one edge connect any number of nodes in a fixed order:
 
 $$H = (V, E, \iota, w)$$
 
-- $V$ is the set of `UUIDv7` nodes (`61,170` live nodes in `prpl-lang`).
+- $V$ is the set of `UUIDv7` nodes (`107,278` nodes in `v1.0.3`; `61,170` in `v1.0.0` baseline).
 - Each node $v \in V$ has a typed key $\kappa(v)$ such as `fn:crates/prpl-diag/src/lib.rs::error`.
-- $E$ is the set of `UUIDv7` hyperedges (`117,454` live edges).
+- $E$ is the set of `UUIDv7` hyperedges (`108,577` edges in `v1.0.3`; `117,454` in `v1.0.0` baseline).
 - $\iota: E \to V^+$ maps each edge to an ordered tuple $(v_0, \dots, v_{k-1})$.
 - Position $0$ holds the edge kind (`idx:dep`, `idx:c11_sink`, `idx:branch`, or `run:fuzz_trace`).
 - $w: E \to \mathbb{N} \times \mathbb{N}$ records `(samples, total_ns)` for profiling and coverage weight.
@@ -144,7 +144,7 @@ $$\widehat{\cos}_{\text{SQ8}}(q, v) = \frac{\sum_{i=0}^{d-1} q_i v_i}{\sqrt{\sum
 
 It returns `0` when either quantized norm is zero. Rounding unit vectors to `[-127, 127]` causes unit-norm quantization drift (`0.991`–`1.013` squared length ratio). Dividing by the product of quantized L2 norms—not fixed $127^2$—corrects that drift and keeps scores in `[-1, 1]`.
 
-**Plain-language walkthrough:** Multiply matching 8-bit integers, sum all 64 products, and divide by both quantized L2 norms. One single-query scan across `16,219` functions takes `1.11 MiB` RAM and finishes in `< 0.15 ms`. Exhaustive all-pairs clone search evaluates $O(N^2)$ pairs and differs from single-query top-$k$ retrieval.
+**Plain-language walkthrough:** Multiply matching 8-bit integers, sum all 64 products, and divide by both quantized L2 norms. One single-query scan across `16,219` functions (`v1.0.0` baseline) takes `1.11 MiB` RAM in `< 0.15 ms`. Exhaustive all-pairs clone search evaluates $O(N^2)$ pairs and differs from single-query top-$k$ retrieval.
 
 | Operation | Mechanism | Time Complexity | Measured `prpl-lang` Cost |
 | :--- | :--- | :--- | :--- |
@@ -153,7 +153,7 @@ It returns `0` when either quantized norm is zero. Rounding unit vectors to `[-1
 | Single-query SQ8 top-$k$ scan ($N \le 20\text{K}$) | Packed `int8` slice + `cosine_sq8` | $O(N \cdot d / 32)$ | `1.11 MiB` RAM (`< 0.15 ms`) |
 | Exhaustive all-pairs clone search | Bounded-heap scan over all indexed functions | $O(N^2 \cdot d)$ | Exact full-corpus pair comparison |
 | HNSW top-$k$ search ($N > 20\text{K}$) | Multi-layer neighbor graph | $O(\text{ef} \cdot M \cdot \log N)$ | `4.20 MiB` vectors + `3.8 MiB` links |
-| Incremental file update | Re-embed changed files only | $O(\Delta)$ | `350 ms` (`3,191` files, `3,151` skipped) |
+| Incremental file update | Re-embed changed files only | $O(\Delta)$ | `350 ms` (`v1.0.0` baseline: `3,191` files, `3,151` skipped) |
 
 ### 4.5 Pillar 1: Static Property Graph Fusion & Unit-Weight Laplacian Diffusion
 
@@ -199,7 +199,7 @@ Here $\operatorname{Reach}(H)$ counts reachable dependency pairs before and afte
 
 HyperVec pairs static analysis with `prpl-lang`'s bounded-memory runtime guarantees:
 
-- **$O(\Delta)$ Incremental Indexing:** Only SHA-changed files re-parse and re-embed (`350 ms` across `3,191` files with `3,151` skipped).
+- **$O(\Delta)$ Incremental Indexing:** Only SHA-changed files re-parse and re-embed (`350 ms` on `3,191` `v1.0.0` baseline files; `3,151` skipped).
 - **$O(1)$ Loop Scratch-Arena Rewind:** Compiler-checked `mem.limit` budgets rewind per-iteration scratch arenas in constant time. Recursive CTEs (`idx:loop_leak`) flag `non_rewindable` loops before release.
 - **Zero-Copy & Flat-Memory Primitives:** Packed-list binary search avoids $O(n)$ buffer copies (`1.475 ms` for `8,000` items). Flat-memory `map.set` sustains `100,000` updates in `5.425 ms` with flat RSS.
 
@@ -265,7 +265,7 @@ Five built-in strategies ship in the default registry:
 5. *(Bounded Bucket Work)* With bucket cap $B_{\max} = 40$, pairwise SQ8 verification performs at most $\binom{40}{2} = 780$ comparisons per bucket.
 6. *(Additive Strategy Composition)* Enabling more registered strategies never suppresses exact findings emitted by existing strategies.
 
-**Proof Sketch.** Encoded in `QF_NIA` as `formal/smt/19_unified_multi_domain_analysis_soundness.smt2` (`proofs/13_unified_multi_domain_analysis_soundness.smt2`). Z3 5.4.1 proves the negation unsatisfiable (`unsat`, `0.02 s`).
+**Proof Sketch.** Encoded in `QF_NIA` as `formal/smt/19_unified_multi_domain_analysis_soundness.smt2` (`proofs/13_unified_multi_domain_analysis_soundness.smt2`). Z3 4.13.4 proves the negation unsatisfiable (`unsat`, `0.02 s`).
 
 ### 5.6 High-Throughput SQLite Storage, Rolling Migrations & Monorepo Scale (Proofs 14 & 15)
 
@@ -281,7 +281,7 @@ Large repositories stress SQLite scans, schema upgrades, and test loops. HyperVe
 2. *(BLOB Prefix Bijection)* Standard prefixes and `0xFF`-carry prefixes match `has_prefix(k, p)` iff $k \in [\text{lo}, \text{hi})$.
 3. *(Atomic WAL Visibility)* Under `BEGIN IMMEDIATE`, no reader snapshot observes a partial batch ($0 < \text{visible} < K$).
 
-**Proof Sketch.** Encoded in `ALL` as `formal/smt/20_sqlite_keyset_and_blob_range_soundness.smt2` (`proofs/14_sqlite_keyset_and_blob_range_soundness.smt2`). Z3 5.4.1 proves the negation unsatisfiable (`unsat`, `0.01 s`).
+**Proof Sketch.** Encoded in `ALL` as `formal/smt/20_sqlite_keyset_and_blob_range_soundness.smt2` (`proofs/14_sqlite_keyset_and_blob_range_soundness.smt2`). Z3 4.13.4 proves the negation unsatisfiable (`unsat`, `0.01 s`).
 
 **Theorem 15 (Versioned Migration & Portable Snapshot Soundness).** For schema version $v \in [0, V_{\text{cur}}]$, counts $(N, E, I)$, and snapshot header checks:
 1. *(Monotonicity, Idempotency & Future Rejection)* Migrations advance $v$ to $V_{\text{cur}}$, stay idempotent, and reject future $v > V_{\text{cur}}$ fail-closed.
@@ -483,14 +483,14 @@ Each pair compares 32-bit floats (`f32`) against 8-bit `SQ8` vectors. `SQ8` redu
 
 We measured the live `prpl-lang` repository on `2026-12-28`. All SQLite queries ran read-only against `target/qualification/prpl-hypergraph.sqlite`.
 
-### 7.1 Live Hypergraph Inventory
+### 7.1 Hypergraph Inventory (`v1.0.0` Baseline vs `v1.0.3` Receipts)
 
 | Metric | Live Measured Value | Concrete Context |
 | :--- | ---: | :--- |
-| SQLite DB size | `165.55 MiB` | Plus `3.95 MiB` WAL file. |
-| Scanned source files | `3,191` files | Incremental refresh finishes in `350 ms` (`3,151` skipped). |
-| Total `UUIDv7` nodes | `61,170` nodes | `27,747` `mut_id:`, `16,263` `fn:`, `3,191` `file:`. |
-| Total `UUIDv7` hyperedges | `117,454` edges | `42,227` `idx:mut_site`, `14,027` `idx:fn`, `430` `idx:c11_sink`. |
+| SQLite DB size | `165.55 MiB` | Plus `3.95 MiB` WAL file (`v1.0.0` baseline). |
+| Scanned source files | `3,191` files (`v1.0.0`) | Incremental refresh takes `350 ms` (`3,151` skipped); `v1.0.3` receipt indexes `3,246` files. |
+| Total `UUIDv7` nodes | `61,170` nodes (`v1.0.0`) | `27,747` `mut_id:`, `16,263` `fn:`, `3,191` `file:`; `v1.0.3` CSR receipt holds `107,278` nodes (`16,783` fns). |
+| Total `UUIDv7` hyperedges | `117,454` edges (`v1.0.0`) | `42,227` `idx:mut_site`, `14,027` `idx:fn`, `430` `idx:c11_sink`; `v1.0.3` CSR receipt holds `108,577` edges. |
 | Total incidence rows | `647,743` rows | Mean arity is `5.51` nodes per edge. |
 | Workspace crates / `idx:dep` | `26` crates / `168` edges | Zero Rust `unsafe` blocks (`unsafe_code = "forbid"`). |
 | External supply chain | `247` crates / `103` C11 files | `273` `Cargo.lock` packages; `430` C11 sink edges. |
@@ -519,7 +519,7 @@ Rust crates enforce `unsafe_code = "forbid"`, so memory-safety risk concentrates
 
 | Benchmark Workload | Complexity / Memory Law | Measured `prpl-lang` Result | Verification Gate |
 | :--- | :--- | :--- | :--- |
-| Incremental HyperVec index + SQ8 | $O(\Delta)$ changed files | `350 ms` (`3,191` files, `3,151` skipped) | SHA-256 delta check |
+| Incremental HyperVec index + SQ8 | $O(\Delta)$ changed files | `350 ms` (`v1.0.0` baseline: `3,191` files, `3,151` skipped) | SHA-256 delta check |
 | Loop scratch-arena rewind | $O(1)$ per iteration + `mem.limit` | `290` rewindable, `15` bounded loops | `idx:loop_leak` recursive CTE |
 | Zero-copy packed-list search (8k items) | $O(\log n)$ vs $O(n)$ copy bug | `1.475 ms` (zero buffer copies) | Native benchmark suite |
 | Flat-memory `map.set` (100k updates) | $O(1)$ amortized, flat RSS | `5.425 ms` (zero leak growth) | Native benchmark suite |
@@ -700,8 +700,8 @@ HyperVec is not a future proposal. It is implemented, integrated, and verified i
 | `crates/prpl-query/src/packed_csr.rs` | Revision-bound dual-orientation `PackedCsrGraph` projection with fail-closed staleness guard. | `5.71x` warm sweep (`47.23 ms` vs `269.44 ms`); `11.92 MiB` payload (`55.27 MiB` total); `23.69 µs` delta. |
 | `crates/prpl-query/src/evidence.rs` | 5-state `EvidenceLevel` lattice, `EvidenceReceipt` digests, and immutable Merkle snapshot roots. | `PROVED` gates reject all lower levels. |
 | `crates/prpl-opt/src/pco.rs` | Proof-carrying optimization ledger for loop rewind, bounds elision, and stream fusion. | Fail-closed fallback on `BOUNDED`/`UNKNOWN`/`FAILED`. |
-| `crates/prpl-query/src/repo_index/metrics.rs` | Multi-language metrics, `idx:mut_site`, `idx:branch` cold edges, and `fn_struct_v1` vectors. | `16,263` functions and `42,227` mutation sites. |
-| `crates/prpl-query/src/repo_index/walker.rs` | $O(\Delta)$ file walker, `Cargo.lock` `idx:ext_dep`, and C11 `idx:c11_sink` extraction. | `350 ms` (`3,191` files, `3,151` skipped); `430` C11 sinks. |
+| `crates/prpl-query/src/repo_index/metrics.rs` | Multi-language metrics, `idx:mut_site`, `idx:branch` cold edges, and `fn_struct_v1` vectors. | `16,263` functions (`v1.0.0`; `16,783` in `v1.0.3`) and `42,227` mutation sites. |
+| `crates/prpl-query/src/repo_index/walker.rs` | $O(\Delta)$ file walker, `Cargo.lock` `idx:ext_dep`, and C11 `idx:c11_sink` extraction. | `350 ms` (`v1.0.0` baseline: `3,191` files, `3,151` skipped); `430` C11 sinks. |
 | `crates/prpl-query/src/unified_analyzer/` | Shared-context `AnalysisContext`, TOML `AnalysisConfig`, `AnalysisStrategy` + `AnalysisRegistry` + `AnalysisPipeline`, and `evaluate_unified_gates`. | `5` strategies in `490 ms` (debug) over `127,466` nodes; `203/204` (`99.5%`) OpenSpec traceability; `7/7` unit + PRPL E2E tests pass. |
 | `crates/prpl-cli/src/commands_graph.rs` | Live CLI: `prpl graph analyze`, `clones`, `supply-chain`, `triage`, diffusion ranking, and edge-cut queries. | Fail-closed `[2.5, 3.5]` faults dominate `[1.0, 2.0]` alerts; `--json`, `--strict`, `--domain`, `--strategy`, `--config`. |
 | `crates/prpl-backend-c11/c_src/` | $O(1)$ scratch-arena rewind, `mem.limit`, zero-copy packed search, and flat-memory `map.set`. | `1.475 ms` 8k search; `5.425 ms` 100k `map.set`; `3.1x` 1T ranker (`654 feeds/s`); `100k` vector `recall@10 = 1.0`. |

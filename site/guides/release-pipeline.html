@@ -226,14 +226,16 @@
 <p>PRPL uses one root <code>VERSION</code> file, one SQLite hypergraph, and <code>prpl-task</code>.</p>
 <p>Together they plan, qualify, cache, and publish every release without repeating unchanged work.</p>
 <h2 id="1-end-to-end-release-flow">1. End-to-End Release Flow</h2>
-<div class="mermaid-wrap"><div class="mermaid">flowchart TD
+<figure class="guide-figure" data-diagram="cff104946a74b497e8b18c62a76588df2d2a31ecfc7e0f98b4d1054b098fc5e6">
+      <figcaption>How does the hypergraph skip unchanged gates while failing fast?</figcaption><div class="mermaid-wrap"><div class="mermaid">flowchart TD
     V[&quot;Root VERSION file\n(scripts/sync_version.py)&quot;] --&gt; Plan[&quot;prpl graph release-plan\n(computes dirty vs cached gates)&quot;]
     Plan --&gt; Pre[&quot;preflight\n(build prpl, graph index, graph gates, spell)&quot;]
     Pre --&gt; Pkg[&quot;package\n(dual /dev/shm bit-for-bit build -&gt; dist/vTAG)&quot;]
     Pkg --&gt; W1[&quot;verify-wave-1 (parallel, fail-fast)\nstandards | security | formal | docs-site | wasm-browser&quot;]
     W1 --&gt; W2[&quot;verify-wave-2 (parallel, fail-fast)\nrust | runtime-c11 | conformance | gpu-mcu | coverage | mutations&quot;]
     W2 --&gt; Site[&quot;site-verify + graph-status&quot;]
-    Site --&gt; Pub[&quot;scripts/release_pipeline.py\nGitHub Release + gh-pages + Zenodo&quot;]</div></div>
+    Site --&gt; Pub[&quot;scripts/release_pipeline.py\nGitHub Release + gh-pages + Zenodo&quot;]</div></div><details><summary>Check the source</summary>
+      <ul><li><code>crates/prpl-query/src/release_plan.rs</code></li><li><code>scripts/release_pipeline.py</code></li><li><code>Taskfile.yml</code></li></ul><p>Input revision SHA-256 <code>27cb3c4fc9b94ecb4456f4eae047d36f6a1db6d5d94abf5089abcbf21ac27ccb</code></p></details></figure>
 <h2 id="2-single-source-of-truth-for-versions">2. Single Source of Truth for Versions</h2>
 <p>The repository version lives in one file: <code>VERSION</code> at the repo root.</p>
 <ul>

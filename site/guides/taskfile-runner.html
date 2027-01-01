@@ -227,7 +227,7 @@
 <p>It reads standard <code>Taskfile.yml</code> files and runs parallel dependencies with checksum caching.</p>
 <h2 id="1-run-your-first-taskfile-yml">1. Run Your First <code>Taskfile.yml</code></h2>
 <p>List available tasks or run the default target and check elapsed time.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span>-task <span class="tok-op">-t</span> examples/prpl_task/Taskfile.yml <span class="tok-op">--list</span>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span>-task <span class="tok-op">-t</span> examples/prpl_task/Taskfile.yml <span class="tok-op">--list</span>
 <span class="tok-kw">prpl</span>-task <span class="tok-op">-t</span> examples/prpl_task/Taskfile.yml <span class="tok-op">--sla</span> 5</code></pre></div>
 <p>Plain dependency names can start separate processes. Structured dependencies use PRPL&#x27;s bounded scheduler.</p>
 <p>The general <code>--sla</code> flag checks elapsed time after commands finish.</p>
@@ -266,12 +266,12 @@
 <p>Run <code>prpl-task graph-gates</code> to inspect unified lint, complexity, security, formal and mutation batch reports.</p>
 <p>This check does not compile code. The complete run includes this check and both Rust mutation engines.</p>
 <p>Run it from clean main.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span>-task verify-all</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span>-task verify-all</code></pre></div>
 <p>After the preflight build, use <code>prpl-task release-plan</code> to preview the schedule.</p>
 <p>PRPL selects ready jobs. Jobs on one line can run together under the current resource limits.</p>
 <p>The preview shows rehearsal steps, distribution jobs and live publication order. It does not publish.</p>
 <p>Inspect the last local run from the project root.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span>-task release-status</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span>-task release-status</code></pre></div>
 <p>Read each stage name, elapsed time and exit code. An open stage has no recorded finish.</p>
 <p>Set <code>PRPL_RELEASE_EVIDENCE</code> and <code>PRPL_TASK_REPORT</code> to inspect a specific run and its trace.</p>
 <p>In <code>checks.jsonl</code>, <code>elapsed_ns</code> measures this run and <code>seconds</code> records the original completed check when available.</p>
@@ -282,7 +282,7 @@
 <p>A status report cannot authorize publication. The release verifier checks the signed local evidence, source revision, policy and package bytes.</p>
 <p>A successful rehearsal records the exact candidate. Keep every check and measure testing separately.</p>
 <p>Only publish after approval for the release and temporary Pages worktree.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">PRPL_ALLOW_PAGES_WORKTREE=1 prpl-task release-publish <span class="tok-op">--sla</span> 120</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash">PRPL_ALLOW_PAGES_WORKTREE=1 prpl-task release-publish <span class="tok-op">--sla</span> 120</code></pre></div>
 <p>The release supervisor stops late work and reserves time for cleanup within the 120-second limit.</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/targets-and-os.html"><span class="dir">← Previous</span><span class="title">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</span></a><a class="next" href="../guides/turing-completeness.html"><span class="dir">Next →</span><span class="title">Turing-Completeness Gate</span></a></nav>
       <footer class="site-footer">

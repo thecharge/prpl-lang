@@ -5,6 +5,7 @@ pub mod aliases;
 pub mod arena;
 pub mod art;
 pub mod ast;
+mod ast_yield;
 pub mod bindings;
 pub mod bitwise;
 pub mod coverage;

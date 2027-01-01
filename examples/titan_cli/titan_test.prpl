@@ -214,11 +214,12 @@ test `12.7 verifier detects failure for re-entry and emits SHA-256 verified rece
 
 @e2e
 test `12.8 live prpl mcp stdio dispatches prpl_check and prpl_graph_triage` {
-    let bin = resolve_prpl_bin()
+    let cwd = os.cwd() or ``
+    let bin = cwd != `` && fs.is_file(`{cwd}/target/release/prpl`)? `./target/release/prpl`: resolve_prpl_bin()
     let tools = mcp_list_tools(bin, `.`)
     assert(tools.contains(`prpl_check`) && tools.contains(`prpl_graph_triage`))
 
-    let chk_path = fs.is_file(`look.prpl`)? `look.prpl`: `examples/titan_cli/look.prpl`
+    let chk_path = cwd != `` && fs.is_file(`{cwd}/examples/titan_cli/look.prpl`)? `examples/titan_cli/look.prpl`: `look.prpl`
     let chk = mcp_call(bin, `.`, `prpl_check`, { path: chk_path }, 20000)
     assert(chk.ok)
     let tri = mcp_call(bin, `.`, `prpl_graph_triage`, { limit: 3 }, 20000)
@@ -357,4 +358,91 @@ test `12.13 5-layer settings precedence, schema rejection, and /config provenanc
     let _ = fs.write(bad_p, `unknown_key = 1\nmode = "invalid-mode"\n`)
     let bad_res = load_config_layers(bad_p, ``, ``, {}, {})
     assert(!bad_res.ok && len(bad_res.errors) >= 2)
+}
+
+// --- R03 Provider Credential Binding & Cleartext HTTP Rejection ---
+
+@unit
+test `R03 each provider selects only its own env key on approved HTTPS origin with zero cross-provider fallback` {
+    let dummy_oa = [`dummy`, `_openai_key_1111`].join(``)
+    let dummy_ant = [`dummy`, `_anthropic_key_2222`].join(``)
+    let dummy_gem = [`dummy`, `_gemini_key_3333`].join(``)
+    let dummy_titan = [`dummy`, `_titan_key_4444`].join(``)
+    let all_keys = {
+        OPENAI_API_KEY: dummy_oa,
+        ANTHROPIC_API_KEY: dummy_ant,
+        GEMINI_API_KEY: dummy_gem,
+        TITAN_KEY: dummy_titan,
+    }
+
+    let r_oa = resolve_provider_credential(`https://api.openai.com/v1/chat/completions`, `openai`, all_keys)
+    assert(r_oa.key == dummy_oa && r_oa.source == `env:OPENAI_API_KEY`)
+
+    let r_oar = resolve_provider_credential(`https://api.openai.com/v1/responses`, `openai_responses`, all_keys)
+    assert(r_oar.key == dummy_oa && r_oar.source == `env:OPENAI_API_KEY`)
+
+    let r_ant = resolve_provider_credential(`https://api.anthropic.com/v1/messages`, `anthropic`, all_keys)
+    assert(r_ant.key == dummy_ant && r_ant.source == `env:ANTHROPIC_API_KEY`)
+
+    let r_gem = resolve_provider_credential(`https://generativelanguage.googleapis.com/v1beta/models/x:streamGenerateContent`, `gemini`, all_keys)
+    assert(r_gem.key == dummy_gem && r_gem.source == `env:GEMINI_API_KEY`)
+
+    let r_ol_https = resolve_provider_credential(`https://ollama.example.test/api/chat`, `ollama`, all_keys)
+    assert(r_ol_https.key == dummy_titan && r_ol_https.source == `env:TITAN_KEY`)
+
+    // Unapproved origin or cleartext http:// never receives any provider key.
+    let r_evil = resolve_provider_credential(`https://evil.example.test/v1/chat/completions`, `openai`, all_keys)
+    assert(r_evil.key == ``)
+    let r_local = resolve_provider_credential(`http://127.0.0.1:11434/v1/chat/completions`, `ollama`, all_keys)
+    assert(r_local.key == ``)
+
+    // Missing target provider key never falls back to another provider's key.
+    let only_oa = { OPENAI_API_KEY: dummy_oa, TITAN_KEY: dummy_titan }
+    assert(resolve_provider_credential(`https://api.anthropic.com/v1/messages`, `anthropic`, only_oa).key == ``)
+    assert(resolve_provider_credential(`https://generativelanguage.googleapis.com/v1beta/models/x:streamGenerateContent`, `gemini`, only_oa).key == ``)
+}
+
+@integration
+test `R03 switching provider in config layers never leaks another provider key` {
+    let dummy_oa = [`dummy`, `_openai_key_aaaa`].join(``)
+    let dummy_ant = [`dummy`, `_anthropic_key_bbbb`].join(``)
+    let env_keys = { OPENAI_API_KEY: dummy_oa, ANTHROPIC_API_KEY: dummy_ant }
+
+    let oa_cfg = load_config_layers_with_env_keys(``, ``, ``, { url: `https://api.openai.com/v1/chat/completions`, provider: `openai` }, {}, env_keys)
+    assert(oa_cfg.ok && oa_cfg.config.api_key == dummy_oa)
+
+    // Switching to Anthropic selects only Anthropic's key, never OpenAI's.
+    let ant_cfg = load_config_layers_with_env_keys(``, ``, ``, { url: `https://api.openai.com/v1/chat/completions`, provider: `openai` }, { url: `https://api.anthropic.com/v1/messages`, provider: `anthropic` }, env_keys)
+    assert(ant_cfg.ok && ant_cfg.config.api_key == dummy_ant)
+
+    // Switching to Gemini when GEMINI_API_KEY is unset yields empty key, never OpenAI/Anthropic.
+    let gem_cfg = load_config_layers_with_env_keys(``, ``, ``, { url: `https://api.openai.com/v1/chat/completions`, provider: `openai` }, { url: `https://generativelanguage.googleapis.com/v1beta/models/x:streamGenerateContent`, provider: `gemini` }, env_keys)
+    assert(gem_cfg.ok && gem_cfg.config.api_key == ``)
+
+    // Switching to local Ollama yields empty key even when cloud keys are present.
+    let ol_cfg = load_config_layers_with_env_keys(``, ``, ``, {}, { url: `http://127.0.0.1:11434/v1/chat/completions`, provider: `ollama` }, env_keys)
+    assert(ol_cfg.ok && ol_cfg.config.api_key == ``)
+}
+
+@unit
+test `R03 wire rejects credentialed cleartext HTTP before opening TCP and never formats Bearer on HTTP` {
+    let dummy_tok = [`dummy`, `_bearer_token_987654`].join(``)
+
+    // Inert call: rejected synchronously before any TCP connect or network I/O.
+    let err = validate_wire_transport(`http://127.0.0.1:11434/v1/chat/completions`, dummy_tok)
+    assert(err.contains(`cleartext HTTP`) && !err.contains(dummy_tok))
+
+    let ans = ask_provider(`http://127.0.0.1:11434/v1/chat/completions`, `\{}`, `openai`, dummy_tok, `0`)
+    assert(ans.fault.contains(`cleartext HTTP`) && !ans.fault.contains(dummy_tok))
+
+    let ans_remote = ask_provider(`http://example.test/v1/chat/completions`, `\{}`, `openai`, dummy_tok, `0`)
+    assert(ans_remote.fault.contains(`cleartext HTTP`) && !ans_remote.fault.contains(dummy_tok))
+
+    // Unauthenticated local HTTP is allowed and formatted request never includes Authorization.
+    assert(validate_wire_transport(`http://127.0.0.1:11434/v1/chat/completions`, ``) == ``)
+    assert(validate_wire_transport(`http://localhost:11434/api/chat`, ``) == ``)
+    assert(validate_wire_transport(`https://api.openai.com/v1/chat/completions`, dummy_tok) == ``)
+
+    let http_req = build_http_sse_request(`127.0.0.1:11434`, `/v1/chat/completions`, `\{}`)
+    assert(!http_req.contains(`Authorization:`) && !http_req.contains(`Bearer`))
 }

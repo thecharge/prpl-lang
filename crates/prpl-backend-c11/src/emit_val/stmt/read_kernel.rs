@@ -237,7 +237,34 @@ impl Visitor for Reads<'_> {
             }
             PirExpr::As { .. } => self.check_projection(expr)?,
             PirExpr::IndirectCall { .. } | PirExpr::Lambda { .. } => return Err(()),
-            _ => {}
+            PirExpr::Int(_)
+            | PirExpr::Word { .. }
+            | PirExpr::Float(_)
+            | PirExpr::Decimal(_)
+            | PirExpr::Bool(_)
+            | PirExpr::Null
+            | PirExpr::Text(_)
+            | PirExpr::Format(_)
+            | PirExpr::Var(_, _)
+            | PirExpr::List { .. }
+            | PirExpr::RecordLit { .. }
+            | PirExpr::CheckContract { .. }
+            | PirExpr::CheckRecord { .. }
+            | PirExpr::Ternary { .. }
+            | PirExpr::Range { .. }
+            | PirExpr::Field { .. }
+            | PirExpr::FieldExpr { .. }
+            | PirExpr::ListLen(_)
+            | PirExpr::Unary { .. }
+            | PirExpr::Binary { .. }
+            | PirExpr::Index { .. }
+            | PirExpr::Slice { .. }
+            | PirExpr::Quantity { .. }
+            | PirExpr::CheckRange { .. }
+            | PirExpr::Is { .. }
+            | PirExpr::OrElse { .. }
+            | PirExpr::Spread(_)
+            | PirExpr::ForExpr(_, _) => {}
         }
         walk_expr(self, expr)
     }

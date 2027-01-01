@@ -428,8 +428,7 @@ typedef struct {
 static PRPL_TLS prpl_tree_pg_t *g_prpl_tree_head = NULL;
 static PRPL_TLS prpl_tree_pg_t *g_prpl_tree_cache = NULL;
 static PRPL_TLS size_t g_prpl_tree_cache_len = 0;
-static PRPL_TLS bool g_prpl_rt_alloc_zeroed = false;
-enum { PRPL_TREE_DEFAULT_SPARES = 16 };
+enum { PRPL_TREE_DEFAULT_SPARES = 2 };
 static PRPL_TLS size_t prpl_spare_pages = PRPL_TREE_DEFAULT_SPARES;
 
 // A libc group can retain many retired pages while one long-lived allocation survives.
@@ -541,8 +540,6 @@ static void prpl_arena_rewind(prpl_arena_mark_t mark) {
     }
     g_prpl_arena_resets++;
 }
-
-// Group medium buffers into one reusable class. Larger buffers leave the arena on rewind.
 static size_t prpl_page_capacity(size_t need) {
     if (need <= PRPL_TREE_PAGE_BYTES)
         return PRPL_TREE_PAGE_BYTES;
@@ -550,7 +547,6 @@ static size_t prpl_page_capacity(size_t need) {
         return 2u * PRPL_TREE_PAGE_BYTES;
     return need;
 }
-
 static prpl_tree_pg_t *prpl_take_spare(size_t cap) {
     prpl_tree_pg_t **link = &g_prpl_tree_cache;
     while (*link && ((*link)->cap < cap || (*link)->cap > cap * 2u))
@@ -562,8 +558,7 @@ static prpl_tree_pg_t *prpl_take_spare(size_t cap) {
     --g_prpl_tree_cache_len;
     return page;
 }
-
-static void *prpl_rt_alloc_raw(size_t n) {
+static void *prpl_rt_alloc_raw_ex(size_t n, bool *zeroed) {
     size_t need = prpl_aligned_request(n);
     if (!need)
         return NULL;
@@ -596,25 +591,30 @@ static void *prpl_rt_alloc_raw(size_t n) {
     void *ptr = g_prpl_tree_head->data + old_used;
     g_prpl_tree_head->used = old_used + need;
 #ifdef PRPL_LARGE_OWNERS
-    g_prpl_rt_alloc_zeroed = old_used >= g_prpl_tree_head->dirty;
+    if (zeroed)
+        *zeroed = old_used >= g_prpl_tree_head->dirty;
+#else
+    (void)zeroed;
 #endif
     prpl_slots_take(need);
     ASAN_UNPOISON_MEMORY_REGION(ptr, need);
     return ptr;
 }
-
+static void *prpl_rt_alloc_raw(size_t n) { return prpl_rt_alloc_raw_ex(n, NULL); }
 #endif
-
 static void *prpl_rt_alloc(size_t n) {
-    void *ptr = prpl_rt_alloc_raw(n);
     size_t sz = ((n ? n : 1u) + 15u) & ~(size_t)15u;
 #if defined(PRPL_MEM_ENGINE_TREE) && defined(PRPL_LARGE_OWNERS)
-    if (ptr && !g_prpl_rt_alloc_zeroed)
+    bool zeroed = false;
+    void *ptr = prpl_rt_alloc_raw_ex(n, &zeroed);
+    if (ptr && !zeroed)
         memset(ptr, 0, sz);
 #elif defined(PRPL_LARGE_OWNERS)
+    void *ptr = prpl_rt_alloc_raw(n);
     if (ptr && sz <= 16u * PRPL_TREE_PAGE_BYTES)
         memset(ptr, 0, sz);
 #else
+    void *ptr = prpl_rt_alloc_raw(n);
     if (ptr)
         memset(ptr, 0, sz);
 #endif

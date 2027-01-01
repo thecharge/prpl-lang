@@ -235,7 +235,7 @@
       <ul><li><code>examples/21_payments_workspace/pkg.toml</code></li><li><code>examples/21_payments_workspace/app/main.prpl</code></li><li><code>tests/hooks/test_candidate_cli.py</code></li></ul><p>Input revision SHA-256 <code>44ca9cdffb2c6e1f4a2207770e8ca7059783521e141ee124ee24ff4b635520a6</code></p></details></figure>
 <h2 id="package-manifest-pkg-toml">Package Manifest (<code>pkg.toml</code>)</h2>
 <p>Define package metadata, compliance rules, and dependencies in <code>pkg.toml</code>.</p>
-<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[package]
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre tabindex="0"><code class="lang-toml">[package]
 name = &quot;payments_api&quot;
 version = &quot;1.0.0&quot;
 level = 2
@@ -275,7 +275,7 @@ allow = [&quot;MIT&quot;, &quot;Apache-2.0&quot;, &quot;BSD-3-Clause&quot;]</cod
 </ul>
 <h2 id="workspaces-lockfiles-offline-builds">Workspaces, Lockfiles &amp; Offline Builds</h2>
 <p>Organize multi-package systems with <code>[workspace]</code> in the root <code>pkg.toml</code>.</p>
-<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[workspace]
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre tabindex="0"><code class="lang-toml">[workspace]
 members = [&quot;core_money&quot;, &quot;risk_engine&quot;, &quot;ledger_store&quot;, &quot;payments_api&quot;]</code></pre></div>
 <p>See <a href="incremental-native-builds.html">incremental native builds</a> for a working multi-package example.</p>
 <p>Run <code>prpl lock</code> once when you upgrade an older workspace.</p>
@@ -292,7 +292,7 @@ members = [&quot;core_money&quot;, &quot;risk_engine&quot;, &quot;ledger_store&q
 <p>PRPL selects root-level PRPL sources, tests, <code>pkg.toml</code>, <code>prpl.lock</code>, <code>LICENSE</code> and <code>README.md</code> by default.</p>
 <p>It adds the declared license file and readme.</p>
 <p>Use exact filenames under <code>[package]</code> to replace the default list.</p>
-<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[package]
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre tabindex="0"><code class="lang-toml">[package]
 include = [&quot;lib.prpl&quot;, &quot;lib_test.prpl&quot;, &quot;rates.csv&quot;]
 exclude = [&quot;notes.txt&quot;]</code></pre></div>
 <p>Exclusions take priority. PRPL always includes <code>pkg.toml</code>.</p>
@@ -303,13 +303,13 @@ exclude = [&quot;notes.txt&quot;]</code></pre></div>
 <p>The v2 payload binds the archive, source tree, API surface and software bill of materials.</p>
 <h2 id="security-supply-chain-audits-prpl-audit">Security &amp; Supply-Chain Audits (<code>prpl audit</code>)</h2>
 <p>Run <code>prpl audit</code> to inspect lockfile hashes, licenses, vulnerabilities, and secrets.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> audit <span class="tok-op">--strict</span>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span> audit <span class="tok-op">--strict</span>
 <span class="tok-kw">prpl</span> audit <span class="tok-op">--licenses</span> <span class="tok-op">--json</span>
 <span class="tok-kw">prpl</span> audit <span class="tok-op">--sbom</span> &gt; sbom.cdx.json</code></pre></div>
 <p>See the complete 4-package production workspace in <code>examples/21_payments_workspace/</code>.</p>
 <h2 id="audited-dependency-freezes-freeze">Audited Dependency Freezes (<code>[[freeze]]</code>)</h2>
 <p>Pin a dependency to an exact version with an audited reason and tracking issue.</p>
-<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[[freeze]]
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre tabindex="0"><code class="lang-toml">[[freeze]]
 package = &quot;core_money&quot;
 version = &quot;1.0.0&quot;
 reason = &quot;PCI compliance audit window&quot;

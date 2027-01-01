@@ -1,8 +1,9 @@
 //! E2E tests for Phase P4 CLI developer ecosystem commands (`Task 9.3`).
 
+use prpl_test_support::ChildGuard;
 use std::fs;
 use std::io::Write;
-use std::process::{Command, Stdio};
+use std::process::Command;
 use tempfile::tempdir;
 
 fn prpl_bin() -> &'static str {
@@ -11,14 +12,11 @@ fn prpl_bin() -> &'static str {
 
 #[test]
 fn repl_evaluates_multiline_input_with_the_candidate_binary() {
-    let mut child = Command::new(prpl_bin())
-        .arg("repl")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("spawn prpl repl");
+    let mut cmd = Command::new(prpl_bin());
+    cmd.arg("repl");
+    let mut child = ChildGuard::spawn_with_stdin(&mut cmd).expect("spawn prpl repl");
     {
-        let mut stdin = child.stdin.take().unwrap();
+        let mut stdin = child.take_stdin().unwrap();
         writeln!(stdin, "let k = 7").unwrap();
         writeln!(stdin, "fn triple(v: int): int {{").unwrap();
         writeln!(stdin, "    return v * 3").unwrap();
@@ -330,13 +328,9 @@ fn cli_lsp_stdio_roundtrip() {
 }
 
 fn check_hover(cwd: &std::path::Path) {
-    let mut child = Command::new(prpl_bin())
-        .arg("lsp")
-        .current_dir(cwd)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("spawn prpl lsp");
+    let mut cmd = Command::new(prpl_bin());
+    cmd.arg("lsp").current_dir(cwd);
+    let mut child = ChildGuard::spawn_with_stdin(&mut cmd).expect("spawn prpl lsp");
 
     let init = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#;
     let initialized = r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#;
@@ -345,7 +339,7 @@ fn check_hover(cwd: &std::path::Path) {
     let shutdown = r#"{"jsonrpc":"2.0","id":2,"method":"shutdown"}"#;
     let exit = r#"{"jsonrpc":"2.0","method":"exit"}"#;
 
-    let mut stdin = child.stdin.take().expect("stdin");
+    let mut stdin = child.take_stdin().expect("stdin");
     for msg in [init, initialized, open, hover, shutdown, exit] {
         write!(stdin, "Content-Length: {}\r\n\r\n{}", msg.len(), msg).expect("write msg");
     }

@@ -208,8 +208,13 @@ impl Vm<'_> {
     pub(super) fn eval_std_os_ext(&mut self, func: &str, args: &[Value]) -> Option<Value> {
         #[cfg(target_arch = "wasm32")]
         {
-            let _ = (func, args);
-            return Some(io_error("std/os is unavailable on wasm32"));
+            let _ = args;
+            return Some(match func {
+                "cpu_count" => Value::Int(1),
+                "platform" => Value::Text("wasm".to_owned()),
+                "arch" => Value::Text("wasm32".to_owned()),
+                _ => io_error("std/os is unavailable on wasm32"),
+            });
         }
         #[cfg(not(target_arch = "wasm32"))]
         {

@@ -446,7 +446,7 @@ impl<'a> SoundnessCtx<'a> {
             } => {
                 let _ = self.infer_expr(v, env, scope);
             }
-            _ => {}
+            Stmt::Exit { message: None, .. } | Stmt::Skip { .. } | Stmt::Stop { .. } => {}
         }
     }
 

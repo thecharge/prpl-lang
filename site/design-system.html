@@ -337,7 +337,7 @@
     <svg id="ds-spring-svg" viewBox="0 0 430 156" role="img" aria-label="Damped spring response curve" style="width:100%;max-width:560px;height:auto;display:block;margin:0.5rem 0"></svg>
   </div>
   <p id="ds-spring-stats" class="muted" aria-live="polite"></p>
-  <pre id="ds-spring-lut" class="ds-sem-box"></pre>
+  <pre tabindex="0" id="ds-spring-lut" class="ds-sem-box"></pre>
 
   <h2 id="color-wcag-rgb565">Color and contrast</h2>
   <p>Change the opacity of the accent over the background. The CPU packs the result into 16 bits for small displays.</p>
@@ -367,7 +367,7 @@
 <p>Run <code>prpl prove examples/design_tokens_tui/main.prpl</code> locally to check both properties.</p>
 <h2 id="prpl-source-contract">PRPL source</h2>
 <p><a href="examples/design_tokens_tui/main.prpl">Open the program</a> and follow <code>action</code> into <code>climate_step</code>.</p>
-<pre class="code-block"><code class="language-prpl"><span class="tok-com">// Climate controller. The terminal and browser share the same state transitions.</span>
+<pre tabindex="0" class="code-block"><code class="language-prpl"><span class="tok-com">// Climate controller. The terminal and browser share the same state transitions.</span>
 <span class="tok-kw">use</span> <span class="tok-str">`std/math`</span>
 <span class="tok-kw">use</span> <span class="tok-str">`std/json`</span>
 <span class="tok-kw">use</span> <span class="tok-str">`std/mem`</span>

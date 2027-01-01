@@ -13,6 +13,7 @@ use std::path::Path;
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum TokKind {
     Ident(String),
+    Literal,
     FatArrow,
     ColonColon,
     Punct(char),
@@ -305,7 +306,16 @@ fn tokenize(src: &str) -> Vec<Tok> {
     let bytes = src.as_bytes();
     let (mut toks, mut i, mut line) = (Vec::new(), 0usize, 1usize);
     while i < bytes.len() {
-        if let Some(next_i) = skip_trivia_or_literal(bytes, i, &mut line) {
+        if let Some(next_i) = skip_trivia(bytes, i, &mut line) {
+            i = next_i;
+            continue;
+        }
+        let start_line = line;
+        if let Some(next_i) = skip_literal(bytes, i, &mut line) {
+            toks.push(Tok {
+                kind: TokKind::Literal,
+                line: start_line,
+            });
             i = next_i;
             continue;
         }
@@ -328,7 +338,7 @@ fn tokenize(src: &str) -> Vec<Tok> {
     toks
 }
 
-fn skip_trivia_or_literal(bytes: &[u8], i: usize, line: &mut usize) -> Option<usize> {
+fn skip_trivia(bytes: &[u8], i: usize, line: &mut usize) -> Option<usize> {
     let b = bytes[i];
     let next = bytes.get(i + 1).copied();
     if b == b'\n' {
@@ -340,8 +350,18 @@ fn skip_trivia_or_literal(bytes: &[u8], i: usize, line: &mut usize) -> Option<us
         Some(skip_until_nl(bytes, i + 2))
     } else if (b, next) == (b'/', Some(b'*')) {
         Some(skip_block_comment(bytes, i + 2, line))
-    } else if b == b'"' {
+    } else {
+        None
+    }
+}
+
+fn skip_literal(bytes: &[u8], i: usize, line: &mut usize) -> Option<usize> {
+    let b = bytes[i];
+    let next = bytes.get(i + 1).copied();
+    if b == b'"' {
         Some(skip_quoted(bytes, i + 1, b'"', line))
+    } else if (b, next) == (b'b', Some(b'"')) {
+        Some(skip_quoted(bytes, i + 2, b'"', line))
     } else if is_raw_string_start(bytes, i) {
         Some(skip_raw_string(bytes, i, line))
     } else if b == b'\'' && is_char_literal(bytes, i) {
@@ -440,3 +460,7 @@ fn skip_raw_string(bytes: &[u8], mut i: usize, line: &mut usize) -> usize {
 fn is_char_literal(bytes: &[u8], i: usize) -> bool {
     i + 2 < bytes.len() && (bytes[i + 1] == b'\\' || bytes[i + 2] == b'\'')
 }
+
+#[cfg(test)]
+#[path = "rust_ast_tests.rs"]
+mod tests;

@@ -231,14 +231,14 @@
 <h2 id="pluggable-boards-toml-definitions">Pluggable <code>boards/*.toml</code> definitions</h2>
 <p>PRPL separates board wiring from application code using declarative board manifests.</p>
 <p>Inspect any board definition directly from the CLI before compiling:</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> config <span class="tok-op">--board</span> boards/stm32f4_nucleo.toml
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span> config <span class="tok-op">--board</span> boards/stm32f4_nucleo.toml
 <span class="tok-kw">prpl</span> config <span class="tok-op">--board</span> boards/raspberrypi/rp2040.toml
 <span class="tok-kw">prpl</span> config <span class="tok-op">--board</span> boards/raspberrypi/rp2350.toml
 <span class="tok-kw">prpl</span> config <span class="tok-op">--board</span> boards/nordic/nrf52840.toml
 <span class="tok-kw">prpl</span> config <span class="tok-op">--board</span> boards/esp32c6_devkitc1.toml
 <span class="tok-kw">prpl</span> config <span class="tok-op">--json</span> <span class="tok-op">--board</span> boards/ch32v003_evt.toml</code></pre></div>
 <p>A custom board manifest declares MCU, architecture, clock speed, flash/RAM limits, <code>stack_bytes</code>, pins, and named ports:</p>
-<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[board]
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre tabindex="0"><code class="lang-toml">[board]
 name = &quot;my_sensor_node&quot;
 mcu = &quot;stm32f4&quot;
 arch = &quot;arm-cortex-m&quot;
@@ -257,7 +257,7 @@ rx = 3
 baud = 115_200
 description = &quot;Primary UART console&quot;</code></pre></div>
 <p>Declare your target constraints in <code>pkg.toml</code> so the compiler checks RAM and capabilities on every build:</p>
-<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[package]
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre tabindex="0"><code class="lang-toml">[package]
 name = &quot;motor_ctrl&quot;
 version = &quot;0.1.0&quot;
 level = 3
@@ -286,7 +286,7 @@ exec = false</code></pre></div>
 <p>Pair <code>std/ram</code> with freestanding-compatible codecs: <a href="../std/bits.html"><code>std/bits</code></a>, <a href="../std/hid.html"><code>std/hid</code></a>, <a href="../std/usb.html"><code>std/usb</code></a>, <a href="../std/sdio.html"><code>std/sdio</code></a>, <a href="../std/ble.html"><code>std/ble</code></a>, and <a href="../std/wifi.html"><code>std/wifi</code></a>.</p>
 <h2 id="end-to-end-bounded-controller-example">End-to-end bounded controller example</h2>
 <p>Test exact fixed-point control math and DMA framing on the host VM before touching hardware:</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbWVtYAp1c2UgYHN0ZC9yYW1gCnVzZSBgc3RkL2JpdHNgCgpmbiBjbGFtcF9wd20odmFsdWU6IGludCk6IGludCB7CiAgICBpZiB2YWx1ZSA8IDAgeyByZXR1cm4gMCB9CiAgICBpZiB2YWx1ZSA-IDEwMDAgeyByZXR1cm4gMTAwMCB9CiAgICByZXR1cm4gdmFsdWUKfQoKZm4gcGlkX3N0ZXAodGFyZ2V0OiBpbnQsIG1lYXN1cmVkOiBpbnQsIHByZXZfZXJyOiBpbnQpOiBpbnQgewogICAgbGV0IGVyciA9IHRhcmdldCAtIG1lYXN1cmVkCiAgICBsZXQgcmF3ID0gKGVyciAqIDQpICsgKGVyciAtIHByZXZfZXJyKQogICAgcmV0dXJuIGNsYW1wX3B3bShyYXcpCn0KCkB1bml0CnRlc3QgYGJvdW5kZWQgbW90b3IgY29udHJvbGxlciBtYXRjaGVzIHNsYWIgYW5kIERNQSBidWRnZXRzYCB7CiAgICBsZXQgZG1hX2J5dGVzID0gcmFtLmFsaWduX3VwKDI1MCwgMzIpIG9yIGV4aXQgYGFsaWduIGZhaWxlZGAKICAgIGxldCBzdGF0dXNfbWFzayA9IGJpdHMub3IoYml0cy5zaGwoMSwgMCksIGJpdHMuc2hsKDEsIDMpKQogICAgbGV0IGR1dHkgPSBtZW0ubGltaXQoMTY8S0I-KSB7CiAgICAgICAgcmV0dXJuIHBpZF9zdGVwKDUwMCwgNDIwLCA2MCkKICAgIH0gb3IgZXhpdCBgYXJlbmEgYnVkZ2V0IGV4Y2VlZGVkYAoKICAgIGFzc2VydChkbWFfYnl0ZXMgPT0gMjU2LCBgRE1BIGJ1ZmZlciBhbGlnbnMgdG8gMzItYnl0ZSBjYWNoZSBsaW5lYCkKICAgIGFzc2VydChzdGF0dXNfbWFzayA9PSA5LCBgc2V0cyBlbmFibGUgYW5kIHJlYWR5IGJpdHNgKQogICAgYXNzZXJ0KGR1dHkgPT0gMzQwLCBgUElEIG91dHB1dCBzdGF5cyBpbnNpZGUgMC4uMTAwMCBQV00gcmFuZ2VgKQogICAgcHJpbnQoYGRtYT17ZG1hX2J5dGVzfSBtYXNrPXtzdGF0dXNfbWFza30gZHV0eT17ZHV0eX1gKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/mem`</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbWVtYAp1c2UgYHN0ZC9yYW1gCnVzZSBgc3RkL2JpdHNgCgpmbiBjbGFtcF9wd20odmFsdWU6IGludCk6IGludCB7CiAgICBpZiB2YWx1ZSA8IDAgeyByZXR1cm4gMCB9CiAgICBpZiB2YWx1ZSA-IDEwMDAgeyByZXR1cm4gMTAwMCB9CiAgICByZXR1cm4gdmFsdWUKfQoKZm4gcGlkX3N0ZXAodGFyZ2V0OiBpbnQsIG1lYXN1cmVkOiBpbnQsIHByZXZfZXJyOiBpbnQpOiBpbnQgewogICAgbGV0IGVyciA9IHRhcmdldCAtIG1lYXN1cmVkCiAgICBsZXQgcmF3ID0gKGVyciAqIDQpICsgKGVyciAtIHByZXZfZXJyKQogICAgcmV0dXJuIGNsYW1wX3B3bShyYXcpCn0KCkB1bml0CnRlc3QgYGJvdW5kZWQgbW90b3IgY29udHJvbGxlciBtYXRjaGVzIHNsYWIgYW5kIERNQSBidWRnZXRzYCB7CiAgICBsZXQgZG1hX2J5dGVzID0gcmFtLmFsaWduX3VwKDI1MCwgMzIpIG9yIGV4aXQgYGFsaWduIGZhaWxlZGAKICAgIGxldCBzdGF0dXNfbWFzayA9IGJpdHMub3IoYml0cy5zaGwoMSwgMCksIGJpdHMuc2hsKDEsIDMpKQogICAgbGV0IGR1dHkgPSBtZW0ubGltaXQoMTY8S0I-KSB7CiAgICAgICAgcmV0dXJuIHBpZF9zdGVwKDUwMCwgNDIwLCA2MCkKICAgIH0gb3IgZXhpdCBgYXJlbmEgYnVkZ2V0IGV4Y2VlZGVkYAoKICAgIGFzc2VydChkbWFfYnl0ZXMgPT0gMjU2LCBgRE1BIGJ1ZmZlciBhbGlnbnMgdG8gMzItYnl0ZSBjYWNoZSBsaW5lYCkKICAgIGFzc2VydChzdGF0dXNfbWFzayA9PSA5LCBgc2V0cyBlbmFibGUgYW5kIHJlYWR5IGJpdHNgKQogICAgYXNzZXJ0KGR1dHkgPT0gMzQwLCBgUElEIG91dHB1dCBzdGF5cyBpbnNpZGUgMC4uMTAwMCBQV00gcmFuZ2VgKQogICAgcHJpbnQoYGRtYT17ZG1hX2J5dGVzfSBtYXNrPXtzdGF0dXNfbWFza30gZHV0eT17ZHV0eX1gKQp9">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/mem`</span>
 <span class="tok-kw">use</span> <span class="tok-str">`std/ram`</span>
 <span class="tok-kw">use</span> <span class="tok-str">`std/bits`</span>
 
@@ -316,7 +316,7 @@ exec = false</code></pre></div>
     <span class="tok-bi">print</span>(<span class="tok-str">`dma=<span class="tok-interp">{dma_bytes}</span> mask=<span class="tok-interp">{status_mask}</span> duty=<span class="tok-interp">{duty}</span>`</span>)
 }</code></pre></div>
 <p>Run tests on the host first:</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> check <span class="tok-op">--level</span> 3 motor_ctrl.prpl
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span> check <span class="tok-op">--level</span> 3 motor_ctrl.prpl
 <span class="tok-kw">prpl</span> test <span class="tok-op">--vm</span> <span class="tok-op">--level</span> 3 motor_ctrl.prpl</code></pre></div>
 <h2 id="static-stack-budgets-stack-bytes-n-wcet-and-chip-assurance-json">Static stack budgets, <code>@stack_bytes(N)</code>, WCET, and <code>chip-assurance.json</code></h2>
 <p>Freestanding builds forbid unbounded recursion and dynamic heap growth.</p>
@@ -324,10 +324,10 @@ exec = false</code></pre></div>
 <p>It aligns every frame to the target ABI boundary and checks the sum against <code>stack_bytes</code>.</p>
 <p>Every freestanding <code>extern fn</code> must declare an explicit <code>@stack_bytes(N)</code> annotation.</p>
 <p>The compiler merges those bounds with cross-TU <code>.su</code> records and fails closed if any <code>extern fn</code> omits <code>@stack_bytes(N)</code>.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=QHN0YWNrX2J5dGVzKDY0KQpleHRlcm4gZm4gaGFsX3VhcnRfd3JpdGVfYnl0ZShieXRlOiBpbnQpOiBpbnQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-dec">@stack_bytes</span>(<span class="tok-num">64</span>)
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=QHN0YWNrX2J5dGVzKDY0KQpleHRlcm4gZm4gaGFsX3VhcnRfd3JpdGVfYnl0ZShieXRlOiBpbnQpOiBpbnQ">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-dec">@stack_bytes</span>(<span class="tok-num">64</span>)
 <span class="tok-kw">extern</span> <span class="tok-kw">fn</span> hal_uart_write_byte(byte: <span class="tok-ty">int</span>): <span class="tok-ty">int</span></code></pre></div>
 <p>Record formal bounds alongside stack checks using Z3 <code>prove</code> blocks:</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=cHJvdmUgYGNsYW1wX3B3bSBzdGF5cyBpbnNpZGUgaGFyZHdhcmUgdGltZXIgcmFuZ2VgIHsKICAgIGxldCB4OiBpbnQgPSBhbnkoKQogICAgbGV0IHkgPSBjbGFtcF9wd20oeCkKICAgIGFzc2VydCh5ID49IDAgJiYgeSA8PSAxMDAwKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">prove</span> <span class="tok-str">`clamp_pwm stays inside hardware timer range`</span> {
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=cHJvdmUgYGNsYW1wX3B3bSBzdGF5cyBpbnNpZGUgaGFyZHdhcmUgdGltZXIgcmFuZ2VgIHsKICAgIGxldCB4OiBpbnQgPSBhbnkoKQogICAgbGV0IHkgPSBjbGFtcF9wd20oeCkKICAgIGFzc2VydCh5ID49IDAgJiYgeSA8PSAxMDAwKQp9">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">prove</span> <span class="tok-str">`clamp_pwm stays inside hardware timer range`</span> {
     <span class="tok-kw">let</span> x: <span class="tok-ty">int</span> <span class="tok-op">=</span> <span class="tok-bi">any</span>()
     <span class="tok-kw">let</span> y <span class="tok-op">=</span> clamp_pwm(x)
     <span class="tok-bi">assert</span>(y <span class="tok-op">&gt;=</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> y <span class="tok-op">&lt;=</span> <span class="tok-num">1000</span>)
@@ -336,16 +336,16 @@ exec = false</code></pre></div>
 <p>Release and CI builds emit <code>chip-assurance.json</code> receipts capturing target arch, stack bytes, and proof pass status.</p>
 <h2 id="cross-compiling-and-qemu-parity-checks">Cross-compiling and QEMU parity checks</h2>
 <p>Compile freestanding object files directly with <code>--mcu</code>:</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> build <span class="tok-op">--mcu</span> stm32f4 <span class="tok-op">--optimize</span> motor_ctrl.prpl <span class="tok-op">-o</span> motor_stm32f4.o
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span> build <span class="tok-op">--mcu</span> stm32f4 <span class="tok-op">--optimize</span> motor_ctrl.prpl <span class="tok-op">-o</span> motor_stm32f4.o
 <span class="tok-kw">prpl</span> build <span class="tok-op">--mcu</span> rp2040 <span class="tok-op">--optimize</span> motor_ctrl.prpl <span class="tok-op">-o</span> motor_rp2040.o
 <span class="tok-kw">prpl</span> build <span class="tok-op">--mcu</span> rp2350 <span class="tok-op">--optimize</span> motor_ctrl.prpl <span class="tok-op">-o</span> motor_rp2350.o
 <span class="tok-kw">prpl</span> build <span class="tok-op">--mcu</span> nrf52840 <span class="tok-op">--optimize</span> motor_ctrl.prpl <span class="tok-op">-o</span> motor_nrf52840.o
 <span class="tok-kw">prpl</span> build <span class="tok-op">--mcu</span> esp32c6 <span class="tok-op">--optimize</span> motor_ctrl.prpl <span class="tok-op">-o</span> motor_esp32c6.o
 <span class="tok-kw">prpl</span> build <span class="tok-op">--mcu</span> ch32v003 <span class="tok-op">--optimize</span> motor_ctrl.prpl <span class="tok-op">-o</span> motor_ch32v003.o</code></pre></div>
 <p>Run the automated QEMU system-mode verification suite to emit <code>chip-assurance.json</code>:</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">bash scripts/verify_embedded_qemu.sh</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash">bash scripts/verify_embedded_qemu.sh</code></pre></div>
 <p>Check bit-for-bit parity between host native execution and QEMU user-mode emulation:</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> build <span class="tok-op">--optimize</span> motor_ctrl.prpl <span class="tok-op">-o</span> motor_host
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span> build <span class="tok-op">--optimize</span> motor_ctrl.prpl <span class="tok-op">-o</span> motor_host
 <span class="tok-kw">./motor_host</span> &gt; host.out
 qemu-arm ./motor_arm_elf &gt; qemu.out
 diff <span class="tok-op">-u</span> host.out qemu.out</code></pre></div>

@@ -21,7 +21,7 @@ tasks:
     desc: Run all unified SQL quality gates over the embedded SQLite hypergraph
     method: none
     cmds:
-      - target/debug/prpl graph gates
+      - target/debug/prpl graph gates --strict
 
   graph-gc:
     desc: Unload stale compiler edges and prune orphan nodes from the SQLite hypergraph
@@ -57,7 +57,7 @@ tasks:
       - target/debug/prpl test --level 3 examples/prpl_task/main.prpl
       - target/debug/prpl build --level 3 examples/prpl_task/main.prpl -o target/bin/prpl-task
       - target/debug/prpl graph index
-      - target/debug/prpl graph gates
+      - target/debug/prpl graph gates --strict
       - target/debug/prpl spell --check docs examples lang-bench-360/
 
   post-package-preflight:
@@ -66,7 +66,7 @@ tasks:
     cmds:
       - target/release/prpl test --level 3 examples/prpl_task/main.prpl
       - target/release/prpl graph index
-      - target/release/prpl graph gates
+      - target/release/prpl graph gates --strict
       - target/release/prpl spell --check docs examples lang-bench-360/
 
   package:
@@ -129,7 +129,7 @@ tasks:
       - python3 -B scripts/render_package_manifests.py --check
       - python3 -B tests/hooks/test_packaging_manifests.py
       - python3 -B editors/gen_grammars.py --check
-      - target/release/prpl graph gates
+      - target/release/prpl graph gates --strict
       - target/release/prpl graph supply-chain --json >/dev/null
       - target/release/prpl graph triage --limit 5 --json >/dev/null
       - target/release/prpl graph propagate --limit 5 --json >/dev/null
@@ -647,7 +647,7 @@ tasks:
       - PRPL_NO_CACHE=1 python3 -B scripts/release_pipeline.py --cold --allow-pages-worktree
 
   release-direct:
-    desc: Explicit override direct release (version-check, hypergraph snapshot, direct --no-verify push, GitHub Release, gh-pages, live check)
+    desc: Compatibility alias for release-publish (enforces all hypergraph gates, qualification sealing, and Git push hooks)
     method: none
     cmds:
       - test "${PRPL_ALLOW_PAGES_WORKTREE:-0}" = 1 || exit 2

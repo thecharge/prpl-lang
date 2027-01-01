@@ -174,3 +174,78 @@ fn board_errors_stop_discovery_and_recover_after_repair() {
         sub.join("required.toml")
     );
 }
+
+fn collect_toml_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+    let mut entries: Vec<_> = std::fs::read_dir(dir)
+        .expect("read boards dir")
+        .map(|e| e.expect("dir entry").path())
+        .collect();
+    entries.sort();
+    for path in entries {
+        if path.is_dir() {
+            collect_toml_files(&path, out);
+        } else if path.extension().and_then(|e| e.to_str()) == Some("toml") {
+            out.push(path);
+        }
+    }
+}
+
+#[test]
+fn all_shipped_boards_parse_and_round_trip() {
+    let boards_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../boards");
+    let mut files = Vec::new();
+    collect_toml_files(&boards_dir, &mut files);
+    assert!(
+        files.len() >= 14,
+        "expected at least 14 shipped boards, found {}",
+        files.len()
+    );
+    for file in files {
+        let raw = std::fs::read_to_string(&file).expect("read board file");
+        let parsed = BoardDefinition::parse(&raw)
+            .unwrap_or_else(|e| panic!("failed to parse {}: {e}", file.display()));
+        let serialized = toml::to_string(&parsed)
+            .unwrap_or_else(|e| panic!("failed to serialize {}: {e}", file.display()));
+        let reparsed = BoardDefinition::parse(&serialized)
+            .unwrap_or_else(|e| panic!("failed to reparse {}: {e}", file.display()));
+        assert_eq!(
+            parsed,
+            reparsed,
+            "round-trip mismatch for {}",
+            file.display()
+        );
+    }
+}
+
+#[test]
+fn vendor_memory_mmio_and_sim_sections_validate_bounds() {
+    let stm32 = include_str!("../../../boards/st/stm32f4.toml");
+    let def = BoardDefinition::parse(stm32).expect("stm32f4 vendor board");
+    assert_eq!(def.memory.as_ref().unwrap().slab_bytes, 32_768);
+    assert_eq!(def.mmio["gpioa"].access, "rw");
+    assert_eq!(def.sim.as_ref().unwrap().runner, "qemu");
+
+    let bad_slab = stm32.replace("slab_bytes = 32_768", "slab_bytes = 200_000");
+    assert!(
+        BoardDefinition::parse(&bad_slab)
+            .unwrap_err()
+            .to_string()
+            .contains("slab_bytes")
+    );
+
+    let bad_access = stm32.replace("access = \"rw\"", "access = \"exec\"");
+    assert!(
+        BoardDefinition::parse(&bad_access)
+            .unwrap_err()
+            .to_string()
+            .contains("access mode")
+    );
+
+    let bad_sim = stm32.replace("runner = \"qemu\"", "runner = \"\"");
+    assert!(
+        BoardDefinition::parse(&bad_sim)
+            .unwrap_err()
+            .to_string()
+            .contains("[sim]")
+    );
+}

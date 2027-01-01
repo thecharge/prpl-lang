@@ -236,7 +236,7 @@
 <li><strong>Complexity:</strong> Framing and trace validation run in <code>O(n)</code> time.</li>
 </ul>
 <h2 id="runnable-example">Runnable example</h2>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvcnBjYApsZXQgdHAgPSBycGMubmV3X3RyYWNlcGFyZW50KGA0YmY5MmYzNTc3YjM0ZGE2YTNjZTkyOWQwZTBlNDczNmAsIGAwMGYwNjdhYTBiYTkwMmI3YCkgb3IgZXhpdCBgdHAgZmFpbGVkYApsZXQgdmFsaWQgPSBycGMudmFsaWRhdGVfdHJhY2VwYXJlbnQodHApCmFzc2VydCh2YWxpZCwgYGdlbmVyYXRlZCBXM0MgdHJhY2VwYXJlbnQgaXMgdmFsaWRgKQpwcmludCh2YWxpZCk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/rpc`</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvcnBjYApsZXQgdHAgPSBycGMubmV3X3RyYWNlcGFyZW50KGA0YmY5MmYzNTc3YjM0ZGE2YTNjZTkyOWQwZTBlNDczNmAsIGAwMGYwNjdhYTBiYTkwMmI3YCkgb3IgZXhpdCBgdHAgZmFpbGVkYApsZXQgdmFsaWQgPSBycGMudmFsaWRhdGVfdHJhY2VwYXJlbnQodHApCmFzc2VydCh2YWxpZCwgYGdlbmVyYXRlZCBXM0MgdHJhY2VwYXJlbnQgaXMgdmFsaWRgKQpwcmludCh2YWxpZCk">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/rpc`</span>
 <span class="tok-kw">let</span> tp <span class="tok-op">=</span> rpc.new_traceparent(<span class="tok-str">`4bf92f3577b34da6a3ce929d0e0e4736`</span>, <span class="tok-str">`00f067aa0ba902b7`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`tp failed`</span>
 <span class="tok-kw">let</span> valid <span class="tok-op">=</span> rpc.validate_traceparent(tp)
 <span class="tok-bi">assert</span>(valid, <span class="tok-str">`generated W3C traceparent is valid`</span>)

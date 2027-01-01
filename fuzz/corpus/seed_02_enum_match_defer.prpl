@@ -1,0 +1,15 @@
+// Regression seed 02: enum matching with `is` and `defer` ordering.
+enum Step { Inc(int), Dec(int), Scale(int) }
+
+fn eval_step(s: Step, v: int): int {
+    defer print(`done_step`)
+    if s is Step.Inc(d) { return v + d }
+    if s is Step.Dec(d) { return v - d }
+    if s is Step.Scale(k) { return v * k }
+    return v
+}
+
+let a = eval_step(Step.Inc(9), 10)
+let b = eval_step(Step.Scale(3), a)
+let c = eval_step(Step.Dec(7), b)
+print(`res={c}`)

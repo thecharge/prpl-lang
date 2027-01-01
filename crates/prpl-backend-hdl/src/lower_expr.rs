@@ -1,6 +1,7 @@
-//! Expression rendering and `prove` SVA extraction for `prpl-backend-hdl`.
+//! Expression rendering for `prpl-backend-hdl`.
 
-use prpl_syntax::ast::{Block, ElseBranch, Expr, IsTarget, Pattern, Stmt, UnaryOp};
+use prpl_syntax::ast::{BinOp, Expr, IsTarget, Pattern, UnaryOp};
+use prpl_syntax::bitwise::BitOp;
 use std::collections::BTreeMap;
 
 /// Shared rendering context for PRPL-to-`SystemVerilog` expression lowering.
@@ -30,7 +31,7 @@ impl<'a> ExprRenderCtx<'a> {
 /// Lower a PRPL expression to a `SystemVerilog` expression string and referenced signal names.
 pub(crate) fn render_expr(expr: &Expr, ctx: &ExprRenderCtx<'_>) -> (String, Vec<String>) {
     match expr {
-        Expr::Int { value: n, .. } => (format!("{n}"), Vec::new()),
+        Expr::Int { value: n, .. } => (render_int_literal(*n), Vec::new()),
         Expr::Bool { value: b, .. } => (if *b { "1'b1" } else { "1'b0" }.to_owned(), Vec::new()),
         Expr::Ident { name, .. } => render_ident(name, ctx),
         Expr::Field { value, field, .. } => render_field(value, field, ctx),
@@ -43,7 +44,7 @@ pub(crate) fn render_expr(expr: &Expr, ctx: &ExprRenderCtx<'_>) -> (String, Vec<
             let (l, mut dl) = render_expr(left, ctx);
             let (r, dr) = render_expr(right, ctx);
             dl.extend(dr);
-            let sv_op = sv_binary_op(&format!("{op:?}"));
+            let sv_op = sv_binary_op(*op);
             (format!("({l} {sv_op} {r})"), dl)
         }
         Expr::Is {
@@ -149,7 +150,19 @@ fn render_call(
     (format!("{fn_name}({})", rendered_args.join(", ")), deps)
 }
 
-fn enum_variant_index(
+pub(crate) fn render_int_literal(n: i64) -> String {
+    if i32::try_from(n).is_ok() {
+        format!("{n}")
+    } else if n == i64::MIN {
+        "64'sh8000000000000000".to_owned()
+    } else if n < 0 {
+        format!("-64'sd{}", n.unsigned_abs())
+    } else {
+        format!("64'sd{n}")
+    }
+}
+
+pub(crate) fn enum_variant_index(
     enums: &BTreeMap<String, Vec<String>>,
     enum_name: &str,
     variant: &str,
@@ -159,127 +172,40 @@ fn enum_variant_index(
         .and_then(|vs| vs.iter().position(|v| v == variant))
 }
 
-fn sv_binary_op(op_debug: &str) -> &'static str {
-    const TABLE: &[(&str, &str)] = &[
-        ("Add", "+"),
-        ("Sub", "-"),
-        ("Mul", "*"),
-        ("Div", "/"),
-        ("Mod", "%"),
-        ("BitAnd", "&"),
-        ("BitOr", "|"),
-        ("BitXor", "^"),
-        ("Shl", "<<"),
-        ("Shr", ">>"),
-        ("Eq", "=="),
-        ("Ne", "!="),
-        ("Lt", "<"),
-        ("Le", "<="),
-        ("Gt", ">"),
-        ("Ge", ">="),
-        ("And", "&&"),
-        ("Or", "||"),
-    ];
-    TABLE
-        .iter()
-        .find(|&&(k, _)| k == op_debug)
-        .map_or("+", |&(_, v)| v)
+pub(crate) const fn sv_binary_op(op: BinOp) -> &'static str {
+    match op {
+        BinOp::Add => "+",
+        BinOp::Sub => "-",
+        BinOp::Mul => "*",
+        BinOp::Div => "/",
+        BinOp::Rem => "%",
+        BinOp::Pow => "**",
+        BinOp::Eq => "==",
+        BinOp::Ne => "!=",
+        BinOp::Lt => "<",
+        BinOp::Le => "<=",
+        BinOp::Gt => ">",
+        BinOp::Ge => ">=",
+        BinOp::And => "&&",
+        BinOp::Or => "||",
+        BinOp::Bit(bit) => sv_bit_op(bit),
+    }
+}
+
+const fn sv_bit_op(op: BitOp) -> &'static str {
+    match op {
+        BitOp::And => "&",
+        BitOp::Or => "|",
+        BitOp::Xor => "^",
+        BitOp::Shl | BitOp::LimitedLeft(_) => "<<",
+        BitOp::Shr | BitOp::LimitedRight(_) => ">>>",
+        BitOp::Ushr | BitOp::LimitedLogical(_) => ">>",
+    }
 }
 
 pub(crate) fn pattern_ident(pat: &Pattern) -> String {
     match pat {
         Pattern::Ident(s) => s.clone(),
         Pattern::Record(_) | Pattern::List(_) => "arg".to_owned(),
-    }
-}
-
-fn is_any_call(expr: &Expr) -> bool {
-    matches!(
-        expr,
-        Expr::Call { callee, .. }
-            if matches!(callee.as_ref(), Expr::Ident { name, .. } if name == "any")
-    )
-}
-
-/// Extract real SVA property expressions from a `prove { ... }` block.
-///
-/// Handles `let` bindings (substituting expressions or preserving `any()` symbolic names),
-/// `if cond { ... } else { ... }` guards (lowered to `cond |-> prop`), and `assert(pred, ...)`.
-pub(crate) fn collect_prove_assertions(
-    block: &Block,
-    enums: &BTreeMap<String, Vec<String>>,
-    env: &mut BTreeMap<String, (String, Vec<String>)>,
-    guards: &mut Vec<String>,
-    out: &mut Vec<String>,
-) {
-    for stmt in &block.stmts {
-        collect_prove_stmt(stmt, enums, env, guards, out);
-    }
-}
-
-fn collect_prove_stmt(
-    stmt: &Stmt,
-    enums: &BTreeMap<String, Vec<String>>,
-    env: &mut BTreeMap<String, (String, Vec<String>)>,
-    guards: &mut Vec<String>,
-    out: &mut Vec<String>,
-) {
-    match stmt {
-        Stmt::Let { pat, value, .. } => {
-            let name = pattern_ident(pat);
-            if is_any_call(value) {
-                env.insert(name.clone(), (name.clone(), vec![name]));
-            } else {
-                let rendered = render_expr(value, &ExprRenderCtx::new(None, None, enums, env));
-                env.insert(name, rendered);
-            }
-        }
-        Stmt::If {
-            cond,
-            then_block,
-            else_branch,
-            ..
-        } => {
-            let (cond_sv, _) = render_expr(cond, &ExprRenderCtx::new(None, None, enums, env));
-            let mut then_env = env.clone();
-            guards.push(cond_sv.clone());
-            collect_prove_assertions(then_block, enums, &mut then_env, guards, out);
-            guards.pop();
-            if let Some(eb) = else_branch {
-                let mut else_env = env.clone();
-                guards.push(format!("!({cond_sv})"));
-                match eb {
-                    ElseBranch::Block(b) => {
-                        collect_prove_assertions(b, enums, &mut else_env, guards, out);
-                    }
-                    ElseBranch::ElseIf(next) => {
-                        collect_prove_stmt(next, enums, &mut else_env, guards, out);
-                    }
-                }
-                guards.pop();
-            }
-        }
-        Stmt::Expr { expr, .. } => {
-            if let Expr::Call { callee, args, .. } = expr
-                && let Expr::Ident { name, .. } = callee.as_ref()
-                && name == "assert"
-                && let Some((_, pred)) = args.first()
-            {
-                let (pred_sv, _) = render_expr(pred, &ExprRenderCtx::new(None, None, enums, env));
-                let sva = if guards.is_empty() {
-                    pred_sv
-                } else {
-                    format!("{} |-> {pred_sv}", guards.join(" && "))
-                };
-                out.push(sva);
-            }
-        }
-        Stmt::Assign { .. }
-        | Stmt::Return { .. }
-        | Stmt::Yield { .. }
-        | Stmt::Defer { .. }
-        | Stmt::Exit { .. }
-        | Stmt::Skip { .. }
-        | Stmt::Stop { .. } => {}
     }
 }

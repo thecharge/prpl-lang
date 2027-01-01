@@ -48,6 +48,9 @@ pub struct HdlPort {
     pub dir: PortDir,
     /// Bit width (`>= 1`).
     pub width: u16,
+    /// Whether this port uses two's-complement signed arithmetic (`logic signed`).
+    #[serde(default)]
+    pub signed: bool,
     /// Optional owning clock domain (`Clock<D>`).
     pub clock_domain: Option<ClockDomain>,
 }
@@ -59,6 +62,9 @@ pub struct HdlSignal {
     pub name: String,
     /// Bit width (`>= 1`).
     pub width: u16,
+    /// Whether this signal uses two's-complement signed arithmetic (`logic signed`).
+    #[serde(default)]
+    pub signed: bool,
     /// Owning clock domain (`None` for purely combinational/async signals).
     pub clock_domain: Option<ClockDomain>,
     /// True if driven by `always_ff` (register).
@@ -125,15 +131,21 @@ pub struct HdlAlwaysFf {
     pub assigns: BTreeMap<String, (String, Vec<String>)>,
 }
 
-/// `SystemVerilog` Assertion (SVA) formal property emitted under `` `ifdef FORMAL ``.
+/// `SystemVerilog` formal assertion property emitted under `` `ifdef FORMAL ``.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HdlSvaProperty {
     /// Assertion label.
     pub name: String,
     /// Clock domain for `@(posedge <clock>)`.
     pub clock: ClockDomain,
-    /// Boolean SVA property expression.
+    /// Optional guard condition (`if (<guard>) assert(<expr>);`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guard: Option<String>,
+    /// Boolean assertion expression bound to emitted RTL nets/ports.
     pub expr: String,
+    /// True when this property checks next-cycle reset behavior (`f_past_valid && $past(rst)`).
+    #[serde(default)]
+    pub is_reset_check: bool,
 }
 
 /// Complete typed HDL module ready for static verification and `SystemVerilog` emission.

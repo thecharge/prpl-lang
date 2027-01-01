@@ -66,6 +66,10 @@ pub fn cmd_graph(args: &[String]) -> u8 {
         eprintln!(cli_message!(graph_usage));
         return EXIT_COMPILE;
     };
+    if matches!(sub.as_str(), "--help" | "-h" | "help") {
+        println!("{}", graph_help_text());
+        return EXIT_OK;
+    }
     let root = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     match sub.as_str() {
         "analyze" => return crate::commands_graph_analyze::cmd_graph_analyze(&root, rest),
@@ -295,14 +299,14 @@ fn fail_graph(sub: &str, err: impl std::fmt::Display) -> u8 {
     EXIT_FAIL
 }
 
+pub(crate) fn graph_help_text() -> &'static str {
+    "Usage: prpl graph <subcommand> [options]\n\nSubcommands:\n  index                                            Index repository files into the hypergraph\n  status                                           Show hypergraph stats and cached gates\n  gates [--strict]                                 Run quality and regression gates\n  policy [list|check|test|explain|enable|disable]  Manage graph policy rules\n  affected                                         Query nodes affected by changed files\n  test-crates                                      Resolve impacted workspace crates\n  mutate                                           Run mutation testing campaign\n  release-plan                                     Compute release readiness plan\n  snapshot                                         Record a hypergraph snapshot\n"
+}
+
 fn open_store(db_path: &Path) -> Option<SqliteHyperGraph> {
-    match SqliteHyperGraph::open(db_path) {
-        Ok(store) => Some(store),
-        Err(err) => {
-            eprintln!(cli_message!(graph_open), db_path.display(), err);
-            None
-        }
-    }
+    SqliteHyperGraph::open(db_path)
+        .map_err(|err| eprintln!(cli_message!(graph_open), db_path.display(), err))
+        .ok()
 }
 
 fn run_index(root: &Path, opts: &GraphOpts) -> u8 {
@@ -364,15 +368,10 @@ fn run_gates(root: &Path, opts: &GraphOpts) -> u8 {
             Err(err) => return fail_graph("gates", err),
         }
     }
-    let level = match (report.passed, opts.strict) {
-        (false, _) => EvidenceLevel::Failed,
-        (true, true) => EvidenceLevel::Bounded,
-        (true, false) => EvidenceLevel::Tested,
-    };
-    let label = match level {
-        EvidenceLevel::Bounded => "BOUNDED",
-        EvidenceLevel::Tested => "TESTED",
-        _ => "FAILED",
+    let (level, label) = match (report.passed, opts.strict) {
+        (false, _) => (EvidenceLevel::Failed, "FAILED"),
+        (true, true) => (EvidenceLevel::Bounded, "BOUNDED"),
+        (true, false) => (EvidenceLevel::Tested, "TESTED"),
     };
     if opts.json {
         let mut val = serde_json::to_value(&report).unwrap_or_default();
@@ -991,3 +990,7 @@ fn run_diff_facets(root: &Path, opts: &GraphOpts) -> u8 {
         Err(err) => fail_graph("diff-facets", err),
     }
 }
+
+#[cfg(test)]
+#[path = "commands_graph_tests.rs"]
+mod tests;

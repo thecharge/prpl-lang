@@ -35,13 +35,38 @@ FULL_EXTRA_CASES = [
 ]
 
 
+def classify_case(
+    returncode: int,
+    stdout: str,
+    stderr: str,
+    expect_substr: str,
+    is_known_e005_repro: bool,
+) -> dict[str, object]:
+    """Classify a single regression case into fixed, known_repro, or unexpected_fail.
+
+    Qualification requires fixed (exit == 0 and expected output); a non-zero
+    known_repro E005 failure is NEVER marked passed=True.
+    """
+    fixed = returncode == 0 and (not expect_substr or expect_substr in stdout)
+    known_repro = (not fixed) and is_known_e005_repro and returncode != 0 and "E005" in stderr
+    unexpected_fail = (not fixed) and (not known_repro)
+    status = "fixed" if fixed else ("known_repro" if known_repro else "unexpected_fail")
+    return {
+        "status": status,
+        "passed": fixed,
+        "fixed": fixed,
+        "known_repro": known_repro,
+        "unexpected_fail": unexpected_fail,
+    }
+
+
 def run_case(
     prpl_bin: pathlib.Path,
     name: str,
     rel_src: str,
     rel_cwd: str,
     expect_substr: str,
-    allow_known_repro: bool,
+    is_known_e005_repro: bool,
     tmp_dir: pathlib.Path,
 ) -> dict[str, object]:
     src = CASES_DIR / rel_src
@@ -59,26 +84,70 @@ def run_case(
     elapsed_ms = round((time.perf_counter_ns() - start) / 1e6, 3)
     stdout = proc.stdout.strip()
     stderr = proc.stderr.strip()
-    fixed = proc.returncode == 0 and (not expect_substr or expect_substr in stdout)
-    known_repro = allow_known_repro and proc.returncode != 0 and "E005" in stderr
-    ok = fixed or known_repro
-    status = "pass" if fixed else ("known_repro" if known_repro else "fail")
+    verdict = classify_case(proc.returncode, stdout, stderr, expect_substr, is_known_e005_repro)
     return {
         "case": name,
         "exit": proc.returncode,
-        "status": status,
-        "passed": ok,
+        **verdict,
         "elapsed_ms": elapsed_ms,
         "stdout_head": stdout.splitlines()[0] if stdout else "",
     }
 
 
-def main() -> int:
+def summarize_results(
+    results: list[dict[str, object]],
+    *,
+    smoke: bool,
+    allow_known_repros: bool,
+    compiler_sha256: str,
+    total_ms: float,
+    peak_rss_kib: int,
+) -> tuple[dict[str, object], int]:
+    fixed_count = sum(1 for r in results if r["fixed"])
+    known_repro_count = sum(1 for r in results if r["known_repro"])
+    unexpected_fail_count = sum(1 for r in results if r["unexpected_fail"])
+    passed = fixed_count
+
+    receipt = {
+        "benchmark": "alpha_8_8_regression_repros",
+        "mode": "smoke" if smoke else "full",
+        "reporting_mode": "repro_only" if allow_known_repros else "qualification",
+        "allow_known_repros": allow_known_repros,
+        "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "compiler_sha256": compiler_sha256,
+        "latency_ms": {
+            "total_ms": total_ms,
+            "mean_case_ms": round(total_ms / max(len(results), 1), 3),
+        },
+        "throughput": {
+            "cases_per_sec": round(len(results) / max(total_ms / 1000.0, 1e-9), 2),
+        },
+        "peak_rss_kib": peak_rss_kib,
+        "passed": passed,
+        "fixed": fixed_count,
+        "known_repro": known_repro_count,
+        "unexpected_fail": unexpected_fail_count,
+        "total": len(results),
+        "cases": results,
+    }
+    if allow_known_repros:
+        exit_code = 0 if unexpected_fail_count == 0 else 1
+    else:
+        exit_code = 0 if fixed_count == len(results) else 1
+    return receipt, exit_code
+
+
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="PRPL alpha.8.8 regression repro benchmark.")
     parser.add_argument("--smoke", action="store_true", help="Run fast smoke regression suite.")
+    parser.add_argument(
+        "--allow-known-repros",
+        action="store_true",
+        help="Reproduction-only reporting mode: exit 0 when only known E005 repros fail (still reported with passed=false).",
+    )
     parser.add_argument("--prpl", type=pathlib.Path, default=DEFAULT_PRPL, help="Path to prpl binary.")
     parser.add_argument("--out", type=pathlib.Path, default=None, help="Optional JSON receipt output path.")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     prpl_bin = args.prpl.resolve()
     if not prpl_bin.is_file():
@@ -89,36 +158,25 @@ def main() -> int:
     t_total_start = time.perf_counter_ns()
     with tempfile.TemporaryDirectory(prefix="prpl_repro_bench_") as tmp:
         tmp_path = pathlib.Path(tmp)
-        for name, rel_src, rel_cwd, expect, allow_repro in selected:
-            results.append(run_case(prpl_bin, name, rel_src, rel_cwd, expect, allow_repro, tmp_path))
+        for name, rel_src, rel_cwd, expect, is_known_repro in selected:
+            results.append(run_case(prpl_bin, name, rel_src, rel_cwd, expect, is_known_repro, tmp_path))
     total_ms = round((time.perf_counter_ns() - t_total_start) / 1e6, 3)
-    passed = sum(1 for r in results if r["passed"])
     peak_rss_kib = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+    compiler_sha256 = hashlib.sha256(prpl_bin.read_bytes()).hexdigest()
 
-    receipt = {
-        "benchmark": "alpha_8_8_regression_repros",
-        "mode": "smoke" if args.smoke else "full",
-        "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "compiler_sha256": hashlib.sha256(prpl_bin.read_bytes()).hexdigest(),
-        "latency_ms": {
-            "total_ms": total_ms,
-            "mean_case_ms": round(total_ms / max(len(results), 1), 3),
-        },
-        "throughput": {
-            "cases_per_sec": round(len(results) / max(total_ms / 1000.0, 1e-9), 2),
-        },
-        "peak_rss_kib": peak_rss_kib,
-        "passed": passed,
-        "total": len(results),
-        "cases": results,
-    }
+    receipt, exit_code = summarize_results(
+        results,
+        smoke=args.smoke,
+        allow_known_repros=args.allow_known_repros,
+        compiler_sha256=compiler_sha256,
+        total_ms=total_ms,
+        peak_rss_kib=peak_rss_kib,
+    )
     payload = json.dumps(receipt, indent=2) + "\n"
     if args.out:
         args.out.write_text(payload, encoding="utf-8")
     sys.stdout.write(payload)
-    if passed != len(results):
-        return 1
-    return 0
+    return exit_code
 
 
 if __name__ == "__main__":

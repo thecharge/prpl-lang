@@ -32,6 +32,49 @@ pub struct BoardDefinition {
     /// Relocatable driver objects relative to this board's TOML file.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub drivers: BTreeMap<String, PathBuf>,
+    /// Optional linker memory origins and fixed-slab sizing (`[memory]`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory: Option<BoardMemory>,
+    /// Named memory-mapped I/O peripheral register windows (`[mmio.<name>]`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub mmio: BTreeMap<String, MmioRegion>,
+    /// Optional emulator/simulator target metadata (`[sim]`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sim: Option<BoardSim>,
+}
+
+/// Optional `[memory]` linker origin and fixed-slab sizing for freestanding boards.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BoardMemory {
+    /// Flash base address in the MCU address space.
+    pub flash_origin: u64,
+    /// SRAM base address in the MCU address space.
+    pub ram_origin: u64,
+    /// Fixed-slab arena size in bytes reserved within SRAM.
+    pub slab_bytes: u64,
+}
+
+/// Named memory-mapped I/O peripheral register window under `[mmio.<name>]`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MmioRegion {
+    /// Base physical address of the MMIO peripheral block.
+    pub base: u64,
+    /// Byte length of the register block.
+    pub size: u64,
+    /// Access policy (`"ro"`, `"wo"`, or `"rw"`).
+    pub access: String,
+}
+
+/// Optional `[sim]` hardware emulator metadata (e.g. QEMU or Renode).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BoardSim {
+    /// Simulator runner binary or backend (`"qemu"`, `"renode"`, etc.).
+    pub runner: String,
+    /// Target machine identifier passed to the simulator.
+    pub machine: String,
 }
 
 /// One resolution pass for package requirements and board routing.
@@ -254,7 +297,44 @@ impl BoardDefinition {
         }
         self.validate_ports(&mut owners, &mut errors);
         self.validate_reserved_pins(&owners, &mut errors);
+        self.validate_vendor_sections(&mut errors);
         errors
+    }
+
+    fn validate_vendor_sections(&self, errors: &mut Vec<String>) {
+        if let Some(mem) = &self.memory {
+            let reserved = mem
+                .slab_bytes
+                .saturating_add(self.board.stack_bytes.unwrap_or(0));
+            if mem.slab_bytes == 0 || reserved > self.board.ram_bytes {
+                errors.push(format!(
+                    "board '{}' [memory].slab_bytes must be positive and fit within ram_bytes alongside stack_bytes",
+                    self.board.name
+                ));
+            }
+        }
+        for (name, region) in &self.mmio {
+            if region.size == 0 || region.base.checked_add(region.size).is_none() {
+                errors.push(format!(
+                    "board '{}' [mmio.{name}] must have a positive, non-overflowing size",
+                    self.board.name
+                ));
+            }
+            if !matches!(region.access.as_str(), "ro" | "wo" | "rw") {
+                errors.push(format!(
+                    "board '{}' [mmio.{name}] has unknown access mode '{}' (expected ro, wo, or rw)",
+                    self.board.name, region.access
+                ));
+            }
+        }
+        if let Some(sim) = &self.sim
+            && (sim.runner.trim().is_empty() || sim.machine.trim().is_empty())
+        {
+            errors.push(format!(
+                "board '{}' [sim] must specify non-empty runner and machine",
+                self.board.name
+            ));
+        }
     }
 
     /// Render a concise Markdown hover card for a `board.<member>` pin or port.

@@ -131,19 +131,7 @@ pub fn uuid_v4() -> String {
 }
 
 fn fill_random_bytes(out: &mut [u8]) {
-    #[cfg(unix)]
-    {
-        use std::io::Read as _;
-        let mut f = std::fs::File::open("/dev/urandom")
-            .expect("OS CSPRNG (/dev/urandom) unavailable; refusing predictable fallback");
-        f.read_exact(out)
-            .expect("OS CSPRNG (/dev/urandom) read failed; refusing predictable fallback");
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = out;
-        panic!("OS CSPRNG unavailable on this target; refusing predictable LCG fallback");
-    }
+    getrandom::fill(out).expect("OS/WebCrypto CSPRNG unavailable; refusing predictable fallback");
 }
 
 fn format_uuid_bytes(b: &[u8; 16]) -> String {

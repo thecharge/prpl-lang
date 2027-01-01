@@ -6,6 +6,7 @@ pub(crate) mod fixture;
 mod gpu;
 mod hdl;
 mod llvm;
+mod mobile;
 mod policy;
 pub(crate) mod profile_gate;
 pub(crate) mod query_dag;
@@ -263,20 +264,46 @@ fn dispatch_target_triple(
     tracer: &mut prpl_pir::PassTracer,
     (otel_mode, otel_out): (&str, Option<&Path>),
 ) -> u8 {
-    if let Some(native_target) = prpl_backend_c11::CrossTarget::parse_native_target(triple) {
-        let status =
-            build_native_cross_target(pir, path, work_dir, args, native_target, out_path, tracer);
-        flush_build_otel_spans(tracer, otel_mode, otel_out);
-        crate::commands_build_shared::flush_build_hypergraph(tracer, file, args);
-        return status;
-    }
-    if let Err(code) = wasm::check_wasm_cli_gate(prog, path, triple) {
-        return code;
-    }
-    if llvm::selection(args, work_dir).resolve() == "wasm-lite" {
-        return wasm::build_wasm_lite_target(pir, path, out_path);
-    }
-    wasm::build_wasm_target(pir, path, triple, args, out_path)
+    let status = if let Some(native_target) =
+        prpl_backend_c11::CrossTarget::parse_native_target(triple)
+    {
+        build_native_cross_target(pir, path, work_dir, args, native_target, out_path, tracer)
+    } else if let Some(mobile_target) = prpl_backend::mobile_targets::MobileTarget::parse(triple) {
+        let cfg = prpl_backend::mobile_targets::MobileSdkConfig::from_env();
+        match mobile::build_mobile_target(
+            prog,
+            pir,
+            path,
+            work_dir,
+            mobile_target,
+            out_path.as_deref(),
+            &cfg,
+        ) {
+            Ok(out) => {
+                println!(
+                    "Built mobile artifact: {}\nGenerated C header:    {}",
+                    out.artifact_path.display(),
+                    out.header_path.display()
+                );
+                0
+            }
+            Err(err) => {
+                eprintln!("{err}");
+                3
+            }
+        }
+    } else {
+        if let Err(code) = wasm::check_wasm_cli_gate(prog, path, triple) {
+            return code;
+        }
+        if llvm::selection(args, work_dir).resolve() == "wasm-lite" {
+            return wasm::build_wasm_lite_target(pir, path, out_path);
+        }
+        return wasm::build_wasm_target(pir, path, triple, args, out_path);
+    };
+    flush_build_otel_spans(tracer, otel_mode, otel_out);
+    crate::commands_build_shared::flush_build_hypergraph(tracer, file, args);
+    status
 }
 
 fn dispatch_non_c11_backend(

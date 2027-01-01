@@ -102,7 +102,20 @@ impl Visitor for RegionAnalyzer<'_> {
                 self.escapes = true;
                 return Err(());
             }
-            _ => {}
+            PirStmt::LoadCsv { .. }
+            | PirStmt::Assign { .. }
+            | PirStmt::AssignTarget { .. }
+            | PirStmt::If { .. }
+            | PirStmt::While { .. }
+            | PirStmt::Forever { .. }
+            | PirStmt::Skip
+            | PirStmt::Stop
+            | PirStmt::Yield(_)
+            | PirStmt::MemLimit { .. }
+            | PirStmt::Print(_)
+            | PirStmt::Assert { .. }
+            | PirStmt::Exit(_)
+            | PirStmt::Expr(_) => {}
         }
         walk_stmt(self, stmt)
     }
@@ -123,7 +136,37 @@ impl Visitor for RegionAnalyzer<'_> {
                 self.escapes = true;
                 return Err(());
             }
-            _ => {}
+            PirExpr::Int(_)
+            | PirExpr::Word { .. }
+            | PirExpr::Float(_)
+            | PirExpr::Decimal(_)
+            | PirExpr::Bool(_)
+            | PirExpr::Null
+            | PirExpr::Text(_)
+            | PirExpr::Format(_)
+            | PirExpr::Var(_, _)
+            | PirExpr::List { .. }
+            | PirExpr::RecordLit { .. }
+            | PirExpr::CheckContract { .. }
+            | PirExpr::CheckRecord { .. }
+            | PirExpr::Ternary { .. }
+            | PirExpr::Range { .. }
+            | PirExpr::Field { .. }
+            | PirExpr::FieldExpr { .. }
+            | PirExpr::ListLen(_)
+            | PirExpr::Unary { .. }
+            | PirExpr::Binary { .. }
+            | PirExpr::Call { .. }
+            | PirExpr::MethodCall { .. }
+            | PirExpr::Index { .. }
+            | PirExpr::Slice { .. }
+            | PirExpr::As { .. }
+            | PirExpr::Quantity { .. }
+            | PirExpr::CheckRange { .. }
+            | PirExpr::Is { .. }
+            | PirExpr::OrElse { .. }
+            | PirExpr::Spread(_)
+            | PirExpr::ForExpr(_, _) => {}
         }
         walk_expr(self, expr)
     }

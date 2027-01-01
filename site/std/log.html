@@ -236,7 +236,7 @@
 <li><strong>Complexity:</strong> Formatting a log record runs in <code>O(fields)</code> time.</li>
 </ul>
 <h2 id="runnable-example">Runnable example</h2>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbG9nYApsb2cuc2V0X2xldmVsKGBpbmZvYCkKbGV0IGNoaWxkID0gbG9nLmNoaWxkKHsgc2VydmljZTogYGRvY3NgIH0pCmxvZy5pbmZvKGByZWFkeWAsIHsgb2s6IHRydWUgfSkKYXNzZXJ0KHRydWUsIGBzdHJ1Y3R1cmVkIGxvZ2dlciBydW5zIGNsZWFubHlgKQpwcmludChgbG9nZ2VkYCk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/log`</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbG9nYApsb2cuc2V0X2xldmVsKGBpbmZvYCkKbGV0IGNoaWxkID0gbG9nLmNoaWxkKHsgc2VydmljZTogYGRvY3NgIH0pCmxvZy5pbmZvKGByZWFkeWAsIHsgb2s6IHRydWUgfSkKYXNzZXJ0KHRydWUsIGBzdHJ1Y3R1cmVkIGxvZ2dlciBydW5zIGNsZWFubHlgKQpwcmludChgbG9nZ2VkYCk">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/log`</span>
 log.set_level(<span class="tok-str">`info`</span>)
 <span class="tok-kw">let</span> child <span class="tok-op">=</span> log.child({ service: <span class="tok-str">`docs`</span> })
 log.info(<span class="tok-str">`ready`</span>, { ok: <span class="tok-kw">true</span> })

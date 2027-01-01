@@ -16,6 +16,7 @@ pub mod checks;
 pub mod emit_sv;
 pub mod ir;
 mod lower_expr;
+mod lower_prove;
 pub mod lower_prpl;
 mod lower_stmt;
 pub mod manifests;

@@ -236,7 +236,7 @@
 <li><strong>Complexity:</strong> Binary and Eytzinger search run in <code>O(log n)</code>. Build runs in <code>O(n)</code>.</li>
 </ul>
 <h2 id="runnable-example">Runnable example</h2>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvc2VhcmNoYApsZXQgeHMgPSBbMTAsIDIwLCAzMCwgNDAsIDUwXQpsZXQgaWR4ID0gc2VhcmNoLmJpbmFyeSh4cywgMzApCmxldCBleXQgPSBzZWFyY2guZXl0emluZ2VyX2J1aWxkKHhzKQpsZXQgcG9zID0gc2VhcmNoLmV5dHppbmdlcihleXQsIDMwKQphc3NlcnQoaWR4ID09IDIgJiYgcG9zID4gMCAmJiBleXRbcG9zXSA9PSAzMCwgYGJpbmFyeSBhbmQgRXl0emluZ2VyIGZpbmQgMzBgKQpwcmludChpZHgsIHBvcyk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/search`</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvc2VhcmNoYApsZXQgeHMgPSBbMTAsIDIwLCAzMCwgNDAsIDUwXQpsZXQgaWR4ID0gc2VhcmNoLmJpbmFyeSh4cywgMzApCmxldCBleXQgPSBzZWFyY2guZXl0emluZ2VyX2J1aWxkKHhzKQpsZXQgcG9zID0gc2VhcmNoLmV5dHppbmdlcihleXQsIDMwKQphc3NlcnQoaWR4ID09IDIgJiYgcG9zID4gMCAmJiBleXRbcG9zXSA9PSAzMCwgYGJpbmFyeSBhbmQgRXl0emluZ2VyIGZpbmQgMzBgKQpwcmludChpZHgsIHBvcyk">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/search`</span>
 <span class="tok-kw">let</span> xs <span class="tok-op">=</span> [<span class="tok-num">10</span>, <span class="tok-num">20</span>, <span class="tok-num">30</span>, <span class="tok-num">40</span>, <span class="tok-num">50</span>]
 <span class="tok-kw">let</span> idx <span class="tok-op">=</span> search.binary(xs, <span class="tok-num">30</span>)
 <span class="tok-kw">let</span> eyt <span class="tok-op">=</span> search.eytzinger_build(xs)

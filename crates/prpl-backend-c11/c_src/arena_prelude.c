@@ -374,6 +374,11 @@ static void prpl_volatile_zero_rt(void *p, size_t n) {
 #else
 #define PRPL_STD_INLINE
 #endif
+#if defined(__clang__) || (defined(__GNUC__) && __GNUC__ >= 12)
+#define PRPL_UNINIT_IO_BUF __attribute__((uninitialized))
+#else
+#define PRPL_UNINIT_IO_BUF
+#endif
 PRPL_ROOT_TLS int g_prpl_allocation_line = 0;
 static inline int prpl_allocation_site(int line) {
     volatile int previous = g_prpl_allocation_line;

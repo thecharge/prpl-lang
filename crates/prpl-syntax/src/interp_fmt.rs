@@ -33,29 +33,94 @@ pub(crate) fn interpolation_end(
     None
 }
 
-pub(crate) fn decode_escape_seq(ch: char, chars: &mut std::str::CharIndices<'_>) -> char {
-    match ch {
-        'n' => '\n',
-        'r' => '\r',
-        't' => '\t',
-        '0' => '\0',
-        'u' => decode_hex_escape(chars, 4).unwrap_or('u'),
-        'x' => decode_hex_escape(chars, 2).unwrap_or('x'),
-        other => other,
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum EscapeError {
+    InvalidHex { digits: usize, end: usize },
+    Surrogate { end: usize },
+}
+
+impl EscapeError {
+    pub(crate) fn diagnostic_parts(self) -> (usize, &'static str, &'static str) {
+        match self {
+            Self::Surrogate { end } => (
+                end,
+                "invalid Unicode surrogate escape",
+                "Replace the UTF-16 surrogate with a valid Unicode scalar value.",
+            ),
+            Self::InvalidHex { digits: 2, end } => (
+                end,
+                "invalid hex escape sequence",
+                "Write two hexadecimal digits after \\x, such as \\x41.",
+            ),
+            Self::InvalidHex { end, .. } => (
+                end,
+                "invalid Unicode escape sequence",
+                "Write four hexadecimal digits after \\u, such as \\u0041.",
+            ),
+        }
     }
 }
 
-fn decode_hex_escape(chars: &mut std::str::CharIndices<'_>, digits: usize) -> Option<char> {
+pub(crate) fn decode_escape_seq(
+    ch: char,
+    esc_end: usize,
+    chars: &mut std::str::CharIndices<'_>,
+) -> Result<char, EscapeError> {
+    match ch {
+        'n' => Ok('\n'),
+        'r' => Ok('\r'),
+        't' => Ok('\t'),
+        '0' => Ok('\0'),
+        'u' => decode_hex_escape(chars, 4, esc_end),
+        'x' => decode_hex_escape(chars, 2, esc_end),
+        other => Ok(other),
+    }
+}
+
+fn decode_hex_escape(
+    chars: &mut std::str::CharIndices<'_>,
+    digits: usize,
+    esc_end: usize,
+) -> Result<char, EscapeError> {
     let mut probe = chars.clone();
     let mut code = 0u32;
+    let mut end = esc_end;
     for _ in 0..digits {
-        let (_, c) = probe.next()?;
-        let val = c.to_digit(16)?;
+        let Some((idx, c)) = probe.next() else {
+            *chars = probe;
+            return Err(EscapeError::InvalidHex { digits, end });
+        };
+        let Some(val) = c.to_digit(16) else {
+            let err_end = consume_malformed_hex(chars, digits, esc_end);
+            return Err(EscapeError::InvalidHex {
+                digits,
+                end: err_end,
+            });
+        };
+        end = idx + c.len_utf8();
         code = (code << 4) | val;
     }
-    let decoded = char::from_u32(code)?;
     *chars = probe;
-    Some(decoded)
+    char::from_u32(code).ok_or(EscapeError::Surrogate { end })
+}
+
+fn consume_malformed_hex(
+    chars: &mut std::str::CharIndices<'_>,
+    digits: usize,
+    mut end: usize,
+) -> usize {
+    for _ in 0..digits {
+        let mut peek = chars.clone();
+        let Some((idx, c)) = peek.next() else {
+            break;
+        };
+        if matches!(c, '\n' | '{' | '}' | '\\' | ' ') {
+            break;
+        }
+        *chars = peek;
+        end = idx + c.len_utf8();
+    }
+    end
 }
 
 fn is_valid_format_spec(spec: &str) -> bool {

@@ -17,9 +17,32 @@ typedef struct {
     char port[16];
 } prpl_client_slot;
 
-#define PRPL_CLIENT_POOL_MAX 8u
+#define PRPL_CLIENT_POOL_MAX 32u
 static _Thread_local prpl_client_slot g_prpl_client_pool[PRPL_CLIENT_POOL_MAX];
 static _Thread_local bool g_prpl_client_pool_init = false;
+enum { PRPL_CLIENT_BUF_CAP = 4096u, PRPL_CLIENT_BUF_CACHE_MAX = 32 };
+static _Thread_local char *g_prpl_client_buf_cache[PRPL_CLIENT_BUF_CACHE_MAX];
+static _Thread_local size_t g_prpl_client_buf_cache_len = 0;
+
+static char *prpl_client_buf_take(void) {
+    if (g_prpl_client_buf_cache_len)
+        return g_prpl_client_buf_cache[--g_prpl_client_buf_cache_len];
+    return malloc(PRPL_CLIENT_BUF_CAP);
+}
+
+static void prpl_client_buf_put(char *buf, size_t cap) {
+    if (!buf)
+        return;
+    if (cap == PRPL_CLIENT_BUF_CAP && g_prpl_client_buf_cache_len < PRPL_CLIENT_BUF_CACHE_MAX)
+        g_prpl_client_buf_cache[g_prpl_client_buf_cache_len++] = buf;
+    else
+        free(buf);
+}
+
+static void prpl_client_buf_cache_clear(void) {
+    while (g_prpl_client_buf_cache_len)
+        free(g_prpl_client_buf_cache[--g_prpl_client_buf_cache_len]);
+}
 
 static void prpl_client_pool_ensure(void) {
     if (g_prpl_client_pool_init)
@@ -43,6 +66,7 @@ static void prpl_client_dispose(prpl_client_slot *slot) {
 }
 
 static void prpl_client_pool_clear(void) {
+    prpl_client_buf_cache_clear();
     if (!g_prpl_client_pool_init)
         return;
     for (size_t i = 0; i < PRPL_CLIENT_POOL_MAX; ++i)
@@ -502,18 +526,18 @@ static bool prpl_client_delimited_by_close(const prpl_frame_meta *m) {
     return m->head_end && m->content_len < 0 && !m->chunked;
 }
 
-static char *prpl_http_read_framed(prpl_client_slot *slot, size_t *out_len, bool *can_reuse,
-                                   bool head_only, bool *stale) {
-    size_t cap = 4096u;
+static char *prpl_http_read_framed(prpl_client_slot *slot, size_t *out_len, size_t *out_cap,
+                                   bool *can_reuse, bool head_only, bool *stale) {
+    size_t cap = PRPL_CLIENT_BUF_CAP;
     size_t len = 0;
-    char *buf = malloc(cap);
+    char *buf = prpl_client_buf_take();
     if (!buf)
         return NULL;
     prpl_frame_meta m = {.content_len = -1, .head_only = head_only};
     for (;;) {
         size_t expected = m.content_len >= 0 ? m.head_end + (size_t)m.content_len : 0;
         if (!prpl_client_grow(&buf, &cap, len, expected)) {
-            free(buf);
+            prpl_client_buf_put(buf, cap);
             return NULL;
         }
         ssize_t n = prpl_client_recv(slot, buf + len, cap - len - 1u);
@@ -521,13 +545,13 @@ static char *prpl_http_read_framed(prpl_client_slot *slot, size_t *out_len, bool
             if (!slot->ssl && errno == EINTR)
                 continue;
             *stale = !len && errno == ECONNRESET;
-            free(buf);
+            prpl_client_buf_put(buf, cap);
             return NULL;
         }
         if (n == 0) {
             *stale = !len;
             if (!prpl_client_delimited_by_close(&m)) {
-                free(buf);
+                prpl_client_buf_put(buf, cap);
                 return NULL;
             }
             m.can_reuse = false;
@@ -537,7 +561,7 @@ static char *prpl_http_read_framed(prpl_client_slot *slot, size_t *out_len, bool
         buf[len] = '\0';
         prpl_frame_result state = prpl_frame_complete(buf, len, &m);
         if (state == FRAME_INVALID) {
-            free(buf);
+            prpl_client_buf_put(buf, cap);
             return NULL;
         }
         if (state == FRAME_READY)
@@ -545,10 +569,11 @@ static char *prpl_http_read_framed(prpl_client_slot *slot, size_t *out_len, bool
     }
     *can_reuse = m.can_reuse;
     if (!len) {
-        free(buf);
+        prpl_client_buf_put(buf, cap);
         return NULL;
     }
     *out_len = len;
+    *out_cap = cap;
     return buf;
 }
 
@@ -616,12 +641,45 @@ static bool prpl_client_method_ok(const char *method) {
     return len <= PRPL_HTTP_METHOD && prpl_http_key(method, method + len);
 }
 
+static char *prpl_build_req_wire_fast(const char *method, const prpl_http_target *t,
+                                      bool keep_alive, size_t *out_len) {
+    PRPL_UNINIT_IO_BUF char line[PRPL_HTTP_TARGET + 384u];
+    int n = snprintf(line, sizeof(line), "%s %s HTTP/1.1\r\nHost: %s:%s\r\nConnection: %s\r\n\r\n",
+                     method, t->path, t->host, t->port, keep_alive ? "keep-alive" : "close");
+    if (n <= 0 || (size_t)n >= sizeof(line))
+        return NULL;
+    char *wire = prpl_rt_alloc_raw((size_t)n + 1u);
+    if (!wire)
+        return NULL;
+    memcpy(wire, line, (size_t)n + 1u);
+    *out_len = (size_t)n;
+    return wire;
+}
+
+static bool prpl_build_req_headers(prpl_sbuf_t *sb, prpl_val_t headers, bool forward_trace) {
+    if (headers.tag == PV_REC && headers.as.rec) {
+        for (int64_t i = 0; i < headers.as.rec->len; ++i) {
+            const char *k = headers.as.rec->entries[i].key;
+            if (!strcasecmp(k, "traceparent"))
+                forward_trace = false;
+            sb_append(sb, k);
+            sb_append_n(sb, ": ", 2);
+            sb_append(sb, pv_to_str(headers.as.rec->entries[i].val));
+            sb_append_n(sb, "\r\n", 2);
+        }
+    }
+    return forward_trace;
+}
+
 static char *prpl_build_req_wire(const char *method, const prpl_http_target *t, prpl_val_t headers,
                                  const char *body, size_t blen, bool keep_alive, size_t *out_len) {
     if (!prpl_client_method_ok(method) || !prpl_http_headers_valid(headers))
         return NULL;
+    bool forward_trace = g_prpl_otel_mode && g_prpl_otel_depth > 0;
+    if (!blen && !forward_trace && (headers.tag != PV_REC || !headers.as.rec))
+        return prpl_build_req_wire_fast(method, t, keep_alive, out_len);
     prpl_sbuf_t sb = {0};
-    char line[PRPL_HTTP_TARGET + 384u];
+    PRPL_UNINIT_IO_BUF char line[PRPL_HTTP_TARGET + 384u];
     int n = snprintf(line, sizeof(line), "%s %s HTTP/1.1\r\nHost: %s:%s\r\nConnection: %s\r\n",
                      method, t->path, t->host, t->port, keep_alive ? "keep-alive" : "close");
     if (n <= 0 || (size_t)n >= sizeof(line))
@@ -632,20 +690,7 @@ static char *prpl_build_req_wire(const char *method, const prpl_http_target *t, 
         if (cn > 0)
             sb_append_n(&sb, line, (size_t)cn);
     }
-    bool forward_trace = g_prpl_otel_mode && g_prpl_otel_depth > 0;
-    if (headers.tag == PV_REC && headers.as.rec) {
-        for (int64_t i = 0; i < headers.as.rec->len; ++i) {
-            const char *k = headers.as.rec->entries[i].key;
-            if (!strcasecmp(k, "traceparent"))
-                forward_trace = false;
-            const char *v = pv_to_str(headers.as.rec->entries[i].val);
-            sb_append(&sb, k);
-            sb_append_n(&sb, ": ", 2);
-            sb_append(&sb, v);
-            sb_append_n(&sb, "\r\n", 2);
-        }
-    }
-    if (forward_trace) {
+    if (prpl_build_req_headers(&sb, headers, forward_trace)) {
         char trace[56];
         prpl_otel_format_active_traceparent(trace, sizeof(trace));
         sb_append(&sb, "traceparent: ");
@@ -715,14 +760,15 @@ static bool prpl_client_can_retry(const char *wire) {
 }
 
 static char *prpl_client_round_trip(const prpl_http_target *t, prpl_client_slot *slot,
-                                    const char *wire, size_t wlen, size_t *raw_len, bool *stale) {
+                                    const char *wire, size_t wlen, size_t *raw_len, size_t *raw_cap,
+                                    bool *stale) {
     bool sent = slot->ssl ? prpl_tls_write_all(slot->ssl, wire, wlen)
                           : prpl_http_send_all(slot->fd, wire, wlen);
     bool can_reuse = false;
     *stale = !sent && (errno == EPIPE || errno == ECONNRESET);
-    char *raw =
-        sent ? prpl_http_read_framed(slot, raw_len, &can_reuse, !strncmp(wire, "HEAD ", 5), stale)
-             : NULL;
+    char *raw = sent ? prpl_http_read_framed(slot, raw_len, raw_cap, &can_reuse,
+                                             !strncmp(wire, "HEAD ", 5), stale)
+                     : NULL;
     if (raw && can_reuse)
         prpl_client_pool_put(t, slot);
     else
@@ -731,7 +777,8 @@ static char *prpl_client_round_trip(const prpl_http_target *t, prpl_client_slot 
 }
 
 static char *prpl_http_exchange_once(const prpl_http_target *t, const char *wire, size_t wlen,
-                                     int64_t timeout_ms, bool pooled, size_t *raw_len) {
+                                     int64_t timeout_ms, bool pooled, size_t *raw_len,
+                                     size_t *raw_cap) {
     const char *bundle = t->is_tls ? getenv(PRPL_ENV_HTTP_CA_FILE) : NULL;
     prpl_client_slot slot = {.fd = -1};
     bool from_pool = pooled && prpl_client_pool_take(t, bundle, &slot);
@@ -743,16 +790,16 @@ static char *prpl_http_exchange_once(const prpl_http_target *t, const char *wire
     }
     slot.timeout_ms = timeout_ms;
     bool stale;
-    char *raw = prpl_client_round_trip(t, &slot, wire, wlen, raw_len, &stale);
+    char *raw = prpl_client_round_trip(t, &slot, wire, wlen, raw_len, raw_cap, &stale);
     // A missing response does not imply the server discarded the request.
     if (!raw && from_pool && stale && prpl_client_can_retry(wire))
-        return prpl_http_exchange_once(t, wire, wlen, timeout_ms, false, raw_len);
+        return prpl_http_exchange_once(t, wire, wlen, timeout_ms, false, raw_len, raw_cap);
     return raw;
 }
 
 static prpl_val_t prpl_http_exchange_body(const char *method, const char *url, prpl_val_t headers,
                                           const char *body, int64_t timeout_ms, bool base64) {
-    prpl_http_target target;
+    PRPL_UNINIT_IO_BUF prpl_http_target target;
     if (!prpl_http_parse_url(url, &target))
         return pv_err(PRPL_MSG_UNIMPLEMENTED_ERROR, PRPL_MSG_HTTP_CLIENT_UNAVAILABLE);
     size_t blen = body ? strlen(body) : 0;
@@ -761,12 +808,13 @@ static prpl_val_t prpl_http_exchange_body(const char *method, const char *url, p
     if (!wire)
         return pv_err("HttpError", PRPL_MSG_HTTP_CLIENT_UNAVAILABLE);
     size_t raw_len = 0;
+    size_t raw_cap = 0;
     int64_t ms = timeout_ms < 100 ? 100 : (timeout_ms > INT_MAX ? INT_MAX : timeout_ms);
-    char *raw = prpl_http_exchange_once(&target, wire, wlen, ms, true, &raw_len);
+    char *raw = prpl_http_exchange_once(&target, wire, wlen, ms, true, &raw_len, &raw_cap);
     if (!raw)
         return pv_err("HttpError", PRPL_MSG_HTTP_CLIENT_UNAVAILABLE);
     prpl_val_t reply = prpl_http_parse_reply(raw, raw_len, url, base64);
-    free(raw);
+    prpl_client_buf_put(raw, raw_cap);
     return reply;
 }
 
@@ -824,7 +872,7 @@ static bool prpl_fetch_resolve_loc(const char *base, const char *loc, char *out,
 }
 
 static bool prpl_http_same_origin(const char *a, const char *b) {
-    prpl_http_target ta, tb;
+    PRPL_UNINIT_IO_BUF prpl_http_target ta, tb;
     if (!prpl_http_parse_url(a, &ta) || !prpl_http_parse_url(b, &tb))
         return false;
     return ta.is_tls == tb.is_tls && strcasecmp(ta.host, tb.host) == 0 &&
@@ -911,26 +959,27 @@ static prpl_val_t prpl_http_fetch_live(const char *url, prpl_val_t init) {
     prpl_fetch_opts o = prpl_fetch_parse_opts(init);
     prpl_val_t mode = pv_rec_get_field(init, "response_base64");
     bool base64 = mode.tag == PV_BOOL && mode.as.b;
-    char cur[2048];
-    snprintf(cur, sizeof(cur), "%s", url);
+    PRPL_UNINIT_IO_BUF char cur[2048];
+    const char *cur_url = url;
     bool redirected = false;
     for (int64_t hop = 0; hop <= o.max_redir; ++hop) {
         prpl_val_t resp =
-            prpl_http_exchange_body(o.verb, cur, o.headers, o.body, o.timeout, base64);
+            prpl_http_exchange_body(o.verb, cur_url, o.headers, o.body, o.timeout, base64);
         if (resp.tag != PV_REC || !resp.as.rec)
             return resp;
         int64_t st = 0;
         const char *loc = prpl_fetch_redir_loc(resp, &st);
         if (!loc || strcmp(o.redir_mode, "manual") == 0)
-            return prpl_fetch_enrich(resp, cur, redirected);
+            return prpl_fetch_enrich(resp, cur_url, redirected);
         if (strcmp(o.redir_mode, "error") == 0 || hop == o.max_redir)
             return pv_err("HttpError", PRPL_MSG_HTTP_CLIENT_UNAVAILABLE);
-        char next_url[2048];
-        if (!prpl_fetch_resolve_loc(cur, loc, next_url, sizeof(next_url)))
+        PRPL_UNINIT_IO_BUF char next_url[2048];
+        if (!prpl_fetch_resolve_loc(cur_url, loc, next_url, sizeof(next_url)))
             return pv_err("HttpError", PRPL_MSG_HTTP_CLIENT_UNAVAILABLE);
-        if (!prpl_http_same_origin(cur, next_url))
+        if (!prpl_http_same_origin(cur_url, next_url))
             o.headers = prpl_http_strip_sensitive_headers(o.headers);
         snprintf(cur, sizeof(cur), "%s", next_url);
+        cur_url = cur;
         redirected = true;
         if (st == 301 || st == 302 || st == 303) {
             o.verb = "GET";

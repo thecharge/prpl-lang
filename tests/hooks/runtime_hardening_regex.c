@@ -36,9 +36,11 @@ static size_t pv_utf8_step(const uint8_t *buf, size_t len, size_t pos) {
     return 1u;
 }
 
-#include "../../crates/prpl-backend-c11/c_src/regex_match.c"
-#include "../../crates/prpl-backend-c11/c_src/std_regex_engine.c"
+/* clang-format off */
 #include "regex_alphabet.inc"
+#include "../../crates/prpl-backend-c11/c_src/std_regex_engine.c"
+#include "../../crates/prpl-backend-c11/c_src/regex_match.c"
+/* clang-format on */
 
 static double now_ms(void) {
     struct timespec ts;

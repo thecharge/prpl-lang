@@ -1,9 +1,11 @@
 // 5-layer settings merge, strict schema validation, secret redaction, and /config inspector.
 use `std/fs`
+use `std/http`
 use `std/json`
 use `std/map`
 use `std/os`
 use `std/regex`
+use `std/text`
 
 export type Config = {
     url: text, model: text, provider: text, api_key: text,
@@ -268,20 +270,53 @@ fn set_if_env(rec: record, key: text, env_name: text): record {
     return v != null && v != ``? map.set(rec, key, v): rec
 }
 
-fn first_api_key_env(): text {
-    for name in [`TITAN_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`] {
-        let v = os.env(name)
-        if v != null && v != `` { return v }
-    }
+/// Return the single explicit credential env var bound to a provider.
+export fn provider_key_env(provider: text): text {
+    if provider == `openai` || provider == `openai_responses` { return `OPENAI_API_KEY` }
+    if provider == `anthropic` { return `ANTHROPIC_API_KEY` }
+    if provider == `gemini` { return `GEMINI_API_KEY` }
+    if provider == `ollama` { return `TITAN_KEY` }
     return ``
+}
+
+/// Check that `url` uses `https://` and matches the approved origin for `provider`.
+export fn is_approved_provider_origin(provider: text, url: text): bool {
+    let parts = http.url_parse(url) or return false
+    if text.lower(parts.scheme) != `https` { return false }
+    let host = text.lower(parts.host)
+    if provider == `openai` || provider == `openai_responses` { return host == `api.openai.com` }
+    if provider == `anthropic` { return host == `api.anthropic.com` }
+    if provider == `gemini` { return host == `generativelanguage.googleapis.com` }
+    if provider == `ollama` { return host != `` }
+    return false
+}
+
+fn read_env_keys(): record {
+    let mut keys = {}
+    for name in [`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `TITAN_KEY`] {
+        let v = os.env(name)
+        if v != null && v != `` { keys = map.set(keys, name, v) }
+    }
+    return keys
+}
+
+/// Bind `(url, provider_hint)` strictly to its own explicit env var and approved HTTPS origin.
+/// Never falls back to another provider's API key.
+export fn resolve_provider_credential(url: text, provider_hint: text, env_keys: record): record {
+    let provider = detect_provider(url, provider_hint)
+    let env_name = provider_key_env(provider)
+    if env_name == `` || !is_approved_provider_origin(provider, url) {
+        return { key: ``, source: ``, provider: provider }
+    }
+    let v = map.get(env_keys, env_name)
+    if v == null || `{v}` == `` { return { key: ``, source: ``, provider: provider } }
+    return { key: `{v}`, source: `env:{env_name}`, provider: provider }
 }
 
 fn env_layer(): record {
     let r1 = set_if_env(set_if_env({}, `url`, `TITAN_URL`), `model`, `TITAN_MODEL`)
     let r2 = set_if_env(set_if_env(r1, `provider`, `TITAN_PROVIDER`), `mode`, `TITAN_MODE`)
-    let r3 = set_if_env(r2, `theme`, `TITAN_THEME`)
-    let k = first_api_key_env()
-    return k != ``? map.set(r3, `api_key`, k): r3
+    return set_if_env(r2, `theme`, `TITAN_THEME`)
 }
 
 fn initial_provenance(d: Config): Provenance[] {
@@ -303,8 +338,8 @@ fn initial_provenance(d: Config): Provenance[] {
     ]
 }
 
-/// Merge 5 layers: user < project < project-local < env < cli.
-fn load_config_layers(user_path: text, project_path: text, local_path: text, env_overrides: record, cli_overrides: record): ConfigResult {
+/// Merge 5 layers (`user < project < local < env < cli`) and bind provider-scoped credentials.
+export fn load_config_layers_with_env_keys(user_path: text, project_path: text, local_path: text, env_overrides: record, cli_overrides: record, env_keys: record): ConfigResult {
     let mut cfg = default_config()
     let mut prov = initial_provenance(cfg)
     let mut errs: text[] = []
@@ -326,7 +361,19 @@ fn load_config_layers(user_path: text, project_path: text, local_path: text, env
         cfg = s2.cfg
         prov = s2.prov
     }
+    if cfg.api_key == `` {
+        let bound = resolve_provider_credential(cfg.url, cfg.provider, env_keys)
+        if bound.key != `` {
+            cfg.api_key = bound.key
+            prov = set_prov(prov, `api_key`, cfg.api_key, bound.source)
+        }
+    }
     return { ok: len(errs) == 0, config: cfg, provenance: prov, errors: errs }
+}
+
+/// Merge 5 layers: user < project < project-local < env < cli (without reading live env keys).
+fn load_config_layers(user_path: text, project_path: text, local_path: text, env_overrides: record, cli_overrides: record): ConfigResult {
+    return load_config_layers_with_env_keys(user_path, project_path, local_path, env_overrides, cli_overrides, {})
 }
 
 /// Load effective settings for `root` with live env and CLI overrides.
@@ -335,7 +382,7 @@ export fn load_effective_config(root: text, cli_overrides: record): ConfigResult
     let user_path = `{home}/.config/titan/settings.toml`
     let project_path = `{root}/.titan/settings.toml`
     let local_path = `{root}/.titan/settings.local.toml`
-    return load_config_layers(user_path, project_path, local_path, env_layer(), cli_overrides)
+    return load_config_layers_with_env_keys(user_path, project_path, local_path, env_layer(), cli_overrides, read_env_keys())
 }
 
 /// Format `/config` effective-value and layer-provenance view.

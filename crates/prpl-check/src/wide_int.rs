@@ -276,7 +276,18 @@ impl<'a> WideIntChecker<'a> {
                 prpl_syntax::ast::LambdaBody::Block(b) => self.check_block(b),
             },
             Expr::For { kind, body, .. } => self.check_for(kind, body),
-            _ => {}
+            Expr::Int { .. }
+            | Expr::WideInt { .. }
+            | Expr::Float { .. }
+            | Expr::Decimal { .. }
+            | Expr::Bool { .. }
+            | Expr::Null { .. }
+            | Expr::Ident { .. }
+            | Expr::Unary { .. }
+            | Expr::Binary { .. }
+            | Expr::Ternary { .. }
+            | Expr::As { .. }
+            | Expr::Call { .. } => {}
         }
     }
 
@@ -304,7 +315,26 @@ impl<'a> WideIntChecker<'a> {
                     }
                 }
             }
-            _ => {}
+            Expr::Int { .. }
+            | Expr::WideInt { .. }
+            | Expr::Float { .. }
+            | Expr::Decimal { .. }
+            | Expr::Bool { .. }
+            | Expr::Null { .. }
+            | Expr::Ident { .. }
+            | Expr::Unary { .. }
+            | Expr::Binary { .. }
+            | Expr::Ternary { .. }
+            | Expr::Range { .. }
+            | Expr::As { .. }
+            | Expr::Is { .. }
+            | Expr::Or { .. }
+            | Expr::Pipe { .. }
+            | Expr::Call { .. }
+            | Expr::Field { .. }
+            | Expr::Index { .. }
+            | Expr::Lambda { .. }
+            | Expr::For { .. } => {}
         }
     }
 

@@ -55,7 +55,27 @@ impl SmtCtx<'_> {
             | PirExpr::CheckRecord { line, .. }
             | PirExpr::Word { line, .. }
             | PirExpr::CheckRange { line, .. } => self.locate_unsupported(*line),
-            _ => {}
+            PirExpr::Int(_)
+            | PirExpr::Float(_)
+            | PirExpr::Decimal(_)
+            | PirExpr::Bool(_)
+            | PirExpr::Null
+            | PirExpr::Text(_)
+            | PirExpr::Format(_)
+            | PirExpr::Var(_, _)
+            | PirExpr::List { .. }
+            | PirExpr::RecordLit { .. }
+            | PirExpr::Ternary { .. }
+            | PirExpr::Field { .. }
+            | PirExpr::ListLen(_)
+            | PirExpr::IndirectCall { .. }
+            | PirExpr::As { .. }
+            | PirExpr::Quantity { .. }
+            | PirExpr::Is { .. }
+            | PirExpr::OrElse { .. }
+            | PirExpr::Lambda { .. }
+            | PirExpr::Spread(_)
+            | PirExpr::ForExpr(_, _) => {}
         }
     }
 }

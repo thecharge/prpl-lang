@@ -255,3 +255,89 @@ policy_id = "PERF-012"
 fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"gateway_pressure_8w_rps\":172274.0}}", "benchmarks/gateway/pressure/pressure.json" = "{\"runs\":{\"8\":{\"healthy\":[{\"rps\":125000.0},{\"rps\":130000.0}]}}}" }
 expect_verdict = "fail"
 expect_decision = "halt"
+
+[[test]]
+name = "perf001_passes_when_gateway_rps_meets_baseline"
+policy_id = "PERF-001"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"gateway_8kib_rps\":100000.0}}", "benchmarks/gateway/comparison.json" = "{\"runs\":[{\"engine\":\"prpl\",\"summary\":{\"rate\":102000.0}},{\"engine\":\"prpl\",\"summary\":{\"rate\":104000.0}}]}" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "perf001_halts_when_gateway_rps_regresses"
+policy_id = "PERF-001"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"gateway_8kib_rps\":100000.0}}", "benchmarks/gateway/comparison.json" = "{\"runs\":[{\"engine\":\"prpl\",\"summary\":{\"rate\":80000.0}},{\"engine\":\"prpl\",\"summary\":{\"rate\":82000.0}}]}" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "perf002_passes_when_gateway_rss_within_budget"
+policy_id = "PERF-002"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"gateway_peak_rss_kib\":65536.0}}", "benchmarks/gateway/comparison.json" = "{\"runs\":[{\"engine\":\"prpl\",\"peak_kib\":50000.0},{\"engine\":\"prpl\",\"peak_kib\":60000.0}]}" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "perf002_halts_when_gateway_rss_regresses"
+policy_id = "PERF-002"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"gateway_peak_rss_kib\":65536.0}}", "benchmarks/gateway/comparison.json" = "{\"runs\":[{\"engine\":\"prpl\",\"peak_kib\":50000.0},{\"engine\":\"prpl\",\"peak_kib\":80000.0}]}" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "perf004_passes_when_prpl_task_latency_within_budget"
+policy_id = "PERF-004"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"prpl_task_unchanged_latency_ms\":50.0}}", "benchmarks/prpl_task/taskfile_bench.json" = "{\"workloads\":{\"b1_cold_list\":{\"prpl_task\":{\"median_ms\":32.0}}}}" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "perf004_halts_when_prpl_task_latency_regresses"
+policy_id = "PERF-004"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"prpl_task_unchanged_latency_ms\":50.0}}", "benchmarks/prpl_task/taskfile_bench.json" = "{\"workloads\":{\"b1_cold_list\":{\"prpl_task\":{\"median_ms\":65.0}}}}" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "perf005_passes_when_mutation_kill_pct_meets_baseline"
+policy_id = "PERF-005"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"min_crate_mutation_kill_pct\":80.0}}" }
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('nc1', CAST('crate:prpl-demo' AS BLOB)), ('n0', X'72756e3a67617465'), ('n1', CAST('gate:mut_bundle:prpl-demo' AS BLOB)), ('n2', CAST('input:abc123' AS BLOB)), ('n4', CAST('status:ok' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 10, 1000000); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','n0',0),('e1','n1',1),('e1','n2',2),('e1','n4',4);"
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "perf005_halts_when_mutation_kill_pct_regresses"
+policy_id = "PERF-005"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"min_crate_mutation_kill_pct\":80.0}}" }
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('nc1', CAST('crate:prpl-demo' AS BLOB));"
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "perf007_halts_when_w2_signal_regresses"
+policy_id = "PERF-007"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"w2_signal_opt_ms\":13.0}}", "lang-bench-360/results.json" = "{\"workloads\":{\"w2_signal\":{\"prpl\":{\"optimized\":{\"median_ms\":18.0}}}}}" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "perf008_halts_when_w3_ledger_regresses"
+policy_id = "PERF-008"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"w3_ledger_opt_ms\":9.0}}", "lang-bench-360/results.json" = "{\"workloads\":{\"w3_ledger\":{\"prpl\":{\"optimized\":{\"median_ms\":14.0}}}}}" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "perf009_halts_when_w5_edge_regresses"
+policy_id = "PERF-009"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"w5_edge_opt_ms\":1.0}}", "lang-bench-360/results.json" = "{\"workloads\":{\"w5_edge\":{\"prpl\":{\"optimized\":{\"median_ms\":2.5}}}}}" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "perf010_halts_when_w6_radix_regresses"
+policy_id = "PERF-010"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"w6_radix_opt_ms\":7.0}}", "lang-bench-360/results.json" = "{\"workloads\":{\"w6_radix\":{\"prpl\":{\"optimized\":{\"median_ms\":11.0}}}}}" }
+expect_verdict = "fail"
+expect_decision = "halt"

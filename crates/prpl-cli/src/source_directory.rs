@@ -69,7 +69,7 @@ impl Directory {
     pub fn tests(&self) -> Vec<PathBuf> {
         self.sources
             .iter()
-            .filter(|path| test_file(path))
+            .filter(|path| test_file(path) || has_inline_tests(path))
             .cloned()
             .collect()
     }
@@ -93,6 +93,21 @@ fn test_file(path: &Path) -> bool {
     path.file_name()
         .and_then(|s| s.to_str())
         .is_some_and(|s| s.ends_with("_test.prpl"))
+}
+
+fn has_inline_tests(path: &Path) -> bool {
+    let Ok(source) = std::fs::read_to_string(path) else {
+        return false;
+    };
+    if !source.contains("test") {
+        return false;
+    }
+    let parsed = prpl_syntax::parse(&source, &path.display().to_string());
+    parsed
+        .program
+        .items
+        .iter()
+        .any(|item| matches!(item, prpl_syntax::ast::Item::TestDecl(_)))
 }
 
 fn resolve_entry(dir: &Path, entry: &str) -> Result<PathBuf, Vec<Diagnostic>> {
@@ -153,4 +168,22 @@ pub(crate) fn check(path: &Path, args: &[String]) -> Vec<Diagnostic> {
         }
     }
     diagnostics
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tests_discovers_inline_and_suffix_tests_without_duplicates() {
+        let dir = tempfile::tempdir().unwrap();
+        let main = dir.path().join("main.prpl");
+        let helper = dir.path().join("helper.prpl");
+        let extra = dir.path().join("extra_test.prpl");
+        std::fs::write(&main, "test `inline` { assert(true, `ok`) }\n").unwrap();
+        std::fs::write(&helper, "fn f(): int { return 1 }\n").unwrap();
+        std::fs::write(&extra, "test `suffix` { assert(true, `ok`) }\n").unwrap();
+        let discovered = Directory::read(dir.path()).unwrap().tests();
+        assert_eq!(discovered, vec![extra, main]);
+    }
 }

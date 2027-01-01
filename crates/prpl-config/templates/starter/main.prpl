@@ -1,1 +1,11 @@
 print(greet(`PRPL`))
+
+fn clamp_non_negative(n: int): int {
+    if n < 0 { return 0 }
+    return n
+}
+
+prove `clamp_non_negative is never negative` {
+    let n: int = any()
+    assert(clamp_non_negative(n) >= 0, `clamped value is non-negative`)
+}

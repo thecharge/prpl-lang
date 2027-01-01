@@ -15,6 +15,7 @@ use prpl_stdlib::pure_modules::jwt_paseto::{ed25519_sign, ed25519_verify};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
+use std::path::Path;
 
 /// Edge kind recording a candidate OTA bundle (`ota:bundle`).
 pub const EDGE_OTA_BUNDLE: &str = "ota:bundle";
@@ -68,6 +69,7 @@ pub struct OtaBundleManifest {
     /// Capabilities requested by the bundle.
     pub required_capabilities: BTreeSet<String>,
     /// 64-hex SHA-256 digest of the update payload.
+    #[serde(alias = "artifact_sha256")]
     pub payload_sha256: String,
     /// 64-hex SHA-256 digest of the SLSA provenance attestation.
     pub slsa_provenance_sha256: String,
@@ -151,20 +153,129 @@ pub fn sign_ota_bundle_ed25519(seed: &[u8; 32], bundle: &OtaBundleManifest) -> S
     hex_encode(&sig)
 }
 
-/// Verify Ed25519 signature and SLSA/payload SHA-256 format on an [`OtaBundleManifest`].
+/// Inputs for fail-closed OTA verification and atomic A/B swap planning.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct OtaVerificationOptions<'a> {
+    /// Independent pinned Ed25519 publisher public key (required to trust a signature).
+    pub trusted_pubkey: Option<&'a [u8; 32]>,
+    /// On-disk path to the update payload artifact to hash and compare against `payload_sha256`.
+    pub payload_path: Option<&'a Path>,
+    /// On-disk path to the SLSA provenance file to hash and compare against `slsa_provenance_sha256`.
+    pub provenance_path: Option<&'a Path>,
+    /// Whether a payload file digest check is required to pass verification.
+    pub require_payload: bool,
+    /// Whether a SLSA provenance file digest check is required to pass verification.
+    pub require_provenance: bool,
+    /// Measured health/self-check result; `None` defaults to fail-closed (`false`).
+    pub self_check_passed: Option<bool>,
+}
+
+/// Fail-closed verification receipt separating pinned signature, on-disk artifact digests,
+/// host ABI/capability checks, and measured self-check status.
+#[allow(clippy::struct_excessive_bools)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OtaVerifiedSwapPlan {
+    /// Candidate staging slot (`host.active_slot.other()`).
+    pub target_slot: OtaSlot,
+    /// Fallback slot preserved on failure (`host.active_slot`).
+    pub rollback_slot: OtaSlot,
+    /// Whether an independent pinned publisher key was supplied.
+    pub trust_key_supplied: bool,
+    /// Whether Ed25519 signature verified against the pinned publisher key.
+    pub signature_verified: bool,
+    /// Whether the payload file on disk matched `bundle.payload_sha256`.
+    pub payload_verified: bool,
+    /// Whether the SLSA provenance file on disk matched `bundle.slsa_provenance_sha256`.
+    pub provenance_verified: bool,
+    /// Whether `bundle.target_abi_version == host.host_abi_version`.
+    pub abi_compatible: bool,
+    /// Whether the bundle attempted capability escalation.
+    pub capability_escalation: bool,
+    /// Whether a host/staging health check was actually measured.
+    pub self_check_measured: bool,
+    /// Measured self-check result (`false` when unmeasured — fail closed).
+    pub self_check_passed: bool,
+    /// Final fail-closed decision.
+    pub action: OtaSwapAction,
+    /// Human-readable reason for the decision.
+    pub reason: String,
+}
+
+/// Parse a 64-character hex-encoded Ed25519 public key (whitespace trimmed).
 #[must_use]
-pub fn verify_ota_ed25519_bundle(bundle: &OtaBundleManifest) -> bool {
+pub fn parse_ed25519_pubkey_hex(raw: &str) -> Option<[u8; 32]> {
+    decode_fixed_hex::<32>(raw.trim())
+}
+
+/// Compute the lowercase hex SHA-256 digest of a file on disk by streaming its bytes.
+pub fn sha256_file_hex(path: &Path) -> io::Result<String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read as _;
+
+    let mut file = std::fs::File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 16 * 1024];
+    loop {
+        let n = file.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    Ok(hex_encode(&hasher.finalize()))
+}
+
+/// Verify that the file at `path` exists and its SHA-256 digest matches `expected_hex`.
+///
+/// Returns `Ok(false)` on invalid expected hex or digest mismatch; returns `Err` on I/O failure.
+pub fn verify_file_sha256(path: &Path, expected_hex: &str) -> io::Result<bool> {
+    let Some(expected) = decode_fixed_hex::<32>(expected_hex.trim()) else {
+        return Ok(false);
+    };
+    let actual_hex = sha256_file_hex(path)?;
+    let Some(actual) = decode_fixed_hex::<32>(&actual_hex) else {
+        return Ok(false);
+    };
+    Ok(ct_eq(&actual, &expected))
+}
+
+/// Verify an [`OtaBundleManifest`] against an independent pinned Ed25519 publisher key.
+///
+/// Fails closed if digest syntax is invalid, if the manifest's declared public key
+/// does not match `trusted_pubkey`, or if the signature fails verification under
+/// `trusted_pubkey`.
+#[must_use]
+pub fn verify_ota_ed25519_bundle_with_pinned_key(
+    bundle: &OtaBundleManifest,
+    trusted_pubkey: &[u8; 32],
+) -> bool {
     if !is_sha256_hex(&bundle.payload_sha256) || !is_sha256_hex(&bundle.slsa_provenance_sha256) {
         return false;
     }
-    let Some(pk) = decode_fixed_hex::<32>(&bundle.ed25519_pubkey_hex) else {
+    let Some(manifest_pk) = decode_fixed_hex::<32>(&bundle.ed25519_pubkey_hex) else {
         return false;
     };
+    if !ct_eq(&manifest_pk, trusted_pubkey) {
+        return false;
+    }
     let Some(sig) = decode_fixed_hex::<64>(&bundle.ed25519_sig_hex) else {
         return false;
     };
     let msg = canonical_ota_signing_bytes(bundle);
-    ed25519_verify(&pk, &msg, &sig)
+    ed25519_verify(trusted_pubkey, &msg, &sig)
+}
+
+/// Verify Ed25519 signature and SLSA/payload SHA-256 format on an [`OtaBundleManifest`]
+/// using the manifest's embedded public key (self-consistency only).
+///
+/// Security-critical callers MUST use [`verify_ota_ed25519_bundle_with_pinned_key`] with an
+/// independent pinned publisher key instead of trusting `bundle.ed25519_pubkey_hex`.
+#[must_use]
+pub fn verify_ota_ed25519_bundle(bundle: &OtaBundleManifest) -> bool {
+    let Some(pk) = decode_fixed_hex::<32>(&bundle.ed25519_pubkey_hex) else {
+        return false;
+    };
+    verify_ota_ed25519_bundle_with_pinned_key(bundle, &pk)
 }
 
 /// Compute the deterministic capability diff between `host` and `bundle`.
@@ -249,14 +360,202 @@ pub fn plan_atomic_ab_update(
     }
 }
 
+fn check_artifact_file(
+    path: Option<&Path>,
+    expected_hex: &str,
+    required: bool,
+    label: &str,
+) -> (bool, Option<String>) {
+    match path {
+        Some(p) => match verify_file_sha256(p, expected_hex) {
+            Ok(true) => (true, None),
+            Ok(false) => (
+                false,
+                Some(format!(
+                    "{label} SHA-256 digest mismatch for `{}`",
+                    p.display()
+                )),
+            ),
+            Err(err) => (
+                false,
+                Some(format!(
+                    "{label} file `{}` could not be read: {err}",
+                    p.display()
+                )),
+            ),
+        },
+        None if required => (
+            false,
+            Some(format!(
+                "{label} file not provided (on-disk SHA-256 verification required)"
+            )),
+        ),
+        None => (false, None),
+    }
+}
+
+/// Evaluate a fail-closed OTA swap plan using an independent pinned publisher key,
+/// on-disk SHA-256 verification of payload/provenance files, host ABI/capability checks,
+/// and a measured self-check result (defaulting to `false` when unmeasured).
+#[must_use]
+pub fn plan_verified_atomic_ab_update(
+    host: &OtaHostState,
+    bundle: &OtaBundleManifest,
+    opts: &OtaVerificationOptions<'_>,
+) -> OtaVerifiedSwapPlan {
+    let trust_key_supplied = opts.trusted_pubkey.is_some();
+    let signature_verified = opts
+        .trusted_pubkey
+        .is_some_and(|pk| verify_ota_ed25519_bundle_with_pinned_key(bundle, pk));
+    let (payload_verified, payload_err) = check_artifact_file(
+        opts.payload_path,
+        &bundle.payload_sha256,
+        opts.require_payload,
+        "payload",
+    );
+    let (provenance_verified, provenance_err) = check_artifact_file(
+        opts.provenance_path,
+        &bundle.slsa_provenance_sha256,
+        opts.require_provenance,
+        "SLSA provenance",
+    );
+    let abi_compatible = bundle.target_abi_version == host.host_abi_version;
+    let diff = compute_capability_diff(host, bundle);
+    let self_check_measured = opts.self_check_passed.is_some();
+    let self_check_passed = opts.self_check_passed.unwrap_or(false);
+
+    let (action, reason) = decide_verified_swap(
+        host,
+        bundle,
+        &diff,
+        &VerifiedSwapFlags {
+            trust_key_supplied,
+            signature_verified,
+            abi_compatible,
+            self_check_measured,
+            self_check_passed,
+        },
+        payload_err,
+        provenance_err,
+    );
+
+    OtaVerifiedSwapPlan {
+        target_slot: host.active_slot.other(),
+        rollback_slot: host.active_slot,
+        trust_key_supplied,
+        signature_verified,
+        payload_verified,
+        provenance_verified,
+        abi_compatible,
+        capability_escalation: diff.escalated,
+        self_check_measured,
+        self_check_passed,
+        action,
+        reason,
+    }
+}
+
+#[allow(clippy::struct_excessive_bools)]
+struct VerifiedSwapFlags {
+    trust_key_supplied: bool,
+    signature_verified: bool,
+    abi_compatible: bool,
+    self_check_measured: bool,
+    self_check_passed: bool,
+}
+
+fn decide_verified_swap(
+    host: &OtaHostState,
+    bundle: &OtaBundleManifest,
+    diff: &OtaCapabilityDiff,
+    flags: &VerifiedSwapFlags,
+    payload_err: Option<String>,
+    provenance_err: Option<String>,
+) -> (OtaSwapAction, String) {
+    if !flags.trust_key_supplied {
+        return (
+            OtaSwapAction::RollbackFailClosed,
+            "no independent pinned publisher trust key provided (--trust-key required)".to_owned(),
+        );
+    }
+    if !flags.signature_verified {
+        return (
+            OtaSwapAction::RollbackFailClosed,
+            "Ed25519 signature verification failed against pinned trust key".to_owned(),
+        );
+    }
+    if let Some(err) = payload_err.or(provenance_err) {
+        return (OtaSwapAction::RollbackFailClosed, err);
+    }
+    if !flags.abi_compatible {
+        return (
+            OtaSwapAction::RollbackFailClosed,
+            format!(
+                "host ABI mismatch: host={} bundle={}",
+                host.host_abi_version, bundle.target_abi_version
+            ),
+        );
+    }
+    if diff.escalated {
+        return (
+            OtaSwapAction::RollbackFailClosed,
+            format!(
+                "capability escalation rejected: {:?}",
+                diff.added.iter().collect::<Vec<_>>()
+            ),
+        );
+    }
+    if !flags.self_check_measured {
+        return (
+            OtaSwapAction::RollbackFailClosed,
+            "self-check not measured; refusing to commit atomic swap".to_owned(),
+        );
+    }
+    if !flags.self_check_passed {
+        return (
+            OtaSwapAction::RollbackFailClosed,
+            "measured self-check failed; rolled back to active slot".to_owned(),
+        );
+    }
+    (
+        OtaSwapAction::CommitAtomicSwap,
+        format!(
+            "verified pinned Ed25519+SLSA swap plan for {:?}",
+            host.active_slot.other()
+        ),
+    )
+}
+
+/// Record `ota:host_abi_version`, `ota:bundle`, and `ota:capability_diff` edges into `store`
+/// using an independent pinned publisher key (never trusting the manifest's self-supplied key).
+pub fn record_ota_bundle_edges_with_key(
+    store: &SqliteHyperGraph,
+    host: &OtaHostState,
+    bundle: &OtaBundleManifest,
+    trusted_pubkey: Option<&[u8; 32]>,
+) -> io::Result<OtaCapabilityDiff> {
+    let sig_ok =
+        trusted_pubkey.is_some_and(|pk| verify_ota_ed25519_bundle_with_pinned_key(bundle, pk));
+    record_ota_bundle_edges_inner(store, host, bundle, sig_ok)
+}
+
 /// Record `ota:host_abi_version`, `ota:bundle`, and `ota:capability_diff` edges into `store`.
 pub fn record_ota_bundle_edges(
     store: &SqliteHyperGraph,
     host: &OtaHostState,
     bundle: &OtaBundleManifest,
 ) -> io::Result<OtaCapabilityDiff> {
-    let diff = compute_capability_diff(host, bundle);
     let sig_ok = verify_ota_ed25519_bundle(bundle);
+    record_ota_bundle_edges_inner(store, host, bundle, sig_ok)
+}
+
+fn record_ota_bundle_edges_inner(
+    store: &SqliteHyperGraph,
+    host: &OtaHostState,
+    bundle: &OtaBundleManifest,
+    sig_ok: bool,
+) -> io::Result<OtaCapabilityDiff> {
+    let diff = compute_capability_diff(host, bundle);
     let host_abi_key = format!("host_abi:{}", host.host_abi_version);
     let bundle_key = format!("bundle:{}", bundle.bundle_id);
     let bundle_abi_key = format!("abi:{}", bundle.target_abi_version);
@@ -445,6 +744,21 @@ fn hex_encode(bytes: &[u8]) -> String {
     out
 }
 
+fn ct_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (&x, &y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
 fn sqlite_io(err: rusqlite::Error) -> io::Error {
     io::Error::other(err)
 }
+
+#[cfg(test)]
+#[path = "ota_safety_tests.rs"]
+mod tests;

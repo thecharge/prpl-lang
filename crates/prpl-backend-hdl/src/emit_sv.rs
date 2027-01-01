@@ -41,19 +41,25 @@ pub fn emit_systemverilog(module: &HdlModule, board: Option<&HwBoardManifest>) -
         } else {
             ""
         };
+        let signed_kw = if port.signed { "signed " } else { "" };
         let range = width_range(port.width);
         let _ = writeln!(
             out,
-            "  {} logic {}{}{comma}",
+            "  {} logic {signed_kw}{range}{}{comma}",
             port.dir.sv_keyword(),
-            range,
             port.name
         );
     }
     out.push_str(");\n\n");
 
     for sig in &module.signals {
-        let _ = writeln!(out, "  logic {}{};", width_range(sig.width), sig.name);
+        let signed_kw = if sig.signed { "signed " } else { "" };
+        let _ = writeln!(
+            out,
+            "  logic {signed_kw}{}{};",
+            width_range(sig.width),
+            sig.name
+        );
     }
     if !module.signals.is_empty() {
         out.push('\n');
@@ -374,13 +380,58 @@ fn emit_sva_formal(out: &mut String, module: &HdlModule) {
     if module.sva_properties.is_empty() {
         return;
     }
+    let has_rst = module.ports.iter().any(|p| p.name == "rst");
+    let reset_clocks: BTreeSet<&str> = module
+        .sva_properties
+        .iter()
+        .filter(|p| p.is_reset_check)
+        .map(|p| p.clock.0.as_str())
+        .collect();
+
     out.push_str("`ifdef FORMAL\n");
+    for clk in &reset_clocks {
+        let _ = writeln!(out, "  logic f_past_valid_{clk} = 1'b0;");
+        let _ = writeln!(out, "  always @(posedge {clk}) begin");
+        let _ = writeln!(out, "    f_past_valid_{clk} <= 1'b1;");
+        out.push_str("  end\n");
+    }
     for prop in &module.sva_properties {
-        let _ = writeln!(
-            out,
-            "  {}: assert property (@(posedge {}) {});",
-            prop.name, prop.clock.0, prop.expr
-        );
+        emit_single_formal_prop(out, prop, has_rst);
     }
     out.push_str("`endif\n\n");
+}
+
+fn emit_single_formal_prop(out: &mut String, prop: &crate::ir::HdlSvaProperty, has_rst: bool) {
+    let clk = &prop.clock.0;
+    let _ = writeln!(out, "  always @(posedge {clk}) begin");
+    if prop.is_reset_check && has_rst {
+        let _ = writeln!(
+            out,
+            "    if (f_past_valid_{clk} && $past(rst)) begin : {}",
+            prop.name
+        );
+        let _ = writeln!(out, "      assert({});", prop.expr);
+        out.push_str("    end\n");
+    } else if has_rst {
+        let _ = writeln!(out, "    if (!rst) begin : {}", prop.name);
+        if let Some(ref guard) = prop.guard {
+            let _ = writeln!(out, "      if ({guard}) begin");
+            let _ = writeln!(out, "        assert({});", prop.expr);
+            out.push_str("      end\n");
+        } else {
+            let _ = writeln!(out, "      assert({});", prop.expr);
+        }
+        out.push_str("    end\n");
+    } else {
+        let _ = writeln!(out, "    begin : {}", prop.name);
+        if let Some(ref guard) = prop.guard {
+            let _ = writeln!(out, "      if ({guard}) begin");
+            let _ = writeln!(out, "        assert({});", prop.expr);
+            out.push_str("      end\n");
+        } else {
+            let _ = writeln!(out, "      assert({});", prop.expr);
+        }
+        out.push_str("    end\n");
+    }
+    out.push_str("  end\n");
 }

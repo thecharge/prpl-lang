@@ -236,7 +236,7 @@
 <li><strong>Complexity:</strong> All metadata getters run in <code>O(1)</code> time.</li>
 </ul>
 <h2 id="runnable-example">Runnable example</h2>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbWV0YWAKbGV0IHZlciA9IG1ldGEudmVyc2lvbigpCmxldCBsaWMgPSBtZXRhLmxpY2Vuc2UoKQphc3NlcnQodmVyLmxlbiA-IDAgJiYgbGljID09IGBNSVRgLCBgbWV0YSByZXBvcnRzIHZlcnNpb24gYW5kIE1JVCBsaWNlbnNlYCkKcHJpbnQodmVyLCBsaWMp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/meta`</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbWV0YWAKbGV0IHZlciA9IG1ldGEudmVyc2lvbigpCmxldCBsaWMgPSBtZXRhLmxpY2Vuc2UoKQphc3NlcnQodmVyLmxlbiA-IDAgJiYgbGljID09IGBNSVRgLCBgbWV0YSByZXBvcnRzIHZlcnNpb24gYW5kIE1JVCBsaWNlbnNlYCkKcHJpbnQodmVyLCBsaWMp">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/meta`</span>
 <span class="tok-kw">let</span> ver <span class="tok-op">=</span> meta.version()
 <span class="tok-kw">let</span> lic <span class="tok-op">=</span> meta.license()
 <span class="tok-bi">assert</span>(ver.len <span class="tok-op">&gt;</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> lic <span class="tok-op">==</span> <span class="tok-str">`MIT`</span>, <span class="tok-str">`meta reports version and MIT license`</span>)

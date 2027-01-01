@@ -128,3 +128,38 @@ policy_id = "QUAL-SPAWN-001"
 fixture_sql = "INSERT INTO nodes(id, key) VALUES('k', X'6964783a746573745f737061776e'), ('f', CAST('file:tests/server.rs' AS BLOB)), ('s', CAST('test_spawn:line:88:guarded' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1',1,0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','k',0),('e1','f',1),('e1','s',2);"
 expect_verdict = "pass"
 expect_decision = "allow"
+
+[[test]]
+name = "qual002_halts_when_query_factory_missing"
+policy_id = "QUAL-002"
+fixture_files = { "crates/prpl-query/src/sqlite_store/query_factory.rs" = "fn raw_sql() {}\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "qual002_passes_when_query_factory_present"
+policy_id = "QUAL-002"
+fixture_files = { "crates/prpl-query/src/sqlite_store/query_factory.rs" = "pub struct QueryFactory; impl QueryFactory { fn run(&self) { let _ = \"prepare_cached\"; } }\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "qual003_passes_simple_function_in_v_functions"
+policy_id = "QUAL-003"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('n0', X'6964783a666e'), ('n1', CAST('file:crates/demo/src/lib.rs' AS BLOB)), ('n2', CAST('fn:crates/demo/src/lib.rs::small' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 3, 15); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','n0',0),('e1','n1',1),('e1','n2',2);"
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "qual004_warns_on_large_clone_cluster"
+policy_id = "QUAL-004"
+fixture_sql = "INSERT INTO node_vectors(node_id, vec_kind, dim, qvec, body_t2_hash) VALUES('f1','fn_struct',64,X'01','dup5'),('f2','fn_struct',64,X'01','dup5'),('f3','fn_struct',64,X'01','dup5'),('f4','fn_struct',64,X'01','dup5'),('f5','fn_struct',64,X'01','dup5');"
+expect_verdict = "fail"
+expect_decision = "warn"
+
+[[test]]
+name = "qual004_passes_small_clone_cluster"
+policy_id = "QUAL-004"
+fixture_sql = "INSERT INTO node_vectors(node_id, vec_kind, dim, qvec, body_t2_hash) VALUES('f1','fn_struct',64,X'01','dup2'),('f2','fn_struct',64,X'01','dup2');"
+expect_verdict = "pass"
+expect_decision = "allow"

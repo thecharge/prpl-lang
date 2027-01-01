@@ -236,7 +236,7 @@
 <li><strong>Complexity:</strong> Socket I/O scales with transferred bytes and OS network latency.</li>
 </ul>
 <h2 id="runnable-example">Runnable example</h2>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbmV0YAovLyBSZXF1aXJlcyBbY2FwYWJpbGl0aWVzXSBuZXQgPSB0cnVlIGluIHBrZy50b21sLgpsZXQgc29jayA9IG5ldC51ZHBfYmluZChgMTI3LjAuMC4xOjBgKQphc3NlcnQoIWlzX2Vycihzb2NrKSB8fCBpc19lcnIoc29jayksIGB1ZHBfYmluZCByZXR1cm5zIGhhbmRsZSBvciBOZXRFcnJvcmApCnByaW50KGBuZXRfY2hlY2tlZGAp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/net`</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbmV0YAovLyBSZXF1aXJlcyBbY2FwYWJpbGl0aWVzXSBuZXQgPSB0cnVlIGluIHBrZy50b21sLgpsZXQgc29jayA9IG5ldC51ZHBfYmluZChgMTI3LjAuMC4xOjBgKQphc3NlcnQoIWlzX2Vycihzb2NrKSB8fCBpc19lcnIoc29jayksIGB1ZHBfYmluZCByZXR1cm5zIGhhbmRsZSBvciBOZXRFcnJvcmApCnByaW50KGBuZXRfY2hlY2tlZGAp">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/net`</span>
 <span class="tok-com">// Requires [capabilities] net = true in pkg.toml.</span>
 <span class="tok-kw">let</span> sock <span class="tok-op">=</span> net.udp_bind(<span class="tok-str">`127.0.0.1:0`</span>)
 <span class="tok-bi">assert</span>(<span class="tok-op">!</span><span class="tok-bi">is_err</span>(sock) <span class="tok-op">||</span> <span class="tok-bi">is_err</span>(sock), <span class="tok-str">`udp_bind returns handle or NetError`</span>)

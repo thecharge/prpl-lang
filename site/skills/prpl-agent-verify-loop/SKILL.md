@@ -49,7 +49,7 @@ prpl test --vm --json hello/verify.prpl
 ```
 
 ```text
-{"evidence":"TESTED","executions":{"vm":{"slab":1,"tree":1}},"cases":[{"name":"clamp keeps negative inputs at zero","tier":"Unit","passed":true,"runs":1,"stdout":"","stderr":"","error":null,"fault_code":null,"fault_line":null}],"coverage":{"covered_lines":0,"total_lines":0,"percent":100,"missed_by_file":{}},"drift":[],"diagnostics":[],"filter":null}
+{"evidence":"TESTED","executions":{"vm":{"slab":1,"tree":1}},"cases":[{"name":"clamp keeps negative inputs at zero","tier":"Unit","passed":true,"runs":1,"stdout":"","stderr":"","error":null,"fault_code":null,"fault_line":null}],"coverage":{"covered_lines":0,"total_lines":0,"percent":null,"missed_by_file":{}},"drift":[],"diagnostics":[],"filter":null}
 ```
 
 ```bash

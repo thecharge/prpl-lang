@@ -1,7 +1,9 @@
 //! Typed `prpl-smith` differential fuzzer and `fuzz/corpus/` regression replay (`Task 14.2`).
 //!
 //! Asserts byte-exact stdout parity across `vm`, `c11` (`-O0`/dev and `-O3`/release),
-//! and `llvm` (when `zig` is available). Honors `PRPL_FUZZ_SECONDS`.
+//! `llvm` (when `zig` is available), `cranelift` (for supported PIR subsets), and
+//! `wasm32-wasip1` (compiled when `zig` is available, executed when `wasmtime` is installed).
+//! Honors `PRPL_FUZZ_SECONDS`.
 
 #![forbid(unsafe_code)]
 
@@ -33,21 +35,25 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
-fn has_zig() -> bool {
-    Command::new("zig")
-        .arg("version")
-        .output()
-        .is_ok_and(|o| o.status.success())
-        || Path::new("/home/thecharge/.local/bin/zig").is_file()
-}
-
-fn path_with_zig() -> String {
+fn path_with_local_bin() -> String {
     let cur = std::env::var("PATH").unwrap_or_default();
-    if Path::new("/home/thecharge/.local/bin/zig").is_file() {
-        format!("/home/thecharge/.local/bin:{cur}")
+    let Some(home) = std::env::var_os("HOME") else {
+        return cur;
+    };
+    let local_bin = PathBuf::from(home).join(".local/bin");
+    if local_bin.is_dir() && !cur.split(':').any(|p| Path::new(p) == local_bin) {
+        format!("{}:{cur}", local_bin.display())
     } else {
         cur
     }
+}
+
+fn has_tool(name: &str, version_arg: &str) -> bool {
+    Command::new(name)
+        .env("PATH", path_with_local_bin())
+        .arg(version_arg)
+        .output()
+        .is_ok_and(|o| o.status.success())
 }
 
 fn run_build_and_exec(
@@ -59,7 +65,7 @@ fn run_build_and_exec(
     let build = Command::new(prpl_bin())
         .current_dir(work_dir)
         .env(prpl_constants::env::NO_CACHE, "1")
-        .env("PATH", path_with_zig())
+        .env("PATH", path_with_local_bin())
         .arg("build")
         .args(extra_args)
         .args(["-o", out_bin.to_str().unwrap()])
@@ -85,7 +91,101 @@ fn run_build_and_exec(
     exec.stdout
 }
 
-fn assert_backend_parity(src: &str, label: &str, work_dir: &Path, check_llvm: bool) {
+fn check_cranelift_if_supported(
+    file: &Path,
+    level_args: &[&str],
+    expected_stdout: &[u8],
+    label: &str,
+    work_dir: &Path,
+) -> bool {
+    let out_bin = work_dir.join("bin_cranelift");
+    let mut args = vec!["--backend", "cranelift"];
+    args.extend_from_slice(level_args);
+    let build = Command::new(prpl_bin())
+        .current_dir(work_dir)
+        .env(prpl_constants::env::NO_CACHE, "1")
+        .env("PATH", path_with_local_bin())
+        .arg("build")
+        .args(&args)
+        .args(["-o", out_bin.to_str().unwrap()])
+        .arg(file)
+        .output()
+        .expect("prpl build cranelift");
+    if !build.status.success() {
+        let stderr = String::from_utf8_lossy(&build.stderr);
+        assert!(
+            stderr.contains("cranelift backend does not support"),
+            "unexpected Cranelift failure on {label}:\n{stderr}"
+        );
+        return false;
+    }
+    let exec = Command::new(&out_bin)
+        .current_dir(work_dir)
+        .output()
+        .expect("execute cranelift binary");
+    assert!(
+        exec.status.success(),
+        "cranelift binary failed on {label}:\n{}",
+        String::from_utf8_lossy(&exec.stderr)
+    );
+    assert_eq!(
+        expected_stdout,
+        exec.stdout.as_slice(),
+        "VM vs Cranelift mismatch on {label}"
+    );
+    true
+}
+
+fn check_wasm_if_available(
+    file: &Path,
+    level_args: &[&str],
+    expected_stdout: &[u8],
+    label: &str,
+    work_dir: &Path,
+) {
+    if !has_tool("zig", "version") {
+        return;
+    }
+    let out_wasm = work_dir.join("case.wasm");
+    let mut args = vec!["--target", "wasm32-wasip1"];
+    args.extend_from_slice(level_args);
+    let build = Command::new(prpl_bin())
+        .current_dir(work_dir)
+        .env(prpl_constants::env::NO_CACHE, "1")
+        .env("PATH", path_with_local_bin())
+        .arg("build")
+        .args(&args)
+        .args(["-o", out_wasm.to_str().unwrap()])
+        .arg(file)
+        .output()
+        .expect("prpl build wasm32-wasip1");
+    assert!(
+        build.status.success(),
+        "wasm32-wasip1 build failed on {label}:\n{}",
+        String::from_utf8_lossy(&build.stderr)
+    );
+    let bytes = fs::read(&out_wasm).expect("read wasm output");
+    assert!(bytes.starts_with(b"\0asm"), "invalid wasm magic on {label}");
+    if has_tool("wasmtime", "--version") {
+        let exec = Command::new("wasmtime")
+            .env("PATH", path_with_local_bin())
+            .arg(&out_wasm)
+            .output()
+            .expect("execute wasmtime");
+        assert!(
+            exec.status.success(),
+            "wasmtime failed on {label}:\n{}",
+            String::from_utf8_lossy(&exec.stderr)
+        );
+        assert_eq!(
+            expected_stdout,
+            exec.stdout.as_slice(),
+            "VM vs Wasmtime mismatch on {label}"
+        );
+    }
+}
+
+fn assert_backend_parity(src: &str, label: &str, work_dir: &Path, check_extra: bool) -> bool {
     let parsed = parse(src, "smith.prpl");
     assert!(
         parsed.diags.is_empty(),
@@ -137,7 +237,7 @@ fn assert_backend_parity(src: &str, label: &str, work_dir: &Path, check_llvm: bo
         "VM vs C11-O3 mismatch on {label}\n{src}"
     );
 
-    if check_llvm && has_zig() {
+    if check_extra && has_tool("zig", "version") {
         let mut llvm_args = vec!["--backend", "llvm"];
         llvm_args.extend_from_slice(level_args);
         let llvm_out = run_build_and_exec(&file, &work_dir.join("bin_llvm"), &llvm_args, work_dir);
@@ -147,6 +247,19 @@ fn assert_backend_parity(src: &str, label: &str, work_dir: &Path, check_llvm: bo
             "VM vs LLVM mismatch on {label}\n{src}"
         );
     }
+
+    let mut cranelift_ok = false;
+    if check_extra {
+        cranelift_ok = check_cranelift_if_supported(
+            &file,
+            level_args,
+            vm_out.stdout.as_bytes(),
+            label,
+            work_dir,
+        );
+        check_wasm_if_available(&file, level_args, vm_out.stdout.as_bytes(), label, work_dir);
+    }
+    cranelift_ok
 }
 
 #[test]
@@ -165,11 +278,18 @@ fn fuzz_corpus_regression_seeds_match_across_backends() {
     );
 
     let ws = prpl_test_support::TempWorkspace::new("smith_corpus");
+    let mut cranelift_verified = 0usize;
     for seed in seeds {
         let src = fs::read_to_string(&seed).expect("read seed");
         let label = seed.file_name().unwrap().to_string_lossy().to_string();
-        assert_backend_parity(&src, &label, ws.path(), true);
+        if assert_backend_parity(&src, &label, ws.path(), true) {
+            cranelift_verified += 1;
+        }
     }
+    assert!(
+        cranelift_verified >= 1,
+        "expected at least 1 regression seed to execute and match on Cranelift"
+    );
 }
 
 #[test]

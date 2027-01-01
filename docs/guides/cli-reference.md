@@ -60,7 +60,7 @@ Square brackets mark optional arguments. Replace each value in angle brackets wi
 - `prpl about` — Show PRPL version, author attribution, and license.
 - `prpl version [--explain] [--auto] [--pre <channel>] [--set <bump>] [--json]` — Plan the next package version from public API changes.
 - `prpl publish [--registry dir] [--branch b]` — Check package rules and tests before writing to a local registry.
-- `prpl update [--verify <manifest.json>] [--host <host.json>] [--json]` — Verify signed Ed25519+SLSA OTA update bundles with atomic A/B rollback.
+- `prpl update <inspect|verify|install> <manifest.json> [--trust-key <key>] [--payload <file>] [--provenance <file>] [--host <host.json>] [--health-cmd <cmd>] [--json]` — Inspect or verify signed Ed25519+SLSA OTA update bundles against a pinned trust key.
 - `prpl completions <bash|zsh|fish|powershell>` — Generate shell tab-completion scripts.
 - `prpl help [--man]` — Show grouped help or roff man(1) page.
 

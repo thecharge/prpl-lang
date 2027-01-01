@@ -258,7 +258,7 @@
           <div class="lab-status"><span id="runtime" role="status">Starting PRPL in WebAssembly…</span>
           <a href="design-system.html">Design system</a>
           <a href="#source">Edit PRPL ↓</a></div>
-          <pre id="failure" role="alert" hidden></pre>
+          <pre tabindex="0" id="failure" role="alert" hidden></pre>
 
 <div class="lab-film">
   <video controls playsinline loop muted preload="none" poster="assets/loom.webp" aria-label="Blender orbit around PRPL rings" src="assets/loom.mp4"></video>
@@ -282,7 +282,7 @@ The STL exports the selected tubes in model units before camera transforms, with
 or a <a href="assets/bloom.step" download>STEP assembly</a>. Each ring is a separate body.</p>
 <p>For your current settings, download the SolidCraft script. PRPL generates the full set of rings at 20 mm per model unit.
 The shared <code>wire</code> parameter sets their radius. Check clearances before fabrication.</p>
-<pre><code>solidcraft-cli run hopf-loom.json --save loom.solidcraft --out loom.step</code></pre>
+<pre tabindex="0"><code>solidcraft-cli run hopf-loom.json --save loom.solidcraft --out loom.step</code></pre>
 
           <details id="source"><summary>Edit and run the PRPL source</summary>
           <p>Changes stay in this tab. The worker runs the same source with the current controls.</p>

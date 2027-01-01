@@ -26,7 +26,22 @@ pub(super) fn collect_mutated_vars(stmts: &[PirStmt], out: &mut BTreeSet<String>
             | PirStmt::ForEach { body, .. }
             | PirStmt::While { body, .. }
             | PirStmt::Forever { body } => collect_mutated_vars(body, out),
-            _ => {}
+            PirStmt::Let { .. }
+            | PirStmt::LetPattern { .. }
+            | PirStmt::LoadCsv { .. }
+            | PirStmt::AssignTarget { .. }
+            | PirStmt::ForRecordList { .. }
+            | PirStmt::CapFor { .. }
+            | PirStmt::Skip
+            | PirStmt::Stop
+            | PirStmt::Defer(_)
+            | PirStmt::Yield(_)
+            | PirStmt::MemLimit { .. }
+            | PirStmt::Return(_)
+            | PirStmt::Print(_)
+            | PirStmt::Assert { .. }
+            | PirStmt::Exit(_)
+            | PirStmt::Expr(_) => {}
         }
     }
 }

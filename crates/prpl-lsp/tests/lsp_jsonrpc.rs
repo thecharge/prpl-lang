@@ -527,9 +527,41 @@ fn frame_bounds_are_inclusive_and_unrelated_headers_do_not_supply_lengths() {
     }
 }
 
+struct ChildGuard(Option<std::process::Child>);
+
+impl ChildGuard {
+    fn spawn_with_stdin(cmd: &mut std::process::Command) -> std::io::Result<Self> {
+        cmd.stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .map(|child| ChildGuard(Some(child)))
+    }
+
+    fn take_stdin(&mut self) -> Option<std::process::ChildStdin> {
+        self.0.as_mut().and_then(|child| child.stdin.take())
+    }
+
+    fn wait_with_output(mut self) -> std::io::Result<std::process::Output> {
+        self.0
+            .take()
+            .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::InvalidInput))?
+            .wait_with_output()
+    }
+}
+
+impl Drop for ChildGuard {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.0.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
 #[test]
 fn stdio_exit_requires_prior_shutdown() {
-    use std::process::{Command, Stdio};
+    use std::process::Command;
     const CHILD: &str = "PRPL_TEST_LSP_CHILD";
     if let Some(mode) = std::env::var_os(CHILD) {
         let result = prpl_lsp::run_stdio_server(None);
@@ -537,18 +569,15 @@ fn stdio_exit_requires_prior_shutdown() {
         return;
     }
     for mode in ["shutdown", "exit"] {
-        let mut child = Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "stdio_exit_requires_prior_shutdown",
-                "--nocapture",
-            ])
-            .env(CHILD, mode)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let mut input = child.stdin.take().unwrap();
+        let mut cmd = Command::new(std::env::current_exe().unwrap());
+        cmd.args([
+            "--exact",
+            "stdio_exit_requires_prior_shutdown",
+            "--nocapture",
+        ])
+        .env(CHILD, mode);
+        let mut child = ChildGuard::spawn_with_stdin(&mut cmd).unwrap();
+        let mut input = child.take_stdin().unwrap();
         if mode == "shutdown" {
             write_lsp_frame(
                 &mut input,

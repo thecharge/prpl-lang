@@ -16,10 +16,11 @@
 //!   unknown `404`), `/session/:id/abort`, `/session/:id/permissions/:permissionID`, `/event` SSE
 //! - Verifies cold restart durability via `OPENCODE_DATA_DIR` across server restarts.
 
+use prpl_test_support::ChildGuard;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -446,9 +447,8 @@ fn opencode_server_1_to_1_drop_in_substitute_e2e() {
     );
 
     let auth_hdr = [("authorization", "Basic b3BlbmNvZGU6cHJwbC1wYXNz")];
-    let child = Command::new(&bin)
-        .stdout(Stdio::piped())
-        .env("OPENCODE_ADDR", format!("127.0.0.1:{port}"))
+    let mut cmd = Command::new(&bin);
+    cmd.env("OPENCODE_ADDR", format!("127.0.0.1:{port}"))
         .env("OPENCODE_CONFIG", example_dir.join("opencode.json"))
         .env("OPENCODE_WORKSPACE", &example_dir)
         .env("OPENCODE_DATA_DIR", &data_dir)
@@ -457,9 +457,8 @@ fn opencode_server_1_to_1_drop_in_substitute_e2e() {
             "OPENCODE_PROVIDER_URL",
             format!("http://127.0.0.1:{llm_port}/v1/chat/completions"),
         )
-        .env("OPENCODE_MAX_REQS", "46")
-        .spawn()
-        .expect("spawn opencode_server");
+        .env("OPENCODE_MAX_REQS", "46");
+    let child = ChildGuard::spawn_piped(&mut cmd).expect("spawn opencode_server");
 
     let msg_uuid = "550e8400-e29b-41d4-a716-446655440099";
     verify_auth_and_config(port, &auth_hdr);
@@ -481,16 +480,14 @@ fn opencode_server_1_to_1_drop_in_substitute_e2e() {
 
     // Cold restart durability check: fresh process restores session + messages from OPENCODE_DATA_DIR
     let port2 = free_port();
-    let child2 = Command::new(&bin)
-        .stdout(Stdio::piped())
-        .env("OPENCODE_ADDR", format!("127.0.0.1:{port2}"))
+    let mut cmd2 = Command::new(&bin);
+    cmd2.env("OPENCODE_ADDR", format!("127.0.0.1:{port2}"))
         .env("OPENCODE_CONFIG", example_dir.join("opencode.json"))
         .env("OPENCODE_WORKSPACE", &example_dir)
         .env("OPENCODE_DATA_DIR", &data_dir)
         .env("OPENCODE_SERVER_PASSWORD", "prpl-pass")
-        .env("OPENCODE_MAX_REQS", "2")
-        .spawn()
-        .expect("spawn restored opencode_server");
+        .env("OPENCODE_MAX_REQS", "2");
+    let child2 = ChildGuard::spawn_piped(&mut cmd2).expect("spawn restored opencode_server");
     let restored = send_http(port2, "GET", &format!("/session/{sid}"), &auth_hdr, "");
     assert!(restored.starts_with("HTTP/1.1 200") && restored.contains("Alpha6 Renamed"));
     let restored_msgs = send_http(
@@ -504,7 +501,7 @@ fn opencode_server_1_to_1_drop_in_substitute_e2e() {
     check_served(child2, 2);
 }
 
-fn check_served(child: Child, requests: usize) {
+fn check_served(child: ChildGuard, requests: usize) {
     let result = child.wait_with_output().expect("wait for server");
     assert!(result.status.success());
     assert_eq!(result.stdout, format!("served={requests}\n").as_bytes());
@@ -654,9 +651,8 @@ fn opencode_server_multi_turn_tool_loop_and_sse_streaming_e2e() {
     );
 
     let auth_hdr = [("authorization", "Basic b3BlbmNvZGU6cHJwbC1wYXNz")];
-    let child = Command::new(&bin)
-        .stdout(Stdio::piped())
-        .env("OPENCODE_ADDR", format!("127.0.0.1:{port}"))
+    let mut cmd = Command::new(&bin);
+    cmd.env("OPENCODE_ADDR", format!("127.0.0.1:{port}"))
         .env("OPENCODE_CONFIG", example_dir.join("opencode.json"))
         .env("OPENCODE_WORKSPACE", &ws_dir)
         .env("OPENCODE_SERVER_PASSWORD", "prpl-pass")
@@ -664,9 +660,8 @@ fn opencode_server_multi_turn_tool_loop_and_sse_streaming_e2e() {
             "OPENCODE_PROVIDER_URL",
             format!("http://127.0.0.1:{llm_port}/v1/chat/completions"),
         )
-        .env("OPENCODE_MAX_REQS", "4")
-        .spawn()
-        .expect("spawn opencode_server");
+        .env("OPENCODE_MAX_REQS", "4");
+    let child = ChildGuard::spawn_piped(&mut cmd).expect("spawn opencode_server");
 
     verify_agentic_and_stream_turns(port, &auth_hdr, &ws_dir);
     check_served(child, 4);

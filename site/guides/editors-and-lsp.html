@@ -237,14 +237,14 @@
 <p>Hovering over <code>Eytzinger</code> in a comment displays the embedded search lesson, even outside the project.</p>
 <h2 id="visual-studio-code-lsp-dap-debugging">Visual Studio Code (LSP + DAP Debugging)</h2>
 <p>Link the zero-dependency extension folder into VS Code and reload the window.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">ln <span class="tok-op">-s</span> &quot;$PWD/editors/vscode-prpl&quot; &quot;$HOME/.vscode/extensions/prpl-lang&quot;</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash">ln <span class="tok-op">-s</span> &quot;$PWD/editors/vscode-prpl&quot; &quot;$HOME/.vscode/extensions/prpl-lang&quot;</code></pre></div>
 <p>The extension searches absolute PATH entries outside open workspaces.</p>
 <p>To select a compiler for editing and debugging, set its absolute path in your user settings.</p>
-<div class="code-block"><div class="code-bar"><span>json</span></div><pre><code class="lang-json">{
+<div class="code-block"><div class="code-bar"><span>json</span></div><pre tabindex="0"><code class="lang-json">{
   &quot;prpl.serverPath&quot;: &quot;/path/to/prpl&quot;
 }</code></pre></div>
 <p>Press <code>F5</code> on any <code>.prpl</code> file to launch <code>prpl dap</code> with breakpoints, variables, and watch expressions.</p>
-<div class="code-block"><div class="code-bar"><span>json</span></div><pre><code class="lang-json">{
+<div class="code-block"><div class="code-bar"><span>json</span></div><pre tabindex="0"><code class="lang-json">{
   &quot;type&quot;: &quot;prpl&quot;,
   &quot;request&quot;: &quot;launch&quot;,
   &quot;name&quot;: &quot;Debug current PRPL file&quot;,
@@ -252,11 +252,11 @@
 }</code></pre></div>
 <h2 id="neovim-0-11-native-lsp-and-fallback">Neovim (0.11+ Native LSP and Fallback)</h2>
 <p>Copy or load <code>editors/neovim/prpl.lua</code> from your Neovim configuration.</p>
-<div class="code-block"><div class="code-bar"><span>lua</span></div><pre><code class="lang-lua">-- ~/.config/nvim/init.lua
+<div class="code-block"><div class="code-bar"><span>lua</span></div><pre tabindex="0"><code class="lang-lua">-- ~/.config/nvim/init.lua
 dofile(&quot;/path/to/prpl-lang/editors/neovim/prpl.lua&quot;)</code></pre></div>
 <h2 id="vim-9-vim-lsp">Vim 9 (<code>vim-lsp</code>)</h2>
 <p>Source <code>editors/vim/prpl.vim</code> from <code>~/.vimrc</code> to enable filetype detection and <code>prpl lsp</code>.</p>
-<div class="code-block"><div class="code-bar"><span>vim</span></div><pre><code class="lang-vim">source /path/to/prpl-lang/editors/vim/prpl.vim</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>vim</span></div><pre tabindex="0"><code class="lang-vim">source /path/to/prpl-lang/editors/vim/prpl.vim</code></pre></div>
 <h2 id="verified-capabilities">Verified Capabilities</h2>
 <ul>
 <li>Diagnostics (<code>E001</code>–<code>E054</code>, <code>W001</code>–<code>W010</code> offline spell checking).</li>

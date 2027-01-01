@@ -4,9 +4,13 @@
 //!   always fail closed (`ok: false`) on `prpl_prove`.
 
 use prpl_backend_smt::{ProofStatus, ProveOutcome, SolverKind};
-use prpl_mcp::{McpConfig, McpServer, protocol, tools::format_prove_outcomes};
+use prpl_mcp::{
+    McpConfig, McpServer, protocol,
+    tools::{format_prove_outcomes, run_with_timeout},
+};
 use prpl_test_support::{ManifestBuilder, TempWorkspace};
 use serde_json::{Value, json};
+use std::time::{Duration, Instant};
 
 fn call(server: &mut McpServer, req: Value) -> Value {
     let line = serde_json::to_string(&req).unwrap();
@@ -124,4 +128,70 @@ fn format_prove_outcomes_only_accepts_proved() {
 
     let proved = format_prove_outcomes(&[synthetic_outcome("ok_one", ProofStatus::Proved)]);
     assert_eq!(proved["ok"], true);
+}
+
+#[test]
+fn run_with_timeout_returns_at_deadline_without_blocking_on_hung_work() {
+    let started = Instant::now();
+    let err = run_with_timeout(Duration::from_millis(50), "hung_tool", || {
+        std::thread::sleep(Duration::from_secs(5));
+        Ok(json!({ "ok": true }))
+    })
+    .expect_err("hung worker must time out with -32603");
+    let elapsed = started.elapsed();
+
+    assert_eq!(err.code, protocol::ERR_INTERNAL);
+    assert!(
+        err.message.contains("exceeded timeout"),
+        "unexpected error message: {}",
+        err.message
+    );
+    assert!(
+        elapsed < Duration::from_secs(1),
+        "timeout must return promptly at deadline, took {elapsed:?}"
+    );
+}
+
+#[test]
+fn call_tool_enforces_deadline_during_slow_tool_dispatch() {
+    let ws = TempWorkspace::new("prpl-mcp-timeout");
+    ws.write_file(
+        "slow_test.prpl",
+        "test `slow` {\n    let mut n = 0\n    for i in 0..100000000 { n += i }\n    assert(n >= 0)\n}\n",
+    );
+
+    let cfg = McpConfig::new(ws.path(), 50).unwrap();
+    let mut server = McpServer::new(cfg);
+
+    let started = Instant::now();
+    let resp = call(
+        &mut server,
+        json!({
+            "jsonrpc": "2.0",
+            "id": 103,
+            "method": "tools/call",
+            "params": {
+                "name": "prpl_test_cached",
+                "arguments": { "path": "slow_test.prpl" }
+            }
+        }),
+    );
+    let elapsed = started.elapsed();
+
+    assert_eq!(
+        resp["error"]["code"],
+        protocol::ERR_INTERNAL,
+        "slow tool must return JSON-RPC -32603 on timeout: {resp}"
+    );
+    assert!(
+        resp["error"]["message"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("exceeded timeout"),
+        "expected timeout message: {resp}"
+    );
+    assert!(
+        elapsed < Duration::from_secs(2),
+        "call_tool must return promptly at deadline, took {elapsed:?}"
+    );
 }

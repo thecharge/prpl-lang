@@ -55,7 +55,20 @@ fn transform_stmts(stmts: &mut [PirStmt], report: &mut PolyhedralReport) {
             | PirStmt::CapFor { body, .. }
             | PirStmt::ForRecordList { body, .. }
             | PirStmt::MemLimit { body, .. } => transform_stmts(body, report),
-            _ => {}
+            PirStmt::Let { .. }
+            | PirStmt::LetPattern { .. }
+            | PirStmt::LoadCsv { .. }
+            | PirStmt::Assign { .. }
+            | PirStmt::AssignTarget { .. }
+            | PirStmt::Skip
+            | PirStmt::Stop
+            | PirStmt::Defer(_)
+            | PirStmt::Yield(_)
+            | PirStmt::Return(_)
+            | PirStmt::Print(_)
+            | PirStmt::Assert { .. }
+            | PirStmt::Exit(_)
+            | PirStmt::Expr(_) => {}
         }
     }
 }
@@ -194,7 +207,35 @@ fn independent(expr: &PirExpr, target: &str) -> bool {
             index: right,
             ..
         } => independent(left, target) && independent(right, target),
-        _ => false,
+        PirExpr::Word { .. }
+        | PirExpr::Decimal(_)
+        | PirExpr::Bool(_)
+        | PirExpr::Null
+        | PirExpr::Text(_)
+        | PirExpr::Format(_)
+        | PirExpr::List { .. }
+        | PirExpr::RecordLit { .. }
+        | PirExpr::CheckContract { .. }
+        | PirExpr::CheckRecord { .. }
+        | PirExpr::Ternary { .. }
+        | PirExpr::Range { .. }
+        | PirExpr::Field { .. }
+        | PirExpr::FieldExpr { .. }
+        | PirExpr::ListLen(_)
+        | PirExpr::Unary { .. }
+        | PirExpr::Binary { .. }
+        | PirExpr::Call { .. }
+        | PirExpr::MethodCall { .. }
+        | PirExpr::IndirectCall { .. }
+        | PirExpr::Slice { .. }
+        | PirExpr::As { .. }
+        | PirExpr::Quantity { .. }
+        | PirExpr::CheckRange { .. }
+        | PirExpr::Is { .. }
+        | PirExpr::OrElse { .. }
+        | PirExpr::Lambda { .. }
+        | PirExpr::Spread(_)
+        | PirExpr::ForExpr(_, _) => false,
     }
 }
 

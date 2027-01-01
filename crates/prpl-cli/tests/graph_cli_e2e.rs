@@ -103,6 +103,27 @@ fn is_sha256_hex(s: &str) -> bool {
 }
 
 #[test]
+fn graph_help_flags_exit_zero_and_print_usage() {
+    let (ws, _) = setup_workspace("graph_help", true);
+    for flag in ["--help", "-h", "help"] {
+        let out = run_graph(ws.path(), &[flag]);
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "expected exit 0 for `prpl graph {flag}`, stderr={}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            stdout.contains("Usage: prpl graph")
+                && stdout.contains("gates [--strict]")
+                && stdout.contains("policy [list|check|test|explain|enable|disable]"),
+            "unexpected help stdout for `{flag}`: {stdout}"
+        );
+    }
+}
+
+#[test]
 fn graph_usage_and_unknown_subcommand_return_compile_exit() {
     let (ws, _) = setup_workspace("graph_usage", true);
 

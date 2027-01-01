@@ -101,7 +101,28 @@ impl SoundnessCtx<'_> {
                 Expr::Ident { name, .. } if let Some(f) = env.closures.get(name) => {
                     return f.specialize(self, inputs, scope);
                 }
-                _ => {}
+                Expr::Int { .. }
+                | Expr::WideInt { .. }
+                | Expr::Float { .. }
+                | Expr::Decimal { .. }
+                | Expr::Bool { .. }
+                | Expr::Null { .. }
+                | Expr::Str { .. }
+                | Expr::Ident { .. }
+                | Expr::List { .. }
+                | Expr::Record { .. }
+                | Expr::Unary { .. }
+                | Expr::Binary { .. }
+                | Expr::Ternary { .. }
+                | Expr::Range { .. }
+                | Expr::As { .. }
+                | Expr::Is { .. }
+                | Expr::Or { .. }
+                | Expr::Pipe { .. }
+                | Expr::Call { .. }
+                | Expr::Field { .. }
+                | Expr::Index { .. }
+                | Expr::For { .. } => {}
             }
         }
         if matches!(

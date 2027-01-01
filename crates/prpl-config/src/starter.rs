@@ -24,7 +24,9 @@ pub fn files(name: &str) -> [(&'static str, Cow<'static, str>); 5] {
     [
         (
             prpl_constants::MANIFEST_FILE,
-            super::manifest::starter_manifest(name).into(),
+            super::manifest::starter_manifest(name)
+                .replace("level = 1", "level = 2")
+                .into(),
         ),
         ("main.prpl", MAIN.into()),
         ("greeting.prpl", GREETING.into()),

@@ -15,6 +15,7 @@ fn port(name: &str, dir: PortDir, width: u16, clock_domain: Option<ClockDomain>)
         name: name.into(),
         dir,
         width,
+        signed: false,
         clock_domain,
     }
 }
@@ -23,6 +24,7 @@ fn sig(name: &str, width: u16, clock_domain: Option<ClockDomain>, is_reg: bool) 
     HdlSignal {
         name: name.into(),
         width,
+        signed: false,
         clock_domain,
         is_reg,
     }
@@ -95,7 +97,9 @@ fn base_counter_module() -> HdlModule {
         sva_properties: vec![HdlSvaProperty {
             name: "p_count_bounded".into(),
             clock: clk_a,
+            guard: None,
             expr: "count <= 8'hFF".into(),
+            is_reset_check: false,
         }],
     }
 }
@@ -116,7 +120,10 @@ fn emits_deterministic_systemverilog_sva_and_sby() {
     assert!(b1.sv_source.contains("always_ff @(posedge clk_a) begin"));
     assert!(b1.sv_source.contains("sync_flag_meta <= flag_a;"));
     assert!(b1.sv_source.contains("`ifdef FORMAL"));
-    assert!(b1.sv_source.contains("p_count_bounded: assert property"));
+    assert!(b1.sv_source.contains("always @(posedge clk_a) begin"));
+    assert!(b1.sv_source.contains("if (!rst) begin : p_count_bounded"));
+    assert!(b1.sv_source.contains("assert(count <= 8'hFF);"));
+    assert!(!b1.sv_source.contains("assert property"));
     assert!(b1.sby_script.contains("read -formal -sv safe_counter.sv"));
     assert!(b1.sby_script.contains("smtbmc z3"));
 }
@@ -218,12 +225,18 @@ prove `non_negative` {
     assert!(bundle.sv_source.contains("always_ff @(posedge sys) begin"));
     assert!(bundle.sv_source.contains("lane_i_0 = 8'd0;"));
     assert!(bundle.sv_source.contains("lane_i_3 = 8'd3;"));
-    assert!(bundle.sv_source.contains("p_non_negative: assert property"));
     assert!(
         bundle
             .sv_source
-            .contains("p_fsm_step_reset_state: assert property")
+            .contains("if (!rst) begin : p_non_negative")
     );
+    assert!(bundle.sv_source.contains("assert((add_comb_out >= 0));"));
+    assert!(
+        bundle
+            .sv_source
+            .contains("if (f_past_valid_sys && $past(rst)) begin : p_fsm_step_reset_state")
+    );
+    assert!(!bundle.sv_source.contains("assert property"));
     assert!(bundle.sby_script.contains("prep -top traffic_top"));
 }
 
@@ -358,57 +371,39 @@ fn controller_prpl_emits_real_sva_nested_branches_and_unrolled_loops() {
         prpl_backend_hdl::emit_from_prpl_source("controller_top", controller_src, None, 20)
             .expect("examples/fpga_hdl/controller.prpl must lower cleanly");
 
-    // 1. Real SVA assertions with implication guards, zero vacuous `1'b1` tautologies.
-    assert!(
-        !bundle.sv_source.contains("@(posedge clk) 1'b1);"),
-        "SVA must never emit vacuous 1'b1 tautologies:\n{}",
-        bundle.sv_source
-    );
-    assert!(
-        bundle
-            .sv_source
-            .contains("p_counter_never_exceeds_limit_0: assert property (@(posedge clk)"),
-        "expected first counter SVA assertion:\n{}",
-        bundle.sv_source
-    );
-    assert!(
-        bundle
-            .sv_source
-            .contains("p_counter_never_exceeds_limit_1: assert property (@(posedge clk)"),
-        "expected second counter SVA assertion:\n{}",
-        bundle.sv_source
-    );
-    assert!(
-        bundle.sv_source.contains("|->"),
-        "if-guarded prove assertions must lower to SVA implication `|->`:\n{}",
-        bundle.sv_source
-    );
-    assert!(
-        bundle
-            .sv_source
-            .contains("p_lane_mix_adds_constant_offset: assert property (@(posedge clk)"),
-        "expected lane_mix SVA assertion:\n{}",
-        bundle.sv_source
-    );
-    assert!(
-        bundle.sv_source.contains("lane_mix(seed) == (seed + 18)"),
-        "expected real lane_mix predicate in SVA:\n{}",
-        bundle.sv_source
-    );
-
-    // 2. Nested `if` branches in both `next_count` and `controller_step` must NOT be dropped.
-    assert!(
-        bundle.sv_source.contains("count > limit"),
-        "nested `if count > limit` inside `if !enable` must be emitted:\n{}",
-        bundle.sv_source
-    );
-    assert!(
-        bundle
-            .sv_source
-            .contains("((controller_step_state == 3) && clear)"),
-        "nested `if clear` inside `if state is ControllerState.Fault` must be emitted:\n{}",
-        bundle.sv_source
-    );
+    // 1. Yosys-0.33-compatible immediate clocked assertions bound strictly to emitted RTL nets.
+    for forbidden in [
+        "assert property",
+        "|->",
+        "|=>",
+        "next_count(",
+        "lane_mix(",
+        "(c >= 0)",
+        "(lim >= 1)",
+    ] {
+        assert!(
+            !bundle.sv_source.contains(forbidden),
+            "forbidden construct `{forbidden}` in emitted SV:\n{}",
+            bundle.sv_source
+        );
+    }
+    for required in [
+        "if (f_past_valid_clk && $past(rst)) begin : p_controller_step_reset_state",
+        "if (!rst) begin : p_counter_never_exceeds_limit_0",
+        "assert(((next_count_out >= count) && (next_count_out <= limit)));",
+        "if (!rst) begin : p_counter_never_exceeds_limit_1",
+        "assert((next_count_out == count));",
+        "if (!rst) begin : p_lane_mix_adds_constant_offset",
+        "assert((lane_mix_out == (seed + 18)));",
+        "count > limit",
+        "((controller_step_state == 3) && clear)",
+    ] {
+        assert!(
+            bundle.sv_source.contains(required),
+            "missing required construct `{required}` in emitted SV:\n{}",
+            bundle.sv_source
+        );
+    }
 }
 
 #[test]
@@ -605,4 +600,183 @@ fn sby_emitter_sanitizes_and_rejects_injected_identifiers() {
         1,
         "sanitized .sby must contain exactly one [files] section:\n{sanitized}"
     );
+}
+
+fn eval_signed_next_count(count: i64, enable: bool, limit: i64) -> i64 {
+    if limit <= 0 || count < 0 {
+        0
+    } else if !enable && count > limit {
+        limit
+    } else if !enable {
+        count
+    } else if count >= limit {
+        limit
+    } else {
+        count.wrapping_add(1)
+    }
+}
+
+#[test]
+fn x01_signed_int_ports_and_negative_counter_semantics() {
+    let controller_src = include_str!("../../../examples/fpga_hdl/controller.prpl");
+    let module = prpl_backend_hdl::lower_prpl_source("controller", controller_src)
+        .expect("controller.prpl must lower");
+    let bundle = compile_hdl_module(&module, None, 20).expect("controller must compile");
+
+    for needle in [
+        "input logic signed [63:0] count,",
+        "input logic enable,",
+        "input logic signed [63:0] limit,",
+        "output logic signed [63:0] next_count_out,",
+        "output logic [3:0] controller_step_next,",
+        "input logic signed [63:0] seed,",
+        "output logic signed [63:0] lane_mix_out",
+    ] {
+        assert!(
+            bundle.sv_source.contains(needle),
+            "expected `{needle}` in emitted controller.sv:\n{}",
+            bundle.sv_source
+        );
+    }
+
+    for name in ["count", "limit", "next_count_out", "seed", "lane_mix_out"] {
+        let p = module
+            .ports
+            .iter()
+            .find(|p| p.name == name)
+            .unwrap_or_else(|| panic!("missing port {name}"));
+        assert!(p.signed, "port `{name}` must be marked signed in HdlModule");
+    }
+
+    // Negative-input guard parity with PRPL VM & C11: both (-1, true, 5) and (3, true, -1) -> 0.
+    let next_comb = module
+        .comb_blocks
+        .iter()
+        .find(|c| c.name == "next_count")
+        .expect("next_count always_comb");
+    assert_eq!(
+        next_comb.branches[0].cond.as_deref(),
+        Some("((limit <= 0) || (count < 0))")
+    );
+    assert_eq!(
+        next_comb.branches[0]
+            .assigns
+            .get("next_count_out")
+            .map(|(rhs, _)| rhs.as_str()),
+        Some("0")
+    );
+    assert_eq!(eval_signed_next_count(-1, true, 5), 0);
+    assert_eq!(eval_signed_next_count(3, true, -1), 0);
+    assert_eq!(eval_signed_next_count(3, true, 5), 4);
+    assert_eq!(eval_signed_next_count(5, true, 5), 5);
+    assert_eq!(eval_signed_next_count(3, false, 5), 3);
+    assert_eq!(eval_signed_next_count(7, false, 5), 5);
+}
+
+#[test]
+fn x01_signed_arithmetic_shift_and_wide_literals() {
+    let shift_src = r"
+fn sar_i32(x: i32, sh: i32): i32 {
+    return x >> sh
+}
+fn big_signed(x: int): int {
+    return x + 5000000000
+}
+";
+    let shift_bundle = prpl_backend_hdl::emit_from_prpl_source("shift_top", shift_src, None, 8)
+        .expect("signed shift/literal module must compile");
+    assert!(
+        shift_bundle
+            .sv_source
+            .contains("input logic signed [31:0] x,"),
+        "expected signed 32-bit port:\n{}",
+        shift_bundle.sv_source
+    );
+    assert!(
+        shift_bundle.sv_source.contains("(x >>> sh)"),
+        "signed right shift must emit arithmetic `>>>`:\n{}",
+        shift_bundle.sv_source
+    );
+    assert!(
+        shift_bundle.sv_source.contains("64'sd5000000000"),
+        "64-bit literal > i32::MAX must emit explicit 64'sd literal:\n{}",
+        shift_bundle.sv_source
+    );
+}
+
+#[test]
+fn x02_formal_assertions_bound_to_emitted_nets_and_negative_controls() {
+    // 1. Unbound PRPL identifier in prove block fails closed with HDL007.
+    let unbound_src = r"
+fn id(x: int): int { return x }
+prove `bad_unbound` {
+    let ghost: int = any()
+    assert(ghost >= 0)
+}
+";
+    let err_unbound = prpl_backend_hdl::emit_from_prpl_source("bad_unbound", unbound_src, None, 8)
+        .expect_err("unbound prove identifier must fail closed");
+    assert!(
+        err_unbound
+            .iter()
+            .any(|d| d.code == "HDL007" && d.message.contains("ghost")),
+        "expected HDL007 naming unbound `ghost`, got: {err_unbound:?}"
+    );
+
+    // 2. Unlowered PRPL helper function call in prove block fails closed with HDL007.
+    let bad_call_src = r"
+fn id(x: int): int { return x }
+prove `bad_call` {
+    let x: int = any()
+    assert(missing_helper(x) == x)
+}
+";
+    let err_call = prpl_backend_hdl::emit_from_prpl_source("bad_call", bad_call_src, None, 8)
+        .expect_err("unlowered helper call in prove must fail closed");
+    assert!(
+        err_call
+            .iter()
+            .any(|d| d.code == "HDL007" && d.message.contains("missing_helper")),
+        "expected HDL007 naming `missing_helper`, got: {err_call:?}"
+    );
+
+    // 3. Negative control: a deliberately false assertion lowers to a real non-vacuous
+    //    Yosys-compatible immediate assertion bound to emitted RTL ports (never tautological).
+    let false_prove_src = r"
+fn next_count(count: int, enable: bool, limit: int): int {
+    if limit <= 0 || count < 0 {
+        return 0
+    }
+    if count >= limit {
+        return limit
+    }
+    return count + 1
+}
+prove `deliberately_false_negative_control` {
+    let c: int = any()
+    let lim: int = any()
+    if c >= 0 && lim >= 1 && c <= lim {
+        let nxt = next_count(c, true, lim)
+        assert(nxt == -1, `impossible negative output`)
+    }
+}
+";
+    let neg_bundle = prpl_backend_hdl::emit_from_prpl_source("neg_ctrl", false_prove_src, None, 8)
+        .expect("false assertion still lowers to verifiable SV for solver falsification");
+    assert!(neg_bundle.sv_source.contains("input logic clk"));
+    assert!(neg_bundle.sv_source.contains("always @(posedge clk) begin"));
+    assert!(
+        neg_bundle
+            .sv_source
+            .contains("begin : p_deliberately_false_negative_control")
+    );
+    assert!(
+        neg_bundle
+            .sv_source
+            .contains("assert((next_count_out == -(1)));"),
+        "expected non-vacuous failing assertion bound to `next_count_out`:\n{}",
+        neg_bundle.sv_source
+    );
+    // Witness (count=0, enable=true, limit=5) satisfies the guard and falsifies `next_count_out == -1`.
+    assert_ne!(eval_signed_next_count(0, true, 5), -1);
 }

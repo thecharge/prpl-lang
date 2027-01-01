@@ -236,7 +236,7 @@
 <li><strong>Complexity:</strong> Slicing, hex conversion, and CRC-32 run in <code>O(n)</code> time.</li>
 </ul>
 <h2 id="runnable-example">Runnable example</h2>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvYnl0ZXNgCmxldCByYXcgPSBieXRlcy5mcm9tX3RleHQoYDEyMzQ1Njc4OWApCmxldCBoZXggPSBieXRlcy50b19oZXgocmF3KQpsZXQgYmFjayA9IGJ5dGVzLmZyb21faGV4KGhleCkgb3IgW10KYXNzZXJ0KGJ5dGVzLmNyYzMyKHJhdykgPT0gMzQyMTc4MDI2MiAmJiBieXRlcy5lcShyYXcsIGJhY2spLCBgQ1JDLTMyIGFuZCBoZXggbWF0Y2hgKQpwcmludChieXRlcy5jcmMzMihyYXcpKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/bytes`</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvYnl0ZXNgCmxldCByYXcgPSBieXRlcy5mcm9tX3RleHQoYDEyMzQ1Njc4OWApCmxldCBoZXggPSBieXRlcy50b19oZXgocmF3KQpsZXQgYmFjayA9IGJ5dGVzLmZyb21faGV4KGhleCkgb3IgW10KYXNzZXJ0KGJ5dGVzLmNyYzMyKHJhdykgPT0gMzQyMTc4MDI2MiAmJiBieXRlcy5lcShyYXcsIGJhY2spLCBgQ1JDLTMyIGFuZCBoZXggbWF0Y2hgKQpwcmludChieXRlcy5jcmMzMihyYXcpKQ">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/bytes`</span>
 <span class="tok-kw">let</span> raw <span class="tok-op">=</span> <span class="tok-ty">bytes</span>.from_text(<span class="tok-str">`123456789`</span>)
 <span class="tok-kw">let</span> hex <span class="tok-op">=</span> <span class="tok-ty">bytes</span>.to_hex(raw)
 <span class="tok-kw">let</span> back <span class="tok-op">=</span> <span class="tok-ty">bytes</span>.from_hex(hex) <span class="tok-kw">or</span> []

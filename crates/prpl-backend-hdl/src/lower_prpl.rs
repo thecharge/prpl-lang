@@ -14,7 +14,8 @@ use crate::ir::{
     ClockDomain, HdlAlwaysComb, HdlAlwaysFf, HdlCombBranch, HdlDiagnostic, HdlModule, HdlPort,
     HdlSignal, HdlSvaProperty, PortDir,
 };
-use crate::lower_expr::{ExprRenderCtx, collect_prove_assertions, render_expr};
+use crate::lower_expr::{ExprRenderCtx, render_expr};
+use crate::lower_prove::{LoweredFnSig, ProveLowerCtx, lower_prove_block};
 use crate::lower_stmt::{CombLowerCtx, lower_for_body_iter, lower_nested_if_chain};
 use prpl_syntax::ast::{
     Block, ElseBranch, EnumDecl, Expr, ExternDecl, FnDecl, ForKind, ImportAlias, Item, LambdaBody,
@@ -125,6 +126,7 @@ struct LowerCtx {
     module_name: String,
     enums: BTreeMap<String, Vec<String>>,
     hosted_aliases: BTreeMap<String, String>,
+    fn_sigs: BTreeMap<String, LoweredFnSig>,
     clocks: BTreeSet<ClockDomain>,
     ports: Vec<HdlPort>,
     signals: Vec<HdlSignal>,
@@ -140,6 +142,7 @@ impl LowerCtx {
             module_name: module_name.to_owned(),
             enums: BTreeMap::new(),
             hosted_aliases: BTreeMap::new(),
+            fn_sigs: BTreeMap::new(),
             clocks: BTreeSet::new(),
             ports: Vec::new(),
             signals: Vec::new(),
@@ -382,13 +385,28 @@ impl LowerCtx {
     fn lower_fn(&mut self, func: &FnDecl) {
         let (clk_domain, is_state_fn, state_ty) = self.inspect_fn_signature(func);
         let ret_width = func.ret.as_ref().map_or(8, |r| self.type_width(&r.ok_ty));
+        let ret_signed = func.ret.as_ref().is_some_and(|r| is_signed_type(&r.ok_ty));
         let out_name = if is_state_fn {
             format!("{}_next", func.name)
         } else {
             format!("{}_out", func.name)
         };
 
-        self.emit_fn_ports(func, clk_domain.as_ref(), is_state_fn, &out_name, ret_width);
+        let param_nets = self.emit_fn_ports(
+            func,
+            clk_domain.as_ref(),
+            is_state_fn,
+            &out_name,
+            ret_width,
+            ret_signed,
+        );
+        self.fn_sigs.insert(
+            func.name.clone(),
+            LoweredFnSig {
+                param_nets,
+                out_net: out_name.clone(),
+            },
+        );
         self.lower_fn_body(
             func,
             &out_name,
@@ -432,7 +450,8 @@ impl LowerCtx {
         is_state_fn: bool,
         out_name: &str,
         ret_width: u16,
-    ) {
+        ret_signed: bool,
+    ) -> Vec<String> {
         if let Some(clk) = clk_domain
             && !self.ports.iter().any(|p| p.name == clk.0)
         {
@@ -440,35 +459,44 @@ impl LowerCtx {
                 name: clk.0.clone(),
                 dir: PortDir::Input,
                 width: 1,
+                signed: false,
                 clock_domain: None,
             });
             self.ports.push(HdlPort {
                 name: "rst".to_owned(),
                 dir: PortDir::Input,
                 width: 1,
+                signed: false,
                 clock_domain: None,
             });
         }
+        let mut param_nets = Vec::new();
         for param in &func.params {
             if extract_clock_domain(&param.ty).is_some() {
                 continue;
             }
             let pname = pattern_name(&param.pat);
             let width = self.type_width(&param.ty);
+            let signed = is_signed_type(&param.ty);
             if is_state_fn && pname == "state" {
+                let state_sig = format!("{}_state", func.name);
                 self.signals.push(HdlSignal {
-                    name: format!("{}_state", func.name),
+                    name: state_sig.clone(),
                     width,
+                    signed,
                     clock_domain: clk_domain.cloned(),
                     is_reg: true,
                 });
+                param_nets.push(state_sig);
                 continue;
             }
+            param_nets.push(pname.clone());
             if !self.ports.iter().any(|p| p.name == pname) {
                 self.ports.push(HdlPort {
                     name: pname,
                     dir: PortDir::Input,
                     width,
+                    signed,
                     clock_domain: clk_domain.cloned(),
                 });
             }
@@ -477,8 +505,10 @@ impl LowerCtx {
             name: out_name.to_owned(),
             dir: PortDir::Output,
             width: ret_width,
+            signed: ret_signed,
             clock_domain: clk_domain.cloned(),
         });
+        param_nets
     }
 
     fn lower_fn_body(
@@ -529,7 +559,9 @@ impl LowerCtx {
             self.sva_properties.push(HdlSvaProperty {
                 name: format!("p_{}_reset_state", func.name),
                 clock: clk.clone(),
-                expr: format!("rst |=> ({state_reg} == '0)"),
+                guard: None,
+                expr: format!("({state_reg} == '0)"),
+                is_reset_check: true,
             });
         }
     }
@@ -667,33 +699,49 @@ impl LowerCtx {
             .cloned()
             .unwrap_or_else(|| ClockDomain::new("clk"));
         self.clocks.insert(clk.clone());
+        if !self.ports.iter().any(|p| p.name == clk.0) {
+            self.ports.push(HdlPort {
+                name: clk.0.clone(),
+                dir: PortDir::Input,
+                width: 1,
+                signed: false,
+                clock_domain: None,
+            });
+        }
         let prop_name = prove
             .name
             .chars()
             .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
             .collect::<String>();
-        let mut env = BTreeMap::new();
-        let mut guards = Vec::new();
-        let mut assertions = Vec::new();
-        collect_prove_assertions(
-            &prove.body,
-            &self.enums,
-            &mut env,
-            &mut guards,
-            &mut assertions,
-        );
+        let declared_nets: BTreeSet<String> = self
+            .ports
+            .iter()
+            .map(|p| p.name.clone())
+            .chain(self.signals.iter().map(|s| s.name.clone()))
+            .collect();
+        let diags_before = self.diags.len();
+        let mut pctx = ProveLowerCtx {
+            prove_name: &prove.name,
+            enums: &self.enums,
+            fn_sigs: &self.fn_sigs,
+            declared_nets: &declared_nets,
+            diags: &mut self.diags,
+        };
+        let assertions = lower_prove_block(&prove.body, &mut pctx);
         if assertions.is_empty() {
-            self.diags.push(HdlDiagnostic {
-                code: "HDL007".to_owned(),
-                message: format!(
-                    "prove block `{}` produced zero verifiable assertions; vacuous 1'b1 fallback is forbidden",
-                    prove.name
-                ),
-            });
+            if self.diags.len() == diags_before {
+                self.diags.push(HdlDiagnostic {
+                    code: "HDL007".to_owned(),
+                    message: format!(
+                        "prove block `{}` produced zero verifiable assertions; vacuous 1'b1 fallback is forbidden",
+                        prove.name
+                    ),
+                });
+            }
             return;
         }
         let multi = assertions.len() > 1;
-        for (idx, expr_sv) in assertions.into_iter().enumerate() {
+        for (idx, assertion) in assertions.into_iter().enumerate() {
             let name = if multi {
                 format!("p_{prop_name}_{idx}")
             } else {
@@ -702,7 +750,9 @@ impl LowerCtx {
             self.sva_properties.push(HdlSvaProperty {
                 name,
                 clock: clk.clone(),
-                expr: expr_sv,
+                guard: assertion.guard,
+                expr: assertion.expr,
+                is_reset_check: false,
             });
         }
     }
@@ -767,6 +817,13 @@ fn named_type_head(ty: &TypeExpr) -> Option<&str> {
     } else {
         None
     }
+}
+
+fn is_signed_type(ty: &TypeExpr) -> bool {
+    matches!(
+        named_type_head(ty),
+        Some("i8" | "i16" | "i32" | "i64" | "int")
+    )
 }
 
 fn pattern_name(pat: &Pattern) -> String {

@@ -142,7 +142,10 @@ fn run_worker_turn(cfg: Config, sys: text, window: text, turn: int, talk_in: any
 
 /// Interactive worker loop (runs in background subprocess).
 export fn work(url: text, model: text, window: text) {
-    let cfg = load_effective_config(`.`, { url: url, model: model }).config
+    let mut overrides = {}
+    if url != `` { overrides = map.set(overrides, `url`, url) }
+    if model != `` { overrides = map.set(overrides, `model`, model) }
+    let cfg = load_effective_config(`.`, overrides).config
     let session = fs.safe_path(`.titan`, `session.json`) or exit `no session`
     let mut talk = json.decode(text(fs.read(session) or `[]`)) or []
     let mut usage = empty_usage()

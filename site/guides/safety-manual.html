@@ -246,7 +246,7 @@
 <li>Volatile zeroization of cryptographic buffers before stack release.</li>
 </ul>
 <p>Validate emitted C11 with <code>cppcheck</code>:</p>
-<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh">cppcheck <span class="tok-op">--std</span>=c11 <span class="tok-op">--addon</span>=misra <span class="tok-op">--error-exitcode</span>=1 build/firmware.embedded.c</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre tabindex="0"><code class="lang-sh">cppcheck <span class="tok-op">--std</span>=c11 <span class="tok-op">--addon</span>=misra <span class="tok-op">--error-exitcode</span>=1 build/firmware.embedded.c</code></pre></div>
 <p>A compliant build reports zero MISRA violations.</p>
 <h2 id="3-mc-dc-coverage-on-embedded-runtimes">3. MC/DC Coverage on Embedded Runtimes</h2>
 <p>Safety-critical deployments need Modified Condition/Decision Coverage (MC/DC) on runtime support code.</p>
@@ -256,7 +256,7 @@
 <li><code>crates/prpl-backend-c11/c_src/embedded_runtime.c</code> (freestanding fault handling and ring-buffer telemetry).</li>
 </ul>
 <p>Measure MC/DC coverage using Clang and <code>llvm-cov</code>:</p>
-<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh">clang <span class="tok-op">-std</span>=c11 <span class="tok-op">-fprofile-instr-generate</span> <span class="tok-op">-fcoverage-mapping</span> <span class="tok-op">-fcoverage-mcdc</span> \
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre tabindex="0"><code class="lang-sh">clang <span class="tok-op">-std</span>=c11 <span class="tok-op">-fprofile-instr-generate</span> <span class="tok-op">-fcoverage-mapping</span> <span class="tok-op">-fcoverage-mcdc</span> \
   <span class="tok-op">-DPRPL_EMBEDDED_SLAB_BYTES</span>=4096u formal/cbmc/embedded_scope.c <span class="tok-op">-o</span> /tmp/mcdc_harness
 LLVM_PROFILE_FILE=/tmp/mcdc.profraw /tmp/mcdc_harness
 llvm-profdata merge <span class="tok-op">-sparse</span> /tmp/mcdc.profraw <span class="tok-op">-o</span> /tmp/mcdc.profdata
@@ -265,7 +265,7 @@ llvm-cov report /tmp/mcdc_harness <span class="tok-op">-instr-profile</span>=/tm
 <h2 id="4-wcet-stack-budgeting-and-stack-bytes-n">4. WCET Stack Budgeting and <code>@stack_bytes(N)</code></h2>
 <p>PRPL proves worst-case stack bounds at compile time using <code>-fstack-usage</code> sidecars and PIR call-graph analysis.</p>
 <p>Every <code>extern fn</code> driver hook needs an explicit <code>@stack_bytes(N)</code> annotation:</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=QHN0YWNrX2J5dGVzKDEyOCkKZXh0ZXJuIGZuIGJvYXJkX3VhcnRfdHgoYnl0ZTogaW50KTogaW50">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-dec">@stack_bytes</span>(<span class="tok-num">128</span>)
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=QHN0YWNrX2J5dGVzKDEyOCkKZXh0ZXJuIGZuIGJvYXJkX3VhcnRfdHgoYnl0ZTogaW50KTogaW50">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-dec">@stack_bytes</span>(<span class="tok-num">128</span>)
 <span class="tok-kw">extern</span> <span class="tok-kw">fn</span> board_uart_tx(byte: <span class="tok-ty">int</span>): <span class="tok-ty">int</span></code></pre></div>
 <p>Builds fail closed when any <code>extern fn</code> omits <code>@stack_bytes(N)</code> or declares a zero budget.</p>
 <p>Builds also fail closed when <code>worst_case_stack_bytes</code> exceeds the board reservation.</p>
@@ -273,7 +273,7 @@ llvm-cov report /tmp/mcdc_harness <span class="tok-op">-instr-profile</span>=/tm
 <p>The freestanding allocator uses a fixed static buffer sized by <code>PRPL_EMBEDDED_SLAB_BYTES</code>.</p>
 <p>Scoped memory blocks rewind <code>prpl_slab_offset</code> on exit and release zero bytes to any OS heap.</p>
 <p>PRPL verifies these invariants with CBMC bounded model checking:</p>
-<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh">cbmc <span class="tok-op">--bounds-check</span> <span class="tok-op">--pointer-check</span> <span class="tok-op">--signed-overflow-check</span> formal/cbmc/embedded_scope.c</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre tabindex="0"><code class="lang-sh">cbmc <span class="tok-op">--bounds-check</span> <span class="tok-op">--pointer-check</span> <span class="tok-op">--signed-overflow-check</span> formal/cbmc/embedded_scope.c</code></pre></div>
 <p>The harness proves two safety properties:</p>
 <ul>
 <li>Zero SRAM leaks occur across nested <code>prpl_scope_end</code> rewinds.</li>

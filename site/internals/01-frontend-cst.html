@@ -228,14 +228,14 @@
 <p>The type checker uses the abstract syntax tree to check operations before execution.</p>
 <p>In this example the multiplication runs before addition. Parentheses change the grouping.</p>
 <p>Try replacing the final number with <code>true</code>. The checker rejects that operand.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCBgQ2hlY2sgaG93IGV4cHJlc3Npb25zIGdyb3VwYCB7CiAgICBsZXQgYSA9IDIgKyAzICogNAogICAgbGV0IGIgPSAoMiArIDMpICogNAogICAgYXNzZXJ0KGEgPT0gMTQgJiYgYiA9PSAyMCkKICAgIHByaW50KGBkZWZhdWx0PXthfSBncm91cGVkPXtifWApCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">`Check how expressions group`</span> {
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCBgQ2hlY2sgaG93IGV4cHJlc3Npb25zIGdyb3VwYCB7CiAgICBsZXQgYSA9IDIgKyAzICogNAogICAgbGV0IGIgPSAoMiArIDMpICogNAogICAgYXNzZXJ0KGEgPT0gMTQgJiYgYiA9PSAyMCkKICAgIHByaW50KGBkZWZhdWx0PXthfSBncm91cGVkPXtifWApCn0">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">`Check how expressions group`</span> {
     <span class="tok-kw">let</span> a <span class="tok-op">=</span> <span class="tok-num">2</span> <span class="tok-op">+</span> <span class="tok-num">3</span> <span class="tok-op">*</span> <span class="tok-num">4</span>
     <span class="tok-kw">let</span> b <span class="tok-op">=</span> (<span class="tok-num">2</span> <span class="tok-op">+</span> <span class="tok-num">3</span>) <span class="tok-op">*</span> <span class="tok-num">4</span>
     <span class="tok-bi">assert</span>(a <span class="tok-op">==</span> <span class="tok-num">14</span> <span class="tok-op">&amp;&amp;</span> b <span class="tok-op">==</span> <span class="tok-num">20</span>)
     <span class="tok-bi">print</span>(<span class="tok-str">`default=<span class="tok-interp">{a}</span> grouped=<span class="tok-interp">{b}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
-<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">default=14 grouped=20</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre tabindex="0"><code class="lang-text">default=14 grouped=20</code></pre></div>
 <p>Verified test: <code>Check how expressions group</code> (<code>be90363e6048</code>).</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../internals/index.html"><span class="dir">← Previous</span><span class="title">Internals Index</span></a><a class="next" href="../internals/02-typed-ssa-pir.html"><span class="dir">Next →</span><span class="title">Follow a value through optimization</span></a></nav>
       <footer class="site-footer">

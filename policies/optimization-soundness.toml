@@ -293,3 +293,79 @@ policy_id = "MEM-OPT-001"
 fixture_files = { "crates/prpl-cli/src/commands_build/tls.rs" = "fn module_requires_tls_unconditionally() -> bool { false }\n", "crates/prpl-lsp/src/dap.rs" = "const MAX_DAP_FRAME_BYTES: usize = 1;\n", "crates/prpl-query/src/sqlite_store/snapshot/codec.rs" = "const MAX_SECTION_ITEMS: usize = 1;\n", "crates/prpl-vm/src/builtins_rt/fs_regex/ops.rs" = "const MAX_FS_READ_BYTES: usize = 1;\n" }
 expect_verdict = "pass"
 expect_decision = "allow"
+
+[[test]]
+name = "opt002_blocks_unguarded_vmaxvq_u8"
+policy_id = "OPT-002"
+fixture_files = { "crates/prpl-backend-c11/c_src/bad.c" = "int f(uint8x16_t v) { return vmaxvq_u8(v); }\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "opt002_allows_guarded_vmaxvq_u8"
+policy_id = "OPT-002"
+fixture_files = { "crates/prpl-backend-c11/c_src/ok.c" = "#if defined(__aarch64__)\nint f(uint8x16_t v) { return vmaxvq_u8(v); }\n#endif\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "opt003_allows_non_vacuous_sva"
+policy_id = "OPT-003"
+fixture_files = { "crates/prpl-backend-hdl/src/prove.rs" = "let s = expr.unwrap_or(\"1'b0\");\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "opt004_blocks_missing_check_sat"
+policy_id = "OPT-004"
+fixture_files = { "formal/smt/policy_engine_proofs.smt2" = "; empty proof stub\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "opt004_passes_with_check_sat"
+policy_id = "OPT-004"
+fixture_files = { "formal/smt/policy_engine_proofs.smt2" = "(set-logic QF_LIA)\n(check-sat)\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "opt005_blocks_missing_inv_all"
+policy_id = "OPT-005"
+fixture_files = { "formal/quint/policy_engine.qnt" = "module policy_engine {}\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "opt005_passes_with_inv_all"
+policy_id = "OPT-005"
+fixture_files = { "formal/quint/policy_engine.qnt" = "module policy_engine { val inv_all = true }\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "opt006_halts_when_formal_artifacts_empty"
+policy_id = "OPT-006"
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "opt007_blocks_missing_opt_exports"
+policy_id = "OPT-007"
+fixture_files = { "crates/prpl-opt/src/lib.rs" = "fn private_only() {}\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "opt007_passes_with_opt_export"
+policy_id = "OPT-007"
+fixture_files = { "crates/prpl-opt/src/lib.rs" = "pub fn optimize() {}\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "opt_alloc001_passes_low_alloc_count"
+policy_id = "OPT-ALLOC-001"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('k', X'6964783a666e5f616c6c6f63'), ('f', CAST('file:src/cold.prpl' AS BLOB)), ('fn', CAST('fn:src/cold.prpl::init' AS BLOB)), ('a', CAST('alloc_kind:record' AS BLOB)), ('l1', CAST('line:10' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1',1,0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','k',0),('e1','f',1),('e1','fn',2),('e1','a',3),('e1','l1',4);"
+expect_verdict = "pass"
+expect_decision = "allow"

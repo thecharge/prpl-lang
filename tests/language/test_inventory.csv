@@ -445,6 +445,9 @@ examples/titan_cli/titan_test.prpl,"12.10 hierarchical AGENTS.md loader, SKILL.m
 examples/titan_cli/titan_test.prpl,"12.11 LSP registry auto-detection, stub stdio diagnostics feed, root jail, and crash backoff","12.11 LSP registry auto-detection, stub stdio diagnostics feed, root jail, and crash backoff",Unit,1,pass
 examples/titan_cli/titan_test.prpl,"12.12 plugin manifest parsing, trust gating, safe-mode block, and stdio JSON-RPC dispatch","12.12 plugin manifest parsing, trust gating, safe-mode block, and stdio JSON-RPC dispatch",Unit,1,pass
 examples/titan_cli/titan_test.prpl,"12.13 5-layer settings precedence, schema rejection, and /config provenance redaction","12.13 5-layer settings precedence, schema rejection, and /config provenance redaction",Unit,1,pass
+examples/titan_cli/titan_test.prpl,R03 each provider selects only its own env key on approved HTTPS origin with zero cross-provider fallback,R03 each provider selects only its own env key on approved HTTPS origin with zero cross-provider fallback,Unit,1,pass
+examples/titan_cli/titan_test.prpl,R03 switching provider in config layers never leaks another provider key,R03 switching provider in config layers never leaks another provider key,Unit,1,pass
+examples/titan_cli/titan_test.prpl,R03 wire rejects credentialed cleartext HTTP before opening TCP and never formats Bearer on HTTP,R03 wire rejects credentialed cleartext HTTP before opening TCP and never formats Bearer on HTTP,Unit,1,pass
 examples/mobile_ffi/mobile_test.prpl,safe area computes portrait and landscape content bounds,safe area computes portrait and landscape content bounds,Unit,1,pass
 examples/mobile_ffi/mobile_test.prpl,prpl_view span validation checks bounds and stride,prpl_view span validation checks bounds and stride,Unit,1,pass
 examples/mobile_ffi/mobile_test.prpl,sq8_dot matches checked scalar reference,sq8_dot matches checked scalar reference,Unit,1,pass

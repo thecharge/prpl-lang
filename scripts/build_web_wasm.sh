@@ -6,7 +6,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
 echo "==> Building prpl-wasm-web for wasm32-unknown-unknown (wasm-release)"
-RUSTFLAGS="--remap-path-prefix=$HOME=/home --remap-path-prefix=$ROOT_DIR=/src" cargo build --locked --profile wasm-release --target wasm32-unknown-unknown -p prpl-wasm-web
+RUSTFLAGS="--cfg getrandom_backend=\"wasm_js\" --remap-path-prefix=$HOME=/home --remap-path-prefix=$ROOT_DIR=/src" cargo build --locked --profile wasm-release --target wasm32-unknown-unknown -p prpl-wasm-web
 
 echo "==> Running wasm-bindgen into web/pkg/"
 rm -rf web/pkg

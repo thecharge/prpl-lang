@@ -116,4 +116,48 @@ impl ValEmitter<'_> {
         let _ = writeln!(out, "{pad}prpl_allocation_site({saved});");
         true
     }
+
+    pub(super) fn emit_self_push(
+        &mut self,
+        out: &mut String,
+        pad: &str,
+        name: &str,
+        lhs: &str,
+        item: &PirExpr,
+    ) {
+        let scope_depth = self.active_loop_scopes.len();
+        let in_parent =
+            scope_depth > 0 && !self.local_vars.last().is_some_and(|s| s.contains(name));
+        let reclaim = !in_parent && matches!(item, PirExpr::RecordLit { .. } | PirExpr::Format(_));
+        let mark = reclaim.then(|| {
+            let m = self.fresh("pm");
+            let _ = writeln!(out, "{pad}prpl_arena_mark_t {m} = prpl_arena_save();");
+            m
+        });
+        let rv = self.emit_expr(out, item, pad);
+        if matches!(item, PirExpr::CheckContract { .. }) {
+            let tmp = self.fresh("item");
+            let _ = writeln!(out, "{pad}prpl_val_t {tmp} = {rv};");
+            if in_parent {
+                let _ = writeln!(
+                    out,
+                    "{pad}if (!g_prpl_in_fault) pv_self_push_in_parent(&({lhs}), {tmp}, {scope_depth});"
+                );
+            } else {
+                let _ = writeln!(
+                    out,
+                    "{pad}if (!g_prpl_in_fault) pv_self_push(&({lhs}), {tmp});"
+                );
+            }
+        } else if let Some(m) = mark {
+            let _ = writeln!(out, "{pad}pv_self_push_reclaim(&({lhs}), {rv}, {m});");
+        } else if in_parent {
+            let _ = writeln!(
+                out,
+                "{pad}pv_self_push_in_parent(&({lhs}), {rv}, {scope_depth});"
+            );
+        } else {
+            let _ = writeln!(out, "{pad}pv_self_push(&({lhs}), {rv});");
+        }
+    }
 }

@@ -2,12 +2,29 @@
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {once} from "node:events";
-import {readFileSync, writeFileSync} from "node:fs";
-import {resolve} from "node:path";
+import {mkdirSync, readFileSync, writeFileSync} from "node:fs";
+import {createHash} from "node:crypto";
+import {dirname, resolve} from "node:path";
 import {initSync, prpl_run_vm} from "../../web/pkg/prpl_wasm_web.js";
 import {residentKiB} from "../vector_db/socket.mjs";
 
-const [folder, compiler] = process.argv.slice(2).map(p=>resolve(p));
+const positional = [];
+let outFlag = null;
+for (let i = 2; i < process.argv.length; i++) {
+  if (process.argv[i] === "--out") {
+    outFlag = process.argv[++i];
+    assert.ok(outFlag, "--out requires a path");
+  } else {
+    positional.push(process.argv[i]);
+  }
+}
+const [folder, compiler] = positional.map(p=>resolve(p));
+assert.ok(folder && compiler, "usage: node compare.mjs <folder> <compiler> [--out <path>]");
+const gauntletOut = outFlag
+  ? resolve(outFlag)
+  : (process.env.PRPL_GAUNTLET_EDGE_OUT
+      ? resolve(process.env.PRPL_GAUNTLET_EDGE_OUT)
+      : (process.env.PRPL_GAUNTLET_RUN_DIR ? resolve(process.env.PRPL_GAUNTLET_RUN_DIR, "edge.json") : null));
 const repetitions = 100;
 const file = "readings.json";
 const source = readFileSync("examples/wasm_edge/main.prpl","utf8");
@@ -76,3 +93,16 @@ function browserRun() {
 const results = [await processRun("C11",resolve(folder,"edge"),[]),
   await processRun("VM",compiler,["run","--vm","main.prpl","--"]), browserRun()];
 writeFileSync(resolve(folder,"edge.json"),JSON.stringify({inputBytes:payload.length,expected,results},null,2));
+if (gauntletOut) {
+  mkdirSync(dirname(gauntletOut), {recursive: true});
+  const compilerSha256 = createHash("sha256").update(readFileSync(compiler)).digest("hex");
+  const receipt = {
+    suite: "wasm_edge",
+    run_id: process.env.PRPL_GAUNTLET_RUN_ID ?? null,
+    compiler_sha256: compilerSha256,
+    inputBytes: payload.length,
+    expected,
+    results,
+  };
+  writeFileSync(gauntletOut, JSON.stringify(receipt, null, 2) + "\n");
+}

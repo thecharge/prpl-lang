@@ -10,39 +10,32 @@ impl Checker<'_> {
             let Some((schema, rules)) = literal_schema(schema, &self.type_decls) else {
                 continue;
             };
-            match (value, schema) {
-                (Expr::Record { fields, line, .. }, TypeExpr::Record(decls)) => {
-                    if let Some(message) = rules
-                        .into_iter()
-                        .rev()
-                        .find_map(|rule| record_check_error(fields, rule))
-                    {
-                        self.result
-                            .diags
-                            .push(prpl_diag::statements::text_constraint(
-                                self.file, *line, message,
-                            ));
-                    }
-                    for field in fields {
-                        if let RecordFieldInit::Field { name, value } = field
-                            && let Some(decl) = decls.iter().find(|f| f.name == *name)
-                        {
-                            pending.push((value, &decl.ty));
-                        }
+            match value {
+                Expr::Record { fields, line, .. } => {
+                    if let TypeExpr::Record(decls) = schema {
+                        self.check_record_literal_refinement(
+                            fields,
+                            *line,
+                            decls,
+                            &rules,
+                            &mut pending,
+                        );
                     }
                 }
-                (Expr::List { items, .. }, TypeExpr::List(element)) => {
-                    pending.extend(
-                        items
-                            .iter()
-                            .filter(|(spread, _)| !spread)
-                            .map(|(_, item)| (item, element.as_ref())),
-                    );
+                Expr::List { items, .. } => {
+                    if let TypeExpr::List(element) = schema {
+                        pending.extend(
+                            items
+                                .iter()
+                                .filter(|(spread, _)| !spread)
+                                .map(|(_, item)| (item, element.as_ref())),
+                        );
+                    }
                 }
-                (Expr::Str { parts, line, .. }, TypeExpr::Named { path, .. })
-                    if path == &["text"] =>
-                {
-                    if let Some(text) = literal(parts)
+                Expr::Str { parts, line, .. } => {
+                    if let TypeExpr::Named { path, .. } = schema
+                        && path == &["text"]
+                        && let Some(text) = literal(parts)
                         && let Some(message) = rules
                             .into_iter()
                             .rev()
@@ -55,7 +48,54 @@ impl Checker<'_> {
                             ));
                     }
                 }
-                _ => {}
+                Expr::Int { .. }
+                | Expr::WideInt { .. }
+                | Expr::Float { .. }
+                | Expr::Decimal { .. }
+                | Expr::Bool { .. }
+                | Expr::Null { .. }
+                | Expr::Ident { .. }
+                | Expr::Unary { .. }
+                | Expr::Binary { .. }
+                | Expr::Ternary { .. }
+                | Expr::Range { .. }
+                | Expr::As { .. }
+                | Expr::Is { .. }
+                | Expr::Or { .. }
+                | Expr::Pipe { .. }
+                | Expr::Call { .. }
+                | Expr::Field { .. }
+                | Expr::Index { .. }
+                | Expr::Lambda { .. }
+                | Expr::For { .. } => {}
+            }
+        }
+    }
+
+    fn check_record_literal_refinement<'a>(
+        &mut self,
+        fields: &'a [RecordFieldInit],
+        line: usize,
+        decls: &'a [prpl_syntax::ast::RecordFieldDecl],
+        rules: &[&TypeExpr],
+        pending: &mut Vec<(&'a Expr, &'a TypeExpr)>,
+    ) {
+        if let Some(message) = rules
+            .iter()
+            .rev()
+            .find_map(|rule| record_check_error(fields, rule))
+        {
+            self.result
+                .diags
+                .push(prpl_diag::statements::text_constraint(
+                    self.file, line, message,
+                ));
+        }
+        for field in fields {
+            if let RecordFieldInit::Field { name, value } = field
+                && let Some(decl) = decls.iter().find(|f| f.name == *name)
+            {
+                pending.push((value, &decl.ty));
             }
         }
     }

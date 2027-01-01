@@ -739,7 +739,10 @@ fn rewrite_stmt(stmt: &mut Stmt, routes: &[super::openapi::OpenApiRoute<'_>], ha
                 }
             }
         }
-        _ => {}
+        Stmt::Return { value: None, .. }
+        | Stmt::Exit { .. }
+        | Stmt::Skip { .. }
+        | Stmt::Stop { .. } => {}
     }
 }
 
@@ -837,7 +840,20 @@ fn rewrite_expr(expr: &mut Expr, routes: &[super::openapi::OpenApiRoute<'_>], ha
             LambdaBody::Block(b) => rewrite_block(b, routes, has_mw),
         },
         Expr::For { body, .. } => rewrite_block(body, routes, has_mw),
-        _ => {}
+        Expr::Int { .. }
+        | Expr::WideInt { .. }
+        | Expr::Float { .. }
+        | Expr::Decimal { .. }
+        | Expr::Bool { .. }
+        | Expr::Null { .. }
+        | Expr::Str { .. }
+        | Expr::Ident { .. }
+        | Expr::Ternary { .. }
+        | Expr::Range { .. }
+        | Expr::As { .. }
+        | Expr::Is { .. }
+        | Expr::Pipe { .. }
+        | Expr::Index { .. } => {}
     }
 }
 
@@ -910,7 +926,14 @@ fn find_success_status_in_block(block: &Block) -> Option<u16> {
                     }
                 }
             }
-            _ => {}
+            Stmt::Let { .. }
+            | Stmt::Assign { .. }
+            | Stmt::Return { value: None, .. }
+            | Stmt::Yield { .. }
+            | Stmt::Defer { .. }
+            | Stmt::Exit { .. }
+            | Stmt::Skip { .. }
+            | Stmt::Stop { .. } => {}
         }
     }
     None

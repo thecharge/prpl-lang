@@ -748,9 +748,26 @@ impl Parser<'_> {
         while let Some((offset, ch)) = chars.next() {
             match ch {
                 '\\' => {
-                    let escaped = chars.next().map_or('\\', |(_, next)| next);
+                    let Some((esc_offset, escaped)) = chars.next() else {
+                        literal.push('\\');
+                        continue;
+                    };
                     line += usize::from(escaped == '\n');
-                    literal.push(decode_escape_seq(escaped, &mut chars));
+                    let esc_end = esc_offset + escaped.len_utf8();
+                    match decode_escape_seq(escaped, esc_end, &mut chars) {
+                        Ok(decoded) => literal.push(decoded),
+                        Err(err) => {
+                            let (end, detail, fix) = err.diagnostic_parts();
+                            let span = prpl_diag::Span {
+                                start: origin + offset,
+                                end: origin + end,
+                            };
+                            self.diags.push(prpl_diag::syntax::invalid_escape(
+                                self.file, line, span, detail, fix,
+                            ));
+                            literal.push(char::REPLACEMENT_CHARACTER);
+                        }
+                    }
                 }
                 '{' => {
                     if !literal.is_empty() {

@@ -6,6 +6,7 @@
 pub mod assurance_schema;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod bidir_search;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod crate_test_cache;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod debt;

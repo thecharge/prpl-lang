@@ -8,8 +8,8 @@ PRPL_BIN="${PRPL_BIN:-$ROOT/target/debug/prpl}"
 OUT_DIR="$ROOT/benchmarks/prpl_lsd"
 BIN_C11="$ROOT/target/bin/prpl-lsd"
 BIN_LLVM="$ROOT/target/bin/prpl-lsd-llvm"
-LSD_BIN="${LSD_BIN:-/home/thecharge/.gemini/antigravity-cli/brain/701e73ad-b849-4ee5-a299-2c040fc76598/scratch/lsd-bins/lsd}"
-BLSD_BIN="${BLSD_BIN:-/home/thecharge/.gemini/antigravity-cli/brain/701e73ad-b849-4ee5-a299-2c040fc76598/scratch/lsd-bins/blsd}"
+LSD_BIN="${LSD_BIN:-$(command -v lsd 2>/dev/null || true)}"
+BLSD_BIN="${BLSD_BIN:-$(command -v blsd 2>/dev/null || true)}"
 FIXTURE_ROOT="/tmp/prpl-lsd-bench"
 mkdir -p "$ROOT/target/bin" "$OUT_DIR"
 
@@ -31,8 +31,8 @@ root_p = Path(root)
 out_p = Path(out_dir)
 fix_p = Path(fixture_root)
 
-has_lsd = Path(lsd_bin).is_file()
-has_blsd = Path(blsd_bin).is_file()
+has_lsd = bool(lsd_bin) and Path(lsd_bin).is_file()
+has_blsd = bool(blsd_bin) and Path(blsd_bin).is_file()
 
 def build_timed(backend: str, out_bin: str):
     t0 = time.perf_counter()

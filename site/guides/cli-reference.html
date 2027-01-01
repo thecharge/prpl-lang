@@ -225,7 +225,7 @@
 <h1 id="prpl-cli-reference">PRPL CLI Reference</h1>
 <p>Which command checks a file, and which one runs it?</p>
 <p>Try the <a href="distributed-stages.html#stage-replay">scan example</a> from the checkout.</p>
-<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> check <span class="tok-op">--level</span> 3 examples/14_distributed_stage_checkpoint.prpl
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre tabindex="0"><code class="lang-sh"><span class="tok-kw">prpl</span> check <span class="tok-op">--level</span> 3 examples/14_distributed_stage_checkpoint.prpl
 <span class="tok-kw">prpl</span> run <span class="tok-op">--level</span> 3 <span class="tok-op">--vm</span> examples/14_distributed_stage_checkpoint.prpl</code></pre></div>
 <p>The checker verifies the file. The VM runs the example locally and prints <code>stage_checkpoint_total=12</code>.</p>
 <figure class="guide-figure" data-diagram="b06846a940c9acedd3a2a85770c106e041ec880b70adca188029e5e22ad618f0">
@@ -276,7 +276,7 @@
 <li><code>prpl about</code> — Show PRPL version, author attribution, and license.</li>
 <li><code>prpl version [--explain] [--auto] [--pre &lt;channel&gt;] [--set &lt;bump&gt;] [--json]</code> — Plan the next package version from public API changes.</li>
 <li><code>prpl publish [--registry dir] [--branch b]</code> — Check package rules and tests before writing to a local registry.</li>
-<li><code>prpl update [--verify &lt;manifest.json&gt;] [--host &lt;host.json&gt;] [--json]</code> — Verify signed Ed25519+SLSA OTA update bundles with atomic A/B rollback.</li>
+<li><code>prpl update &lt;inspect|verify|install&gt; &lt;manifest.json&gt; [--trust-key &lt;key&gt;] [--payload &lt;file&gt;] [--provenance &lt;file&gt;] [--host &lt;host.json&gt;] [--health-cmd &lt;cmd&gt;] [--json]</code> — Inspect or verify signed Ed25519+SLSA OTA update bundles against a pinned trust key.</li>
 <li><code>prpl completions &lt;bash|zsh|fish|powershell&gt;</code> — Generate shell tab-completion scripts.</li>
 <li><code>prpl help [--man]</code> — Show grouped help or roff man(1) page.</li>
 </ul>
@@ -295,7 +295,7 @@
 <p>Choose <code>patch</code>, <code>minor</code>, or <code>major</code> with <code>--set</code>. Use <code>--pre alpha</code> for a prerelease.</p>
 <p>An invalid channel stops the command. The compiler never substitutes a stable version for an invalid channel.</p>
 <h2 id="multi-target-build-examples">Multi-Target Build Examples</h2>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-com"># Build a native executable</span>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-com"># Build a native executable</span>
 <span class="tok-kw">prpl</span> build examples/01_hello.prpl <span class="tok-op">-o</span> ./hello
 
 <span class="tok-com"># Cross-OS targets (Windows, macOS, Linux ARM64, FreeBSD, OpenBSD)</span>
@@ -314,7 +314,7 @@
 <h2 id="vs-code-language-server-setup">VS Code Language Server Setup</h2>
 <p>Link the included zero-dependency extension into VS Code.</p>
 <p>It launches <code>prpl lsp</code> over standard input and output.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">ln <span class="tok-op">-s</span> &quot;$PWD/editors/vscode-prpl&quot; &quot;$HOME/.vscode/extensions/prpl-lang&quot;</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash">ln <span class="tok-op">-s</span> &quot;$PWD/editors/vscode-prpl&quot; &quot;$HOME/.vscode/extensions/prpl-lang&quot;</code></pre></div>
 <p>Reload VS Code and open any <code>.prpl</code> source file.</p>
 <p>The extension searches absolute PATH entries outside the workspace.</p>
 <p>Set <code>&quot;prpl.serverPath&quot;</code> in VS Code user settings to pin a custom binary path.</p>

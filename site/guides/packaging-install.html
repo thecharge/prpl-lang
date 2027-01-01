@@ -226,16 +226,18 @@
 <p>PRPL uses the MIT license. The commands below use the alpha.8.6 file names.</p>
 <p>The Linux archive includes the compiler and command-line tools.</p>
 <p>Install Zig for static Linux builds. Host builds can also use GCC or Clang.</p>
-<div class="mermaid-wrap"><div class="mermaid">flowchart LR
+<figure class="guide-figure" data-diagram="ff261d8d4f5759a357f487a91177e672c2a7a8f49b647a93fde2332e8e4ca3f2">
+      <figcaption>What does the installer check before running the compiler?</figcaption><div class="mermaid-wrap"><div class="mermaid">flowchart LR
   Archive[&quot;Release Tarball + SHA256SUMS.txt&quot;] --&gt; Verify[&quot;install.sh (SHA-256 Check)&quot;]
   Verify --&gt; Bin[&quot;Installed prpl compiler&quot;]
   Verify --&gt; Tools[&quot;prpl-jq, prpl-grep and prpl-task&quot;]
-  Bin --&gt; Run[&quot;prpl run --vm / prpl build&quot;]</div></div>
+  Bin --&gt; Run[&quot;prpl run --vm / prpl build&quot;]</div></div><details><summary>Check the source</summary>
+      <ul><li><code>scripts/install.sh</code></li><li><code>scripts/verify_linux_archive.sh</code></li></ul><p>Input revision SHA-256 <code>e318f39f3571008b36fc65e93f2e3223606029275ac46a229d193ce010b2e334</code></p></details></figure>
 <h2 id="clean-host-installation-options">Clean-Host Installation Options</h2>
 <h3 id="shell-installer-linux-x86-64">Shell Installer (Linux x86_64)</h3>
 <p>Download the Linux archive, <code>install.sh</code>, and <code>SHA256SUMS.txt</code> from the same release.</p>
 <p>Open a shell in the download directory.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">bash install.sh <span class="tok-op">--archive</span> prpl-v1.0.0-alpha.8.9-linux-x86_64.tar.gz
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash">bash install.sh <span class="tok-op">--archive</span> prpl-v1.0.0-alpha.8.9-linux-x86_64.tar.gz
 export PATH=&quot;$HOME/.local/bin:$PATH&quot;
 <span class="tok-kw">prpl</span> <span class="tok-op">--version</span>
 <span class="tok-kw">prpl</span>-task <span class="tok-op">--version</span>
@@ -245,12 +247,12 @@ export PATH=&quot;$HOME/.local/bin:$PATH&quot;
 <p>If a tool is missing or reports another version, download the matching archive and checksum file again.</p>
 <h3 id="standalone-static-cli-tools-prpl-jq-prpl-grep-and-prpl-task">Standalone Static CLI Tools (<code>prpl-jq</code>, <code>prpl-grep</code> and <code>prpl-task</code>)</h3>
 <p>For individual tools, download the corresponding archives from the same release. Extract them in your download directory.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">tar <span class="tok-op">-xzf</span> prpl-task-v1.0.0-alpha.8.9-linux-x86_64.tar.gz
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash">tar <span class="tok-op">-xzf</span> prpl-task-v1.0.0-alpha.8.9-linux-x86_64.tar.gz
 tar <span class="tok-op">-xzf</span> prpl-jq-v1.0.0-alpha.8.9-linux-x86_64.tar.gz
 tar <span class="tok-op">-xzf</span> prpl-grep-v1.0.0-alpha.8.9-linux-x86_64.tar.gz</code></pre></div>
 <h3 id="rootless-oci-toolchain-container">Rootless OCI Toolchain Container</h3>
 <p>Use a rootless Docker daemon. Check that <code>docker info --format &#x27;{{json .SecurityOptions}}&#x27;</code> lists <code>name=rootless</code>. Run these commands from the PRPL source checkout.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">docker</span> build <span class="tok-op">-f</span> packaging/Dockerfile.toolchain <span class="tok-op">-t</span> prpl-toolchain:1.0.0-alpha.8.9 .
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">docker</span> build <span class="tok-op">-f</span> packaging/Dockerfile.toolchain <span class="tok-op">-t</span> prpl-toolchain:1.0.0-alpha.8.9 .
 <span class="tok-kw">docker</span> run <span class="tok-op">--rm</span> prpl-toolchain:1.0.0-alpha.8.9 <span class="tok-op">--version</span></code></pre></div>
 <p>The toolchain container runs as non-root user <code>10001:10001</code>. It includes <code>gcc</code> for native builds out of the box.</p>
 <h3 id="release-outputs-and-package-manager-manifests">Release outputs and package manager manifests</h3>
@@ -258,7 +260,7 @@ tar <span class="tok-op">-xzf</span> prpl-grep-v1.0.0-alpha.8.9-linux-x86_64.tar
 <p>The Linux installer also installs <code>prpl-task</code>, <code>prpl-grep</code> and <code>prpl-jq</code> under the selected prefix.</p>
 <h2 id="reproducible-builds-sbom-and-provenance">Reproducible Builds, SBOM, and Provenance</h2>
 <p>Run the release packager from a clean source checkout. Choose an empty output directory.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">./scripts/package_release.sh</span> <span class="tok-op">--verify</span> dist/source-build</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">./scripts/package_release.sh</span> <span class="tok-op">--verify</span> dist/source-build</code></pre></div>
 <p>The script verifies identical SHA-256 digests across two independent builds.</p>
 <p>It emits a CycloneDX 1.5 SBOM, multi-subject SLSA v1.0 provenance, and <code>SHA256SUMS.txt</code>.</p>
 <p>See <a href="building-from-source.html">Building From Source</a> for compiler prerequisites.</p>

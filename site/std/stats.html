@@ -236,7 +236,7 @@
 <li><strong>Complexity:</strong> Most estimators run in <code>O(n)</code> time. <code>median</code> runs in <code>O(n log n)</code>.</li>
 </ul>
 <h2 id="runnable-example">Runnable example</h2>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvc3RhdHNgCmxldCB4cyA9IFsxMC4wLCAyMC4wLCAzMC4wXQphc3NlcnQoc3RhdHMubWVhbih4cykgPT0gMjAuMCAmJiBzdGF0cy5tZWRpYW4oeHMpID09IDIwLjAsIGBtZWFuIGFuZCBtZWRpYW4gZXF1YWwgMjBgKQpwcmludChzdGF0cy5tZWFuKHhzKSwgc3RhdHMubWVkaWFuKHhzKSk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/stats`</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvc3RhdHNgCmxldCB4cyA9IFsxMC4wLCAyMC4wLCAzMC4wXQphc3NlcnQoc3RhdHMubWVhbih4cykgPT0gMjAuMCAmJiBzdGF0cy5tZWRpYW4oeHMpID09IDIwLjAsIGBtZWFuIGFuZCBtZWRpYW4gZXF1YWwgMjBgKQpwcmludChzdGF0cy5tZWFuKHhzKSwgc3RhdHMubWVkaWFuKHhzKSk">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/stats`</span>
 <span class="tok-kw">let</span> xs <span class="tok-op">=</span> [<span class="tok-num">10.0</span>, <span class="tok-num">20.0</span>, <span class="tok-num">30.0</span>]
 <span class="tok-bi">assert</span>(stats.<span class="tok-bi">mean</span>(xs) <span class="tok-op">==</span> <span class="tok-num">20.0</span> <span class="tok-op">&amp;&amp;</span> stats.median(xs) <span class="tok-op">==</span> <span class="tok-num">20.0</span>, <span class="tok-str">`mean and median equal 20`</span>)
 <span class="tok-bi">print</span>(stats.<span class="tok-bi">mean</span>(xs), stats.median(xs))</code></pre></div>

@@ -1,7 +1,8 @@
 # Multi-backend semantic parity matrix enforced by Gate #4 (`gate_backend_parity_matrix`).
 #
-# Every indexed feature with recorded `run:parity` observations must cover all required
-# backends with `COUNT(DISTINCT output_sha) == 1`.
+# When `require_recorded_runs = true`, every required feature must have recorded `run:parity`
+# observations covering all required backends with `COUNT(DISTINCT output_sha) == 1`.
+# Kept `false` until Wave 6 populates `run:parity` observations so fresh-index gates pass.
 
 [parity]
 required_backends = [

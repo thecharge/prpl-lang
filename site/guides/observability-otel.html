@@ -228,7 +228,7 @@
 <p>Use a fresh directory, a POSIX shell and a local PRPL installation.</p>
 <p>Start in the source checkout. The sample adds the numbers through 50, then through 100.</p>
 <h2 id="build-the-executable">Build the executable</h2>
-<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh">mkdir trace-demo
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre tabindex="0"><code class="lang-sh">mkdir trace-demo
 cp examples/15_otel_observability.prpl trace-demo/lesson.prpl
 cd trace-demo
 <span class="tok-kw">prpl</span> build <span class="tok-op">--otel</span> file <span class="tok-op">--otel-out</span> build.jsonl lesson.prpl <span class="tok-op">-o</span> lesson</code></pre></div>
@@ -236,7 +236,7 @@ cd trace-demo
 <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Name in order</th><th>Work measured</th></tr></thead><tbody><tr><td><code>build.parse_check_lower</code></td><td>Read the program, check types and lower the code for execution.</td></tr><tr><td><code>build.emit_c11</code></td><td>Generate C source.</td></tr><tr><td><code>build.compile_native</code></td><td>Compile and link the native executable at <code>./lesson</code>.</td></tr></tbody></table></div>
 <p>The compiler has finished. The two sums still await execution.</p>
 <h2 id="read-the-program-trace">Read the program trace</h2>
-<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh">PRPL_OTEL_MODE=file PRPL_OTEL_OUT=runtime.jsonl ./lesson</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre tabindex="0"><code class="lang-sh">PRPL_OTEL_MODE=file PRPL_OTEL_OUT=runtime.jsonl ./lesson</code></pre></div>
 <p>The executable prints <code>otel_traced_sum=6325</code> on standard output. Open <code>runtime.jsonl</code> to see the calls.</p>
 <p>In <code>lesson.prpl</code>, <code> @span(`compute_step`) </code> names both calls to <code>compute_step</code>.</p>
 <p>The annotation <code> @span(`pipeline_root`) </code> names their caller, <code>run_traced</code>.</p>
@@ -252,7 +252,7 @@ cd trace-demo
 <p>The recordings use GCC and stream output for the same program. Your local build may use a different compiler.</p>
 <h2 id="compare-output-modes">Compare output modes</h2>
 <p>Run these commands from <code>trace-demo</code>. Each uses the same source and prints the same sum.</p>
-<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh">PRPL_OTEL_MODE=stream ./lesson 2&gt;standalone.jsonl
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre tabindex="0"><code class="lang-sh">PRPL_OTEL_MODE=stream ./lesson 2&gt;standalone.jsonl
 <span class="tok-kw">prpl</span> run <span class="tok-op">--otel</span> stream lesson.prpl 2&gt;native.jsonl
 <span class="tok-kw">prpl</span> run <span class="tok-op">--vm</span> <span class="tok-op">--otel</span> stream lesson.prpl 2&gt;vm.jsonl
 <span class="tok-kw">prpl</span> profile <span class="tok-op">--otel</span> file <span class="tok-op">--otel-out</span> profile.jsonl lesson.prpl</code></pre></div>
@@ -261,7 +261,7 @@ cd trace-demo
 <p>It has no duration. Filter for records with <code>duration_ns</code> before computing totals.</p>
 <p>A value of zero would mean a measured zero, so keep that value.</p>
 <h2 id="recover-missing-traces">Recover missing traces</h2>
-<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh">PRPL_OTEL_MODE=off ./lesson 2&gt;disabled.jsonl
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre tabindex="0"><code class="lang-sh">PRPL_OTEL_MODE=off ./lesson 2&gt;disabled.jsonl
 PRPL_OTEL_MODE=stream ./lesson 2&gt;restored.jsonl</code></pre></div>
 <p>The first command still prints the sum. Its trace file stays empty.</p>
 <p>The second command captures four spans without rebuilding. Check the process environment and write permissions if a file remains empty.</p>
@@ -272,7 +272,7 @@ PRPL_OTEL_MODE=stream ./lesson 2&gt;restored.jsonl</code></pre></div>
 <p>Start an OpenTelemetry Collector with an HTTP receiver on <code>127.0.0.1:4318</code>.</p>
 <p>For example, save this configuration as <code>collector.yaml</code> in the same directory.</p>
 <p>The <a href="https://github.com/open-telemetry/opentelemetry-collector-releases/releases/tag/v0.123.0">Collector release</a> used for this example includes the file exporter.</p>
-<div class="code-block"><div class="code-bar"><span>yaml</span></div><pre><code class="lang-yaml">receivers:
+<div class="code-block"><div class="code-bar"><span>yaml</span></div><pre tabindex="0"><code class="lang-yaml">receivers:
   otlp:
     protocols:
       http:
@@ -290,7 +290,7 @@ service:
       exporters: [file]</code></pre></div>
 <p>In another terminal, run <code>otelcol --config collector.yaml</code> from that directory.</p>
 <p>Send the build and program records together.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">cat build.jsonl runtime.jsonl | prpl otlp 4318</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash">cat build.jsonl runtime.jsonl | prpl otlp 4318</code></pre></div>
 <p>Look for <code>&quot;sent&quot;:7</code> and zero failures. Stop the collector and open <code>received.jsonl</code>.</p>
 <p>Find <code>build.compile_native</code> and <code>pipeline_root</code> under <code>resourceSpans</code>, then <code>scopeSpans</code>, then <code>spans</code>.</p>
 <p>Compare each <code>traceId</code> and <code>spanId</code> with its input line. Child spans keep their <code>parentSpanId</code>.</p>

@@ -236,7 +236,7 @@
 <li><strong>Complexity:</strong> Guaranteed <code>O(n)</code> matching time over input text.</li>
 </ul>
 <h2 id="runnable-example">Runnable example</h2>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvcmVnZXhgCmxldCBvayA9IHJlZ2V4LmlzX21hdGNoKGBbMC05XStgLCBgcG9ydCA4MDgwYCkKbGV0IG51bXMgPSByZWdleC5maW5kX2FsbChgWzAtOV0rYCwgYGExIGIyMmApCmFzc2VydChvayAmJiBudW1zID09IFtgMWAsIGAyMmBdLCBgcmVnZXggbWF0Y2hlcyBhbmQgZXh0cmFjdHMgdG9rZW5zYCkKcHJpbnQobnVtcyk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/regex`</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvcmVnZXhgCmxldCBvayA9IHJlZ2V4LmlzX21hdGNoKGBbMC05XStgLCBgcG9ydCA4MDgwYCkKbGV0IG51bXMgPSByZWdleC5maW5kX2FsbChgWzAtOV0rYCwgYGExIGIyMmApCmFzc2VydChvayAmJiBudW1zID09IFtgMWAsIGAyMmBdLCBgcmVnZXggbWF0Y2hlcyBhbmQgZXh0cmFjdHMgdG9rZW5zYCkKcHJpbnQobnVtcyk">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/regex`</span>
 <span class="tok-kw">let</span> ok <span class="tok-op">=</span> regex.is_match(<span class="tok-str">`[0-9]+`</span>, <span class="tok-str">`port 8080`</span>)
 <span class="tok-kw">let</span> nums <span class="tok-op">=</span> regex.find_all(<span class="tok-str">`[0-9]+`</span>, <span class="tok-str">`a1 b22`</span>)
 <span class="tok-bi">assert</span>(ok <span class="tok-op">&amp;&amp;</span> nums <span class="tok-op">==</span> [<span class="tok-str">`1`</span>, <span class="tok-str">`22`</span>], <span class="tok-str">`regex matches and extracts tokens`</span>)

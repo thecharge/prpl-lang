@@ -42,6 +42,7 @@ pub(crate) fn lower_for_body_iter(
                     signals.push(HdlSignal {
                         name: sig_name.clone(),
                         width: 8,
+                        signed: false,
                         clock_domain: None,
                         is_reg: false,
                     });

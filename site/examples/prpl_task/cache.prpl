@@ -8,6 +8,8 @@ use `std/os`
 use `std/text`
 use `std/time`
 
+let toolchain_cache: Board<text> = board.open()
+
 fn resolve_source_path(input: text, dir: text): text {
     if dir.len > 0 && !text.starts_with(input, `/`) {
         return `{dir}/{input}`
@@ -129,34 +131,59 @@ fn compute_dotenv_digest(doc: Taskfile, task: TaskSpec, vars: any, dir: text): t
     return crypto.sha256(json.format(hashes))
 }
 
+fn first_existing_file(paths: text[]): text {
+    for p in paths {
+        if p.len > 0 && fs.is_file(p) {
+            return p
+        }
+    }
+    return ``
+}
+
 fn resolve_prpl_bin(): text {
     let custom = env(`PRPL_BIN`) or ``
     if custom.len > 0 && fs.is_file(custom) {
         return custom
     }
-    if fs.is_file(`target/release/prpl`) {
-        return `target/release/prpl`
+    let cwd = os.cwd() or ``
+    let cwd_candidates = cwd.len > 0?[
+        `{cwd}/target/release/prpl`,
+        `{cwd}/target/debug/prpl`,
+        `{cwd}/../../target/release/prpl`,
+        `{cwd}/../../target/debug/prpl`,
+    ]: []
+    let found = first_existing_file([
+            ...cwd_candidates,
+            `target/release/prpl`,
+            `target/debug/prpl`,
+            `../../target/release/prpl`,
+            `../../target/debug/prpl`,
+        ])
+    return found.len > 0? found: `prpl`
+}
+
+fn matches_prpl_bin(bin: text, cwd: text, rel: text): bool {
+    if bin == rel || bin == `./{rel}` {
+        return true
     }
-    if fs.is_file(`target/debug/prpl`) {
-        return `target/debug/prpl`
-    }
-    if fs.is_file(`../../target/release/prpl`) {
-        return `../../target/release/prpl`
-    }
-    if fs.is_file(`../../target/debug/prpl`) {
-        return `../../target/debug/prpl`
-    }
-    return `prpl`
+    return cwd.len > 0 && bin == `{cwd}/{rel}`
 }
 
 fn run_prpl_bin(args: text[]): record {
+    let cwd = os.cwd() or ``
     let bin = resolve_prpl_bin()
-    if bin == `./target/release/prpl` { return os.run(`./target/release/prpl`, args) }
-    if bin == `../../target/release/prpl` { return os.run(`../../target/release/prpl`, args) }
-    if bin == `./target/debug/prpl` { return os.run(`./target/debug/prpl`, args) }
-    if bin == `../../target/debug/prpl` { return os.run(`../../target/debug/prpl`, args) }
-    if fs.is_file(`./target/release/prpl`) { return os.run(`./target/release/prpl`, args) }
-    if fs.is_file(`../../target/release/prpl`) { return os.run(`../../target/release/prpl`, args) }
+    if matches_prpl_bin(bin, cwd, `target/release/prpl`) {
+        return os.run(`./target/release/prpl`, args)
+    }
+    if matches_prpl_bin(bin, cwd, `../../target/release/prpl`) {
+        return os.run(`../../target/release/prpl`, args)
+    }
+    if matches_prpl_bin(bin, cwd, `target/debug/prpl`) {
+        return os.run(`./target/debug/prpl`, args)
+    }
+    if matches_prpl_bin(bin, cwd, `../../target/debug/prpl`) {
+        return os.run(`../../target/debug/prpl`, args)
+    }
     return os.run(`prpl`, args)
 }
 
@@ -338,18 +365,13 @@ fn compute_toolchain_digest(): text {
         return crypto.sha256(task_version())
     }
     let key = `{bin}:{fs.file_size(bin)}:{fs.modified_seconds(bin)}`
-    let cache_path = `.task/toolchain.cache`
-    if fs.is_file(cache_path) {
-        let raw = read(cache_path) as text or ``
-        let parts = text.split(text.trim(raw), `\n`)
-        if parts.len == 2 && parts[0] == key && parts[1].len == 64 {
-            return parts[1]
-        }
+    let cached = board.get(toolchain_cache, key) or ``
+    if cached.len == 64 {
+        return cached
     }
     let digest = fs.sha256(bin) or crypto.sha256(task_version())
     if digest.len == 64 {
-        let _ = fs.mkdir_all(`.task`)
-        let _ = write(cache_path, `{key}\n{digest}\n`)
+        board.put(toolchain_cache, key, digest)
     }
     return digest
 }

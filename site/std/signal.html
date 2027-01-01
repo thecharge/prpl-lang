@@ -236,7 +236,7 @@
 <li><strong>Complexity:</strong> Direct convolution is <code>O(n * m)</code>. <code>fftconvolve</code> runs in <code>O(n log n)</code>.</li>
 </ul>
 <h2 id="runnable-example">Runnable example</h2>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvc2lnbmFsYApsZXQgb3V0ID0gc2lnbmFsLmNvbnZvbHZlKFsxLjAsIDIuMCwgMy4wXSwgWzEuMCwgMS4wXSwgYGZ1bGxgKQphc3NlcnQob3V0ID09IFsxLjAsIDMuMCwgNS4wLCAzLjBdLCBgZnVsbCBjb252b2x1dGlvbiBtYXRjaGVzIGV4YWN0IHN1bXNgKQpwcmludChvdXQp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/signal`</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvc2lnbmFsYApsZXQgb3V0ID0gc2lnbmFsLmNvbnZvbHZlKFsxLjAsIDIuMCwgMy4wXSwgWzEuMCwgMS4wXSwgYGZ1bGxgKQphc3NlcnQob3V0ID09IFsxLjAsIDMuMCwgNS4wLCAzLjBdLCBgZnVsbCBjb252b2x1dGlvbiBtYXRjaGVzIGV4YWN0IHN1bXNgKQpwcmludChvdXQp">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/signal`</span>
 <span class="tok-kw">let</span> out <span class="tok-op">=</span> signal.convolve([<span class="tok-num">1.0</span>, <span class="tok-num">2.0</span>, <span class="tok-num">3.0</span>], [<span class="tok-num">1.0</span>, <span class="tok-num">1.0</span>], <span class="tok-str">`full`</span>)
 <span class="tok-bi">assert</span>(out <span class="tok-op">==</span> [<span class="tok-num">1.0</span>, <span class="tok-num">3.0</span>, <span class="tok-num">5.0</span>, <span class="tok-num">3.0</span>], <span class="tok-str">`full convolution matches exact sums`</span>)
 <span class="tok-bi">print</span>(out)</code></pre></div>

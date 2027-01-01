@@ -1,8 +1,10 @@
 use `peripherals`
 
 @allow_unsafe(`adapter reads the span for the current request`)
+@stack_bytes(128)
 extern fn board_media_arg(index: int): int
 @allow_unsafe(`adapter owns the reserved medium, scratch sector and separate data buffer`)
+@stack_bytes(128)
 extern fn board_media_step(action: int, unit: int, offset: int, size: int, buffer: int): int
 
 fn transfer(op: MediaOp, unit: int, offset: int, size: int, buffer: int): int {

@@ -228,14 +228,14 @@
 <p>A replacement must preserve faults and the order of effects.</p>
 <p>Here the shift selects bit three. The second assertion compares it with a precomputed mask.</p>
 <p>The test checks the result. Inspect the optimizer report to see which expressions it folded.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCBgQ29tcGFyZSBjb21wdXRlZCBhbmQgY29uc3RhbnQgbWFza3NgIHsKICAgIGxldCBtYXNrID0gMSA8PCAzCiAgICBhc3NlcnQobWFzayA9PSA4KQogICAgYXNzZXJ0KCgxMyAmIG1hc2spID09ICgxMyAmIDgpKQogICAgcHJpbnQoYG1hc2s9e21hc2t9YCkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">`Compare computed and constant masks`</span> {
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCBgQ29tcGFyZSBjb21wdXRlZCBhbmQgY29uc3RhbnQgbWFza3NgIHsKICAgIGxldCBtYXNrID0gMSA8PCAzCiAgICBhc3NlcnQobWFzayA9PSA4KQogICAgYXNzZXJ0KCgxMyAmIG1hc2spID09ICgxMyAmIDgpKQogICAgcHJpbnQoYG1hc2s9e21hc2t9YCkKfQ">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">`Compare computed and constant masks`</span> {
     <span class="tok-kw">let</span> mask <span class="tok-op">=</span> <span class="tok-num">1</span> <span class="tok-op">&lt;&lt;</span> <span class="tok-num">3</span>
     <span class="tok-bi">assert</span>(mask <span class="tok-op">==</span> <span class="tok-num">8</span>)
     <span class="tok-bi">assert</span>((<span class="tok-num">13</span> <span class="tok-op">&amp;</span> mask) <span class="tok-op">==</span> (<span class="tok-num">13</span> <span class="tok-op">&amp;</span> <span class="tok-num">8</span>))
     <span class="tok-bi">print</span>(<span class="tok-str">`mask=<span class="tok-interp">{mask}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
-<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">mask=8</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre tabindex="0"><code class="lang-text">mask=8</code></pre></div>
 <p>Verified test: <code>Compare computed and constant masks</code> (<code>7bd91d90bceb</code>).</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../internals/01-frontend-cst.html"><span class="dir">← Previous</span><span class="title">What the compiler checks</span></a><a class="next" href="../internals/03-c11-runtime.html"><span class="dir">Next →</span><span class="title">Follow cleanup through a loop</span></a></nav>
       <footer class="site-footer">

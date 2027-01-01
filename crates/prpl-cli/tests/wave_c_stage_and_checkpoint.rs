@@ -5,12 +5,13 @@
 //!   plus shared-secret `PRPL_STAGE_TOKEN` authentication
 //! - Real `@checkpoint` state serialization (`state_json`) and verified `prpl resume` + tamper rejection.
 
+use prpl_test_support::ChildGuard;
 use sha2::{Digest, Sha256};
 use std::fmt::Write as _;
 use std::fs;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::thread;
 use std::time::Duration;
 
@@ -105,17 +106,16 @@ fn task_16_4_streaming_tcp_stage_rpc_with_unified_otel_trace_and_auth() {
     let worker_spans = dir.path().join("worker_spans.jsonl");
     let coord_spans = dir.path().join("coord_spans.jsonl");
 
-    let worker = Command::new(&bin)
+    let mut worker_cmd = Command::new(&bin);
+    worker_cmd
         .args(["--serve-stage", "scan", "--listen", &addr])
         .env("PRPL_STAGE_ONCE", "1")
         .env("PRPL_STAGE_TOKEN", "wavec-secret")
         .env("PRPL_OTEL_MODE", "file")
         .env("PRPL_OTEL_OUT", &worker_spans)
         .env("PRPL_NODE_ID", "worker-2")
-        .env("PRPL_TRANSPORT", "tcp")
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("spawn worker");
+        .env("PRPL_TRANSPORT", "tcp");
+    let worker = ChildGuard::spawn_piped(&mut worker_cmd).expect("spawn worker");
 
     thread::sleep(Duration::from_millis(120));
 

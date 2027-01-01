@@ -240,7 +240,7 @@
 <p>On Linux x86_64, open the <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.9">v1.0.0-alpha.8.9 release</a>.</p>
 <p>Download <code>install.sh</code>, <code>SHA256SUMS.txt</code>, and <code>prpl-v1.0.0-alpha.8.9-linux-x86_64.tar.gz</code> into one directory.</p>
 <p>Open a terminal in that directory.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">bash install.sh <span class="tok-op">--archive</span> prpl-v1.0.0-alpha.8.9-linux-x86_64.tar.gz
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash">bash install.sh <span class="tok-op">--archive</span> prpl-v1.0.0-alpha.8.9-linux-x86_64.tar.gz
 export PATH=&quot;$HOME/.local/bin:$PATH&quot;
 <span class="tok-kw">prpl</span> <span class="tok-op">--version</span>
 <span class="tok-kw">prpl</span>-task <span class="tok-op">--version</span></code></pre></div>
@@ -248,27 +248,27 @@ export PATH=&quot;$HOME/.local/bin:$PATH&quot;
 <p>See the <a href="guides/taskfile-runner.html">task runner guide</a> to trace a task or inspect a local release run.</p>
 <h2 id="build-your-first-project">Build your first project</h2>
 <p>Create a project in an empty directory.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> init hello</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span> init hello</code></pre></div>
 <p>Run the new program.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> run <span class="tok-op">--vm</span> hello/main.prpl</code></pre></div>
-<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">Hello, PRPL!</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span> run <span class="tok-op">--vm</span> hello/main.prpl</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre tabindex="0"><code class="lang-text">Hello, PRPL!</code></pre></div>
 <p>Test the greeting.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> test <span class="tok-op">--vm</span> hello/main_test.prpl</code></pre></div>
-<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">PASS greet returns greeting</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span> test <span class="tok-op">--vm</span> hello/main_test.prpl</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre tabindex="0"><code class="lang-text">PASS greet returns greeting</code></pre></div>
 <p>Build a standalone executable on Linux. Install Zig and put it on your PATH for native builds.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> build hello/main.prpl <span class="tok-op">-o</span> greet</code></pre></div>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">./greet</span></code></pre></div>
-<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">Hello, PRPL!</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span> build hello/main.prpl <span class="tok-op">-o</span> greet</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">./greet</span></code></pre></div>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre tabindex="0"><code class="lang-text">Hello, PRPL!</code></pre></div>
 <p>In <code>hello/main.prpl</code>, change the name in the call to <code>greet(`Ada`)</code>. Run the VM command again.</p>
 <p>You should see <code>Hello, Ada!</code>. Rebuild to change the executable too.</p>
 <p>If you write <code>greet(&quot;Ada&quot;)</code>, the compiler reports <code>E001</code> on that line.</p>
 <p>Replace both quotes with backticks. Use backticks for multiline text too.</p>
 <p>The program and its test call the same function in <code>greeting.prpl</code>.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="ide/index.html#code=Zm4gZ3JlZXQobmFtZTogdGV4dCk6IHRleHQgewogICAgcmV0dXJuIGBIZWxsbywge25hbWV9IWAKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> greet(name: <span class="tok-ty">text</span>): <span class="tok-ty">text</span> {
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="ide/index.html#code=Zm4gZ3JlZXQobmFtZTogdGV4dCk6IHRleHQgewogICAgcmV0dXJuIGBIZWxsbywge25hbWV9IWAKfQ">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">fn</span> greet(name: <span class="tok-ty">text</span>): <span class="tok-ty">text</span> {
     <span class="tok-kw">return</span> <span class="tok-str">`Hello, <span class="tok-interp">{name}</span>!`</span>
 }</code></pre></div>
 <p>The unit test in <code>main_test.prpl</code> checks the greeting.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="ide/index.html#code=QHVuaXQKdGVzdCBgZ3JlZXQgcmV0dXJucyBncmVldGluZ2AgewogICAgYXNzZXJ0KGdyZWV0KGBQUlBMYCkgPT0gYEhlbGxvLCBQUlBMIWAsIGBncmVldHMgY2FsbGVyYCkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-dec">@unit</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="ide/index.html#code=QHVuaXQKdGVzdCBgZ3JlZXQgcmV0dXJucyBncmVldGluZ2AgewogICAgYXNzZXJ0KGdyZWV0KGBQUlBMYCkgPT0gYEhlbGxvLCBQUlBMIWAsIGBncmVldHMgY2FsbGVyYCkKfQ">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-dec">@unit</span>
 <span class="tok-kw">test</span> <span class="tok-str">`greet returns greeting`</span> {
     <span class="tok-bi">assert</span>(greet(<span class="tok-str">`PRPL`</span>) <span class="tok-op">==</span> <span class="tok-str">`Hello, PRPL!`</span>, <span class="tok-str">`greets caller`</span>)
 }</code></pre></div>
@@ -276,7 +276,7 @@ export PATH=&quot;$HOME/.local/bin:$PATH&quot;
 <p>A sensor recorded 300 instead of 30. The third reading has index two.</p>
 <p>Copy the readings on each side of the error and insert the corrected value between them.</p>
 <p>The test checks the new total and confirms the original reading stays available.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="ide/index.html#code=Zm4gY29ycmVjdGVkX3RvdGFsKHJlYWRpbmdzOiBpbnRbXSwgaW5kZXg6IGludCwgcmVwbGFjZW1lbnQ6IGludCk6IGludCB7CiAgICBsZXQgY29ycmVjdGVkID0gWy4uLnJlYWRpbmdzWy4uaW5kZXhdLCByZXBsYWNlbWVudCwgLi4ucmVhZGluZ3NbaW5kZXggKyAxLi5dXQogICAgcmV0dXJuIGNvcnJlY3RlZC5zdW0oKQp9Cgp0ZXN0IGBjb21waWxlZCBuYXRpdmUgZnVuY3Rpb25zYCB7CiAgICBsZXQgcmVhZGluZ3MgPSBbMTAsIDIwLCAzMDAsIDQwXQogICAgbGV0IHRvdGFsID0gY29ycmVjdGVkX3RvdGFsKHJlYWRpbmdzLCAyLCAzMCkKICAgIGFzc2VydCh0b3RhbCA9PSAxMDApCiAgICBhc3NlcnQocmVhZGluZ3NbMl0gPT0gMzAwKQogICAgcHJpbnQoYG9yaWdpbmFsPXtyZWFkaW5ncy5zdW0oKX0gY29ycmVjdGVkPXt0b3RhbH1gKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> corrected_total(readings: <span class="tok-ty">int</span>[], index: <span class="tok-ty">int</span>, replacement: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="ide/index.html#code=Zm4gY29ycmVjdGVkX3RvdGFsKHJlYWRpbmdzOiBpbnRbXSwgaW5kZXg6IGludCwgcmVwbGFjZW1lbnQ6IGludCk6IGludCB7CiAgICBsZXQgY29ycmVjdGVkID0gWy4uLnJlYWRpbmdzWy4uaW5kZXhdLCByZXBsYWNlbWVudCwgLi4ucmVhZGluZ3NbaW5kZXggKyAxLi5dXQogICAgcmV0dXJuIGNvcnJlY3RlZC5zdW0oKQp9Cgp0ZXN0IGBjb21waWxlZCBuYXRpdmUgZnVuY3Rpb25zYCB7CiAgICBsZXQgcmVhZGluZ3MgPSBbMTAsIDIwLCAzMDAsIDQwXQogICAgbGV0IHRvdGFsID0gY29ycmVjdGVkX3RvdGFsKHJlYWRpbmdzLCAyLCAzMCkKICAgIGFzc2VydCh0b3RhbCA9PSAxMDApCiAgICBhc3NlcnQocmVhZGluZ3NbMl0gPT0gMzAwKQogICAgcHJpbnQoYG9yaWdpbmFsPXtyZWFkaW5ncy5zdW0oKX0gY29ycmVjdGVkPXt0b3RhbH1gKQp9">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">fn</span> corrected_total(readings: <span class="tok-ty">int</span>[], index: <span class="tok-ty">int</span>, replacement: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
     <span class="tok-kw">let</span> corrected <span class="tok-op">=</span> [<span class="tok-op">...</span>readings[<span class="tok-op">..</span>index], replacement, <span class="tok-op">...</span>readings[index <span class="tok-op">+</span> <span class="tok-num">1</span><span class="tok-op">..</span>]]
     <span class="tok-kw">return</span> corrected.<span class="tok-bi">sum</span>()
 }
@@ -289,14 +289,14 @@ export PATH=&quot;$HOME/.local/bin:$PATH&quot;
     <span class="tok-bi">print</span>(<span class="tok-str">`original=<span class="tok-interp">{readings.sum()}</span> corrected=<span class="tok-interp">{total}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
-<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">original=370 corrected=100</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre tabindex="0"><code class="lang-text">original=370 corrected=100</code></pre></div>
 <p>Verified test: <code>compiled native functions</code> (fingerprint <code>c417f945ef5c</code>).</p>
 <h2 id="validate-rows-from-a-csv-file">Validate rows from a CSV file</h2>
 <p>Save <a href="data/people.csv">the sample data</a> as <code>data/people.csv</code> beside this test.</p>
 <p>External files return opaque <code>Data</code> that cannot be used until validated with <code>as</code>.</p>
 <p>A single <code>type</code> declaration defines field bounds, text lengths, and default values.</p>
 <p>Invalid rows return a typed error that you handle explicitly with <code>or</code>.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="ide/index.html#code=dHlwZSBQZXJzb24gPSB7CiAgICBuYW1lOiB0ZXh0KDEsIDUwKQogICAgYWdlOiBpbnQoMCwgMTUwKQogICAgY2l0eTogdGV4dCA9IGB1bmtub3duYAp9CgpAaW50ZWdyYXRpb24KCnRlc3QgYG5hdGl2ZSBjc3YgdmFsaWRhdGlvbiBtYXRjaGVzIG9yYWNsZWAgewogICAgbGV0IHBlb3BsZSA9IHJlYWQoYGRhdGEvcGVvcGxlLmNzdmApIGFzIFBlcnNvbltdIG9yIGV4aXQgYENhbm5vdCByZWFkIHBlb3BsZS5jc3ZgCiAgICBsZXQgbXV0IGFkdWx0cyA9IDAKICAgIGZvciBwIGluIHBlb3BsZSB7CiAgICAgICAgaWYgcC5hZ2UgPj0gMTggewogICAgICAgICAgICBhZHVsdHMgKz0gMQogICAgICAgICAgICBwcmludChge3AubmFtZX0gZnJvbSB7cC5jaXR5fSBpcyBhbiBhZHVsdGApCiAgICAgICAgfQogICAgfQogICAgYXNzZXJ0KGFkdWx0cyA9PSAyLCBgdHdvIGFkdWx0cyBpbiBzYW1wbGVgKQogICAgcHJpbnQoYHthZHVsdHN9IGFkdWx0cyBvdXQgb2Yge2xlbihwZW9wbGUpfSBwZW9wbGVgKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">type</span> <span class="tok-tyid">Person</span> <span class="tok-op">=</span> {
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="ide/index.html#code=dHlwZSBQZXJzb24gPSB7CiAgICBuYW1lOiB0ZXh0KDEsIDUwKQogICAgYWdlOiBpbnQoMCwgMTUwKQogICAgY2l0eTogdGV4dCA9IGB1bmtub3duYAp9CgpAaW50ZWdyYXRpb24KCnRlc3QgYG5hdGl2ZSBjc3YgdmFsaWRhdGlvbiBtYXRjaGVzIG9yYWNsZWAgewogICAgbGV0IHBlb3BsZSA9IHJlYWQoYGRhdGEvcGVvcGxlLmNzdmApIGFzIFBlcnNvbltdIG9yIGV4aXQgYENhbm5vdCByZWFkIHBlb3BsZS5jc3ZgCiAgICBsZXQgbXV0IGFkdWx0cyA9IDAKICAgIGZvciBwIGluIHBlb3BsZSB7CiAgICAgICAgaWYgcC5hZ2UgPj0gMTggewogICAgICAgICAgICBhZHVsdHMgKz0gMQogICAgICAgICAgICBwcmludChge3AubmFtZX0gZnJvbSB7cC5jaXR5fSBpcyBhbiBhZHVsdGApCiAgICAgICAgfQogICAgfQogICAgYXNzZXJ0KGFkdWx0cyA9PSAyLCBgdHdvIGFkdWx0cyBpbiBzYW1wbGVgKQogICAgcHJpbnQoYHthZHVsdHN9IGFkdWx0cyBvdXQgb2Yge2xlbihwZW9wbGUpfSBwZW9wbGVgKQp9">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">type</span> <span class="tok-tyid">Person</span> <span class="tok-op">=</span> {
     name: <span class="tok-ty">text</span>(<span class="tok-num">1</span>, <span class="tok-num">50</span>)
     age: <span class="tok-ty">int</span>(<span class="tok-num">0</span>, <span class="tok-num">150</span>)
     city: <span class="tok-ty">text</span> <span class="tok-op">=</span> <span class="tok-str">`unknown`</span>
@@ -317,13 +317,13 @@ export PATH=&quot;$HOME/.local/bin:$PATH&quot;
     <span class="tok-bi">print</span>(<span class="tok-str">`<span class="tok-interp">{adults}</span> adults out of <span class="tok-interp">{len(people)}</span> people`</span>)
 }</code></pre></div>
 <p>Output:</p>
-<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">Ada from London is an adult
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre tabindex="0"><code class="lang-text">Ada from London is an adult
 Chen from Taipei is an adult
 2 adults out of 4 people</code></pre></div>
 <p>Verified test: <code>native csv validation matches oracle</code> (fingerprint <code>0e29f39ea472</code>).</p>
 <h2 id="repository-loc-footprint">Repository LoC &amp; Footprint</h2>
 <p>Auto-computed by <code>prpl doc --readme</code> from live repository sources:</p>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Component</th><th>Files / Count</th><th>Lines of Code</th></tr></thead><tbody><tr><td>Rust compiler &amp; tooling (<code>crates/**/*.rs</code>)</td><td>1,104</td><td>330,571</td></tr><tr><td>Pure-MIT ISO C11 runtime (<code>c_src/</code>, <code>runtime/c11/</code>)</td><td>231</td><td>70,639</td></tr><tr><td>Shipped PRPL examples (<code>examples/**/*.prpl</code>)</td><td>283</td><td>37,129</td></tr><tr><td>Conformance &amp; E2E PRPL assets (<code>assets/prpl/**/*.prpl</code>)</td><td>937</td><td>11,671</td></tr><tr><td>Standard library modules (<code>std/*</code>)</td><td>66 modules</td><td>—</td></tr><tr><td>Formal Z3 SMT-LIB proofs (<code>formal/smt/*.smt2</code>)</td><td>130</td><td>5,227</td></tr></tbody></table></div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Component</th><th>Files / Count</th><th>Lines of Code</th></tr></thead><tbody><tr><td>Rust compiler &amp; tooling (<code>crates/**/*.rs</code>)</td><td>1,113</td><td>335,363</td></tr><tr><td>Pure-MIT ISO C11 runtime (<code>c_src/</code>, <code>runtime/c11/</code>)</td><td>231</td><td>70,795</td></tr><tr><td>Shipped PRPL examples (<code>examples/**/*.prpl</code>)</td><td>283</td><td>37,394</td></tr><tr><td>Conformance &amp; E2E PRPL assets (<code>assets/prpl/**/*.prpl</code>)</td><td>937</td><td>11,671</td></tr><tr><td>Standard library modules (<code>std/*</code>)</td><td>66 modules</td><td>—</td></tr><tr><td>Formal Z3 SMT-LIB proofs (<code>formal/smt/*.smt2</code>)</td><td>130</td><td>5,227</td></tr></tbody></table></div>
 <h2 id="documentation-and-capability-guides">Documentation and Capability Guides</h2>
 <ul>
 <li>Human–Agent Co-Design Specification: <a href="DESIGN.html">docs/DESIGN.md</a>.</li>

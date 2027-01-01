@@ -227,13 +227,13 @@
 <p>The header tells C and C++ which arguments to pass. Python can load the same functions with <code>ctypes</code>.</p>
 <h2 id="start-with-three-numbers">Start with three numbers</h2>
 <p>Save this program as <code>math_lib.prpl</code>. The function adds the first two numbers before multiplying by the third.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><span>Local program</span></div><pre><code class="lang-prpl"><span class="tok-kw">export</span> <span class="tok-kw">fn</span> add_scaled(a: <span class="tok-ty">int</span>, b: <span class="tok-ty">int</span>, scale: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+<div class="code-block"><div class="code-bar"><span>prpl</span><span>Local program</span></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">export</span> <span class="tok-kw">fn</span> add_scaled(a: <span class="tok-ty">int</span>, b: <span class="tok-ty">int</span>, scale: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
     <span class="tok-kw">return</span> (a <span class="tok-op">+</span> b) <span class="tok-op">*</span> scale
 }</code></pre></div>
 <p>On Linux, run this command in the directory containing the file. It creates <code>libmath_lib.so</code> and <code>math_lib.h</code>.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> build <span class="tok-op">--shared</span> <span class="tok-op">--level</span> 2 math_lib.prpl <span class="tok-op">-o</span> libmath_lib.so</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span> build <span class="tok-op">--shared</span> <span class="tok-op">--level</span> 2 math_lib.prpl <span class="tok-op">-o</span> libmath_lib.so</code></pre></div>
 <p>Save the following caller as <code>main.c</code>. The exported scalar function keeps its PRPL name.</p>
-<div class="code-block"><div class="code-bar"><span>c</span></div><pre><code class="lang-c">#include &quot;math_lib.h&quot;
+<div class="code-block"><div class="code-bar"><span>c</span></div><pre tabindex="0"><code class="lang-c">#include &quot;math_lib.h&quot;
 #include &lt;inttypes.h&gt;
 #include &lt;stdio.h&gt;
 
@@ -242,10 +242,10 @@ int main(void) {
     return 0;
 }</code></pre></div>
 <p>Build and run it from that directory. The output is <code>result = 45</code>.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">cc main.c <span class="tok-op">-L</span>. <span class="tok-op">-lmath_lib</span> <span class="tok-op">-Wl</span>,-rpath,&#x27;$ORIGIN&#x27; <span class="tok-op">-o</span> call_prpl
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash">cc main.c <span class="tok-op">-L</span>. <span class="tok-op">-lmath_lib</span> <span class="tok-op">-Wl</span>,-rpath,&#x27;$ORIGIN&#x27; <span class="tok-op">-o</span> call_prpl
 <span class="tok-kw">./call_prpl</span></code></pre></div>
 <p>Python needs the argument widths and the return type. This caller also prints <code>result = 45</code>.</p>
-<div class="code-block"><div class="code-bar"><span>python</span></div><pre><code class="lang-python">import ctypes as c
+<div class="code-block"><div class="code-bar"><span>python</span></div><pre tabindex="0"><code class="lang-python">import ctypes as c
 
 lib = c.CDLL(&quot;./libmath_lib.so&quot;)
 lib.add_scaled.argtypes = [c.c_int64, c.c_int64, c.c_int64]
@@ -254,7 +254,7 @@ print(&quot;result =&quot;, lib.add_scaled(10, 5, 3))</code></pre></div>
 <h2 id="pass-every-second-reading">Pass every second reading</h2>
 <p>The following example uses the alpha.8 development compiler on Linux x86-64.</p>
 <p>Start in the repository root. The file <code>tests/language/native_buffers/series.prpl</code> contains this function.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><span>Local program</span></div><pre><code class="lang-prpl"><span class="tok-kw">export</span> <span class="tok-kw">fn</span> next_values(values: <span class="tok-ty">int</span>[]): <span class="tok-ty">int</span>[] {
+<div class="code-block"><div class="code-bar"><span>prpl</span><span>Local program</span></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">export</span> <span class="tok-kw">fn</span> next_values(values: <span class="tok-ty">int</span>[]): <span class="tok-ty">int</span>[] {
     <span class="tok-kw">let</span> <span class="tok-kw">mut</span> result: <span class="tok-ty">int</span>[] <span class="tok-op">=</span> []
     <span class="tok-kw">for</span> value <span class="tok-kw">in</span> values {
         result <span class="tok-op">=</span> result.push(value <span class="tok-op">+</span> <span class="tok-num">1</span>)
@@ -262,7 +262,7 @@ print(&quot;result =&quot;, lib.add_scaled(10, 5, 3))</code></pre></div>
     <span class="tok-kw">return</span> result
 }</code></pre></div>
 <p>Build the library. Then compile the C++ caller that checks the values and releases both handles.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> build <span class="tok-op">--shared</span> <span class="tok-op">--level</span> 2 tests/language/native_buffers/series.prpl <span class="tok-op">-o</span> libseries.so
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span> build <span class="tok-op">--shared</span> <span class="tok-op">--level</span> 2 tests/language/native_buffers/series.prpl <span class="tok-op">-o</span> libseries.so
 c++ <span class="tok-op">-std</span>=c++17 <span class="tok-op">-I</span>. tests/language/native_buffers/consumer.cpp ./libseries.so <span class="tok-op">-o</span> read_series
 <span class="tok-kw">./read_series</span></code></pre></div>
 <p>The C++ caller stores <code>[0, 4, 0, 6, 0, 8]</code>. Each number takes eight bytes.</p>
@@ -270,7 +270,7 @@ c++ <span class="tok-op">-std</span>=c++17 <span class="tok-op">-I</span>. tests
 <p>A count of three stops there. The function returns 5, 7 and 9.</p>
 <p>Use NumPy 2.2.6 for this Python example. A negative stride visits the same readings in reverse.</p>
 <p>The first print shows <code>[8, 6, 4]</code>. The second shows <code>[9, 7, 5]</code>.</p>
-<div class="code-block"><div class="code-bar"><span>python</span></div><pre><code class="lang-python">import numpy as np
+<div class="code-block"><div class="code-bar"><span>python</span></div><pre tabindex="0"><code class="lang-python">import numpy as np
 from python.prpl_buffers import Library
 
 lib = Library(&quot;./libseries.so&quot;)
@@ -301,7 +301,7 @@ print(view.tolist())</code></pre></div>
 <p>Use PyArrow 19.0.1, CFFI 1.17.1 and NumPy 2.2.6. Run <code>python borrow.py</code>.</p>
 <p>The first row contains an old reading. Skip it and pass three rows through the library.</p>
 <p>One row has no reading. Arrow stores that information separately from the numbers.</p>
-<div class="code-block"><div class="code-bar"><span>python</span></div><pre><code class="lang-python">import gc
+<div class="code-block"><div class="code-bar"><span>python</span></div><pre tabindex="0"><code class="lang-python">import gc
 import pyarrow as pa
 from python import prpl_arrow
 from python.prpl_buffers import Library
@@ -336,12 +336,12 @@ print(prpl_arrow.releases(lib) - start)</code></pre></div>
 <p>Training repeatedly joins frequent neighboring symbols. An ID only has meaning with the model that assigned it.</p>
 <p>Keep the model alongside any saved IDs.</p>
 <p>From the repository root, build the shared library in a fresh directory.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">mkdir <span class="tok-op">-p</span> target/tokenizer-demo
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash">mkdir <span class="tok-op">-p</span> target/tokenizer-demo
 <span class="tok-kw">prpl</span> build <span class="tok-op">--shared</span> <span class="tok-op">--level</span> 2 examples/bpe_tokenizer/ffi/lib.prpl <span class="tok-op">-o</span> target/tokenizer-demo/libprpl_bpe.so</code></pre></div>
 <p>Save this example as <code>tokenize_demo.py</code> in the repository root.</p>
 <p>Run <code>uv run --no-project --with tokenizers==0.21.4 python tokenize_demo.py</code> on Linux.</p>
 <p>Python calls the PRPL trainer in the shared library. Hugging Face reads the resulting file independently.</p>
-<div class="code-block"><div class="code-bar"><span>python</span></div><pre><code class="lang-python">import json
+<div class="code-block"><div class="code-bar"><span>python</span></div><pre tabindex="0"><code class="lang-python">import json
 from pathlib import Path
 from tokenizers import Tokenizer
 from examples.bpe_tokenizer.python.prpl_bpe import PrplBpeTokenizer

@@ -54,7 +54,7 @@ fn contains_check<'a>(
             items.iter().any(|t| contains_check(t, lookup, visited))
         }
         TypeExpr::Named { path, args } => named_contains_check(path, args, lookup, visited),
-        _ => false,
+        TypeExpr::Mapped(_) | TypeExpr::Literal(_, _) | TypeExpr::Fn { .. } => false,
     }
 }
 
@@ -262,7 +262,26 @@ impl Vm<'_> {
                 self.result_type(name)
                     .is_some_and(|ret| ret.err_ty.is_none() && ret.ok_ty == *target)
             }
-            _ => false,
+            Expr::Int { .. }
+            | Expr::WideInt { .. }
+            | Expr::Float { .. }
+            | Expr::Decimal { .. }
+            | Expr::Bool { .. }
+            | Expr::Null { .. }
+            | Expr::Str { .. }
+            | Expr::List { .. }
+            | Expr::Unary { .. }
+            | Expr::Binary { .. }
+            | Expr::Ternary { .. }
+            | Expr::Range { .. }
+            | Expr::As { .. }
+            | Expr::Is { .. }
+            | Expr::Or { .. }
+            | Expr::Pipe { .. }
+            | Expr::Field { .. }
+            | Expr::Index { .. }
+            | Expr::Lambda { .. }
+            | Expr::For { .. } => false,
         }
     }
 
@@ -368,7 +387,7 @@ impl Vm<'_> {
             TypeExpr::Named { path, args } => {
                 self.check_named_node(value, path, args, targs, depth + 1)
             }
-            _ => Ok(()),
+            TypeExpr::Mapped(_) | TypeExpr::Fn { .. } | TypeExpr::Intersection(_) => Ok(()),
         }
     }
 

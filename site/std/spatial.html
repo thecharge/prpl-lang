@@ -236,7 +236,7 @@
 <li><strong>Complexity:</strong> KD-tree build runs in <code>O(n log n)</code>. Queries average <code>O(log n)</code>.</li>
 </ul>
 <h2 id="runnable-example">Runnable example</h2>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvc3BhdGlhbGAKbGV0IGQgPSBzcGF0aWFsLmNkaXN0KFtbMC4wLCAwLjBdXSwgW1szLjAsIDQuMF1dKQphc3NlcnQoZFswXVswXSA9PSA1LjAsIGBFdWNsaWRlYW4gZGlzdGFuY2Ugb2YgKDMsIDQpIGlzIDVgKQpwcmludChkWzBdWzBdKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/spatial`</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvc3BhdGlhbGAKbGV0IGQgPSBzcGF0aWFsLmNkaXN0KFtbMC4wLCAwLjBdXSwgW1szLjAsIDQuMF1dKQphc3NlcnQoZFswXVswXSA9PSA1LjAsIGBFdWNsaWRlYW4gZGlzdGFuY2Ugb2YgKDMsIDQpIGlzIDVgKQpwcmludChkWzBdWzBdKQ">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/spatial`</span>
 <span class="tok-kw">let</span> d <span class="tok-op">=</span> spatial.cdist([[<span class="tok-num">0.0</span>, <span class="tok-num">0.0</span>]], [[<span class="tok-num">3.0</span>, <span class="tok-num">4.0</span>]])
 <span class="tok-bi">assert</span>(d[<span class="tok-num">0</span>][<span class="tok-num">0</span>] <span class="tok-op">==</span> <span class="tok-num">5.0</span>, <span class="tok-str">`Euclidean distance of (3, 4) is 5`</span>)
 <span class="tok-bi">print</span>(d[<span class="tok-num">0</span>][<span class="tok-num">0</span>])</code></pre></div>

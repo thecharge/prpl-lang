@@ -272,9 +272,8 @@ pub fn compile_wasm_via_llvm(
             .arg("-fdata-sections")
             .arg("-Wl,--gc-sections")
             .arg("-Wl,--strip-all")
-            .arg(format!(
-                "-ffile-prefix-map={}=/prpl",
-                c_path.parent().unwrap_or_else(|| Path::new(".")).display()
+            .args(reproducible_path_flags(
+                c_path.parent().unwrap_or_else(|| Path::new(".")),
             ))
             .arg("-DPRPL_MEM_BACKEND_TREE=1");
         if target == WasmTarget::BrowserUnknown || !caps.has_fs() {
@@ -495,6 +494,7 @@ pub fn compile_direct_ll_to_binary(
         .map_err(|e| format!(prpl_diag::error_text!(invoke_optimizing_compiler), e))?
         .arg("cc")
         .args(&compile_flags)
+        .args(reproducible_path_flags(work.path()))
         .arg(&ll_path)
         .arg("-o")
         .arg(&obj_path)
@@ -657,6 +657,7 @@ fn compile_tu_objects(
     use_cache: bool,
     all_tus: &[(&str, &str)],
 ) -> Result<Vec<(String, std::path::PathBuf)>, String> {
+    let path_flags = reproducible_path_flags(work_dir);
     let compile_one = |idx: usize, body: &str| -> Result<(String, std::path::PathBuf), String> {
         let key = prpl_backend_c11::cas_cache::object::object_key(
             body,
@@ -675,6 +676,7 @@ fn compile_tu_objects(
             let out = std::process::Command::new(zig_prog)
                 .arg("cc")
                 .args(cflags)
+                .args(&path_flags)
                 .arg("-c")
                 .arg(&c_path)
                 .arg("-o")
@@ -746,6 +748,9 @@ pub fn compile_native_source(
         let out = compiler
             .arg("cc")
             .args(&flags)
+            .args(reproducible_path_flags(
+                c_path.parent().unwrap_or_else(|| Path::new(".")),
+            ))
             .arg(c_path)
             .arg("-o")
             .arg(out_bin)
@@ -800,6 +805,7 @@ pub fn emit_simd_kernel_asm(isa: SimdIsa, tmp_dir: &Path) -> Result<String, Stri
         .map_err(|e| format!(prpl_diag::error_text!(emit_simd_assembly), e))?
         .arg("cc")
         .args(&flags)
+        .args(reproducible_path_flags(tmp_dir))
         .arg(&c_path)
         .arg("-o")
         .arg(&s_path)
@@ -814,6 +820,29 @@ pub fn emit_simd_kernel_asm(isa: SimdIsa, tmp_dir: &Path) -> Result<String, Stri
     let asm = fs::read_to_string(&s_path)
         .map_err(|e| format!(prpl_diag::error_text!(read_assembly), e))?;
     Ok(asm)
+}
+
+fn reproducible_path_flags(work_dir: &Path) -> Vec<String> {
+    let mut flags = Vec::with_capacity(5);
+    flags.push(format!(
+        "-ffile-prefix-map={}=/prpl-build",
+        work_dir.display()
+    ));
+    flags.push(format!(
+        "-fdebug-prefix-map={}=/prpl-build",
+        work_dir.display()
+    ));
+    if let Ok(canon) = work_dir.canonicalize()
+        && canon != work_dir
+    {
+        flags.push(format!("-ffile-prefix-map={}=/prpl-build", canon.display()));
+        flags.push(format!(
+            "-fdebug-prefix-map={}=/prpl-build",
+            canon.display()
+        ));
+    }
+    flags.push("-fdebug-compilation-dir=/prpl-build".to_owned());
+    flags
 }
 
 fn hex_sha256(bytes: &[u8]) -> String {

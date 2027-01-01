@@ -524,20 +524,9 @@ pub fn random_hex(byte_len: usize) -> Result<String, &'static str> {
     if byte_len == 0 || byte_len > 1024 {
         return Err(prpl_diag::native::INVALID_CRYPTO_LEN);
     }
-    #[cfg(unix)]
-    {
-        use std::io::Read as _;
-        let mut f = std::fs::File::open("/dev/urandom")
-            .map_err(|_| prpl_diag::native::INVALID_CRYPTO_LEN)?;
-        let mut buf = vec![0u8; byte_len];
-        f.read_exact(&mut buf)
-            .map_err(|_| prpl_diag::native::INVALID_CRYPTO_LEN)?;
-        Ok(to_hex(&buf))
-    }
-    #[cfg(not(unix))]
-    {
-        Err(prpl_diag::native::INVALID_CRYPTO_LEN)
-    }
+    let mut buf = vec![0u8; byte_len];
+    getrandom::fill(&mut buf).map_err(|_| prpl_diag::native::INVALID_CRYPTO_LEN)?;
+    Ok(to_hex(&buf))
 }
 
 #[cfg(test)]

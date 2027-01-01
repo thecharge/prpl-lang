@@ -75,3 +75,35 @@ policy_id = "QTY-004"
 fixture_sql = "INSERT INTO nodes(id, key) VALUES('nc1', CAST('crate:prpl-demo' AS BLOB)), ('n0', X'72756e3a67617465'), ('n1', CAST('gate:unit_test:prpl-demo' AS BLOB)), ('n2', CAST('input:dig1' AS BLOB)), ('n4', CAST('status:ok' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 1, 1000000); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','n0',0),('e1','n1',1),('e1','n2',2),('e1','n4',4);"
 expect_verdict = "pass"
 expect_decision = "allow"
+
+[[test]]
+name = "qty001_halts_when_no_files_indexed"
+policy_id = "QTY-001"
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "qty001_passes_when_files_indexed"
+policy_id = "QTY-001"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('n0', X'6964783a66696c65'), ('n1', CAST('file:src/main.prpl' AS BLOB)), ('n2', CAST('lang:prpl' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 10, 0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','n0',0),('e1','n1',1),('e1','n2',2);"
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "qty002_halts_when_no_functions_indexed"
+policy_id = "QTY-002"
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "qty002_passes_when_functions_indexed"
+policy_id = "QTY-002"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('n0', X'6964783a666e'), ('n1', CAST('file:src/main.prpl' AS BLOB)), ('n2', CAST('fn:src/main.prpl::main' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 1, 5); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','n0',0),('e1','n1',1),('e1','n2',2);"
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "qty003_passes_with_zero_parse_failures"
+policy_id = "QTY-003"
+expect_verdict = "pass"
+expect_decision = "allow"

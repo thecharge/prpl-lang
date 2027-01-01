@@ -232,7 +232,7 @@
 <p>Run the commands from the PRPL checkout. The VM runs the source first.</p>
 <p>The compiler then builds a target object and emits the same program in C.</p>
 <p>The final two commands compile and run that C on your computer.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">cargo</span> build <span class="tok-op">--locked</span> <span class="tok-op">-p</span> prpl-cli
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">cargo</span> build <span class="tok-op">--locked</span> <span class="tok-op">-p</span> prpl-cli
 work=&quot;$(mktemp <span class="tok-op">-d</span>)&quot;
 target/debug/prpl config <span class="tok-op">--board</span> boards/esp32c61_devkitc1_v2.toml <span class="tok-op">--json</span>
 target/debug/prpl run <span class="tok-op">--vm</span> examples/embedded_mcu/bus_inspector/main.prpl
@@ -242,7 +242,7 @@ target/debug/prpl build <span class="tok-op">--mcu</span> esp32c61 <span class="
 cc <span class="tok-op">-O2</span> <span class="tok-op">-ffreestanding</span> <span class="tok-op">-fno-builtin</span> <span class="tok-op">-I</span> &quot;$work&quot; &quot;$work/program.c&quot; crates/prpl-cli/tests/support/embedded_builtin.c <span class="tok-op">-lm</span> <span class="tok-op">-o</span> &quot;$work/host&quot;
 &quot;$work/host&quot;</code></pre></div>
 <p>Look for this output twice, once from the VM and once from the host executable.</p>
-<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">CAN FD id=291 dlc=9 valid=true accepted=true
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre tabindex="0"><code class="lang-text">CAN FD id=291 dlc=9 valid=true accepted=true
 USB request=6 value=256 length=18
 USB endpoint offset=9 address=129</code></pre></div>
 <h2 id="read-the-object-sizes">Read the object sizes</h2>
@@ -256,7 +256,7 @@ USB endpoint offset=9 address=129</code></pre></div>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Port</th><th>Function</th><th>Signals in the board file</th></tr></thead><tbody><tr><td><code>uart0</code></td><td>uart</td><td>rx 10, tx 11</td></tr><tr><td><code>usb</code></td><td>usb_serial_jtag</td><td>dm 12, dp 13</td></tr></tbody></table></div>
 <h2 id="follow-the-calculation">Follow the calculation</h2>
 <p>The source comes from <code>examples/embedded_mcu/bus_inspector/main.prpl</code>. Use the full checkout to resolve any imports.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><span>Local program</span></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`peripherals`</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><span>Local program</span></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`peripherals`</span>
 
 <span class="tok-kw">fn</span> main() {
     <span class="tok-kw">let</span> payload <span class="tok-op">=</span> [<span class="tok-num">0</span>, <span class="tok-num">1</span>, <span class="tok-num">2</span>, <span class="tok-num">3</span>, <span class="tok-num">4</span>, <span class="tok-num">5</span>, <span class="tok-num">6</span>, <span class="tok-num">7</span>, <span class="tok-num">8</span>, <span class="tok-num">9</span>, <span class="tok-num">10</span>, <span class="tok-num">11</span>]
@@ -278,7 +278,7 @@ USB endpoint offset=9 address=129</code></pre></div>
 <p>Build the UART console or the NeoPixel panel image first with <code>runtime/esp32c61/build.py</code>.</p>
 <p>On DevKitC-1 v2.0, the WS2812B NeoPixel RGB LED uses GPIO8 (<code>D6</code>).</p>
 <p>Flash a built image and open the serial console with <code>idf.py</code> or <code>esptool</code>.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">idf.py <span class="tok-op">-C</span> runtime/esp32c61 <span class="tok-op">-B</span> target/c61-console <span class="tok-op">-p</span> /dev/ttyUSB0 flash monitor
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash">idf.py <span class="tok-op">-C</span> runtime/esp32c61 <span class="tok-op">-B</span> target/c61-console <span class="tok-op">-p</span> /dev/ttyUSB0 flash monitor
 esptool <span class="tok-op">--chip</span> esp32c61 <span class="tok-op">-p</span> /dev/ttyUSB0 <span class="tok-op">-b</span> 460800 <span class="tok-op">--before</span> default-reset <span class="tok-op">--after</span> hard-reset \
     write-flash <span class="tok-op">--flash-mode</span> dio <span class="tok-op">--flash-freq</span> 80m <span class="tok-op">--flash-size</span> 8MB \
     0x0 target/c61-console/bootloader/bootloader.bin \

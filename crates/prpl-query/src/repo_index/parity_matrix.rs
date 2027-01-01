@@ -189,48 +189,61 @@ pub fn gate_backend_parity_matrix(
     let required = load_required_feature_backends(store)?;
     let runs = load_parity_runs(store)?;
 
-    if runs.is_empty() {
-        if cfg.parity.require_recorded_runs {
-            for feature in required.keys() {
+    for (feature, expected_backends) in &required {
+        match runs.get(feature) {
+            Some(backend_shas) => {
+                check_feature_parity(feature, expected_backends, backend_shas, violations);
+            }
+            None if cfg.parity.require_recorded_runs => {
                 violations.push(GateViolation {
                     rule: "backend_parity_missing_coverage".to_string(),
                     subject: feature.clone(),
                     detail: "no run:parity observations recorded".to_string(),
                 });
             }
+            None => {}
         }
-        return Ok(());
     }
 
     let default_req: BTreeSet<String> = cfg.parity.required_backends.into_iter().collect();
     for (feature, backend_shas) in &runs {
-        let distinct_shas: BTreeSet<&str> = backend_shas
-            .values()
-            .flat_map(|s| s.iter().map(String::as_str))
-            .collect();
-        if distinct_shas.len() > 1 {
-            violations.push(GateViolation {
-                rule: "backend_parity_divergence".to_string(),
-                subject: feature.clone(),
-                detail: format!(
-                    "COUNT(DISTINCT output_sha)={} > 1 across backends ({:?})",
-                    distinct_shas.len(),
-                    distinct_shas
-                ),
-            });
-        }
-        let expected_backends = required.get(feature).unwrap_or(&default_req);
-        for req_backend in expected_backends {
-            if !backend_shas.contains_key(req_backend) {
-                violations.push(GateViolation {
-                    rule: "backend_parity_missing_coverage".to_string(),
-                    subject: format!("{feature}::{req_backend}"),
-                    detail: format!("missing run:parity coverage for backend `{req_backend}`"),
-                });
-            }
+        if !required.contains_key(feature) {
+            check_feature_parity(feature, &default_req, backend_shas, violations);
         }
     }
     Ok(())
+}
+
+fn check_feature_parity(
+    feature: &str,
+    expected_backends: &BTreeSet<String>,
+    backend_shas: &BTreeMap<String, BTreeSet<String>>,
+    violations: &mut Vec<GateViolation>,
+) {
+    let distinct_shas: BTreeSet<&str> = backend_shas
+        .values()
+        .flat_map(|s| s.iter().map(String::as_str))
+        .collect();
+    if distinct_shas.len() > 1 {
+        violations.push(GateViolation {
+            rule: "backend_parity_divergence".to_string(),
+            subject: feature.to_string(),
+            detail: format!(
+                "COUNT(DISTINCT output_sha)={} > 1 across backends ({:?})",
+                distinct_shas.len(),
+                distinct_shas
+            ),
+        });
+    }
+    for req_backend in expected_backends {
+        if !backend_shas.contains_key(req_backend) {
+            violations.push(GateViolation {
+                rule: "backend_parity_missing_coverage".to_string(),
+                subject: format!("{feature}::{req_backend}"),
+                detail: format!("missing run:parity coverage for backend `{req_backend}`"),
+            });
+        }
+    }
 }
 
 fn load_required_feature_backends(
@@ -296,3 +309,7 @@ fn load_parity_runs(store: &SqliteHyperGraph) -> io::Result<ParityRunMap> {
     }
     Ok(out)
 }
+
+#[cfg(test)]
+#[path = "parity_matrix_tests.rs"]
+mod tests;

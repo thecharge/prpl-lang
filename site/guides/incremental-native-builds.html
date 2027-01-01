@@ -225,18 +225,18 @@
 <h1 id="rebuild-a-native-workspace">Rebuild a native workspace</h1>
 <p>Open the payments workspace in <code>examples/21_payments_workspace</code>.</p>
 <p>Create the lockfile and compile the application.</p>
-<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> lock <span class="tok-op">--offline</span> .
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre tabindex="0"><code class="lang-sh"><span class="tok-kw">prpl</span> lock <span class="tok-op">--offline</span> .
 <span class="tok-kw">prpl</span> build <span class="tok-op">--frozen</span> <span class="tok-op">--offline</span> app/main.prpl <span class="tok-op">-o</span> payment
 <span class="tok-kw">./payment</span></code></pre></div>
 <p>You can also build from the application directory.</p>
-<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh">cd app
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre tabindex="0"><code class="lang-sh">cd app
 <span class="tok-kw">prpl</span> build <span class="tok-op">--frozen</span> <span class="tok-op">--offline</span> main.prpl <span class="tok-op">-o</span> ../payment
 cd ..</code></pre></div>
 <p>Both commands use the workspace lockfile.</p>
 <p>The second build reuses all six objects.</p>
 <p>Change the starting score from 5 to 6 in <code>risk/lib.prpl</code>.</p>
 <p>Refresh the lockfile after editing the dependency.</p>
-<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> lock <span class="tok-op">--offline</span> .
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre tabindex="0"><code class="lang-sh"><span class="tok-kw">prpl</span> lock <span class="tok-op">--offline</span> .
 <span class="tok-kw">prpl</span> build <span class="tok-op">--frozen</span> <span class="tok-op">--offline</span> <span class="tok-op">--otel</span> file <span class="tok-op">--otel-out</span> build.jsonl app/main.prpl <span class="tok-op">-o</span> payment
 <span class="tok-kw">./payment</span></code></pre></div>
 <p>The settlement now reports <code>score=66</code>.</p>
@@ -246,7 +246,7 @@ cd ..</code></pre></div>
 <p>Pass <code>--profile-graph</code> to <code>prpl check</code>, <code>prpl build</code>, or <code>prpl test</code>.</p>
 <p>The compiler writes timed <code>UUIDv7</code> hyperedges to <code>$XDG_CACHE_HOME/prpl/hypergraph.sqlite</code>.</p>
 <p>Pass <code>--profile-graph=/path/to/file.sqlite</code> to select a custom database path.</p>
-<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> check <span class="tok-op">--profile-graph</span> app/main.prpl
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre tabindex="0"><code class="lang-sh"><span class="tok-kw">prpl</span> check <span class="tok-op">--profile-graph</span> app/main.prpl
 <span class="tok-kw">prpl</span> build <span class="tok-op">--profile-graph</span> app/main.prpl <span class="tok-op">-o</span> payment
 <span class="tok-kw">prpl</span> test <span class="tok-op">--vm</span> <span class="tok-op">--profile-graph</span> app/main.prpl</code></pre></div>
 <p>The database uses three tables: <code>nodes(id, key)</code>, <code>edges(id, samples, total_ns)</code>, and <code>incidence(edge_id, node_id, position)</code>.</p>
@@ -254,7 +254,7 @@ cd ..</code></pre></div>
 <p>Set <code>PRPL_NO_CACHE=1</code> to bypass all cache reads and default hypergraph writes.</p>
 <p>If a database file is corrupted, the compiler deletes it and rebuilds a clean schema automatically.</p>
 <p>Open the profile database in SQLite and group recorded samples by compiler pass.</p>
-<div class="code-block"><div class="code-bar"><span>sql</span></div><pre><code class="lang-sql">SELECT CAST(n.key AS TEXT) AS pass, SUM(e.samples) AS samples, SUM(e.total_ns) AS total_ns
+<div class="code-block"><div class="code-bar"><span>sql</span></div><pre tabindex="0"><code class="lang-sql">SELECT CAST(n.key AS TEXT) AS pass, SUM(e.samples) AS samples, SUM(e.total_ns) AS total_ns
 FROM nodes n
 JOIN incidence i ON i.node_id = n.id
 JOIN edges e ON e.id = i.edge_id

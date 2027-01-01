@@ -393,9 +393,7 @@ impl LspServer {
         let issues = self.spelling.issues(uri, text);
         let setting = std::env::var(prpl_constants::env::NO_CACHE).ok();
         let (diags, mut lsp_diags) = self.check_buffer(uri, text, &issues, setting.as_deref());
-        let now_ms = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
+        let now_ms = u64::try_from(prpl_stdlib::time::utc_now_ms()).unwrap_or(0);
         let adv = self.advisories.evaluate(uri, text, now_ms);
         for item in &adv.items {
             lsp_diags.push(item.to_lsp_diagnostic());

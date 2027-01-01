@@ -517,3 +517,52 @@ fn float_arrays_broadcast_scalars_in_either_position() {
     );
     assert!(ops::apply_binary(BinOp::Sub, &Value::Bool(true), &pair(1.0, 2.0), 1).is_err());
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn f006_step_limit_reports_steps_and_elapsed_ms() {
+    use std::time::{Duration, Instant};
+
+    let cfg = VmConfig {
+        max_steps: 5,
+        test_deadline: Some((Instant::now() + Duration::from_secs(60), 60_000)),
+        ..VmConfig::default()
+    };
+    let mut vm = Vm::new(&cfg);
+    for _ in 0..5 {
+        assert!(vm.step(10).is_ok());
+    }
+    let Err(Control::Fault(fault)) = vm.step(11) else {
+        panic!("expected F006 step limit fault");
+    };
+    assert_eq!(fault.code, prpl_diag::code::F006);
+    assert_eq!(fault.line, 11);
+    assert!(fault.message.contains(prpl_diag::runtime::STEP_LIMIT));
+    assert!(fault.message.contains("steps=6"));
+    assert!(fault.message.contains("limit=5"));
+    assert!(fault.message.contains("elapsed_ms="));
+    assert!(!fault.message.contains("time limit"));
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn f006_deadline_timeout_reports_elapsed_ms_and_steps() {
+    let cfg = VmConfig {
+        max_steps: 10_000,
+        test_deadline: Some((std::time::Instant::now(), 15)),
+        ..VmConfig::default()
+    };
+    let mut vm = Vm::new(&cfg);
+    for _ in 0..255 {
+        assert!(vm.step(20).is_ok());
+    }
+    let Err(Control::Fault(fault)) = vm.step(21) else {
+        panic!("expected F006 deadline fault");
+    };
+    assert_eq!(fault.code, prpl_diag::code::F006);
+    assert_eq!(fault.line, 21);
+    assert!(fault.message.contains(&prpl_diag::testing::timeout(15)));
+    assert!(fault.message.contains("elapsed_ms="));
+    assert!(fault.message.contains("steps=256"));
+    assert!(!fault.message.contains(prpl_diag::runtime::STEP_LIMIT));
+}

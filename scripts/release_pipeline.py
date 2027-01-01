@@ -5,8 +5,7 @@ Drives single-source VERSION sync, hypergraph release planning (running only
 dirty/uncached gates), reproducible packaging, site publication, GitHub Release,
 Zenodo paper publication, and live HTTP verification.
 
-Supports `--direct` override for immediate commit + push + release when
-explicitly requested by the operator.
+Accepts `--direct` for CLI compatibility without bypassing gates, sealing, or push hooks.
 """
 
 from __future__ import annotations
@@ -750,7 +749,11 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--bump", metavar="VER", help="Set root VERSION and sync all managed files first.")
     parser.add_argument("--base", help="Git base ref for hypergraph diff/affected closure.")
     parser.add_argument("--commit", metavar="MSG", help="Stage and commit working tree changes before tagging/pushing.")
-    parser.add_argument("--direct", action="store_true", help="Explicit override: direct commit, --no-verify push, and release.")
+    parser.add_argument(
+        "--direct",
+        action="store_true",
+        help="Compatibility flag; enforces all gates, qualification sealing, and Git push hooks.",
+    )
     parser.add_argument("--cold", action="store_true", help="Forbid cache reuse (PRPL_NO_CACHE=1) for final release authorization.")
     parser.add_argument("--receipts", metavar="PATH", help="JSON or JSONL evidence receipts file to verify before authorizing release.")
     parser.add_argument("--force-package", action="store_true", help="Force reproducible package rebuild even if cached.")
@@ -789,26 +792,26 @@ def refresh_derived_artifacts(args: argparse.Namespace, prpl_bin: str, plan: dic
 
 
 def prepare_artifacts(args: argparse.Namespace, prpl_bin: str, plan: dict, tag: str, cold: bool = False) -> None:
-    if not args.direct:
-        if not plan["gates_passed"]:
-            raise SystemExit(f"Hypergraph gates failed with {plan['gate_violations']} violation(s). Fix or use --direct.")
-        task_bin = resolve_task_bin(prpl_bin)
-        env = dict(os.environ, PRPL_NO_CACHE="1") if cold else None
-        extra = ["-f"] if cold else []
-        if cold or args.force_package or plan["requires_package_rebuild"]:
-            run([task_bin, *extra, "-t", "Taskfile.yml", "package", "--sla", str(args.sla)], env=env)
-        run_dirty_gates(task_bin, plan, args.sla, cold=cold)
-    elif args.force_package or not (ROOT / "dist" / tag / "SHA256SUMS.txt").is_file():
-        env = dict(os.environ, PRPL_INSTALL_LOCAL="1")
-        run(["bash", "scripts/package_release.sh", "--verify", f"dist/{tag}"], env=env)
-
+    if not plan["gates_passed"]:
+        raise SystemExit(
+            f"Hypergraph gates failed with {plan['gate_violations']} violation(s). "
+            "Fix all violations before releasing."
+        )
+    task_bin = resolve_task_bin(prpl_bin)
+    env = dict(os.environ, PRPL_NO_CACHE="1") if cold else None
+    extra = ["-f"] if cold else []
+    if cold or args.force_package or plan["requires_package_rebuild"]:
+        run([task_bin, *extra, "-t", "Taskfile.yml", "package", "--sla", str(args.sla)], env=env)
+    run_dirty_gates(task_bin, plan, args.sla, cold=cold)
     refresh_derived_artifacts(args, prpl_bin, plan)
 
 
 def seal_local_qualification(receipts_arg: str | None = None) -> None:
     candidate = ROOT / "target" / "release" / "prpl"
     if not candidate.is_file():
-        return
+        raise SystemExit(
+            f"Cannot seal local qualification: release candidate binary missing at {candidate}"
+        )
     head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
     cmd = [
         "python3",
@@ -828,21 +831,17 @@ def seal_local_qualification(receipts_arg: str | None = None) -> None:
     run(cmd)
 
 
-def push_release_refs(tag: str, direct: bool) -> None:
-    if direct:
-        run(["git", "push", "--no-verify", "--atomic", "origin", "main", tag])
-        return
+def push_release_refs(tag: str, direct: bool = False) -> None:
+    _ = direct
     run(["git", "push", "--atomic", "origin", "main", tag])
 
 
 def publish_artifacts(args: argparse.Namespace, prpl_bin: str, plan: dict, tag: str) -> None:
     maybe_commit(args.commit)
+    seal_local_qualification(args.receipts)
     ensure_tag(tag)
     run([prpl_bin, "graph", "snapshot", tag], check=False)
-
-    if not args.direct:
-        seal_local_qualification(args.receipts)
-    push_release_refs(tag, args.direct)
+    push_release_refs(tag)
 
     notes = ROOT / "dist" / tag / f"RELEASE_NOTES_{tag}.md"
     run(["python3", "-B", "scripts/release_publication.py", "publish", f"dist/{tag}", tag, str(notes)])

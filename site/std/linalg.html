@@ -238,7 +238,7 @@
 <li><strong>Complexity:</strong> Matrix factorizations run in <code>O(n^3)</code> time.</li>
 </ul>
 <h2 id="runnable-example">Runnable example</h2>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbGluYWxnYApsZXQgYSA9IFtbMi4wLCAwLjBdLCBbMC4wLCA0LjBdXQpsZXQgZCA9IGxpbmFsZy5kZXQoYSkKYXNzZXJ0KGQgPT0gOC4wLCBgZGV0ZXJtaW5hbnQgb2YgZGlhZygyLCA0KSBpcyA4YCkKcHJpbnQoZCk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/linalg`</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbGluYWxnYApsZXQgYSA9IFtbMi4wLCAwLjBdLCBbMC4wLCA0LjBdXQpsZXQgZCA9IGxpbmFsZy5kZXQoYSkKYXNzZXJ0KGQgPT0gOC4wLCBgZGV0ZXJtaW5hbnQgb2YgZGlhZygyLCA0KSBpcyA4YCkKcHJpbnQoZCk">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/linalg`</span>
 <span class="tok-kw">let</span> a <span class="tok-op">=</span> [[<span class="tok-num">2.0</span>, <span class="tok-num">0.0</span>], [<span class="tok-num">0.0</span>, <span class="tok-num">4.0</span>]]
 <span class="tok-kw">let</span> d <span class="tok-op">=</span> linalg.det(a)
 <span class="tok-bi">assert</span>(d <span class="tok-op">==</span> <span class="tok-num">8.0</span>, <span class="tok-str">`determinant of diag(2, 4) is 8`</span>)

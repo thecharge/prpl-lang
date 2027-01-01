@@ -169,3 +169,24 @@ policy_id = "COMP-META-001"
 fixture_files = { "examples/good/pkg.toml" = "[package]\nname = \"good\"\n" }
 expect_verdict = "pass"
 expect_decision = "allow"
+
+[[test]]
+name = "comp002_passes_with_cbom_emitter"
+policy_id = "COMP-002"
+fixture_files = { "crates/prpl-cli/src/commands_audit/cbom.rs" = "const FMT: &str = \"CycloneDX\"; const ALG: &str = \"ML-KEM-1024\"; const CBOM_RULES: usize = 1;\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "comp003_passes_complete_stride_registry"
+policy_id = "COMP-003"
+fixture_files = { "security/stride.toml" = "[Spoofing]\n[Tampering]\n[Repudiation]\n[\"Information disclosure\"]\n[\"Denial of service\"]\n[\"Elevation of privilege\"]\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "comp004_passes_when_formal_corpus_meets_floor"
+policy_id = "COMP-004"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('n0', X'6964783a666f726d616c'), ('p', CAST('proof:smt2' AS BLOB)), ('f01', CAST('file:formal/smt/01.smt2' AS BLOB)), ('f02', CAST('file:formal/smt/02.smt2' AS BLOB)), ('f03', CAST('file:formal/smt/03.smt2' AS BLOB)), ('f04', CAST('file:formal/smt/04.smt2' AS BLOB)), ('f05', CAST('file:formal/smt/05.smt2' AS BLOB)), ('f06', CAST('file:formal/smt/06.smt2' AS BLOB)), ('f07', CAST('file:formal/smt/07.smt2' AS BLOB)), ('f08', CAST('file:formal/smt/08.smt2' AS BLOB)), ('f09', CAST('file:formal/smt/09.smt2' AS BLOB)), ('f10', CAST('file:formal/smt/10.smt2' AS BLOB)), ('f11', CAST('file:formal/smt/11.smt2' AS BLOB)), ('f12', CAST('file:formal/smt/12.smt2' AS BLOB)), ('f13', CAST('file:formal/smt/13.smt2' AS BLOB)), ('f14', CAST('file:formal/smt/14.smt2' AS BLOB)), ('f15', CAST('file:formal/smt/15.smt2' AS BLOB)), ('f16', CAST('file:formal/smt/16.smt2' AS BLOB)), ('f17', CAST('file:formal/smt/17.smt2' AS BLOB)), ('f18', CAST('file:formal/smt/18.smt2' AS BLOB)), ('f19', CAST('file:formal/smt/19.smt2' AS BLOB)), ('f20', CAST('file:formal/smt/20.smt2' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e01',1,0),('e02',1,0),('e03',1,0),('e04',1,0),('e05',1,0),('e06',1,0),('e07',1,0),('e08',1,0),('e09',1,0),('e10',1,0),('e11',1,0),('e12',1,0),('e13',1,0),('e14',1,0),('e15',1,0),('e16',1,0),('e17',1,0),('e18',1,0),('e19',1,0),('e20',1,0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e01','n0',0),('e01','f01',1),('e01','p',2),('e02','n0',0),('e02','f02',1),('e02','p',2),('e03','n0',0),('e03','f03',1),('e03','p',2),('e04','n0',0),('e04','f04',1),('e04','p',2),('e05','n0',0),('e05','f05',1),('e05','p',2),('e06','n0',0),('e06','f06',1),('e06','p',2),('e07','n0',0),('e07','f07',1),('e07','p',2),('e08','n0',0),('e08','f08',1),('e08','p',2),('e09','n0',0),('e09','f09',1),('e09','p',2),('e10','n0',0),('e10','f10',1),('e10','p',2),('e11','n0',0),('e11','f11',1),('e11','p',2),('e12','n0',0),('e12','f12',1),('e12','p',2),('e13','n0',0),('e13','f13',1),('e13','p',2),('e14','n0',0),('e14','f14',1),('e14','p',2),('e15','n0',0),('e15','f15',1),('e15','p',2),('e16','n0',0),('e16','f16',1),('e16','p',2),('e17','n0',0),('e17','f17',1),('e17','p',2),('e18','n0',0),('e18','f18',1),('e18','p',2),('e19','n0',0),('e19','f19',1),('e19','p',2),('e20','n0',0),('e20','f20',1),('e20','p',2);"
+expect_verdict = "pass"
+expect_decision = "allow"

@@ -11,50 +11,6 @@ enum StreamMode {
 use rewind::iterator_qualifier;
 
 impl ValEmitter<'_> {
-    pub(super) fn emit_self_push(
-        &mut self,
-        out: &mut String,
-        pad: &str,
-        name: &str,
-        lhs: &str,
-        item: &PirExpr,
-    ) {
-        let scope_depth = self.active_loop_scopes.len();
-        let in_parent =
-            scope_depth > 0 && !self.local_vars.last().is_some_and(|s| s.contains(name));
-        let reclaim = !in_parent && matches!(item, PirExpr::RecordLit { .. } | PirExpr::Format(_));
-        let mark = reclaim.then(|| {
-            let m = self.fresh("pm");
-            let _ = writeln!(out, "{pad}prpl_arena_mark_t {m} = prpl_arena_save();");
-            m
-        });
-        let rv = self.emit_expr(out, item, pad);
-        if matches!(item, PirExpr::CheckContract { .. }) {
-            let tmp = self.fresh("item");
-            let _ = writeln!(out, "{pad}prpl_val_t {tmp} = {rv};");
-            if in_parent {
-                let _ = writeln!(
-                    out,
-                    "{pad}if (!g_prpl_in_fault) pv_self_push_in_parent(&({lhs}), {tmp}, {scope_depth});"
-                );
-            } else {
-                let _ = writeln!(
-                    out,
-                    "{pad}if (!g_prpl_in_fault) pv_self_push(&({lhs}), {tmp});"
-                );
-            }
-        } else if let Some(m) = mark {
-            let _ = writeln!(out, "{pad}pv_self_push_reclaim(&({lhs}), {rv}, {m});");
-        } else if in_parent {
-            let _ = writeln!(
-                out,
-                "{pad}pv_self_push_in_parent(&({lhs}), {rv}, {scope_depth});"
-            );
-        } else {
-            let _ = writeln!(out, "{pad}pv_self_push(&({lhs}), {rv});");
-        }
-    }
-
     pub(super) fn try_emit_rec_field_push(
         &mut self,
         out: &mut String,
@@ -167,7 +123,9 @@ impl ValEmitter<'_> {
                 end,
                 inclusive,
                 body,
-            } => self.emit_for_range(out, bctx, var, (start, end, *inclusive), body),
+            } => {
+                self.emit_for_range(out, bctx, var, (start, end, *inclusive), body);
+            }
             PirStmt::CapFor {
                 var,
                 start,
@@ -175,36 +133,15 @@ impl ValEmitter<'_> {
                 inclusive,
                 cap,
                 body,
-            } => self.emit_cap_for(out, bctx, var, (start, end, *inclusive), *cap, body),
+            } => {
+                self.emit_cap_for(out, bctx, var, (start, end, *inclusive), *cap, body);
+            }
             PirStmt::ForRecordList {
                 var,
                 list_var,
                 body,
                 ..
-            } => {
-                let lv = self.var_ref(list_var);
-                let iv = self.fresh("i");
-                let qualifier = iterator_qualifier(body);
-                let rewind = self.loop_mark(out, &pad, None, body);
-                let _ = writeln!(
-                    out,
-                    "{pad}if (({lv}).tag == PV_LIST && ({lv}).as.list) for ({qualifier}int64_t {iv} = 0; {iv} < ({lv}).as.list->len; ++{iv}) {{"
-                );
-                if let Some(mark) = &rewind {
-                    mark.emit(out, &format!("{pad}    "));
-                }
-                let _ = writeln!(
-                    out,
-                    "{pad}    prpl_val_t prpl_v_{var} = pv_at(({lv}).as.list, {iv});"
-                );
-                self.push_scope_var(var);
-                self.emit_iteration_with_rewind(out, rewind.as_ref(), body, indent + 1, in_fn);
-                self.local_vars.pop();
-                let _ = writeln!(out, "{pad}}}");
-                if let Some(mark) = rewind {
-                    mark.emit_final(out, &pad);
-                }
-            }
+            } => self.emit_for_record_list(out, bctx, var, list_var, body),
             PirStmt::ForEach {
                 pat_names,
                 iter,
@@ -220,7 +157,54 @@ impl ValEmitter<'_> {
             PirStmt::MemLimit { limit_bytes, body } => {
                 self.emit_mem_limit_stmt(out, &pad, *limit_bytes, body, indent, in_fn);
             }
-            _ => {}
+            PirStmt::Let { .. }
+            | PirStmt::LetPattern { .. }
+            | PirStmt::LoadCsv { .. }
+            | PirStmt::Assign { .. }
+            | PirStmt::AssignTarget { .. }
+            | PirStmt::If { .. }
+            | PirStmt::Skip
+            | PirStmt::Stop
+            | PirStmt::Defer(_)
+            | PirStmt::Yield(_)
+            | PirStmt::Return(_)
+            | PirStmt::Print(_)
+            | PirStmt::Assert { .. }
+            | PirStmt::Exit(_)
+            | PirStmt::Expr(_) => {}
+        }
+    }
+
+    fn emit_for_record_list(
+        &mut self,
+        out: &mut String,
+        bctx: BlockCtx<'_>,
+        var: &str,
+        list_var: &str,
+        body: &[PirStmt],
+    ) {
+        let pad = bctx.pad;
+        let lv = self.var_ref(list_var);
+        let iv = self.fresh("i");
+        let qualifier = iterator_qualifier(body);
+        let rewind = self.loop_mark(out, pad, None, body);
+        let _ = writeln!(
+            out,
+            "{pad}if (({lv}).tag == PV_LIST && ({lv}).as.list) for ({qualifier}int64_t {iv} = 0; {iv} < ({lv}).as.list->len; ++{iv}) {{"
+        );
+        if let Some(mark) = &rewind {
+            mark.emit(out, &format!("{pad}    "));
+        }
+        let _ = writeln!(
+            out,
+            "{pad}    prpl_val_t prpl_v_{var} = pv_at(({lv}).as.list, {iv});"
+        );
+        self.push_scope_var(var);
+        self.emit_iteration_with_rewind(out, rewind.as_ref(), body, bctx.indent + 1, bctx.in_fn);
+        self.local_vars.pop();
+        let _ = writeln!(out, "{pad}}}");
+        if let Some(mark) = rewind {
+            mark.emit_final(out, pad);
         }
     }
 

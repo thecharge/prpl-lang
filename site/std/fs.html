@@ -236,7 +236,7 @@
 <li><strong>Complexity:</strong> Single-file metadata calls are <code>O(1)</code>. Tree walks scale with entry count.</li>
 </ul>
 <h2 id="runnable-example">Runnable example</h2>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvZnNgCmxldCBkaXIgPSBmcy50ZW1wX2RpcigpCmFzc2VydChkaXIubGVuID4gMCAmJiBmcy5pc19kaXIoZGlyKSwgYHRlbXBfZGlyIHJldHVybnMgYW4gZXhpc3RpbmcgZGlyZWN0b3J5YCkKcHJpbnQoZnMuaXNfZGlyKGRpcikp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/fs`</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvZnNgCmxldCBkaXIgPSBmcy50ZW1wX2RpcigpCmFzc2VydChkaXIubGVuID4gMCAmJiBmcy5pc19kaXIoZGlyKSwgYHRlbXBfZGlyIHJldHVybnMgYW4gZXhpc3RpbmcgZGlyZWN0b3J5YCkKcHJpbnQoZnMuaXNfZGlyKGRpcikp">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/fs`</span>
 <span class="tok-kw">let</span> dir <span class="tok-op">=</span> fs.temp_dir()
 <span class="tok-bi">assert</span>(dir.len <span class="tok-op">&gt;</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> fs.is_dir(dir), <span class="tok-str">`temp_dir returns an existing directory`</span>)
 <span class="tok-bi">print</span>(fs.is_dir(dir))</code></pre></div>

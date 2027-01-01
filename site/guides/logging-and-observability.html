@@ -228,16 +228,16 @@
 <p>A log tells you what the handler accepted. A span tells you how long the handler ran.</p>
 <h2 id="find-the-two-accepted-searches">Find the two accepted searches</h2>
 <p>The handler records only the validated page size.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><span>Local program</span></div><pre><code class="lang-prpl"><span class="tok-kw">let</span> _ <span class="tok-op">=</span> log.info(<span class="tok-str">`search.accepted`</span>, { limit: limit })</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>prpl</span><span>Local program</span></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">let</span> _ <span class="tok-op">=</span> log.info(<span class="tok-str">`search.accepted`</span>, { limit: limit })</code></pre></div>
 <p>Read the file with a text editor or use <code>jq</code> from the directory where you started the server.</p>
-<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh">jq <span class="tok-op">-c</span> &#x27;select(.msg == &quot;search.accepted&quot;) | [.msg,.limit]&#x27; search.jsonl</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre tabindex="0"><code class="lang-sh">jq <span class="tok-op">-c</span> &#x27;select(.msg == &quot;search.accepted&quot;) | [.msg,.limit]&#x27; search.jsonl</code></pre></div>
 <p>The five requests produce two matching log entries.</p>
-<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">[&quot;search.accepted&quot;,2]
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre tabindex="0"><code class="lang-text">[&quot;search.accepted&quot;,2]
 [&quot;search.accepted&quot;,10]</code></pre></div>
 <p>The duplicate page size returns before the log call. The two POST requests use a different handler.</p>
 <p>The VM writes these application logs to standard output. The example uses the standalone binary for request tracing.</p>
 <h2 id="match-a-log-to-its-span">Match a log to its span</h2>
-<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh">jq <span class="tok-op">-c</span> &#x27;select(.msg == &quot;search.accepted&quot; or .name == &quot;http.GET /search&quot;) | [.trace_id,.span_id,.duration_ns]&#x27; search.jsonl</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre tabindex="0"><code class="lang-sh">jq <span class="tok-op">-c</span> &#x27;select(.msg == &quot;search.accepted&quot; or .name == &quot;http.GET /search&quot;) | [.trace_id,.span_id,.duration_ns]&#x27; search.jsonl</code></pre></div>
 <p>Look for the same <code>trace_id</code> and <code>span_id</code> on a log and a timed record.</p>
 <p>The log has no duration, so the last column shows <code>null</code>. The handler span reports nanoseconds.</p>
 <p>The second accepted search has its own trace ID. Look at <a href="observability-otel.html">parent spans</a> to follow nested calls.</p>

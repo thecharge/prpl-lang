@@ -166,7 +166,7 @@ impl LeakIndexer<'_> {
                 message: Some(expr),
                 ..
             } => self.visit_expr(expr, false),
-            _ => {}
+            Stmt::Exit { message: None, .. } | Stmt::Skip { .. } | Stmt::Stop { .. } => {}
         }
     }
 
@@ -188,7 +188,26 @@ impl LeakIndexer<'_> {
                 frame.had_outer_non_scalar = true;
                 frame.blocker.get_or_insert("outer_container_assign");
             }
-            _ => {}
+            Expr::Int { .. }
+            | Expr::WideInt { .. }
+            | Expr::Float { .. }
+            | Expr::Decimal { .. }
+            | Expr::Bool { .. }
+            | Expr::Null { .. }
+            | Expr::Str { .. }
+            | Expr::List { .. }
+            | Expr::Record { .. }
+            | Expr::Unary { .. }
+            | Expr::Binary { .. }
+            | Expr::Ternary { .. }
+            | Expr::Range { .. }
+            | Expr::As { .. }
+            | Expr::Is { .. }
+            | Expr::Or { .. }
+            | Expr::Pipe { .. }
+            | Expr::Call { .. }
+            | Expr::Lambda { .. }
+            | Expr::For { .. } => {}
         }
     }
 
@@ -264,7 +283,21 @@ impl LeakIndexer<'_> {
                 self.visit_expr(then_expr, true);
                 self.visit_expr(else_expr, true);
             }
-            _ => {}
+            Expr::Int { .. }
+            | Expr::WideInt { .. }
+            | Expr::Float { .. }
+            | Expr::Decimal { .. }
+            | Expr::Bool { .. }
+            | Expr::Null { .. }
+            | Expr::Str { .. }
+            | Expr::Ident { .. }
+            | Expr::List { .. }
+            | Expr::Record { .. }
+            | Expr::Range { .. }
+            | Expr::Pipe { .. }
+            | Expr::Call { .. }
+            | Expr::Lambda { .. }
+            | Expr::For { .. } => {}
         }
     }
 

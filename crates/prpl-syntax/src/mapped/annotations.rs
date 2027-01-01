@@ -90,7 +90,10 @@ impl<F: FnMut(&mut TypeExpr), G: FnMut(&mut Expr)> Annotations<F, G> {
                     None => {}
                 }
             }
-            _ => {}
+            Stmt::Return { value: None, .. }
+            | Stmt::Exit { message: None, .. }
+            | Stmt::Skip { .. }
+            | Stmt::Stop { .. } => {}
         }
     }
 
@@ -193,7 +196,24 @@ impl<F: FnMut(&mut TypeExpr), G: FnMut(&mut Expr)> Annotations<F, G> {
                     }
                 }
             }
-            _ => {}
+            Expr::Int { .. }
+            | Expr::WideInt { .. }
+            | Expr::Float { .. }
+            | Expr::Decimal { .. }
+            | Expr::Bool { .. }
+            | Expr::Null { .. }
+            | Expr::Ident { .. }
+            | Expr::Unary { .. }
+            | Expr::Binary { .. }
+            | Expr::Ternary { .. }
+            | Expr::Range { .. }
+            | Expr::As { .. }
+            | Expr::Is { .. }
+            | Expr::Or { .. }
+            | Expr::Pipe { .. }
+            | Expr::Field { .. }
+            | Expr::Lambda { .. }
+            | Expr::For { .. } => {}
         }
     }
 }

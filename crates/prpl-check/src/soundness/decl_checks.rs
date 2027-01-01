@@ -125,7 +125,10 @@ impl SoundnessCtx<'_> {
                 self.validate_expr_types(target, tps, imported_mods);
                 self.validate_expr_types(value, tps, imported_mods);
             }
-            _ => {}
+            Stmt::Return { value: None, .. }
+            | Stmt::Exit { .. }
+            | Stmt::Skip { .. }
+            | Stmt::Stop { .. } => {}
         }
     }
 
@@ -159,7 +162,22 @@ impl SoundnessCtx<'_> {
             Expr::Or { left, .. } | Expr::Unary { expr: left, .. } => {
                 self.validate_expr_types(left, tps, imported_mods);
             }
-            _ => {}
+            Expr::Int { .. }
+            | Expr::WideInt { .. }
+            | Expr::Float { .. }
+            | Expr::Decimal { .. }
+            | Expr::Bool { .. }
+            | Expr::Null { .. }
+            | Expr::Str { .. }
+            | Expr::Ident { .. }
+            | Expr::List { .. }
+            | Expr::Record { .. }
+            | Expr::Ternary { .. }
+            | Expr::Range { .. }
+            | Expr::Is { .. }
+            | Expr::Field { .. }
+            | Expr::Index { .. }
+            | Expr::Lambda { .. } => {}
         }
     }
 
@@ -398,7 +416,16 @@ fn check_ty_reenters(
         TypeExpr::Limits { base, .. } | TypeExpr::Optional(base) => {
             check_ty_reenters(base, target, aliases, fns, visited_fns)
         }
-        _ => false,
+        TypeExpr::Mapped(_)
+        | TypeExpr::Literal(_, _)
+        | TypeExpr::Indexed { .. }
+        | TypeExpr::Named { .. }
+        | TypeExpr::Record(_)
+        | TypeExpr::Fn { .. }
+        | TypeExpr::List(_)
+        | TypeExpr::Array { .. }
+        | TypeExpr::Union(_)
+        | TypeExpr::Intersection(_) => false,
     }
 }
 
@@ -465,7 +492,22 @@ fn expr_reenters_validator(
                 || expr_reenters_validator(then_expr, param, target, aliases, fns, visited_fns)
                 || expr_reenters_validator(else_expr, param, target, aliases, fns, visited_fns)
         }
-        _ => false,
+        Expr::Int { .. }
+        | Expr::WideInt { .. }
+        | Expr::Float { .. }
+        | Expr::Decimal { .. }
+        | Expr::Bool { .. }
+        | Expr::Null { .. }
+        | Expr::Str { .. }
+        | Expr::Ident { .. }
+        | Expr::List { .. }
+        | Expr::Record { .. }
+        | Expr::Range { .. }
+        | Expr::Is { .. }
+        | Expr::Field { .. }
+        | Expr::Index { .. }
+        | Expr::Lambda { .. }
+        | Expr::For { .. } => false,
     }
 }
 
@@ -524,7 +566,13 @@ fn block_reenters_validator(
                         visited_fns,
                     )
             }
-            _ => false,
+            Stmt::Assign { .. }
+            | Stmt::Return { value: None, .. }
+            | Stmt::Yield { .. }
+            | Stmt::Defer { .. }
+            | Stmt::Exit { .. }
+            | Stmt::Skip { .. }
+            | Stmt::Stop { .. } => false,
         };
         if hit {
             return true;
@@ -621,7 +669,13 @@ fn collect_non_consuming_refs(ty: &TypeExpr, out: &mut BTreeSet<String>) {
                 collect_non_consuming_refs(p, out);
             }
         }
-        _ => {}
+        TypeExpr::Mapped(_)
+        | TypeExpr::Literal(_, _)
+        | TypeExpr::Indexed { .. }
+        | TypeExpr::Record(_)
+        | TypeExpr::Fn { .. }
+        | TypeExpr::List(_)
+        | TypeExpr::Array { .. } => {}
     }
 }
 

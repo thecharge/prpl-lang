@@ -168,7 +168,21 @@ fn check_expr(expr: &Expr, level: u8, file: &str, diags: &mut Vec<Diagnostic>) {
         Expr::Or { left, .. } | Expr::Unary { expr: left, .. } | Expr::As { expr: left, .. } => {
             check_expr(left, level, file, diags);
         }
-        _ => {}
+        Expr::Int { .. }
+        | Expr::WideInt { .. }
+        | Expr::Float { .. }
+        | Expr::Decimal { .. }
+        | Expr::Bool { .. }
+        | Expr::Null { .. }
+        | Expr::Str { .. }
+        | Expr::Ident { .. }
+        | Expr::List { .. }
+        | Expr::Record { .. }
+        | Expr::Ternary { .. }
+        | Expr::Range { .. }
+        | Expr::Is { .. }
+        | Expr::Field { .. }
+        | Expr::Index { .. } => {}
     }
 }
 

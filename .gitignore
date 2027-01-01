@@ -50,7 +50,8 @@ id_ed25519
 coverage.xml
 lcov.info
 /fuzz/artifacts/
-/fuzz/corpus/
+/fuzz/corpus/*
+!/fuzz/corpus/seed_*.prpl
 /fuzz/.prpl/
 target/
 

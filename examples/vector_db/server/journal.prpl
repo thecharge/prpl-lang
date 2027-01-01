@@ -60,7 +60,8 @@ fn intact(op: Operation, required: bool): bool {
 }
 
 fn load_operation(root: text, index: int): Operation {
-    let encoded = read(`{root}/{index}.json`) or exit `missing operation`
+    let op_path = fs.safe_path(root, `{index}.json`) or exit `invalid operation path`
+    let encoded = read(op_path) or exit `missing operation`
     let record = json.decode(encoded) or exit `invalid operation`
     let op = record as Operation or exit `invalid operation fields`
     assert(op.sequence == index, `wrong journal sequence`)

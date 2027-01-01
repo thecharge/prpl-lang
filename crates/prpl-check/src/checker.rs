@@ -11,7 +11,14 @@ fn is_extern_list_type(te: &TypeExpr) -> bool {
         TypeExpr::Optional(inner)
         | TypeExpr::Limits { base: inner, .. }
         | TypeExpr::Check { base: inner, .. } => is_extern_list_type(inner),
-        _ => false,
+        TypeExpr::Mapped(_)
+        | TypeExpr::Literal(_, _)
+        | TypeExpr::Indexed { .. }
+        | TypeExpr::Named { .. }
+        | TypeExpr::Record(_)
+        | TypeExpr::Fn { .. }
+        | TypeExpr::Union(_)
+        | TypeExpr::Intersection(_) => false,
     }
 }
 
@@ -353,7 +360,29 @@ impl<'a> Checker<'a> {
                 self.bind_is_cond(left, line);
                 self.bind_is_cond(right, line);
             }
-            _ => {}
+            Expr::Int { .. }
+            | Expr::WideInt { .. }
+            | Expr::Float { .. }
+            | Expr::Decimal { .. }
+            | Expr::Bool { .. }
+            | Expr::Null { .. }
+            | Expr::Str { .. }
+            | Expr::Ident { .. }
+            | Expr::List { .. }
+            | Expr::Record { .. }
+            | Expr::Unary { .. }
+            | Expr::Binary { .. }
+            | Expr::Ternary { .. }
+            | Expr::Range { .. }
+            | Expr::As { .. }
+            | Expr::Is { .. }
+            | Expr::Or { .. }
+            | Expr::Pipe { .. }
+            | Expr::Call { .. }
+            | Expr::Field { .. }
+            | Expr::Index { .. }
+            | Expr::Lambda { .. }
+            | Expr::For { .. } => {}
         }
     }
 
@@ -428,7 +457,16 @@ fn statement_returns(stmt: &Stmt) -> bool {
                     ElseBranch::ElseIf(next) => statement_returns(next),
                 }
         }
-        _ => false,
+        Stmt::Let { .. }
+        | Stmt::Assign { .. }
+        | Stmt::If {
+            else_branch: None, ..
+        }
+        | Stmt::Yield { .. }
+        | Stmt::Defer { .. }
+        | Stmt::Skip { .. }
+        | Stmt::Stop { .. }
+        | Stmt::Expr { .. } => false,
     }
 }
 
@@ -452,7 +490,26 @@ pub(crate) fn expr_allocates_heap(expr: &Expr) -> bool {
     match expr {
         Expr::Record { .. } | Expr::List { .. } => true,
         Expr::Str { parts, .. } => parts.iter().any(|p| matches!(p, StrPart::Interp(_))),
-        _ => false,
+        Expr::Int { .. }
+        | Expr::WideInt { .. }
+        | Expr::Float { .. }
+        | Expr::Decimal { .. }
+        | Expr::Bool { .. }
+        | Expr::Null { .. }
+        | Expr::Ident { .. }
+        | Expr::Unary { .. }
+        | Expr::Binary { .. }
+        | Expr::Ternary { .. }
+        | Expr::Range { .. }
+        | Expr::As { .. }
+        | Expr::Is { .. }
+        | Expr::Or { .. }
+        | Expr::Pipe { .. }
+        | Expr::Call { .. }
+        | Expr::Field { .. }
+        | Expr::Index { .. }
+        | Expr::Lambda { .. }
+        | Expr::For { .. } => false,
     }
 }
 

@@ -5,26 +5,63 @@
 #include <sys/epoll.h>
 #endif
 typedef struct {
+    _Alignas(64) pthread_rwlock_t lock;
+} prpl_http_shard_lock;
+typedef struct {
     int listener;
-    _Atomic int64_t served, drain_until, available;
     int64_t maximum;
+    bool stateless, use_shards;
+    unsigned depth;
     prpl_val_t handler;
     prpl_http_limits limits;
-    atomic_bool stop, pending, failed, draining, processing, fence_reads;
     prpl_vboard_t *pinned[PRPL_MAINTENANCE_CAPACITY];
-    size_t pins;
-    atomic_uint waiting_clients, parked, active_readers, queued;
-    pthread_rwlock_t state;
-    pthread_mutex_t schedule, writer_mu;
-    pthread_cond_t available_work, writer_cv;
-    uint64_t writer_next_ticket, writer_serving_ticket;
-    bool stateless;
+    size_t pins, worker_count;
+    prpl_http_worker_slot *workers;
     prpl_storage parent;
     prpl_scope *outer;
-    unsigned depth;
+    _Atomic int64_t drain_until, available;
+    atomic_bool stop, pending, failed, draining, processing, fence_reads;
+    atomic_uint parked, queued;
     _Atomic uint64_t revision;
+    _Alignas(64) _Atomic int64_t served;
+    _Alignas(64) atomic_uint waiting_clients;
+    _Alignas(64) atomic_uint active_readers;
+    _Alignas(64) pthread_rwlock_t state;
+    prpl_http_shard_lock shards[PRPL_HTTP_WORKERS];
+    _Alignas(64) pthread_mutex_t schedule;
+    pthread_cond_t available_work;
+    _Alignas(64) pthread_mutex_t writer_mu;
+    pthread_cond_t writer_cv;
+    uint64_t writer_next_ticket, writer_serving_ticket;
 } prpl_http_server;
-
+static PRPL_TLS int64_t g_prpl_worker_served = 0;
+static PRPL_TLS size_t g_prpl_worker_idx = 0;
+static inline pthread_rwlock_t *prpl_http_reader_lock_ptr(prpl_http_server *s) {
+    return s->use_shards ? &s->shards[g_prpl_worker_idx].lock : &s->state;
+}
+static inline void prpl_http_rdlock(prpl_http_server *s) {
+    pthread_rwlock_rdlock(prpl_http_reader_lock_ptr(s));
+}
+static inline void prpl_http_wrlock(prpl_http_server *s) {
+    if (!s->use_shards) {
+        pthread_rwlock_wrlock(&s->state);
+        return;
+    }
+    for (size_t i = 0; i < s->worker_count; ++i)
+        pthread_rwlock_wrlock(&s->shards[i].lock);
+}
+static inline void prpl_http_unlock_state(prpl_http_server *s, bool reader) {
+    if (!s->use_shards) {
+        pthread_rwlock_unlock(&s->state);
+        return;
+    }
+    if (reader) {
+        pthread_rwlock_unlock(&s->shards[g_prpl_worker_idx].lock);
+        return;
+    }
+    for (size_t i = s->worker_count; i > 0; --i)
+        pthread_rwlock_unlock(&s->shards[i - 1].lock);
+}
 static int prpl_http_decode(int fd, prpl_http_input *in, prpl_http_limits limits, prpl_val_t *req) {
     prpl_unwind_frame_t guard = {.prev = g_prpl_unwind};
     g_prpl_unwind = &guard;
@@ -52,7 +89,6 @@ static int prpl_http_decode(int fd, prpl_http_input *in, prpl_http_limits limits
     g_prpl_unwind = guard.prev;
     return status;
 }
-
 static bool prpl_http_fence(prpl_http_server *server, prpl_val_t result) {
     if (result.tag != PV_REC || prpl_read_depth || server->limits.maintenance.tag != PV_FN)
         return false;
@@ -60,9 +96,6 @@ static bool prpl_http_fence(prpl_http_server *server, prpl_val_t result) {
     prpl_val_t workers = pv_rec_get_field(result, "quiesce_workers");
     return (drain.tag == PV_BOOL && drain.as.b) || (workers.tag == PV_BOOL && workers.as.b);
 }
-
-// A fresh append changes only the point slab and catalog. Updating a pinned
-// graph or replacing pending input must invalidate the captured generation.
 static bool prpl_http_append(prpl_http_server *server, prpl_scope *scope, prpl_val_t result) {
     if (!server->pins || result.tag != PV_REC)
         return false;
@@ -75,9 +108,6 @@ static bool prpl_http_append(prpl_http_server *server, prpl_scope *scope, prpl_v
                 return false;
     return true;
 }
-
-// The job signals completion before reacquiring state. A writer may wait here
-// while holding state, but no consumer ever acquires state under schedule.
 static void prpl_http_invalidate(prpl_http_server *server) {
     atomic_fetch_add(&server->revision, 1);
     if (!atomic_load(&server->processing))
@@ -90,16 +120,12 @@ static void prpl_http_invalidate(prpl_http_server *server) {
     if (busy)
         prpl_fault(PRPL_CODE_F008, PRPL_MSG_DISPATCH_LIMIT, 0);
 }
-
 typedef struct {
     prpl_http_server *server;
     prpl_http_output output;
     bool append, fence_reads;
 } prpl_http_receipt;
-
 static PRPL_TLS prpl_http_receipt g_prpl_http_receipt;
-
-// Admit work only after promotion succeeds and before the client sees success.
 static void prpl_http_admit_reply(void *context) {
     prpl_http_receipt *receipt = context;
     prpl_http_server *server = receipt->server;
@@ -114,7 +140,6 @@ static void prpl_http_admit_reply(void *context) {
     }
     prpl_http_reply(&receipt->output);
 }
-
 static bool prpl_http_invoke(prpl_http_server *server, prpl_scope *scope, prpl_download *download,
                              prpl_val_t req, bool reuse, prpl_http_tail *tail) {
     int fd = download->client;
@@ -179,7 +204,6 @@ static bool prpl_http_invoke(prpl_http_server *server, prpl_scope *scope, prpl_d
     g_prpl_unwind = guard.prev;
     return true;
 }
-
 static void prpl_http_attach(prpl_http_server *server, prpl_scope *scope) {
     scope->borrowed = true;
     scope->parent = server->parent;
@@ -187,13 +211,11 @@ static void prpl_http_attach(prpl_http_server *server, prpl_scope *scope) {
     g_prpl_live_bytes += server->parent.mark.live;
     prpl_owned_bytes += server->parent.mark.owned;
 }
-
 static void prpl_http_detach(prpl_http_server *server) {
     server->parent = prpl_storage_take();
     g_prpl_live_bytes = prpl_owned_bytes = 0;
     prpl_current_scope = NULL;
 }
-
 static bool prpl_http_tick(prpl_http_server *server, prpl_scope *scope) {
     prpl_unwind_frame_t guard = {.prev = g_prpl_unwind};
     g_prpl_unwind = &guard;
@@ -211,8 +233,6 @@ static bool prpl_http_tick(prpl_http_server *server, prpl_scope *scope) {
     atomic_store(&server->pending, ok && more.as.b);
     return ok;
 }
-
-// Borrow warm pages for writes. Return surplus pages rather than retaining a writer's working set.
 static void prpl_http_write_budget(bool streaming) {
 #if defined(PRPL_MEM_ENGINE_TREE)
     prpl_spare_pages = streaming ? 0u : PRPL_TREE_DEFAULT_SPARES;
@@ -222,8 +242,6 @@ static void prpl_http_write_budget(bool streaming) {
     (void)streaming;
 #endif
 }
-
-// The queue holds one wakeup. Durable work remains in application state.
 static void prpl_http_wake(prpl_http_server *server) {
     pthread_mutex_lock(&server->schedule);
     pthread_cond_broadcast(&server->available_work);
@@ -232,8 +250,6 @@ static void prpl_http_wake(prpl_http_server *server) {
     pthread_cond_broadcast(&server->writer_cv);
     pthread_mutex_unlock(&server->writer_mu);
 }
-
-// One lane owns one overlay. A read pin protects its base until every lane joins.
 typedef struct {
     prpl_vboard_t *target;
     const prpl_board_map *base;
@@ -245,7 +261,6 @@ typedef struct {
 #endif
     bool ok;
 } prpl_http_partition;
-
 typedef struct {
     prpl_http_server *server;
     size_t count;
@@ -254,8 +269,6 @@ typedef struct {
     _Atomic size_t active;
     bool detached, independent, async_committed;
 } prpl_http_wave;
-
-// A worker-local ring, board or closure must never escape through the patch.
 static bool prpl_http_portable(const prpl_board_map *patch) {
     for (size_t i = 0; i < patch->capacity; ++i) {
         const prpl_board_slot *slot = &patch->slots[i];
@@ -270,7 +283,6 @@ static bool prpl_http_portable(const prpl_board_map *patch) {
     }
     return true;
 }
-
 static bool prpl_http_build(prpl_http_wave *wave, size_t index) {
     prpl_http_partition *part = &wave->parts[index];
     prpl_unwind_frame_t guard = {.prev = g_prpl_unwind};
@@ -293,8 +305,6 @@ static bool prpl_http_build(prpl_http_wave *wave, size_t index) {
     bool ok = result.tag == PV_BOOL && result.as.b && !prpl_read_conflict &&
               prpl_http_portable(part->patch);
 #if defined(PRPL_MEM_ENGINE_TREE)
-    // Keep transfer metadata in the disposable worker arena. Resolve every
-    // destination during preparation, before reacquiring the catalog.
     if (ok && wave->independent && part->patch->count) {
         size_t count = part->patch->count;
         if (count > SIZE_MAX / sizeof(prpl_root_transfer))
@@ -306,7 +316,6 @@ static bool prpl_http_build(prpl_http_wave *wave, size_t index) {
     g_prpl_unwind = guard.prev;
     return ok;
 }
-
 static void prpl_http_lane(void *context, size_t index) {
     prpl_http_wave *wave = context;
     prpl_http_partition *part = &wave->parts[index];
@@ -338,9 +347,6 @@ static void prpl_http_lane(void *context, size_t index) {
     prpl_read_conflict = conflict;
     g_prpl_is_worker_thread = worker;
 }
-
-// A mailbox owns one bounded batch per segment. Copy values while the catalog
-// is pinned. In particular, never hand borrowed slab pointers to another thread.
 static bool prpl_http_capture(prpl_http_wave *wave) {
     prpl_val_t inputs = wave->server->limits.inputs;
     if (inputs.tag != PV_FN)
@@ -363,7 +369,6 @@ static bool prpl_http_capture(prpl_http_wave *wave) {
     wave->detached = true;
     return true;
 }
-
 static bool prpl_http_unique_targets(prpl_http_wave *wave, prpl_val_t list, size_t count) {
     for (size_t i = 0; i < count; ++i) {
         prpl_val_t handle = pv_at(list.as.list, i);
@@ -377,7 +382,6 @@ static bool prpl_http_unique_targets(prpl_http_wave *wave, prpl_val_t list, size
     }
     return true;
 }
-
 static bool prpl_http_targets(prpl_http_wave *wave) {
     prpl_val_t list = pv_call_val(wave->server->limits.targets, 0, NULL);
     if (prpl_read_conflict || list.tag != PV_LIST || !list.as.list)
@@ -400,7 +404,6 @@ static bool prpl_http_targets(prpl_http_wave *wave) {
             return false;
     return true;
 }
-
 static bool prpl_http_plan(prpl_http_wave *wave) {
     prpl_unwind_frame_t guard = {.prev = g_prpl_unwind};
     g_prpl_unwind = &guard;
@@ -414,7 +417,6 @@ static bool prpl_http_plan(prpl_http_wave *wave) {
     prpl_read_depth = 0;
     return ok;
 }
-
 static bool prpl_http_publish(prpl_http_wave *wave, prpl_scope *scope) {
     prpl_unwind_frame_t guard = {.prev = g_prpl_unwind};
     g_prpl_unwind = &guard;
@@ -434,19 +436,16 @@ static bool prpl_http_publish(prpl_http_wave *wave, prpl_scope *scope) {
     g_prpl_unwind = guard.prev;
     return true;
 }
-
 #if defined(PRPL_MEM_ENGINE_TREE)
 static void prpl_http_swap_root(void *context, size_t index);
 static void prpl_http_async_lane(void *context, size_t index);
 #endif
-
 static bool prpl_http_is_batched(const prpl_http_wave *wave) {
     if (!wave->count)
         return false;
     prpl_val_t item = wave->parts[0].input;
     return item.tag == PV_REC && pv_rec_get_field(item, "batches").tag == PV_LIST;
 }
-
 static bool prpl_http_consume_wave(prpl_http_wave *wave) {
 #if defined(PRPL_MEM_ENGINE_TREE)
     if (wave->detached && wave->independent && prpl_http_is_batched(wave)) {
@@ -463,7 +462,6 @@ static bool prpl_http_consume_wave(prpl_http_wave *wave) {
             return false;
     return true;
 }
-
 static void prpl_http_pin_wave(prpl_http_wave *wave) {
     prpl_http_server *server = wave->server;
 #if defined(PRPL_MEM_ENGINE_TREE)
@@ -480,7 +478,6 @@ static void prpl_http_pin_wave(prpl_http_wave *wave) {
         server->pinned[i] = wave->parts[i].target;
     atomic_store(&server->processing, true);
 }
-
 #if defined(PRPL_MEM_ENGINE_TREE)
 static void prpl_http_swap_root(void *context, size_t index) {
     prpl_http_partition *part = &((prpl_http_wave *)context)->parts[index];
@@ -491,15 +488,12 @@ static void prpl_http_swap_root(void *context, size_t index) {
     part->scratch.mark.owned -= part->root.transferred;
 }
 #endif
-
 static bool prpl_http_finish_wave(prpl_http_wave *wave, prpl_scope *scope, bool valid) {
     prpl_http_server *server = wave->server;
     if (wave->async_committed) {
         prpl_scope_end(scope, pv_null(), false);
         return true;
     }
-    // The epoch barrier excludes readers during cutover. Each owner swaps only
-    // its own directory. All allocation and fallible work completed before it.
 #if defined(PRPL_MEM_ENGINE_TREE)
     if (valid && wave->independent)
         prpl_run_lanes(wave->count, prpl_http_swap_root, wave);
@@ -525,9 +519,6 @@ static bool prpl_http_finish_wave(prpl_http_wave *wave, prpl_scope *scope, bool 
     prpl_scope_end(scope, pv_null(), false);
     return true;
 }
-
-// Upload cleanup precedes asynchronous indexing. Return the final workers'
-// unused heap pages at the idle boundary, outside the catalog and scheduler.
 static void prpl_http_retire_batches(prpl_http_wave *wave) {
 #if defined(__GLIBC__) && defined(PRPL_MEM_ENGINE_TREE)
     if (!wave->count && wave->server->limits.inputs.tag == PV_FN)
@@ -536,27 +527,24 @@ static void prpl_http_retire_batches(prpl_http_wave *wave) {
     (void)wave;
 #endif
 }
-
 static bool prpl_http_partitions(prpl_http_server *server) {
     prpl_http_partition parts[PRPL_MAINTENANCE_CAPACITY] = {0};
     prpl_http_wave wave = {.server = server, .parts = parts};
     prpl_scope scope;
     prpl_scope_begin(&scope);
-    pthread_rwlock_rdlock(&server->state);
+    prpl_http_rdlock(server);
     uint64_t revision = atomic_load(&server->revision);
     wave.revision = revision;
-    // A snapshot coalesces all admitted notifications. The durable cursor retains
-    // pending rows beyond this batch. Wake blocked producers before running lanes.
     if (atomic_exchange(&server->queued, 0))
         prpl_http_wake(server);
     bool ok = prpl_http_plan(&wave);
     if (ok && wave.detached)
         prpl_http_pin_wave(&wave);
-    pthread_rwlock_unlock(&server->state);
+    prpl_http_unlock_state(server, true);
     prpl_http_retire_batches(&wave);
     if (ok && wave.detached)
         ok = prpl_http_consume_wave(&wave);
-    pthread_rwlock_wrlock(&server->state);
+    prpl_http_wrlock(server);
     server->pins = 0;
     bool valid = ok && revision == atomic_load(&server->revision) && !atomic_load(&server->stop);
     if (valid && !wave.count) {
@@ -566,14 +554,12 @@ static bool prpl_http_partitions(prpl_http_server *server) {
     if (valid)
         atomic_store(&server->pending, wave.count != 0);
     ok = prpl_http_finish_wave(&wave, &scope, valid) && ok;
-    pthread_rwlock_unlock(&server->state);
+    prpl_http_unlock_state(server, false);
     for (size_t i = 0; i < wave.count; ++i)
         prpl_storage_drop(parts[i].scratch);
     prpl_owned_bytes = 0;
     return ok;
 }
-
-// Release the snapshot lock between transactions so readers can see each prefix.
 static void prpl_http_maintain_once(prpl_http_server *server) {
     if (server->limits.targets.tag == PV_FN && prpl_run_lanes) {
         if (!prpl_http_partitions(server)) {
@@ -582,7 +568,7 @@ static void prpl_http_maintain_once(prpl_http_server *server) {
         }
         return;
     }
-    pthread_rwlock_wrlock(&server->state);
+    prpl_http_wrlock(server);
     if (atomic_load(&server->pending) && !atomic_load(&server->stop)) {
         prpl_scope scope;
         prpl_scope_begin(&scope);
@@ -593,16 +579,14 @@ static void prpl_http_maintain_once(prpl_http_server *server) {
         }
         prpl_http_detach(server);
     }
-    pthread_rwlock_unlock(&server->state);
+    prpl_http_unlock_state(server, false);
 }
-
 static void prpl_http_fail(prpl_http_server *server) {
     atomic_store(&server->failed, true);
     atomic_store(&server->stop, true);
     atomic_store(&server->draining, false);
     prpl_http_wake(server);
 }
-
 static void prpl_http_maintain(prpl_http_server *server) {
     if (prpl_in_maintenance || prpl_dispatch_depth) {
         prpl_http_fail(server);
@@ -614,7 +598,6 @@ static void prpl_http_maintain(prpl_http_server *server) {
     if (atomic_load(&server->failed))
         prpl_http_fail(server);
 }
-
 static void *prpl_http_background(void *arg) {
     prpl_http_server *server = arg;
     g_prpl_is_worker_thread = true;
@@ -646,25 +629,20 @@ static void *prpl_http_background(void *arg) {
     prpl_rt_thread_cleanup();
     return NULL;
 }
-
 static void prpl_http_pin_reader(void) {
 #if defined(PRPL_MEM_ENGINE_TREE)
     if (prpl_spare_pages)
         prpl_spare_pages = PRPL_HTTP_SCRATCH;
 #endif
-    // Pin the published handles without detaching the writer's allocation chain.
     prpl_read_depth = prpl_depth;
 }
-
 static bool prpl_http_blocked(prpl_http_server *server, bool reader) {
     return !atomic_load(&server->stop) &&
            (atomic_load(&server->draining) || (reader && atomic_load(&server->fence_reads)) ||
             (!reader && atomic_load(&server->queued) >= PRPL_MAINTENANCE_CAPACITY));
 }
-
 static bool prpl_http_wait_readers(prpl_http_server *server, bool reader) {
 #if PRPL_ASYNC_FIBERS
-    // A writer or a maintenance fence must let this thread's readers resume.
     while (g_prpl_reactor && g_prpl_reactor->suspended_reads &&
            (!reader || prpl_http_blocked(server, reader))) {
         if (g_prpl_reactor->closing || !prpl_async_yield_timer(1))
@@ -676,8 +654,9 @@ static bool prpl_http_wait_readers(prpl_http_server *server, bool reader) {
 #endif
     return true;
 }
-
 static bool prpl_http_writer_enter(prpl_http_server *server) {
+    if (server->worker_count <= 1u)
+        return !atomic_load(&server->stop);
     pthread_mutex_lock(&server->writer_mu);
     uint64_t ticket = server->writer_next_ticket++;
     while (ticket != server->writer_serving_ticket && !atomic_load(&server->stop))
@@ -690,8 +669,9 @@ static bool prpl_http_writer_enter(prpl_http_server *server) {
     pthread_mutex_unlock(&server->writer_mu);
     return !stopped;
 }
-
 static void prpl_http_writer_leave(prpl_http_server *server) {
+    if (server->worker_count <= 1u)
+        return;
     pthread_mutex_lock(&server->writer_mu);
     ++server->writer_serving_ticket;
     if (server->writer_next_ticket > server->writer_serving_ticket)
@@ -707,11 +687,21 @@ static void prpl_http_park_wait(prpl_http_server *server, bool reader) {
     atomic_fetch_sub(&server->parked, 1);
     pthread_mutex_unlock(&server->schedule);
 }
-
+static inline void prpl_http_acquire_state(prpl_http_server *server, bool reader) {
+    bool track = server->limits.maintenance.tag == PV_FN || server->limits.inputs.tag == PV_FN;
+    if (track)
+        atomic_fetch_add(&server->waiting_clients, 1);
+    if (reader)
+        prpl_http_rdlock(server);
+    else
+        prpl_http_wrlock(server);
+    if (track && atomic_fetch_sub(&server->waiting_clients, 1) == 1 &&
+        atomic_load(&server->pending))
+        prpl_http_wake(server);
+}
 static bool prpl_http_lock_request(prpl_http_server *server, bool reader) {
     if (!reader && (!prpl_http_wait_readers(server, false) || !prpl_http_writer_enter(server)))
         return false;
-    // A synchronous change fences later requests without holding the writer lock.
     for (unsigned attempt = 0;; ++attempt) {
         if (!prpl_http_wait_readers(server, reader)) {
             if (!reader)
@@ -720,16 +710,10 @@ static bool prpl_http_lock_request(prpl_http_server *server, bool reader) {
         }
         if (attempt == PRPL_MAX_FENCE_RETRIES)
             prpl_http_fail(server);
-        atomic_fetch_add(&server->waiting_clients, 1);
-        if (reader)
-            pthread_rwlock_rdlock(&server->state);
-        else
-            pthread_rwlock_wrlock(&server->state);
-        if (atomic_fetch_sub(&server->waiting_clients, 1) == 1 && atomic_load(&server->pending))
-            prpl_http_wake(server);
+        prpl_http_acquire_state(server, reader);
         if (!prpl_http_blocked(server, reader))
             break;
-        pthread_rwlock_unlock(&server->state);
+        prpl_http_unlock_state(server, reader);
 #if PRPL_ASYNC_FIBERS
         if (g_prpl_reactor && g_prpl_reactor->suspended_reads)
             continue;
@@ -738,7 +722,6 @@ static bool prpl_http_lock_request(prpl_http_server *server, bool reader) {
     }
     return true;
 }
-
 static bool prpl_http_enter(prpl_http_server *server, prpl_scope *scope, int fd, prpl_val_t req,
                             bool *reader) {
     if (prpl_in_maintenance || prpl_dispatch_depth) {
@@ -746,7 +729,6 @@ static bool prpl_http_enter(prpl_http_server *server, prpl_scope *scope, int fd,
         prpl_http_send_all(fd, PRPL_HTTP_CONFLICT, strlen(PRPL_HTTP_CONFLICT));
         return false;
     }
-    // Bounded servers serialize admission so errors never consume the last request.
     *reader = !server->maximum &&
               (server->stateless || prpl_http_reader(server->handler, server->limits.reads, req));
     if (!prpl_http_lock_request(server, *reader)) {
@@ -754,7 +736,7 @@ static bool prpl_http_enter(prpl_http_server *server, prpl_scope *scope, int fd,
         return false;
     }
     if (atomic_load(&server->stop)) {
-        pthread_rwlock_unlock(&server->state);
+        prpl_http_unlock_state(server, *reader);
         if (!*reader)
             prpl_http_writer_leave(server);
         prpl_scope_end(scope, pv_null(), false);
@@ -764,7 +746,17 @@ static bool prpl_http_enter(prpl_http_server *server, prpl_scope *scope, int fd,
     }
     return true;
 }
-
+static inline void prpl_http_reader_mark(prpl_http_server *s, bool enter) {
+    if (!prpl_run_lanes)
+        return;
+    if (enter) {
+        atomic_fetch_add(&s->active_readers, 1);
+        prpl_request_readers = &s->active_readers;
+    } else {
+        prpl_request_readers = NULL;
+        atomic_fetch_sub(&s->active_readers, 1);
+    }
+}
 static bool prpl_http_dispatch(prpl_http_server *server, prpl_scope *scope, prpl_download *download,
                                prpl_val_t req, bool reuse, bool reader, prpl_http_tail *tail) {
     if (!reader) {
@@ -779,27 +771,31 @@ static bool prpl_http_dispatch(prpl_http_server *server, prpl_scope *scope, prpl
 #endif
         return ok;
     }
-    atomic_fetch_add(&server->active_readers, 1);
-    prpl_request_readers = &server->active_readers;
+    prpl_http_reader_mark(server, true);
 #if PRPL_ASYNC_FIBERS
     if (g_prpl_reactor && g_prpl_reactor->current)
-        g_prpl_reactor->current->held_rdlock = &server->state;
+        g_prpl_reactor->current->held_rdlock = prpl_http_reader_lock_ptr(server);
 #endif
     bool ok = prpl_http_invoke(server, scope, download, req, reuse, tail);
 #if PRPL_ASYNC_FIBERS
     if (g_prpl_reactor && g_prpl_reactor->current)
         g_prpl_reactor->current->held_rdlock = NULL;
 #endif
-    prpl_request_readers = NULL;
-    atomic_fetch_sub(&server->active_readers, 1);
+    prpl_http_reader_mark(server, false);
     return ok;
 }
-
 static bool prpl_http_last(prpl_http_server *server) {
     return atomic_load(&server->drain_until) ||
            (server->maximum > 0 && server->served + 1 >= server->maximum);
 }
-
+static inline void prpl_http_record_served(prpl_http_server *server) {
+    if (server->maximum > 0) {
+        if (atomic_fetch_add(&server->served, 1) + 1 == server->maximum)
+            atomic_store(&server->stop, true);
+    } else {
+        ++g_prpl_worker_served;
+    }
+}
 static bool prpl_http_apply(prpl_http_server *server, prpl_scope *scope, int fd, prpl_val_t req,
                             bool reuse, prpl_http_tail *tail) {
     bool reader;
@@ -821,17 +817,16 @@ static bool prpl_http_apply(prpl_http_server *server, prpl_scope *scope, int fd,
             !atomic_exchange(&server->pending, true))
             prpl_http_wake(server);
     }
-    if (ok && ++server->served == server->maximum)
-        atomic_store(&server->stop, true);
+    if (ok)
+        prpl_http_record_served(server);
     prpl_observe_relay(&download.relay);
-    pthread_rwlock_unlock(&server->state);
+    prpl_http_unlock_state(server, reader);
     if (!reader)
         prpl_http_writer_leave(server);
     if (!ok || prpl_download_dispatch(&download))
         return false;
     return reuse && !tail->failed;
 }
-
 static bool prpl_http_finish(prpl_http_server *server, int fd, prpl_http_input *input, int status) {
     if (status < 0)
         return false;
@@ -873,9 +868,7 @@ static bool prpl_http_finish(prpl_http_server *server, int fd, prpl_http_input *
     prpl_http_discard(fd, input);
     return false;
 }
-
 static void *prpl_http_worker(void *arg);
-
 static bool prpl_http_start_worker(prpl_http_worker_slot *slot, prpl_http_server *server) {
     if (!prpl_http_channel(slot, server))
         return false;
@@ -884,12 +877,10 @@ static bool prpl_http_start_worker(prpl_http_worker_slot *slot, prpl_http_server
     prpl_http_dispose(slot);
     return false;
 }
-
 static void prpl_http_sig_handler(int sig) {
     (void)sig;
     atomic_store(&prpl_http_quiesce, true);
 }
-
 static bool prpl_http_enable_shutdown(struct sigaction *previous_term,
                                       struct sigaction *previous_int) {
     atomic_store(&prpl_http_quiesce, false);
@@ -905,7 +896,6 @@ static bool prpl_http_enable_shutdown(struct sigaction *previous_term,
     }
     return true;
 }
-
 static void prpl_http_close_admission(prpl_http_server *server, bool ok) {
     shutdown(server->listener, SHUT_RDWR);
     if (ok && atomic_load(&prpl_http_quiesce))
@@ -915,7 +905,6 @@ static void prpl_http_close_admission(prpl_http_server *server, bool ok) {
         atomic_store(&server->stop, true);
     prpl_http_wake(server);
 }
-
 static bool prpl_http_run(prpl_http_server *server) {
     int flags = fcntl(server->listener, F_GETFL);
     if (flags < 0 || fcntl(server->listener, F_SETFL, flags | O_NONBLOCK) < 0)
@@ -931,7 +920,9 @@ static bool prpl_http_run(prpl_http_server *server) {
     server->depth = prpl_depth;
     server->outer = prpl_current_scope;
     const size_t width = prpl_http_worker_count();
+    server->worker_count = width;
     prpl_http_worker_slot workers[PRPL_HTTP_WORKERS];
+    server->workers = workers;
     size_t count = 0;
     while (count < width && prpl_http_start_worker(&workers[count], server))
         ++count;
@@ -962,7 +953,11 @@ static bool prpl_http_run(prpl_http_server *server) {
         pv_mem_release(-delta);
     return ok && !atomic_load(&server->failed);
 }
-
+static inline void prpl_http_shards_destroy(prpl_http_server *s) {
+    for (size_t i = 0; i < PRPL_HTTP_WORKERS; ++i)
+        pthread_rwlock_destroy(&s->shards[i].lock);
+    pthread_rwlock_destroy(&s->state);
+}
 static prpl_val_t pv_std_http_serve(const char *addr, prpl_val_t handler, int64_t maximum,
                                     prpl_http_limits limits) {
     if (prpl_in_maintenance || prpl_dispatch_depth || prpl_credit)
@@ -977,17 +972,22 @@ static prpl_val_t pv_std_http_serve(const char *addr, prpl_val_t handler, int64_
                                .maximum = maximum,
                                .limits = limits,
                                .stateless = stateless,
+                               .use_shards = limits.inputs.tag != PV_FN,
                                .schedule = PTHREAD_MUTEX_INITIALIZER,
                                .writer_mu = PTHREAD_MUTEX_INITIALIZER,
                                .available_work = PTHREAD_COND_INITIALIZER,
                                .writer_cv = PTHREAD_COND_INITIALIZER,
                                .state = PTHREAD_RWLOCK_INITIALIZER};
+    for (size_t i = 0; i < PRPL_HTTP_WORKERS; ++i)
+        pthread_rwlock_init(&server.shards[i].lock, NULL);
     const char *error = prpl_http_listen(addr, &server.listener);
-    if (error)
+    if (error) {
+        prpl_http_shards_destroy(&server);
         return pv_err("HttpError", error);
+    }
     bool ok = prpl_http_run(&server);
     close(server.listener);
-    pthread_rwlock_destroy(&server.state);
+    prpl_http_shards_destroy(&server);
     pthread_cond_destroy(&server.writer_cv);
     pthread_mutex_destroy(&server.writer_mu);
     pthread_cond_destroy(&server.available_work);

@@ -289,78 +289,52 @@ fn register_item(
     symbols: &mut BTreeMap<String, Vec<Symbol>>,
     diags: &mut Vec<Diagnostic>,
 ) {
+    let mut push =
+        |name: String, kind: SymbolKind, line: usize, first_param_sig: Option<String>| {
+            insert_symbol(
+                Symbol {
+                    name,
+                    kind,
+                    exported,
+                    file: file.to_owned(),
+                    line,
+                    first_param_sig,
+                },
+                symbols,
+                diags,
+            );
+        };
     match item {
         Item::FnDecl(f) => {
             let first = f.params.first().map(|p| canonical_type_sig(&p.ty));
-            insert_symbol(
-                Symbol {
-                    name: f.name.clone(),
-                    kind: SymbolKind::Fn,
-                    exported,
-                    file: file.to_owned(),
-                    line: f.line,
-                    first_param_sig: first,
-                },
-                symbols,
-                diags,
-            );
+            push(f.name.clone(), SymbolKind::Fn, f.line, first);
         }
         Item::ExternDecl(e) => {
             let first = e.params.first().map(|p| canonical_type_sig(&p.ty));
-            insert_symbol(
-                Symbol {
-                    name: e.name.clone(),
-                    kind: SymbolKind::Fn,
-                    exported,
-                    file: file.to_owned(),
-                    line: e.line,
-                    first_param_sig: first,
-                },
-                symbols,
-                diags,
-            );
+            push(e.name.clone(), SymbolKind::Fn, e.line, first);
         }
-        Item::TypeDecl(t) => insert_symbol(
-            Symbol {
-                name: t.name.clone(),
-                kind: SymbolKind::Type,
-                exported,
-                file: file.to_owned(),
-                line: t.line,
-                first_param_sig: None,
-            },
-            symbols,
-            diags,
-        ),
-        Item::EnumDecl(e) => insert_symbol(
-            Symbol {
-                name: e.name.clone(),
-                kind: SymbolKind::Enum,
-                exported,
-                file: file.to_owned(),
-                line: e.line,
-                first_param_sig: None,
-            },
-            symbols,
-            diags,
-        ),
+        Item::TypeDecl(t) => push(t.name.clone(), SymbolKind::Type, t.line, None),
+        Item::EnumDecl(e) => push(e.name.clone(), SymbolKind::Enum, e.line, None),
         Item::Stmt(Stmt::Let { pat, line, .. }) => {
             for name in pattern_names(pat) {
-                insert_symbol(
-                    Symbol {
-                        name,
-                        kind: SymbolKind::Let,
-                        exported,
-                        file: file.to_owned(),
-                        line: *line,
-                        first_param_sig: None,
-                    },
-                    symbols,
-                    diags,
-                );
+                push(name, SymbolKind::Let, *line, None);
             }
         }
-        _ => {}
+        Item::Stmt(
+            Stmt::Assign { .. }
+            | Stmt::If { .. }
+            | Stmt::Return { .. }
+            | Stmt::Yield { .. }
+            | Stmt::Defer { .. }
+            | Stmt::Exit { .. }
+            | Stmt::Skip { .. }
+            | Stmt::Stop { .. }
+            | Stmt::Expr { .. },
+        )
+        | Item::Use { .. }
+        | Item::Export { .. }
+        | Item::TestDecl(_)
+        | Item::ProveDecl(_) => {}
     }
 }
 

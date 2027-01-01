@@ -76,7 +76,36 @@ impl ValEmitter<'_> {
                     PirExpr::Var(n, _) | PirExpr::Field { base: n, .. } | PirExpr::ListLen(n) => {
                         self.0.insert(n.clone());
                     }
-                    _ => {}
+                    PirExpr::Int(_)
+                    | PirExpr::Word { .. }
+                    | PirExpr::Float(_)
+                    | PirExpr::Decimal(_)
+                    | PirExpr::Bool(_)
+                    | PirExpr::Null
+                    | PirExpr::Text(_)
+                    | PirExpr::Format(_)
+                    | PirExpr::List { .. }
+                    | PirExpr::RecordLit { .. }
+                    | PirExpr::CheckContract { .. }
+                    | PirExpr::CheckRecord { .. }
+                    | PirExpr::Ternary { .. }
+                    | PirExpr::Range { .. }
+                    | PirExpr::FieldExpr { .. }
+                    | PirExpr::Unary { .. }
+                    | PirExpr::Binary { .. }
+                    | PirExpr::Call { .. }
+                    | PirExpr::MethodCall { .. }
+                    | PirExpr::IndirectCall { .. }
+                    | PirExpr::Index { .. }
+                    | PirExpr::Slice { .. }
+                    | PirExpr::As { .. }
+                    | PirExpr::Quantity { .. }
+                    | PirExpr::CheckRange { .. }
+                    | PirExpr::Is { .. }
+                    | PirExpr::OrElse { .. }
+                    | PirExpr::Lambda { .. }
+                    | PirExpr::Spread(_)
+                    | PirExpr::ForExpr(_, _) => {}
                 }
                 walk_expr(self, expr)
             }

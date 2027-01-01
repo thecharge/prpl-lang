@@ -46,6 +46,10 @@ prove `wcag_contrast_is_symmetric_and_palette_passes` {
         assert(wcag_aa(a, b) == wcag_aa(b, a), `AA contrast is symmetric`)
         assert(wcag_aaa(a, b) == wcag_aaa(b, a), `AAA contrast is symmetric`)
     }
-    assert(wcag_aaa(9200, 200), `primary text on dark surface meets AAA`)
-    assert(wcag_aa(4800, 200), `accent token on dark surface meets AA`)
+    // Shipped dark palette tokens: surface=242 (#2b2b2b), text=9101 (#f3f5f6), accent=5627 (#f8bb5c).
+    assert(wcag_aaa(9101, 242), `primary text on dark surface meets AAA`)
+    assert(wcag_aa(5627, 242), `accent token on dark surface meets AA`)
+    // Shipped light palette tokens: surface=9479 (#faf9f7), text=176 (#242424), accent=1145 (#8a5205).
+    assert(wcag_aaa(176, 9479), `primary text on light surface meets AAA`)
+    assert(wcag_aa(1145, 9479), `accent token on light surface meets AA`)
 }

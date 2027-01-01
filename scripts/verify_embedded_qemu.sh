@@ -78,7 +78,16 @@ p_bm2=$!
   fi
 ) &
 p_bm_neg=$!
-wait "$p_bm1" "$p_bm2" "$p_bm_neg"
+wait_all() {
+  local rc=0
+  local pid
+  for pid in "$@"; do
+    wait "$pid" || rc=1
+  done
+  return "$rc"
+}
+
+wait_all "$p_bm1" "$p_bm2" "$p_bm_neg"
 test -f "$TMP_DIR/mcu_arm_cm4.h"
 test -f "$TMP_DIR/mcu_rv32.h"
 
@@ -87,7 +96,7 @@ zig cc -target thumb-freestanding-eabi -mcpu=cortex_m4 -nostdlib -ffreestanding 
 p_elf1=$!
 zig cc -target riscv32-freestanding-none -mcpu=generic_rv32+m+a+c -nostdlib -ffreestanding -Os -Wl,--entry=_start "$TMP_DIR/bare_start.c" "$TMP_DIR/mcu_rv32.o" -o "$TMP_DIR/mcu_rv32.elf" &
 p_elf2=$!
-wait "$p_elf1" "$p_elf2"
+wait_all "$p_elf1" "$p_elf2"
 
 # Verify ELF machine headers and zero forbidden undefined symbols independently
 readelf -h "$TMP_DIR/mcu_arm_cm4.elf" | grep -q "Machine:.*ARM"

@@ -228,12 +228,12 @@
 <h2 id="follow-two-orders-across-a-scope">Follow two orders across a scope</h2>
 <p>Open the <a href="../examples/site_showcase/lazy_jsonl_data/lazy_jsonl_data.prpl">JSONL example</a> beside its <a href="../examples/site_showcase/lazy_jsonl_data/orders.jsonl">five input lines</a>.</p>
 <p>Run these commands from the repository root with the alpha.8 development compiler.</p>
-<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh">cd examples/site_showcase/lazy_jsonl_data
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre tabindex="0"><code class="lang-sh">cd examples/site_showcase/lazy_jsonl_data
 <span class="tok-kw">prpl</span> run <span class="tok-op">--vm</span> lazy_jsonl_data.prpl
 <span class="tok-kw">prpl</span> run <span class="tok-op">--mem-engine</span> tree lazy_jsonl_data.prpl
 <span class="tok-kw">prpl</span> run <span class="tok-op">--mem-engine</span> slab lazy_jsonl_data.prpl</code></pre></div>
 <p>All three runs print the same summary.</p>
-<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">Accepted 2, skipped 3, total 100.50</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre tabindex="0"><code class="lang-text">Accepted 2, skipped 3, total 100.50</code></pre></div>
 <p>A <strong>scope</strong> is the part of a program where a value lives.</p>
 <p>The block inside <code>summarize_jsonl</code> gives the work a 4 MiB budget.</p>
 <p>A <strong>budget</strong> limits how much managed storage the work can use at once.</p>
@@ -245,7 +245,7 @@
 <h2 id="lower-the-budget-and-retry">Lower the budget and retry</h2>
 <p>Start in a fresh directory. Save this file as <code>main.prpl</code>.</p>
 <p>The two calls ask for the same 500 numbers.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbWVtYAoKZm4gY291bnQobjogaW50KTogaW50IHsKICAgIGxldCBpZHMgPSBmb3IgaSBpbiAwLi5uIHsKICAgICAgICB5aWVsZCBpCiAgICB9CiAgICByZXR1cm4gbGVuKGlkcykKfQoKbGV0IGZpcnN0ID0gbWVtLmxpbWl0KDEwMjQsICgpID0-IGNvdW50KDUwMCkpIG9yIC0xCmxldCByZXRyeSA9IG1lbS5saW1pdCg4MTkyLCAoKSA9PiBjb3VudCg1MDApKSBvciAtMQpwcmludChmaXJzdCwgcmV0cnkp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/mem`</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbWVtYAoKZm4gY291bnQobjogaW50KTogaW50IHsKICAgIGxldCBpZHMgPSBmb3IgaSBpbiAwLi5uIHsKICAgICAgICB5aWVsZCBpCiAgICB9CiAgICByZXR1cm4gbGVuKGlkcykKfQoKbGV0IGZpcnN0ID0gbWVtLmxpbWl0KDEwMjQsICgpID0-IGNvdW50KDUwMCkpIG9yIC0xCmxldCByZXRyeSA9IG1lbS5saW1pdCg4MTkyLCAoKSA9PiBjb3VudCg1MDApKSBvciAtMQpwcmludChmaXJzdCwgcmV0cnkp">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/mem`</span>
 
 <span class="tok-kw">fn</span> count(n: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
     <span class="tok-kw">let</span> ids <span class="tok-op">=</span> <span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-num">0</span><span class="tok-op">..</span>n {
@@ -258,7 +258,7 @@
 <span class="tok-kw">let</span> retry <span class="tok-op">=</span> mem.limit(<span class="tok-num">8192</span>, () <span class="tok-op">=&gt;</span> count(<span class="tok-num">500</span>)) <span class="tok-kw">or</span> <span class="tok-op">-</span><span class="tok-num">1</span>
 <span class="tok-bi">print</span>(first, retry)</code></pre></div>
 <p>Use a Level 2 package. Save the following settings in <code>pkg.toml</code>.</p>
-<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[package]
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre tabindex="0"><code class="lang-toml">[package]
 name = &quot;orders&quot;
 version = &quot;1.0.0&quot;
 level = 2
@@ -270,11 +270,11 @@ supported = [&quot;tree&quot;, &quot;slab&quot;]
 zero_storage_safe = true
 spill_policy = &quot;forbid&quot;</code></pre></div>
 <p>Save the deployment settings in <code>cluster.toml</code>. This run selects the slab backend and disables disk spill.</p>
-<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[memory]
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre tabindex="0"><code class="lang-toml">[memory]
 backend = &quot;slab&quot;
 budget = &quot;64MB&quot;
 spill = &quot;none&quot;</code></pre></div>
-<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> run <span class="tok-op">--vm</span> main.prpl
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre tabindex="0"><code class="lang-sh"><span class="tok-kw">prpl</span> run <span class="tok-op">--vm</span> main.prpl
 <span class="tok-kw">prpl</span> run main.prpl
 <span class="tok-kw">prpl</span> profile <span class="tok-op">--slots</span> main.prpl
 <span class="tok-kw">prpl</span> profile <span class="tok-op">--json</span> main.prpl</code></pre></div>
@@ -311,7 +311,7 @@ spill = &quot;none&quot;</code></pre></div>
 <p>Imagine a display that shows the latest two readings and keeps the first reading for comparison.</p>
 <p>The <a href="#replay">recordings below</a> use 10, 20 and 30. The Board stores 10 under the key <code>first</code>.</p>
 <p>Run the example from the repository root. Change <code>tree</code> to <code>slab</code>, <code>fixed_slab</code> or <code>heap</code> to compare native allocation policies.</p>
-<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> run <span class="tok-op">--level</span> 2 <span class="tok-op">--mem-engine</span> tree benchmarks/workers/recent.prpl
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre tabindex="0"><code class="lang-sh"><span class="tok-kw">prpl</span> run <span class="tok-op">--level</span> 2 <span class="tok-op">--mem-engine</span> tree benchmarks/workers/recent.prpl
 <span class="tok-kw">prpl</span> profile <span class="tok-op">--level</span> 2 <span class="tok-op">--native</span> <span class="tok-op">--slots</span> <span class="tok-op">--json</span> <span class="tok-op">--mem-engine</span> tree benchmarks/workers/recent.prpl</code></pre></div>
 <p>The third push returns 10 because the Ring needs that position for 30.</p>
 <p>Reading the Ring now gives <code>[20, 30]</code>. Popping its oldest reading returns 20.</p>
@@ -335,7 +335,7 @@ spill = &quot;none&quot;</code></pre></div>
 <p><strong>Disk spill</strong> moves inactive data to temporary storage so another value can use RAM.</p>
 <p>The generated program above has no automatic disk eviction. Choosing <code>slab</code> alone cannot make a rejected allocation fit.</p>
 <p>The separate C runtime demonstrates spill under pressure. Run the following check from the repository root on Linux.</p>
-<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh">gcc <span class="tok-op">-std</span>=c11 <span class="tok-op">-O2</span> <span class="tok-op">-I</span> runtime/c11 runtime/c11/prpl_owner.c runtime/c11/prpl_tree.c \
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre tabindex="0"><code class="lang-sh">gcc <span class="tok-op">-std</span>=c11 <span class="tok-op">-O2</span> <span class="tok-op">-I</span> runtime/c11 runtime/c11/prpl_owner.c runtime/c11/prpl_tree.c \
     runtime/c11/prpl_slab.c runtime/c11/test_pressure.c <span class="tok-op">-lm</span> <span class="tok-op">-pthread</span> <span class="tok-op">-o</span> target/pressure
 target/pressure</code></pre></div>
 <p>The check pins 16 bytes in a 272-byte budget. Only one of two 256-byte values fits beside the pin.</p>

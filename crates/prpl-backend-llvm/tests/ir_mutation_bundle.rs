@@ -1,10 +1,11 @@
 //! Compile real PRPL scalar IR and its individually selectable mutations together.
 use prpl_backend_llvm::emit_typed_llvm_ir;
+use prpl_test_support::ChildGuard;
 use sha2::{Digest, Sha256};
 use std::fmt::Write as _;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Command, Output};
 
 const SOURCE: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -345,13 +346,9 @@ fn build(dir: &Path, ir: &str) -> PathBuf {
 }
 
 fn run(exe: &Path, selectors: &[u8]) -> Output {
-    let mut child = Command::new(exe)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child.stdin.take().unwrap().write_all(selectors).unwrap();
+    let mut cmd = Command::new(exe);
+    let mut child = ChildGuard::spawn_with_stdin(&mut cmd).unwrap();
+    child.take_stdin().unwrap().write_all(selectors).unwrap();
     child.wait_with_output().unwrap()
 }
 

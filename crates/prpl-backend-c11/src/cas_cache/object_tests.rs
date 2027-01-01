@@ -95,21 +95,67 @@ fn hash_header_deps_order_independent_and_errors_on_missing() -> io::Result<()> 
 }
 
 #[cfg(unix)]
+const ISOLATED_CASE_ENV: &str = "PRPL_OBJECT_TEST_ISOLATED_CASE";
+
+#[cfg(unix)]
+fn run_in_isolated_cache_env(test_name: &str, mode: &str, cache_dir: &Path) {
+    let scratch = tempfile::tempdir().unwrap();
+    let mut child = Command::new(std::env::current_exe().unwrap());
+    child
+        .current_dir(scratch.path())
+        .env(ISOLATED_CASE_ENV, mode);
+    for var in [
+        prpl_constants::CACHE_DIR_ENV,
+        OBJ_CACHE_ENV,
+        prpl_constants::env::XDG_CACHE_HOME,
+        prpl_constants::env::HOME,
+        prpl_constants::env::NO_CACHE,
+    ] {
+        child.env_remove(var);
+    }
+    child.env(prpl_constants::env::HOME, scratch.path().join("home"));
+    child.env(prpl_constants::CACHE_DIR_ENV, cache_dir);
+    child.env(OBJ_CACHE_ENV, cache_dir);
+    let out = child.args(["--exact", test_name]).output().unwrap();
+    assert!(
+        out.status.success(),
+        "{mode} failed:\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+#[cfg(unix)]
+fn write_fake_compiler(dir: &Path) -> io::Result<PathBuf> {
+    use std::os::unix::fs::PermissionsExt;
+    let fake_cc = dir.join("fake_cc.sh");
+    fs::write(
+        &fake_cc,
+        "#!/bin/sh\nwhile [ $# -gt 0 ]; do\n  if [ \"$1\" = \"-o\" ]; then out=\"$2\"; fi\n  shift\ndone\nprintf 'ELF-OBJ' > \"$out\"\n",
+    )?;
+    fs::set_permissions(&fake_cc, fs::Permissions::from_mode(0o755))?;
+    Ok(fake_cc)
+}
+
+#[cfg(unix)]
 #[test]
 fn store_restore_and_compile_c_object_cached_with_fake_compiler() -> io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
+    const TEST: &str = "cas_cache::object::extra_tests::store_restore_and_compile_c_object_cached_with_fake_compiler";
+    if std::env::var(ISOLATED_CASE_ENV).as_deref() != Ok("writable") {
+        let isolated = tempfile::tempdir()?;
+        let cache_dir = isolated.path().join("obj-cache");
+        run_in_isolated_cache_env(TEST, "writable", &cache_dir);
+        return Ok(());
+    }
+
     let dir = tempfile::tempdir()?;
     let src = dir.path().join("unit.c");
     let hdr = dir.path().join("dep.h");
     fs::write(&src, b"int f(void) { return 42; }\n")?;
     fs::write(&hdr, b"#define F 42\n")?;
 
-    let fake_cc = dir.path().join("fake_cc.sh");
-    fs::write(
-        &fake_cc,
-        "#!/bin/sh\nwhile [ $# -gt 0 ]; do\n  if [ \"$1\" = \"-o\" ]; then out=\"$2\"; fi\n  shift\ndone\nprintf 'ELF-OBJ' > \"$out\"\n",
-    )?;
-    fs::set_permissions(&fake_cc, fs::Permissions::from_mode(0o755))?;
+    let fake_cc = write_fake_compiler(dir.path())?;
 
     let out_obj = dir.path().join("nested").join("unit.o");
     let cflags = vec!["-O2".to_owned()];
@@ -135,9 +181,7 @@ fn store_restore_and_compile_c_object_cached_with_fake_compiler() -> io::Result<
         &out_obj2,
     )
     .expect("second compile");
-    if object_cache_dir().is_some() {
-        assert!(hit2);
-    }
+    assert!(hit2, "second compile must hit the isolated object cache");
     assert_eq!(fs::read(&out_obj2)?, b"ELF-OBJ");
 
     let fail_cc = dir.path().join("fail_cc.sh");
@@ -164,5 +208,58 @@ fn store_restore_and_compile_c_object_cached_with_fake_compiler() -> io::Result<
         )
         .is_err()
     );
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn compile_c_object_cached_falls_back_gracefully_when_cache_is_read_only() -> io::Result<()> {
+    const TEST: &str = "cas_cache::object::extra_tests::compile_c_object_cached_falls_back_gracefully_when_cache_is_read_only";
+    if std::env::var(ISOLATED_CASE_ENV).as_deref() != Ok("readonly") {
+        let isolated = tempfile::tempdir()?;
+        // A regular file blocks subdirectory creation with ENOTDIR even under root.
+        let blocker = isolated.path().join("readonly-blocker");
+        fs::write(&blocker, b"not-a-dir")?;
+        let unwritable_cache = blocker.join("obj-cache");
+        run_in_isolated_cache_env(TEST, "readonly", &unwritable_cache);
+        return Ok(());
+    }
+
+    let dir = tempfile::tempdir()?;
+    let src = dir.path().join("unit.c");
+    let hdr = dir.path().join("dep.h");
+    fs::write(&src, b"int g(void) { return 7; }\n")?;
+    fs::write(&hdr, b"#define G 7\n")?;
+
+    let fake_cc = write_fake_compiler(dir.path())?;
+    let cflags = vec!["-O2".to_owned()];
+
+    assert!(object_cache_dir().is_some());
+
+    let out1 = dir.path().join("out1.o");
+    let hit1 = compile_c_object_cached(
+        &src,
+        &[hdr.as_path()],
+        &fake_cc,
+        &cflags,
+        "x86_64-linux-musl",
+        &out1,
+    )
+    .expect("first compile must succeed when cache is read-only");
+    assert!(!hit1);
+    assert_eq!(fs::read(&out1)?, b"ELF-OBJ");
+
+    let out2 = dir.path().join("out2.o");
+    let hit2 = compile_c_object_cached(
+        &src,
+        &[hdr.as_path()],
+        &fake_cc,
+        &cflags,
+        "x86_64-linux-musl",
+        &out2,
+    )
+    .expect("second compile must fall back cleanly when cache is read-only");
+    assert!(!hit2);
+    assert_eq!(fs::read(&out2)?, b"ELF-OBJ");
     Ok(())
 }

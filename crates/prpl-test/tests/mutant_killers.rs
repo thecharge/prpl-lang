@@ -95,6 +95,7 @@ fn all_three_tiers_coverage_boundary_and_base_dir_in_runner() {
     };
     let no_data = run_test_source("all_tiers.prpl", src, &cfg);
     assert!(no_data.diagnostics.iter().any(|d| d.code == "E040"));
+    assert_eq!(no_data.coverage.percent, None);
     let tested = format!(
         "fn works(): bool {{ return true }}\n{}",
         src.replace("assert(true", "assert(works()")
@@ -107,7 +108,7 @@ fn all_three_tiers_coverage_boundary_and_base_dir_in_runner() {
     assert_eq!(rep.integration_count, 1);
     assert_eq!(rep.e2e_count, 1);
     assert_eq!(rep.cases[2].tier, TestTier::E2e);
-    assert_eq!(rep.coverage.percent, 100);
+    assert_eq!(rep.coverage.percent, Some(100));
 }
 
 #[test]
@@ -739,7 +740,7 @@ fn fuzzer_edge_inputs_exact_cov_pct_and_mutated_files_killers() {
         },
     );
     assert!(half_rep.is_ok(), "half_rep={:?}", half_rep.diagnostics);
-    assert_eq!(half_rep.coverage.percent, 50);
+    assert_eq!(half_rep.coverage.percent, Some(50));
 
     // Kill mutated_files forwarding in run_single_test
     let dir = tempdir().unwrap();

@@ -189,8 +189,8 @@ fn verify_and_package_examples() -> Vec<(&'static str, &'static str)> {
         ("sec --json --profile standard main.prpl", "findings"),
         ("sec --cbom sec.cdx.json main.prpl", ""),
         (
-            "update --verify ../ota_bundle.json --host ../ota_host.json --json",
-            "commit_atomic_swap",
+            "update install ../ota_bundle.json --trust-key ../ota_pubkey.hex --payload ../ota_payload.bin --provenance ../ota_provenance.json --host ../ota_host.json --health-cmd true --json",
+            "install_plan",
         ),
         (
             "quality --gate --format json --profile standard --semver-baseline surface.json --output quality.json",
@@ -250,14 +250,22 @@ fn setup_option_fixtures(work: &TempWorkspace, repo: &Path) {
     }
     let ota_seed = [7u8; 32];
     let pk = prpl_stdlib::pure_modules::jwt_paseto::ed25519_pubkey(&ota_seed);
+    let pk_hex = hex_bytes(&pk);
+    work.write_file("ota_pubkey.hex", &pk_hex);
+    work.write_file("ota_payload.bin", "verified-ota-payload\n");
+    work.write_file("ota_provenance.json", "{\"slsa\":true}\n");
+    let payload_sha =
+        prpl_query::ota_safety::sha256_file_hex(&work.path().join("ota_payload.bin")).unwrap();
+    let prov_sha =
+        prpl_query::ota_safety::sha256_file_hex(&work.path().join("ota_provenance.json")).unwrap();
     let mut bundle = prpl_query::ota_safety::OtaBundleManifest {
         bundle_id: "ota-cli-opt".to_owned(),
         version: "1.0.0".to_owned(),
         target_abi_version: 1,
         required_capabilities: BTreeSet::from(["net".to_owned()]),
-        payload_sha256: "a".repeat(64),
-        slsa_provenance_sha256: "b".repeat(64),
-        ed25519_pubkey_hex: hex_bytes(&pk),
+        payload_sha256: payload_sha,
+        slsa_provenance_sha256: prov_sha,
+        ed25519_pubkey_hex: pk_hex,
         ed25519_sig_hex: String::new(),
     };
     bundle.ed25519_sig_hex = prpl_query::ota_safety::sign_ota_bundle_ed25519(&ota_seed, &bundle);

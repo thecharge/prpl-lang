@@ -155,7 +155,10 @@ fn collect_stmt_calls(stmt: &Stmt, callees: &mut BTreeSet<String>) {
         } => {
             collect_expr_calls(v, callees);
         }
-        _ => {}
+        Stmt::Return { value: None, .. }
+        | Stmt::Exit { message: None, .. }
+        | Stmt::Skip { .. }
+        | Stmt::Stop { .. } => {}
     }
 }
 
@@ -181,7 +184,21 @@ fn collect_expr_calls(expr: &Expr, callees: &mut BTreeSet<String>) {
             prpl_syntax::ast::LambdaBody::Expr(e) => collect_expr_calls(e, callees),
             prpl_syntax::ast::LambdaBody::Block(b) => collect_block_calls(b, callees),
         },
-        _ => {}
+        Expr::Int { .. }
+        | Expr::WideInt { .. }
+        | Expr::Float { .. }
+        | Expr::Decimal { .. }
+        | Expr::Bool { .. }
+        | Expr::Null { .. }
+        | Expr::Str { .. }
+        | Expr::Ident { .. }
+        | Expr::List { .. }
+        | Expr::Record { .. }
+        | Expr::Ternary { .. }
+        | Expr::Range { .. }
+        | Expr::Is { .. }
+        | Expr::Field { .. }
+        | Expr::Index { .. } => {}
     }
 }
 
@@ -258,7 +275,14 @@ fn block_directly_waits(block: &Block) -> bool {
                     None => false,
                 }
         }
-        _ => false,
+        Stmt::Let { .. }
+        | Stmt::Assign { .. }
+        | Stmt::Return { .. }
+        | Stmt::Defer { .. }
+        | Stmt::Exit { .. }
+        | Stmt::Skip { .. }
+        | Stmt::Stop { .. }
+        | Stmt::Expr { .. } => false,
     })
 }
 
@@ -395,7 +419,10 @@ impl MemWalkCtx<'_> {
             | Stmt::Return {
                 value: Some(expr), ..
             } => self.check_expr(expr, scope, outer_muts),
-            _ => {}
+            Stmt::Return { value: None, .. }
+            | Stmt::Exit { .. }
+            | Stmt::Skip { .. }
+            | Stmt::Stop { .. } => {}
         }
     }
 
@@ -452,7 +479,22 @@ impl MemWalkCtx<'_> {
                 self.check_expr(left, scope, outer_muts);
                 self.check_expr(right, scope, outer_muts);
             }
-            _ => {}
+            Expr::Int { .. }
+            | Expr::WideInt { .. }
+            | Expr::Float { .. }
+            | Expr::Decimal { .. }
+            | Expr::Bool { .. }
+            | Expr::Null { .. }
+            | Expr::Str { .. }
+            | Expr::Ident { .. }
+            | Expr::List { .. }
+            | Expr::Record { .. }
+            | Expr::Ternary { .. }
+            | Expr::Range { .. }
+            | Expr::Is { .. }
+            | Expr::Field { .. }
+            | Expr::Index { .. }
+            | Expr::Lambda { .. } => {}
         }
     }
 

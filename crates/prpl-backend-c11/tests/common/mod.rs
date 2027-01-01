@@ -1,6 +1,7 @@
 //! Run newly linked binaries once the OS releases the executable for use.
+use prpl_test_support::ChildGuard;
 use std::io::{ErrorKind, Read, Result};
-use std::process::{Command, Output, Stdio};
+use std::process::{Command, Output};
 use std::time::{Duration, Instant};
 
 const NATIVE_LIMIT: Duration = Duration::from_secs(30);
@@ -23,15 +24,12 @@ fn capture(stream: impl Read) -> Result<Vec<u8>> {
 }
 
 pub(super) fn bounded_output(cmd: &mut Command, limit: Duration) -> Result<Output> {
-    cmd.stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
     let mut child = retry_busy(
-        || cmd.spawn(),
+        || ChildGuard::spawn_piped(cmd),
         || std::thread::sleep(Duration::from_millis(20)),
     )?;
-    let stdout = child.stdout.take().unwrap();
-    let stderr = child.stderr.take().unwrap();
+    let stdout = child.take_stdout().unwrap();
+    let stderr = child.take_stderr().unwrap();
     let started = Instant::now();
     std::thread::scope(|scope| {
         let out = scope.spawn(|| capture(stdout));
@@ -49,8 +47,7 @@ pub(super) fn bounded_output(cmd: &mut Command, limit: Duration) -> Result<Outpu
                     std::thread::sleep(Duration::from_millis(2));
                 }
                 result => {
-                    let _ = child.kill();
-                    child.wait()?;
+                    child.kill_and_wait();
                     return Err(result.err().unwrap_or_else(|| ErrorKind::TimedOut.into()));
                 }
             }

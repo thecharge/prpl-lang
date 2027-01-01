@@ -569,7 +569,10 @@ fn collect_stmt_idents(stmt: &Stmt, out: &mut BTreeSet<String>) {
                 collect_stmt_idents(inner, out);
             }
         }
-        _ => {}
+        Stmt::Return { value: None, .. }
+        | Stmt::Exit { message: None, .. }
+        | Stmt::Skip { .. }
+        | Stmt::Stop { .. } => {}
     }
 }
 
@@ -612,7 +615,19 @@ fn collect_expr_idents(expr: &Expr, out: &mut BTreeSet<String>) {
             }
             collect_block_idents(body, out);
         }
-        _ => {}
+        Expr::Int { .. }
+        | Expr::WideInt { .. }
+        | Expr::Float { .. }
+        | Expr::Decimal { .. }
+        | Expr::Bool { .. }
+        | Expr::Null { .. }
+        | Expr::Str { .. }
+        | Expr::Record { .. }
+        | Expr::Ternary { .. }
+        | Expr::Range { .. }
+        | Expr::Is { .. }
+        | Expr::Index { .. }
+        | Expr::Lambda { .. } => {}
     }
 }
 

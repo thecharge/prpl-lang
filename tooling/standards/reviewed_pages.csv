@@ -1,0 +1,174 @@
+page,status,instruction,sha256
+DESIGN.html,checked,Reviewed published page DESIGN.html.,f5f5e53284cff9c4ff400a4f9e31a6e3864c6e602e5191f6dea0358ec85db89c
+PRPL-Syntax.html,checked,Checked 22 bookmarks and 206 destinations. Replayed all programs from both views.,70d748090ecd107b92c03f56a74e188087b3126d04fffcdd04b78c57f8b8e599
+README.html,checked,Run the starter and its native build. Check the backtick repair.,ce4f9a3598786ea21cfa45ddfa67c24764e0a4ce1ee4b87097748e9e945e74fd
+benchmarks.html,checked,Check the optimized labels and compare the task figures with the measured medians.,209633a83e08ce36fae6a90b65d999c70137389088533d232935ebe41d6224a5
+benchmarks/lang-bench-360/VISUALIZATIONS/report.html,checked,Check paired bars and headings at five widths. Verify every build and keep W4 unranked.,8b6a4c23eeef6aac77fea574e65db93fc3dd1614fc89b6948301178b84a30528
+bloody-good.html,checked,Play the assembly in reverse and compare the WebGPU and CPU renderers.,d675a880775204bbaf1e08eed5f09e8d1e4473470e5145715684ac50e28af23d
+demos.html,checked,Reviewed published page demos.html.,1fa402bedd6646d45d1680222255cf15c7ae476ae8d17a21b0bed6d958a23e08
+design-system.html,checked,Checked the paired thermostat views and platform snippets against the controller.,192cbae931d0d1b494892fabe57e0a3e3d32c8e8c9b7381bb0ff716105014e88
+dev/ARCHITECTURE_AND_DELIVERY.html,checked,Reviewed generated architecture and delivery guide,ae0e54df7de975f4f633bd554563235de39aa016924c58e3d8a16f5246a91f75
+dev/CROSS_COMPILATION_VISION.html,checked,Reviewed published page dev/CROSS_COMPILATION_VISION.html.,94ade9b72d4b8a127ea2473f2d9fb0dbbf8cc5a2d0f1ed2c7c784f90b6cdef05
+dev/EMBEDDED_ECOSYSTEM_VISION.html,checked,Reviewed published page dev/EMBEDDED_ECOSYSTEM_VISION.html.,b1560dd99755f53a9f8895d1e6dcec238b02fabcb47250a3c2c7ce2c62700260
+dev/LOCAL_SETUP.html,checked,Follow local compiler and browser prerequisites.,5840aab1729286168afec8dfb43a4be2e759ca0fcd5398ebc7e9a70f54b7dd35
+dev/REGEX_ENGINE_RESEARCH.html,fixed,Compare the three regex engine tiers and their worst-case bounds.,72b4b277c705b9295a96d3534491717434000633ec390dea75b68dddfcf7797b
+dev/VISIBILITY_AND_ECOSYSTEM_TRACKER.html,checked,Reviewed published page dev/VISIBILITY_AND_ECOSYSTEM_TRACKER.html.,8116de14d785566f25855be8d18aa376a0074cb002c064aab2b9fcf1bd87698c
+dev/WORKFLOW.html,checked,Distinguish full local testing from the 120-second publication limit.,7786bb0dc62e4f7c3a4c0e513147059fa9e982c5462873f401b16d122c3a626a
+dev/feature-tests.html,checked,Replay the twelve named cases across the three tiers.,73d7e461dd5fb227822f644cc500687f185f740762cacffa212bd6af14b451eb
+dev/formal-checks.html,checked,Match the formulas and model properties to their commands and loop limits.,d14c5053fa778d487ad94105732c06daec38831f511406bbedc13a1d5d89e56f
+docs.html,checked,Checked the syntax finder link and the six navigation sections.,7cb53508ebffe9992d4aa9018ded306e722507b08ceda430ba72b70632f0ad96
+echo-vault.html,checked,Move through the arena and rewind the game before retrying.,0ab6176cc52e00d70821aff81cfb908489acd605c6dbb5c1a4749393445576b3
+event-horizon.html,checked,Adjust the terminal theme and compare the exported ANSI frame.,e8190f528211e49b247fa38550ee9d4f1a479cd10c39e193c8b29efa249db884
+examples/README.html,checked,Check the new task runner source in the IDE and preserve all other example links.,f41eabbdf840f11feb5611e9dfb2c8519340b9be88f9acdcc23db7b046f46440
+examples/household_power/index.html,checked,Check keyboard navigation and keep the meter report hidden until validation passes.,786752bd1543aaf191052edc9b79237d74ec618e14236ff26087b217b7eca2e3
+guidelines/CODING_GUIDELINES.html,checked,Identify ownership requirements and quality checks.,44a083a0762a20813f42611b5b3c1f086271f9ba29eab0e302f690b84884d045
+guidelines/THREAT_MODEL.html,checked,Map risks to automated security checks.,8725b8edc3902f3c18f17b2cd9c7ae2748652b2dcb6c39cede8ab32a0ce8a552
+guides/building-from-source.html,checked,Check the runner source in the build diagram and compare tool versions with Cargo.,9f23c5320f712051b553c5151ef71ec3a1cbe96af8840cf3bdf768b1627466e1
+guides/cli-reference.html,checked,Check the command groups and choose valid levels and version arguments.,dad100404d59a85a8238bd58b34c61d7b56ed00d2bb25e8e155da2fb0c8e4100
+guides/concurrency-models.html,checked,Explain invariants and required tools before running model checks.,bdba11221886d535a951207bb935031e1ef47caeb8457b23a9a6b878cd3f1bd1
+guides/config-manifest.html,checked,Check HTTP body and stream defaults against the configuration command.,1c4ce5ed4f0e024324ebd75e920bcefaf36b797e81ec7e9e1b82a594450e13df
+guides/conformance-cases.html,checked,Identify each test input and expected exit status.,48448e2982eaf64618b7765bc187291b52116b3b93a0b980ae411f913996cef2
+guides/decorators-and-quality.html,checked,Count the initial attempt and require idempotence. Check the spelling rules.,981ab5f7687a01d846b89259fa3506f4dde0b6baf134be290a6cf459b947d112
+guides/design-patterns.html,checked,Find each package and compare its expected output.,78caaad6e0b00696d205869caeffcea2b63e4b8875a6d4493b259ebeae5b2876
+guides/design-system-and-tui.html,checked,Checked reset cancellation and terminal replay against the program.,3383db5634dfdb742165d34f0cf4b8a1adc98cafad01070b757d6b577250e2ca
+guides/diagnostics.html,checked,Look up error codes and their linked specification rules.,13dd0333070446eeecad894e4e6b6ccea10185e6cb17c13071de8dfc2b31632b
+guides/distributed-stages.html,checked,Handle a failed remote call with an explicit fallback.,351d182047f6781cc87c4bd95c8d2a06a0bbfc84debf6d5f1be8512990544c5f
+guides/editor-and-ide-setup.html,checked,Reviewed published page guides/editor-and-ide-setup.html.,510f43948f8714af953cc5de8e63b409de9cc292d896a6f1aff73d0ad84c345a
+guides/editors-and-lsp.html,checked,Open the package and request completions on a typed row.,376ab8126a536664a23dedb57dc198677f8b166f4920b6c316c8d3ba7355c40f
+guides/embedded-and-boards.html,checked,Reviewed published page guides/embedded-and-boards.html.,5dd406913677245fc6507f885eac93f8aa10b9e6a47f40d35ed7e134862ecdec
+guides/ffi-and-interop.html,checked,Ran the training and replacement lesson against a clean native build.,80265051e028265dd21ffef6688ae042b36e388d9f96b2b1eca646552af8a655
+guides/gpu-and-embedded.html,fixed,Checked eight processor examples and the link to the emulated reset.,f2fdf386b9db6bc21402f888baef416f002d89b42fc2334e2a7ad048ef661094
+guides/gpu-programming.html,checked,Reviewed published page guides/gpu-programming.html.,575cf3b4aa0189fd4fcb577b1c4a8ce2a28cf82461bc6b3d4eef96e01ca73ea5
+guides/http-services.html,checked,Compared the form with 400 and 200 responses from both PRPL listeners.,8d045f18de6ac9926bf77be3724318b9603fedd41d0b6810fb605e4c67afab9c
+guides/hypergraph-architecture.html,checked,Reviewed published page guides/hypergraph-architecture.html.,979c570e5a9f54ec2cc7c4ca9200c9fd28bc36246ba2e130cdfb3eea29ab3a5d
+guides/incremental-native-builds.html,checked,Change the risk score and inspect object reuse.,0322312a3fbc1b513168c60446db71aad577faa1e25c99c7a7ce6b83071e9870
+guides/language-comparison.html,checked,Check that an old bookmark opens the CSV lesson without a search result.,a1af434061f17c61e253853c2a96588cc6e32a9ac8afef084eb6348121c7728c
+guides/logging-and-observability.html,checked,Match the accepted page size and its trace to the handler.,90f1668e08ec2f90be8c558bac1e39b495e1379188850f8e551ceb899cbc0ab3
+guides/mcu-ch32v003.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,14fb93c9b69ebbf49bfa68c6d51692d2171230c7352f000808603eb7cbdedbe3
+guides/mcu-ch32v307.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,399adce285d15735f77e60898521af466393843c1eaeb2abb2ec4535eeb104be
+guides/mcu-esp32c3.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,ec37e8f34ddacac4cc866a449affbf509340f52df9aa258efd6d3975d58deeef
+guides/mcu-esp32c6.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,7fa7450152aeec686a40df9cbda6f21afc15b4632a0859f50e1bfeff8f79d2dd
+guides/mcu-esp32c61.html,fixed,Checked object sections and matching VM and host output. No claim of physical execution.,6692b6d9fa03f64cb50310d38c4f256585d78f1cdda996ae445dbc3cb4cb1424
+guides/mcu-rp2040.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,a33cf2837dfc12f99d874cf7b235e29563252d61ba42e5f4f80f34972a6ea952
+guides/mcu-stm32f4.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,59fc89d06707128f633053d0b882aa540896886984a6fb847a403bd776dac010
+guides/mcu-stm32h7.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,bf0ea8d82ae5c491c7b5e515d3d97b3b303abd9c337ba0406f016995d0457558
+guides/memory-and-cluster.html,checked,Replayed both budgets and checked the Decimal total after another allocation in both engines.,f06f7bc1cc558b6d3f853e519d5f93ae74fcf1c74f133116a343170d0a557c6f
+guides/observability-otel.html,checked,Replay separate build and executable captures with measured parent IDs.,771b6851807c8770d6ad813fd936cf50bbff7bf9e74b1e85eea953ba3a74c6c1
+guides/opencode-server.html,checked,Reviewed 1:1 OpenCode server monorepo guide and benchmark.,6dc564f0959960e8482bfa8cbd7fa187a87a7400481f9dc60f08b5a13dc2a3f9
+guides/package-spelling.html,checked,Match the dictionary and warning with the replayed fixture.,0a6a2a86ffbc28097c69224e89bc6ba8c55b3f2fd639f10d0b7acf6cf54046b1
+guides/packages-and-deps.html,checked,Explain secret handling and link the working workspace example.,93ab538b8b5a02876808ecb323204a08fc113736e01956288cf21e2533a0f2df
+guides/packaging-install.html,checked,Compare four installed binaries and run the first standalone build.,9678626ccb81d6377be8900362fc79efa00e115638328f904d3cb22b14946503
+guides/policy-engine.html,checked,Reviewed published page guides/policy-engine.html.,c6d1cb9e7c6f38bd00b24701546d81af19b1cc48ce1096af859065c274c48511
+guides/pqc-and-cnsa2.html,checked,Reviewed published page guides/pqc-and-cnsa2.html.,943d6dedd7d195fdee7afb9d2d05adb8cad1e47b10a612852395a3de6d5a9eb3
+guides/production-readiness.html,checked,"Reviewed production readiness, resilience, idempotence, and continuity guide for STE compliance and accurate release boundaries.",ae6f017dfc97dfe4c1f6dfb7c56c5f51922cfd1849a77c240a3eecf12fdcc51b
+guides/release-pipeline.html,checked,Reviewed published page guides/release-pipeline.html.,71974bd1b86af860f56e936e04a6c3463e14fed27553f684b124c7109e8b85ba
+guides/safety-manual.html,checked,Reviewed published page guides/safety-manual.html.,cf6c4d590268d5fc2eccc21092efebd1e9150a5179e6279ee612154ad4ea58c1
+guides/security-regression-tests.html,checked,Build the selected compiler before running the security suite.,460686a33948f984f1e3f8ac859948d14032caefee64a69b078cd7f046a7db62
+guides/stdlib-cookbook.html,checked,Reviewed published page guides/stdlib-cookbook.html.,4370d22e8f03b7d41964d9e56132f9564852835e3e2aa6a0a44b83396a3b08c6
+guides/stdlib-decision-matrix.html,checked,Reviewed published page guides/stdlib-decision-matrix.html.,2e6464caed186e62dbd7009005ea1d57576438c00597ae7198ae850efd790818
+guides/stdlib-reference.html,checked,Verified fixed-point group totals and rejection of the second input row.,8095cf957cefba9b470da85a826ac0511763e6cb162b852bfe1b6aee40e20488
+guides/targets-and-os.html,checked,Distinguish target flags from host requirements.,423a680fb898d64d73b31f9d35655f991a9c407cb2e4f088b2d44e99eba825fc
+guides/taskfile-runner.html,checked,Check the task outcomes and cache invalidation. Send the task trace to a local collector.,65b6f37f31e19fc469bf434aea737000b3606ee563bff74ecccf2cb59d52376a
+guides/turing-completeness.html,checked,Reviewed published page guides/turing-completeness.html.,4252c933dcf37fdabd562f7592f63bf491ff2d7c05e4874d16e91bf7276cf7fc
+guides/typed-csv.html,checked,Change a count and verify field completion and binding spans after edits and undo.,1d25c964e2e936c0ac75b8e955ce2220970fd5f3d2d63bae9fceb5181d6c4d2c
+guides/types-and-conversions.html,checked,Checked invoice rejection and replayed structured identifiers,74e7d80971d9a333c15dc73134cc5a17b24e5fa5690a66b6ef8e4e9e067f131f
+hopf-loom.html,checked,Separate the rings and check the link count before exporting the mesh.,38ba28ec2613cb44dd1481bae8d670a5864f1ce8ef343859286a340060e07134
+ide/index.html,checked,Checked file drawer controls and accessible keyboard separators.,b43b6db3ef78357e43d07f3c216d1d7d27f4122f9d43d67813974f896a30da01
+index.html,checked,Verified the tokenizer benchmark description names the same-model reference.,1e78eef19d1a9a8c5d9ff4f7d8ee6e8c706b441ab43e46228b9fa4503e650dc8
+internals/01-frontend-cst.html,checked,Follow the source through parsing and checking.,87e6fd66ddd0e9fb21f662696db5d7c8ecf344d59499d34f56c439cec19336bf
+internals/02-typed-ssa-pir.html,checked,Identify the intermediate form before optimization.,5a872dc238a4772a9a02e6fc3f5f66c1afed1dcff8e45b2f5190686b6943f4e5
+internals/03-c11-runtime.html,checked,Check that skip runs both cleanup calls in reverse order.,5f0fab44b2c01c270a9aae68e36d7fdfcdfac45216518d6287d4c36cc8a28a3a
+internals/04-smt-and-wasm.html,checked,Distinguish three examples from a proof.,c37f741a0dde57296d480420e4b957821e367b3aaa71c5268dfa269ecea64f67
+internals/index.html,checked,Locate the four compiler lessons.,08b1e0799ef2c75ab8bc0dc44d3e8c9427765eacbbeaf1b708a24a848ddc2ee8
+language/00-levels-and-grammar.html,checked,Reviewed published page language/00-levels-and-grammar.html.,ca10e73af4dff08b04d20000077a8660569d2f133703fac3775905ea524b8de2
+language/01-hello-and-install.html,checked,Specify installation and directory prerequisites before initializing a project.,8682c5cc375fac4ea53e71b36db5f05d10bb9a46d521a5fecea6867da696f46e
+language/02-bindings-and-math.html,checked,Explain how to separate statements.,146a40db819cb202b78952951596f58501483ce26b7c10f8ad3eed798476e8b3
+language/02a-permission-flags.html,checked,Compare a missing permission with an explicit denial.,8a1e58ff6a0448287119b9c7fc753941b4a7b09abe1c0faa7ce4cd33af59053b
+language/03-strings-and-text.html,checked,Show what raw strings preserve.,8ffae03ba062cddeced2080d63725eeeab43c125aa8c1e56509a8c29885202c7
+language/04-slices-and-destructuring.html,checked,Compare the slice and unpacked values.,ce399551f5cff71ed3f70a580db451d8ce89cdf4c44e0eacde71666fa4aaf4d1
+language/04a-repair-readings.html,checked,Replace the third reading and check the original and revised station reports.,6c64090a215ba84af02c06a27842d6abb2d9b8cc9e520c34c548c16337b46c64
+language/05-schemas-and-validation.html,checked,Locate validation before field reads.,eb5a3d4e6eb6b39ac13d6500e8c1ccb79899699d30a719294c1364bfe8d41ec9
+language/05a-counter-keys.html,checked,Compare declared keys with dynamic counts and projected fields.,7037922824bb85f290d0eba71f769985bb8adefe8bc90a83875628be34b101fe
+language/06-errors-enums-and-is.html,checked,Checked both enum variants in Test and VM Run.,5fbb2ae66b47334f39675832690d3619688943d31534be2f1161d7631a2adcbc
+language/07-memory-ring-and-board.html,checked,Identify the bounded data structures in the example.,379d17539f49f9f0a8cee483d397c6ff5bce35927cac028efa7daf3e9a5481e2
+language/07a-import-names.html,checked,Compare the live request count with its configured limit using two imported get functions.,c2094825bb749df5ede22d68e72f15cd5ec9b9b46d7459da090fe2981081da56
+language/08-cap-concurrency.html,checked,Check the worker limit and match observed CPUs to memory nodes.,126a7c81920db4e17d7fa3aa110ea74dab17d9b4a0f600e68f348c755f02f550
+language/09-streams-and-pipelines.html,checked,Explain memory growth when collecting results.,05402855a094ac6423d287f31192424114547763b85cd7a00d459ca81c23ca77
+language/10-physical-units.html,checked,Compare physical units before combining values.,099d296e3b65ba5b3aa85fee45699260a2580ef9bb4ba64d31c50e14faca25e8
+language/11-proofs-and-targets.html,checked,State proof limits and the source directory requirement.,10be91724b132cd485b7a4fd878be03df1c873d23d8a01ca968c670a38468ac4
+language/12-http-services.html,checked,"Verified Chapter 12 HTTP route decorators, SSE, and stream recipe",4182136eae356691ffd780532a5b5960f21fe95a5bc67e2bbd35b13c32631375
+language/13-gpu-kernels.html,checked,Verified @gpu SAXPY E2E doc test and SPIR-V/PTX/ROCm/WGSL flags.,a5b18d66433c41a10d577d735033b84bd2f4e4c2d28842133f46de0e5396ae3e
+language/14-embedded-mcus.html,checked,Verified bounded 64 KiB arena PWM ramp E2E doc test and MCU targets.,bb9b049611fc79c6c022982c09b946d15583822829ebbd83bd6774eeac1eea7f
+language/15-distributed-stages.html,checked,Verified @stage and cap parallel fallback E2E doc test.,0dbe789332d013e6fad4c0ca80ef37b95304a0450278ba2a72788e58dec6042e
+language/16-native-algorithms.html,checked,Verified std/sort radix_parallel and std/search eytzinger E2E doc test.,8048703c70df5d18a79c1709e4effc74ea9b25ad2a6df209df011e4053712330
+language/book.html,checked,Regenerate the combined chapters from passing lesson tests.,e3c34f3f9fc8e857742bc0908b095098c076ead827e51562a3fd9d84709e0cf8
+language/index.html,checked,Follow the numbered lessons and check each chapter label.,96c5f34efab3fe1f0b42dacd0d72612258cf9fe459ef942aabfb450338ab278a
+opentui-rune.html,checked,Reviewed live WASM OpenTUI and Rune pure-PRPL adapter page.,577dabb7fa9155d8951ea5bbb40e9a81a940b5e20c82e66d864c714d69bcead2
+pulse.html,checked,Reviewed PRPL Pulse live WASM monitor and benchmark page.,201c93b6181d31dacdfeb7c873fac526234c6080d5db8b0dd318e9334616d447
+std/array.html,checked,Reviewed published page std/array.html.,4e131e46317f494c5385927f1292b7894b710db591c56874b06b160c83a273b6
+std/bits.html,checked,Reviewed published page std/bits.html.,13c7003e65de02c88a494c22717639e95b52021fdfc61a16b6e2c75768150433
+std/ble.html,checked,Reviewed published page std/ble.html.,d0a1107e5c01e3d424f138886303336638394c7949f6ad10ac56e1bb4a5f3d3d
+std/board.html,checked,Reviewed published page std/board.html.,a4866af3939cb6e471c4b30139e3ed0d599b1b3f198a13cd45bb7f6df8cb7261
+std/bpe.html,checked,Reviewed published page std/bpe.html.,a8a10c2f0445ff178214d328f991581e1b6cba43fe1f0c391e02cfd5df425db9
+std/buf.html,checked,Reviewed published page std/buf.html.,c3ca9659f38bed3c36d5a3e779afe667898c44e8b102b1d65673994a3cf34afa
+std/bytes.html,checked,Reviewed published page std/bytes.html.,0dea33903a1655684973b6f8a66f4d23c5f179d9d46c67c821607416eb051539
+std/cert.html,checked,Reviewed published page std/cert.html.,404327ea9c028cc9d125dc26e6fbbbc6df528c7be51bbb65c558353eb84f03dc
+std/coap.html,checked,Reviewed published page std/coap.html.,91fd150417c4eb9c22553a092761452366033781471ec1a642fcece68790a085
+std/compress.html,checked,Reviewed published page std/compress.html.,10d3d3feb983330d25cb7c6507d93b37fd82d31591149d5d4d2126aec28241fe
+std/crypto.html,checked,Reviewed published page std/crypto.html.,5bb97c5694cb87812bb535528113d12774bf8d5d754cbcadde8496426e7ed6b9
+std/csv.html,checked,Reviewed published page std/csv.html.,d253a4df10ddb3b1c711ed0f7e76397e36f3419888a199e5bd311c8965720a32
+std/data.html,checked,Reviewed published page std/data.html.,0fdfaee78d79f3d239f3e3f6f5deff1bbacd1aa6e2bb19d9a9c05f808f9700a1
+std/db.html,checked,Reviewed published page std/db.html.,06fd9e03cc1a63ef9046648f3959c99fbeb4fb7ee0aae7da372edfda5b367f86
+std/decimal.html,checked,Reviewed published page std/decimal.html.,0ccee3f69e034c5a3b58f669603baf916c9729db7dd6ccd303175a0ca7223c93
+std/encoding.html,checked,Reviewed published page std/encoding.html.,e9cf03a441cd84eaed8d41ae7f9529999db48f47c75cf8619f8bc105696c6bd5
+std/fft.html,checked,Reviewed published page std/fft.html.,31e3c9f0efc3594cc24889065fe36b8673946341e332773b4c6b8ac7d09c549b
+std/frame.html,checked,Reviewed published page std/frame.html.,4fecf98bc7a51963dd851c35c783c67cff8161a7b36b31ae4a322b0fa92d58f7
+std/fs.html,checked,Reviewed published page std/fs.html.,ddc62918f89bd9a01990c8dfaa408ac3c7b2d18e063f3c1f34708e1d77c58f4d
+std/gpu.html,checked,Reviewed published page std/gpu.html.,f9d0ae0a2b829e7720f3066da35641025a69e19e7763a7640d98e2659fede08a
+std/graph.html,checked,Reviewed published page std/graph.html.,9bb0fb43ac5dec49f6cec6cdfa11257b9d85236dc64bf11b98d5c10d38f81e68
+std/grpc.html,checked,Reviewed published page std/grpc.html.,04f9cb834fe69b43eed8c2093280b580177582b8978c76fbf7412ee56a9dedb4
+std/hid.html,checked,Reviewed published page std/hid.html.,ce6e2683de6f8691eb785cc78d271cb87c16df1e2a3b89bdea3033bfbb40e3e2
+std/html.html,checked,Reviewed published page std/html.html.,8b67e23f65af45322530e7efaf28e87b4cdbec5ff9a7d26752078a4473c4f790
+std/http.html,checked,Reviewed published page std/http.html.,abb4a677a1309c134a45ab9458c1abb3abfd3d8740ad9011ae4e9e65910214fb
+std/index.html,checked,Reviewed published page std/index.html.,4a240edcb6004fb04ee27c64daf67b71dbf320fcdfc56f6d8f85a8451c8759ab
+std/integrate.html,checked,Reviewed published page std/integrate.html.,80ce3a9a35eff451ef9b4bf548c26b6ae7505064f3b7a860d95a87fbbd210dc7
+std/interpolate.html,checked,Reviewed published page std/interpolate.html.,2546ca76170a18a1ff160b1f5d37d694955cbc5052f07ceab3e467a17272ea59
+std/iso.html,checked,Reviewed published page std/iso.html.,dbc4cc68b476efe3b812422ff27e3bac47290e3bb633859c31899352ae6113d0
+std/json.html,checked,Reviewed published page std/json.html.,e2cf989f45400a76d522460fc9c15fba122b0fad67dab59a079ed8216d7a5b97
+std/linalg.html,checked,Reviewed published page std/linalg.html.,26b4528f5474f6b928581189b88395c25a9a81899691c52af72e3e220e71ef0d
+std/log.html,checked,Reviewed published page std/log.html.,06a66484927a19c6c2678cbe74b03dd560c180e76ed5ebfc2da295bec6b1c463
+std/map.html,checked,Reviewed published page std/map.html.,8d83b0fa4c22f482012aff59ac982c7623e8abfb50933ae4bb6b188ed6284c53
+std/math.html,checked,Reviewed published page std/math.html.,6fc8a40dffb550dc3f0ea0fb3a3ccedd039a11a9505b2752ffff58b6ec5301b9
+std/mem.html,checked,Reviewed published page std/mem.html.,98b8781d77587507ecff804a71d3df92d2f2d394bb9842e57e76dc2fd1706a51
+std/meta.html,checked,Reviewed published page std/meta.html.,a28d1c2535caf97637d128208e1f943e2cb7a4f3b41dd69c809ad2579f0e4bdc
+std/mqtt.html,checked,Reviewed published page std/mqtt.html.,04611a3bb830deef808d60c9d0f21571090379c70d2284e07d86541fed5aa066
+std/ndimage.html,checked,Reviewed published page std/ndimage.html.,029488aded486d26fd4a52d4f02a3b920bf895cbcfe32e184d9b4767280d97b2
+std/net.html,checked,Reviewed published page std/net.html.,123bfdec2942ec9c563983b1a81da8acd7c2575d148ea75084e408a8952a8372
+std/once.html,checked,Reviewed published page std/once.html.,55cf4fd02208aa11d10578b402cc194237483e8345e98307e61d95791142939d
+std/optimize.html,checked,Reviewed published page std/optimize.html.,787318cdc1aec1f2ff6e9d92ef749693a39e318a7fcc5147f9478ab508934a66
+std/os.html,checked,Reviewed published page std/os.html.,2920b5d263c8123d9cd9abbb53116843f323f1b2b625ef037b6a5f0ff3609451
+std/path.html,checked,Reviewed published page std/path.html.,dedc3b4a7ff7420971f979c1ca78ac212f2793830b636b04c524469c9879a111
+std/plot.html,checked,Reviewed published page std/plot.html.,fd2b78777cf2feac0c2fcb93e3558afc8b6c354e614567404c9d32d376e772df
+std/pool.html,checked,Reviewed published page std/pool.html.,e16a8812bae5b1283062b65e8aa5285678a3f815432e836cd08c7ce77bd6c6cc
+std/pqc.html,checked,Reviewed published page std/pqc.html.,291848978e74fc86d5abd073b2fa1d860e0e21b29d784c484f1e4c57b98f376d
+std/probe.html,checked,Reviewed published page std/probe.html.,0c198e8873473ec771a47ceae57e2eb0af42f58796115a622fa463f3e252641e
+std/queue.html,checked,Reviewed published page std/queue.html.,4676c1eca8f3c255fd1bceeca49838be536d01ee600f50ab75256060f1ddbbc8
+std/quic.html,checked,Reviewed published page std/quic.html.,a7e8d05d6daca4e18aa617e9ecfd812c6533a63766210a204c1a823f40e1c17a
+std/ram.html,checked,Reviewed published page std/ram.html.,57f23658444bbf1ca731c667e0f82c795e2d650c9e45457bffc86506b6339554
+std/regex.html,checked,Reviewed published page std/regex.html.,f7f4bb7afc9c121b025ca6016b8378fbc097dfde087e796bc4337f79ddde892d
+std/rpc.html,checked,Reviewed published page std/rpc.html.,ebb1304f529886d87fc2541708382372cf761720c2f0687c68973eb5994ec4bb
+std/sdio.html,checked,Reviewed published page std/sdio.html.,28db96a66ba39fd19d1e32ae58e1495472a10be8ab08512e6e6dc8830ae2c41f
+std/search.html,checked,Reviewed published page std/search.html.,517dc8f9161f3d0d5e419ce5ae8cfcfac5fe9249d76d1bf546d5b0f268401f0b
+std/set.html,checked,Reviewed published page std/set.html.,64f781be9888daf4e00df872b797c69271422d8cedc05b65c240607c97dc11b8
+std/signal.html,checked,Reviewed published page std/signal.html.,a11f57f93e9dbbf4dc493abdf62a8ee1f70055f5ea536d21d09d3dc3707f855d
+std/sort.html,checked,Reviewed published page std/sort.html.,a1c1bd15372f6678b21931b969d52fd5cb8de599bbd6533c6f1817937ddee783
+std/sparse.html,checked,Reviewed published page std/sparse.html.,cf01fa98514d79830eae86addade5e31a2a6031cbbfda9bc1b05370284586dc7
+std/spatial.html,checked,Reviewed published page std/spatial.html.,0e0b630fe608365ae39b96acf830863c2e5ac34698c95ba0e6c9600bc681b172
+std/stats.html,checked,Reviewed published page std/stats.html.,60779217c094bad471dc5eaba53dec5938754d9b9dcf9f5e774212a4a34e6c2b
+std/testing.html,checked,Reviewed published page std/testing.html.,247e3f13905f540670aa65e2f4aa70f0e03789b1efd7c044e437bb6a4c7eb4dc
+std/text.html,checked,Reviewed published page std/text.html.,be7264d7c86431780f695722584e7092e085805588ed6ae457f989dee2ee210c
+std/time.html,checked,Reviewed published page std/time.html.,2905427350074faa9f351bd3fe2710ff92c3c73684d9906f6366bf20c8fe19f0
+std/ui.html,checked,Reviewed published page std/ui.html.,fcb14cffe5e3f0a0ca98023c3a4f3fc98677c6f00569d76862f117fbbf7de167
+std/usb.html,checked,Reviewed published page std/usb.html.,f66e4ec350b891a4cf4174153354a3465617ee55c30610dfc41e023d3e5849db
+std/wifi.html,checked,Reviewed published page std/wifi.html.,196d4e3f25cdc197b5495c4837657727b04227ddbed2b974a37563e4ef2badf8
+yesterday.html,checked,Solve the logo and send its replay back through the solver.,46e11f79ecd1db7dfc57db2bea40b3e9d1dfd4f53bfe986b797ffab84f68d752

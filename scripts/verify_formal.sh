@@ -35,12 +35,26 @@ run_stage_adapter() {
 }
 
 run_stage_alethe() {
+    local out_file="$log_dir/alethe.raw.log"
+    local start_ns end_ns elapsed rc=0
+    start_ns="$(date +%s%N)"
     if (( has_local_solvers )); then
-        python3 -B formal/smt-alethe/verify.py --require-solvers --max-seconds 5.0
+        python3 -B formal/smt-alethe/verify.py --require-solvers --max-seconds 5.0 >"$out_file" 2>&1 || rc=$?
     else
         docker run --rm --label "$release_label" -v "$root:/workspace:ro" "$toolchain_image" \
-            python3 -B /workspace/formal/smt-alethe/verify.py --require-solvers --max-seconds 5.0
+            python3 -B /workspace/formal/smt-alethe/verify.py --require-solvers --max-seconds 5.0 >"$out_file" 2>&1 || rc=$?
     fi
+    end_ns="$(date +%s%N)"
+    elapsed="$(awk -v s="$start_ns" -v e="$end_ns" 'BEGIN { printf "%.2f", (e - s) / 1000000000 }')"
+    cat "$out_file"
+    if (( rc == 0 )); then
+        echo "[alethe] logical=PASS timing=PASS elapsed=${elapsed}s budget=5.00s (isolated)"
+    elif grep -q 'exceeds budget of' "$out_file"; then
+        echo "[alethe] logical=PASS timing=FAIL elapsed=${elapsed}s budget=5.00s (isolated)" >&2
+    else
+        echo "[alethe] logical=FAIL timing=N/A elapsed=${elapsed}s budget=5.00s (isolated)" >&2
+    fi
+    return "$rc"
 }
 
 smt18_manifest() {
@@ -228,8 +242,20 @@ run_stage_policy_engine_formal() {
     echo "Policy Engine Z3 (6/6 UNSAT) proofs verified."
 }
 
+# Run the timed Alethe stage in an isolated, non-contended slot before the
+# parallel solver fan-out so the 5.0s budget reflects true solver performance.
+status=0
+alethe_rc=0
+run_stage_alethe >"$log_dir/alethe.log" 2>&1 || alethe_rc=$?
+if (( alethe_rc != 0 )); then
+    echo "=== FAILED formal stage: alethe (exit $alethe_rc) ===" >&2
+    cat "$log_dir/alethe.log" >&2
+    status=1
+else
+    cat "$log_dir/alethe.log"
+fi
+
 run_stage_adapter >"$log_dir/adapter.log" 2>&1 & pid_adapter=$!
-run_stage_alethe >"$log_dir/alethe.log" 2>&1 & pid_alethe=$!
 run_stage_smt18 >"$log_dir/smt18.log" 2>&1 & pid_smt18=$!
 run_stage_smt_systems_primitives >"$log_dir/smt_sysprim.log" 2>&1 & pid_smt_sysprim=$!
 run_stage_smt_hypergraph_compiler >"$log_dir/smt_hypergraph.log" 2>&1 & pid_smt_hypergraph=$!
@@ -241,9 +267,8 @@ run_stage_release_receipt_formal >"$log_dir/release_receipt.log" 2>&1 & pid_rele
 run_stage_rpc_protocol_formal >"$log_dir/stage_rpc_protocol.log" 2>&1 & pid_stage_rpc=$!
 run_stage_policy_engine_formal >"$log_dir/policy_engine.log" 2>&1 & pid_policy_engine=$!
 
-stages=(adapter alethe smt18 smt_sysprim smt_hypergraph alive2 quint async_reactor sqlite_formal release_receipt stage_rpc_protocol policy_engine)
-pids=("$pid_adapter" "$pid_alethe" "$pid_smt18" "$pid_smt_sysprim" "$pid_smt_hypergraph" "$pid_alive2" "$pid_quint" "$pid_async" "$pid_sqlite_formal" "$pid_release_receipt" "$pid_stage_rpc" "$pid_policy_engine")
-status=0
+stages=(adapter smt18 smt_sysprim smt_hypergraph alive2 quint async_reactor sqlite_formal release_receipt stage_rpc_protocol policy_engine)
+pids=("$pid_adapter" "$pid_smt18" "$pid_smt_sysprim" "$pid_smt_hypergraph" "$pid_alive2" "$pid_quint" "$pid_async" "$pid_sqlite_formal" "$pid_release_receipt" "$pid_stage_rpc" "$pid_policy_engine")
 for i in "${!stages[@]}"; do
     name="${stages[$i]}"
     rc=0

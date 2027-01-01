@@ -225,10 +225,10 @@
 <h1 id="validate-a-csv-field">Validate a CSV field</h1>
 <p>Use the first row for field names. Declare the expected field types in a PRPL record.</p>
 <p>Edit the count and select Run. Reset restores the sample data.</p>
-<div class="code-block"><div class="code-bar"><span>csv</span></div><pre><code class="lang-csv">station,count,online
+<div class="code-block"><div class="code-bar"><span>csv</span></div><pre tabindex="0"><code class="lang-csv">station,count,online
 North,42,true</code></pre></div>
 <p>Run this program beside <code>readings.csv</code>.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvZGF0YWAKdHlwZSBSZWFkaW5nID0geyBzdGF0aW9uOiB0ZXh0LCBjb3VudDogaW50LCBvbmxpbmU6IGJvb2wgfQoKbGV0IGNvbnRlbnRzID0gcmVhZChgcmVhZGluZ3MuY3N2YCkgb3IgZXhpdCBgY2Fubm90IHJlYWQgcmVhZGluZ3MuY3N2YApsZXQgZG9jdW1lbnQgPSBkYXRhLnBhcnNlKGNvbnRlbnRzLCBgY3N2YCkgb3IgZXhpdCBgY2Fubm90IHBhcnNlIHJlYWRpbmdzYApsZXQgY2hlY2tlZCA9IGRvY3VtZW50IGFzIFJlYWRpbmdbXQppZiBjaGVja2VkIGlzIFZhbGlkYXRpb25FcnJvciB7IGV4aXQgYHtjaGVja2VkLnBhdGh9OiB7Y2hlY2tlZC5tZXNzYWdlfWAgfQpsZXQgcm93cyA9IGNoZWNrZWQgb3IgZXhpdCBgaW52YWxpZCByZWFkaW5nYApsZXQgcm93ID0gcm93c1swXQpsZXQgeyBzdGF0aW9uLCBjb3VudCwgb25saW5lIH0gPSByb3cKbGV0IG5hbWU6IHRleHQgPSBzdGF0aW9uCmxldCB0b3RhbDogaW50ID0gY291bnQKbGV0IGFjdGl2ZTogYm9vbCA9IG9ubGluZQpwcmludChge25hbWV9OiB7dG90YWx9LCBvbmxpbmU9e2FjdGl2ZX1gKQoKQGludGVncmF0aW9uCnRlc3QgYHJlamVjdCBhIGNvdW50IHRoYXQgY29udGFpbnMgdGV4dGAgewogICAgbGV0IGJhZCA9IGRhdGEucGFyc2UoYHN0YXRpb24sY291bnQsb25saW5lXG5Ob3J0aCxiYWQsdHJ1ZVxuYCwgYGNzdmApIG9yIGV4aXQgYGNhbm5vdCBwYXJzZSByb3dgCiAgICBsZXQgcmVzdWx0ID0gYmFkIGFzIFJlYWRpbmdbXQogICAgYXNzZXJ0KHJlc3VsdCBpcyBWYWxpZGF0aW9uRXJyb3IsIGByZWplY3QgaW52YWxpZCBjb3VudCB3aXRoIGEgdmFsaWRhdGlvbiBlcnJvcmApCiAgICBpZiByZXN1bHQgaXMgVmFsaWRhdGlvbkVycm9yIHsgYXNzZXJ0KHJlc3VsdC5wYXRoID09IGBbMF0uY291bnRgLCBgbG9jYXRlIHRoZSByZWplY3RlZCBmaWVsZGApIH0KfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/data`</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvZGF0YWAKdHlwZSBSZWFkaW5nID0geyBzdGF0aW9uOiB0ZXh0LCBjb3VudDogaW50LCBvbmxpbmU6IGJvb2wgfQoKbGV0IGNvbnRlbnRzID0gcmVhZChgcmVhZGluZ3MuY3N2YCkgb3IgZXhpdCBgY2Fubm90IHJlYWQgcmVhZGluZ3MuY3N2YApsZXQgZG9jdW1lbnQgPSBkYXRhLnBhcnNlKGNvbnRlbnRzLCBgY3N2YCkgb3IgZXhpdCBgY2Fubm90IHBhcnNlIHJlYWRpbmdzYApsZXQgY2hlY2tlZCA9IGRvY3VtZW50IGFzIFJlYWRpbmdbXQppZiBjaGVja2VkIGlzIFZhbGlkYXRpb25FcnJvciB7IGV4aXQgYHtjaGVja2VkLnBhdGh9OiB7Y2hlY2tlZC5tZXNzYWdlfWAgfQpsZXQgcm93cyA9IGNoZWNrZWQgb3IgZXhpdCBgaW52YWxpZCByZWFkaW5nYApsZXQgcm93ID0gcm93c1swXQpsZXQgeyBzdGF0aW9uLCBjb3VudCwgb25saW5lIH0gPSByb3cKbGV0IG5hbWU6IHRleHQgPSBzdGF0aW9uCmxldCB0b3RhbDogaW50ID0gY291bnQKbGV0IGFjdGl2ZTogYm9vbCA9IG9ubGluZQpwcmludChge25hbWV9OiB7dG90YWx9LCBvbmxpbmU9e2FjdGl2ZX1gKQoKQGludGVncmF0aW9uCnRlc3QgYHJlamVjdCBhIGNvdW50IHRoYXQgY29udGFpbnMgdGV4dGAgewogICAgbGV0IGJhZCA9IGRhdGEucGFyc2UoYHN0YXRpb24sY291bnQsb25saW5lXG5Ob3J0aCxiYWQsdHJ1ZVxuYCwgYGNzdmApIG9yIGV4aXQgYGNhbm5vdCBwYXJzZSByb3dgCiAgICBsZXQgcmVzdWx0ID0gYmFkIGFzIFJlYWRpbmdbXQogICAgYXNzZXJ0KHJlc3VsdCBpcyBWYWxpZGF0aW9uRXJyb3IsIGByZWplY3QgaW52YWxpZCBjb3VudCB3aXRoIGEgdmFsaWRhdGlvbiBlcnJvcmApCiAgICBpZiByZXN1bHQgaXMgVmFsaWRhdGlvbkVycm9yIHsgYXNzZXJ0KHJlc3VsdC5wYXRoID09IGBbMF0uY291bnRgLCBgbG9jYXRlIHRoZSByZWplY3RlZCBmaWVsZGApIH0KfQ">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/data`</span>
 <span class="tok-kw">type</span> <span class="tok-tyid">Reading</span> <span class="tok-op">=</span> { station: <span class="tok-ty">text</span>, count: <span class="tok-ty">int</span>, online: <span class="tok-ty">bool</span> }
 
 <span class="tok-kw">let</span> contents <span class="tok-op">=</span> <span class="tok-bi">read</span>(<span class="tok-str">`readings.csv`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`cannot read readings.csv`</span>
@@ -251,12 +251,12 @@ North,42,true</code></pre></div>
     <span class="tok-kw">if</span> result <span class="tok-kw">is</span> <span class="tok-tyid">ValidationError</span> { <span class="tok-bi">assert</span>(result.path <span class="tok-op">==</span> <span class="tok-str">`[0].count`</span>, <span class="tok-str">`locate the rejected field`</span>) }
 }</code></pre></div>
 <p>The valid row prints this line.</p>
-<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">North: 42, online=true</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre tabindex="0"><code class="lang-text">North: 42, online=true</code></pre></div>
 <p>Try a word in the count field.</p>
-<div class="code-block"><div class="code-bar"><span>csv</span></div><pre><code class="lang-csv">station,count,online
+<div class="code-block"><div class="code-bar"><span>csv</span></div><pre tabindex="0"><code class="lang-csv">station,count,online
 North,bad,true</code></pre></div>
 <p>The program reports the first row and the field that failed validation.</p>
-<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">[0].count: expected int</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre tabindex="0"><code class="lang-text">[0].count: expected int</code></pre></div>
 <p><a href="../ide/index.html#project=csv_rows">Edit the full program in the IDE</a>.</p>
 <h2 id="explore-a-typed-row">Explore a typed row</h2>
 <p>Add a line after the last assignment. Type <code>row.</code> to see <code>station</code>, <code>count</code>, and <code>online</code>.</p>

@@ -227,7 +227,7 @@
 <p>The native runtime tracks the calls registered in each active block.</p>
 <p>Each iteration below registers two calls. The last registered call runs first.</p>
 <p>Skipping the first iteration still runs both calls before the second iteration begins.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCBgT2JzZXJ2ZSBjbGVhbnVwIGFmdGVyIHNraXBgIHsKICAgIGZvciBuIGluIDEuLjMgewogICAgICAgIGRlZmVyIHByaW50KGBjbG9zZSB7bn1gKQogICAgICAgIGRlZmVyIHByaW50KGBmbHVzaCB7bn1gKQogICAgICAgIGlmIG4gPT0gMSB7IHNraXAgfQogICAgICAgIHByaW50KGB3cml0ZSB7bn1gKQogICAgfQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">`Observe cleanup after skip`</span> {
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCBgT2JzZXJ2ZSBjbGVhbnVwIGFmdGVyIHNraXBgIHsKICAgIGZvciBuIGluIDEuLjMgewogICAgICAgIGRlZmVyIHByaW50KGBjbG9zZSB7bn1gKQogICAgICAgIGRlZmVyIHByaW50KGBmbHVzaCB7bn1gKQogICAgICAgIGlmIG4gPT0gMSB7IHNraXAgfQogICAgICAgIHByaW50KGB3cml0ZSB7bn1gKQogICAgfQp9">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">`Observe cleanup after skip`</span> {
     <span class="tok-kw">for</span> n <span class="tok-kw">in</span> <span class="tok-num">1</span><span class="tok-op">..</span><span class="tok-num">3</span> {
         <span class="tok-kw">defer</span> <span class="tok-bi">print</span>(<span class="tok-str">`close <span class="tok-interp">{n}</span>`</span>)
         <span class="tok-kw">defer</span> <span class="tok-bi">print</span>(<span class="tok-str">`flush <span class="tok-interp">{n}</span>`</span>)
@@ -236,7 +236,7 @@
     }
 }</code></pre></div>
 <p>Output:</p>
-<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">flush 1
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre tabindex="0"><code class="lang-text">flush 1
 close 1
 write 2
 flush 2

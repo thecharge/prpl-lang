@@ -236,7 +236,7 @@
 <li><strong>Complexity:</strong> All encoders and decoders run in <code>O(n)</code> time and <code>O(n)</code> space.</li>
 </ul>
 <h2 id="runnable-example">Runnable example</h2>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvZW5jb2RpbmdgCmxldCBiNjQgPSBlbmNvZGluZy5iYXNlNjRfZW5jb2RlKGBQUlBMYCkKbGV0IGJhY2sgPSBlbmNvZGluZy5iYXNlNjRfZGVjb2RlKGI2NCkgb3IgYGVycmAKbGV0IGhleCA9IGVuY29kaW5nLmhleF9lbmNvZGUoYG9rYCkKYXNzZXJ0KGJhY2sgPT0gYFBSUExgICYmIGhleCA9PSBgNmY2YmAsIGBCYXNlNjQgYW5kIGhleCByb3VuZC10cmlwYCkKcHJpbnQoYjY0LCBoZXgp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/encoding`</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvZW5jb2RpbmdgCmxldCBiNjQgPSBlbmNvZGluZy5iYXNlNjRfZW5jb2RlKGBQUlBMYCkKbGV0IGJhY2sgPSBlbmNvZGluZy5iYXNlNjRfZGVjb2RlKGI2NCkgb3IgYGVycmAKbGV0IGhleCA9IGVuY29kaW5nLmhleF9lbmNvZGUoYG9rYCkKYXNzZXJ0KGJhY2sgPT0gYFBSUExgICYmIGhleCA9PSBgNmY2YmAsIGBCYXNlNjQgYW5kIGhleCByb3VuZC10cmlwYCkKcHJpbnQoYjY0LCBoZXgp">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/encoding`</span>
 <span class="tok-kw">let</span> b64 <span class="tok-op">=</span> encoding.base64_encode(<span class="tok-str">`PRPL`</span>)
 <span class="tok-kw">let</span> back <span class="tok-op">=</span> encoding.base64_decode(b64) <span class="tok-kw">or</span> <span class="tok-str">`err`</span>
 <span class="tok-kw">let</span> hex <span class="tok-op">=</span> encoding.hex_encode(<span class="tok-str">`ok`</span>)

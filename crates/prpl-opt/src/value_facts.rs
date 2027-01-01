@@ -312,7 +312,18 @@ impl ValueFactState<'_> {
                 | PirStmt::Forever { body }
                 | PirStmt::ForRecordList { body, .. }
                 | PirStmt::MemLimit { body, .. } => self.collect_stmts(body),
-                _ => {}
+                PirStmt::LetPattern { .. }
+                | PirStmt::LoadCsv { .. }
+                | PirStmt::AssignTarget { .. }
+                | PirStmt::Skip
+                | PirStmt::Stop
+                | PirStmt::Defer(_)
+                | PirStmt::Yield(_)
+                | PirStmt::Return(_)
+                | PirStmt::Print(_)
+                | PirStmt::Assert { .. }
+                | PirStmt::Exit(_)
+                | PirStmt::Expr(_) => {}
             }
         }
     }
@@ -422,7 +433,18 @@ fn collect_return_range_stmts(
                     acc = Some(acc.map_or(r, |prev| prev.join(r)));
                 }
             }
-            _ => {}
+            PirStmt::LetPattern { .. }
+            | PirStmt::LoadCsv { .. }
+            | PirStmt::AssignTarget { .. }
+            | PirStmt::Skip
+            | PirStmt::Stop
+            | PirStmt::Defer(_)
+            | PirStmt::Yield(_)
+            | PirStmt::Return(None)
+            | PirStmt::Print(_)
+            | PirStmt::Assert { .. }
+            | PirStmt::Exit(_)
+            | PirStmt::Expr(_) => {}
         }
     }
     acc
@@ -540,7 +562,35 @@ fn collect_expr_deps(expr: &PirExpr, out: &mut BTreeSet<String>) {
                 PirExpr::Call { callee, .. } => {
                     self.0.insert(format!("fn:{callee}"));
                 }
-                _ => {}
+                PirExpr::Int(_)
+                | PirExpr::Word { .. }
+                | PirExpr::Float(_)
+                | PirExpr::Decimal(_)
+                | PirExpr::Bool(_)
+                | PirExpr::Null
+                | PirExpr::Text(_)
+                | PirExpr::Format(_)
+                | PirExpr::List { .. }
+                | PirExpr::RecordLit { .. }
+                | PirExpr::CheckContract { .. }
+                | PirExpr::CheckRecord { .. }
+                | PirExpr::Ternary { .. }
+                | PirExpr::Range { .. }
+                | PirExpr::FieldExpr { .. }
+                | PirExpr::Unary { .. }
+                | PirExpr::Binary { .. }
+                | PirExpr::MethodCall { .. }
+                | PirExpr::IndirectCall { .. }
+                | PirExpr::Index { .. }
+                | PirExpr::Slice { .. }
+                | PirExpr::As { .. }
+                | PirExpr::Quantity { .. }
+                | PirExpr::CheckRange { .. }
+                | PirExpr::Is { .. }
+                | PirExpr::OrElse { .. }
+                | PirExpr::Lambda { .. }
+                | PirExpr::Spread(_)
+                | PirExpr::ForExpr(_, _) => {}
             }
             walk_expr(self, expr)
         }
@@ -571,7 +621,36 @@ fn collect_stmt_var_refs(stmt: &PirStmt, out: &mut BTreeSet<String>) {
                 | PirExpr::Field { base: name, .. } => {
                     self.0.insert(name.clone());
                 }
-                _ => {}
+                PirExpr::Int(_)
+                | PirExpr::Word { .. }
+                | PirExpr::Float(_)
+                | PirExpr::Decimal(_)
+                | PirExpr::Bool(_)
+                | PirExpr::Null
+                | PirExpr::Text(_)
+                | PirExpr::Format(_)
+                | PirExpr::List { .. }
+                | PirExpr::RecordLit { .. }
+                | PirExpr::CheckContract { .. }
+                | PirExpr::CheckRecord { .. }
+                | PirExpr::Ternary { .. }
+                | PirExpr::Range { .. }
+                | PirExpr::FieldExpr { .. }
+                | PirExpr::Unary { .. }
+                | PirExpr::Binary { .. }
+                | PirExpr::Call { .. }
+                | PirExpr::MethodCall { .. }
+                | PirExpr::IndirectCall { .. }
+                | PirExpr::Index { .. }
+                | PirExpr::Slice { .. }
+                | PirExpr::As { .. }
+                | PirExpr::Quantity { .. }
+                | PirExpr::CheckRange { .. }
+                | PirExpr::Is { .. }
+                | PirExpr::OrElse { .. }
+                | PirExpr::Lambda { .. }
+                | PirExpr::Spread(_)
+                | PirExpr::ForExpr(_, _) => {}
             }
             prpl_pir::visit::walk_expr(self, expr)
         }
@@ -579,59 +658,107 @@ fn collect_stmt_var_refs(stmt: &PirStmt, out: &mut BTreeSet<String>) {
     let _ = prpl_pir::visit::walk_stmt(&mut Collector(out), stmt);
 }
 
+struct EscapeCollector<'a> {
+    facts: &'a ModuleFacts,
+    escaped: BTreeSet<String>,
+}
+
+impl Visitor for EscapeCollector<'_> {
+    type Break = ();
+
+    fn stmt(&mut self, stmt: &PirStmt) -> Result<(), ()> {
+        match stmt {
+            PirStmt::Return(Some(e))
+            | PirStmt::Yield(e)
+            | PirStmt::AssignTarget { value: e, .. } => {
+                collect_direct_vars(e, &mut self.escaped);
+            }
+            PirStmt::Let { .. }
+            | PirStmt::LetPattern { .. }
+            | PirStmt::LoadCsv { .. }
+            | PirStmt::Assign { .. }
+            | PirStmt::If { .. }
+            | PirStmt::ForRange { .. }
+            | PirStmt::ForRecordList { .. }
+            | PirStmt::ForEach { .. }
+            | PirStmt::While { .. }
+            | PirStmt::Forever { .. }
+            | PirStmt::CapFor { .. }
+            | PirStmt::Skip
+            | PirStmt::Stop
+            | PirStmt::Defer(_)
+            | PirStmt::MemLimit { .. }
+            | PirStmt::Return(None)
+            | PirStmt::Print(_)
+            | PirStmt::Assert { .. }
+            | PirStmt::Exit(_)
+            | PirStmt::Expr(_) => {}
+        }
+        walk_stmt(self, stmt)
+    }
+
+    fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
+        match expr {
+            PirExpr::Call { callee, args, .. } => {
+                for (idx, arg) in args.iter().enumerate() {
+                    if !self.facts.is_param_readonly(callee, idx)
+                        && !matches!(
+                            classify_builtin(callee),
+                            EffectClass::Pure | EffectClass::ReadOnly
+                        )
+                    {
+                        collect_direct_vars(arg, &mut self.escaped);
+                    }
+                }
+            }
+            PirExpr::List { items, .. } => {
+                for (_, item) in items {
+                    collect_direct_vars(item, &mut self.escaped);
+                }
+            }
+            PirExpr::RecordLit { fields, .. } => {
+                for field in fields {
+                    let (PirRecordField::Spread(v) | PirRecordField::Field { value: v, .. }) =
+                        field;
+                    collect_direct_vars(v, &mut self.escaped);
+                }
+            }
+            PirExpr::Int(_)
+            | PirExpr::Word { .. }
+            | PirExpr::Float(_)
+            | PirExpr::Decimal(_)
+            | PirExpr::Bool(_)
+            | PirExpr::Null
+            | PirExpr::Text(_)
+            | PirExpr::Format(_)
+            | PirExpr::Var(_, _)
+            | PirExpr::CheckContract { .. }
+            | PirExpr::CheckRecord { .. }
+            | PirExpr::Ternary { .. }
+            | PirExpr::Range { .. }
+            | PirExpr::Field { .. }
+            | PirExpr::FieldExpr { .. }
+            | PirExpr::ListLen(_)
+            | PirExpr::Unary { .. }
+            | PirExpr::Binary { .. }
+            | PirExpr::MethodCall { .. }
+            | PirExpr::IndirectCall { .. }
+            | PirExpr::Index { .. }
+            | PirExpr::Slice { .. }
+            | PirExpr::As { .. }
+            | PirExpr::Quantity { .. }
+            | PirExpr::CheckRange { .. }
+            | PirExpr::Is { .. }
+            | PirExpr::OrElse { .. }
+            | PirExpr::Lambda { .. }
+            | PirExpr::Spread(_)
+            | PirExpr::ForExpr(_, _) => {}
+        }
+        walk_expr(self, expr)
+    }
+}
+
 fn collect_escaped_bindings(stmts: &[PirStmt], facts: &ModuleFacts) -> BTreeSet<String> {
-    struct EscapeCollector<'a> {
-        facts: &'a ModuleFacts,
-        escaped: BTreeSet<String>,
-    }
-
-    impl Visitor for EscapeCollector<'_> {
-        type Break = ();
-
-        fn stmt(&mut self, stmt: &PirStmt) -> Result<(), ()> {
-            match stmt {
-                PirStmt::Return(Some(e))
-                | PirStmt::Yield(e)
-                | PirStmt::AssignTarget { value: e, .. } => {
-                    collect_direct_vars(e, &mut self.escaped);
-                }
-                _ => {}
-            }
-            walk_stmt(self, stmt)
-        }
-
-        fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
-            match expr {
-                PirExpr::Call { callee, args, .. } => {
-                    for (idx, arg) in args.iter().enumerate() {
-                        if !self.facts.is_param_readonly(callee, idx)
-                            && !matches!(
-                                classify_builtin(callee),
-                                EffectClass::Pure | EffectClass::ReadOnly
-                            )
-                        {
-                            collect_direct_vars(arg, &mut self.escaped);
-                        }
-                    }
-                }
-                PirExpr::List { items, .. } => {
-                    for (_, item) in items {
-                        collect_direct_vars(item, &mut self.escaped);
-                    }
-                }
-                PirExpr::RecordLit { fields, .. } => {
-                    for field in fields {
-                        let (PirRecordField::Spread(v) | PirRecordField::Field { value: v, .. }) =
-                            field;
-                        collect_direct_vars(v, &mut self.escaped);
-                    }
-                }
-                _ => {}
-            }
-            walk_expr(self, expr)
-        }
-    }
-
     let mut collector = EscapeCollector {
         facts,
         escaped: BTreeSet::new(),

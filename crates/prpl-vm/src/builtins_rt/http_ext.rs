@@ -6,11 +6,12 @@ use crate::value::{Value, VmFault, show_value};
 use indexmap::IndexMap;
 use prpl_stdlib::http_utils;
 use std::collections::BTreeMap;
+use std::io::Read;
 
 #[cfg(not(target_arch = "wasm32"))]
 use native_tls::{Identity, Protocol, TlsAcceptor};
 #[cfg(not(target_arch = "wasm32"))]
-use std::io::{Read, Write};
+use std::io::Write;
 #[cfg(not(target_arch = "wasm32"))]
 use std::net::TcpListener;
 #[cfg(not(target_arch = "wasm32"))]
