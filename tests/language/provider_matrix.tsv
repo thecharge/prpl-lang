@@ -94,19 +94,19 @@ board.keys	true	true	false	false	board.keys(b: Board<T>): text[]
 board.len	true	true	false	false	board.len(b: Board<T>): int
 board.open	true	true	false	false	board.open(options?: text | { storage: text }): Board<T>
 board.put	true	true	false	false	board.put(mut b: Board<T>, key: text, val: T): void
-bpe.close	true	true	false	false	bpe.close(handle: int): bool
-bpe.decode	true	true	false	false	bpe.decode(ids: list<int>): text
-bpe.decode_with	true	true	false	false	bpe.decode_with(handle: int, ids: list<int>): text
-bpe.encode	true	true	false	false	bpe.encode(input: text): list<int>
-bpe.encode_flat	true	true	false	false	bpe.encode_flat(joined: text, sep: text): list<int>
-bpe.encode_literal	true	true	false	false	bpe.encode_literal(handle: int, input: text): list<int>
-bpe.encode_pair	true	true	false	false	bpe.encode_pair(handle: int, first: text, second: text): record
-bpe.encode_with	true	true	false	false	bpe.encode_with(handle: int, input: text): list<int>
-bpe.last_error	true	true	false	false	bpe.last_error(): text
-bpe.load	true	true	false	false	bpe.load(path: text): int
-bpe.load_handle	true	true	false	false	bpe.load_handle(path: text): int
-bpe.offsets	true	true	false	false	bpe.offsets(handle: int, input: text, original: bool): list<int>
-bpe.vocab_size	true	true	false	false	bpe.vocab_size(): int
+bpe.close	true	false	false	false	bpe.close(handle: int): bool
+bpe.decode	true	false	false	false	bpe.decode(ids: list<int>): text
+bpe.decode_with	true	false	false	false	bpe.decode_with(handle: int, ids: list<int>): text
+bpe.encode	true	false	false	false	bpe.encode(input: text): list<int>
+bpe.encode_flat	true	false	false	false	bpe.encode_flat(joined: text, sep: text): list<int>
+bpe.encode_literal	true	false	false	false	bpe.encode_literal(handle: int, input: text): list<int>
+bpe.encode_pair	true	false	false	false	bpe.encode_pair(handle: int, first: text, second: text): record
+bpe.encode_with	true	false	false	false	bpe.encode_with(handle: int, input: text): list<int>
+bpe.last_error	true	false	false	false	bpe.last_error(): text
+bpe.load	true	false	false	false	bpe.load(path: text): int
+bpe.load_handle	true	false	false	false	bpe.load_handle(path: text): int
+bpe.offsets	true	false	false	false	bpe.offsets(handle: int, input: text, original: bool): list<int>
+bpe.vocab_size	true	false	false	false	bpe.vocab_size(): int
 buf.extend	true	true	true	false	buf.extend(b: any[], items: any[]): any[]
 buf.freeze	true	true	true	false	buf.freeze(b: any[]): any[]
 buf.is_empty	true	true	true	false	buf.is_empty(b: any[]): bool

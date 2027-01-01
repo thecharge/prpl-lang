@@ -251,11 +251,11 @@ def _token_summary_table(data: dict) -> str:
         )
     proof = data.get("prpl_z3_proof") or {}
     proof_note = (
-        f" · Z3 W3 proof passed in <strong>{proof['time_ms']:.1f} ms</strong>"
+        f" Z3 W3 proof passed in <strong>{proof['time_ms']:.1f} ms</strong>."
         if proof.get("passed") and "time_ms" in proof
         else ""
     )
-    return f"""<p class="lb-token-note">Measured across all 6 shared workloads: PRPL uses <strong>{prpl_tok / 1000:.1f}k LLM tokens</strong> ({prpl_tok:,} tokens — lowest of {len(ordered)} languages){proof_note}.</p>
+    return f"""<p class="lb-token-note">Across 6 shared workloads, PRPL uses <strong>{prpl_tok / 1000:.1f}k LLM tokens</strong> ({prpl_tok:,} tokens, lowest of {len(ordered)} languages).{proof_note}</p>
       <div class="table-scroll" tabindex="0">
         <table>
           <caption>{len(ordered)}-Language Live Summary (Best baseline/optimized median per workload · Lower is better)</caption>

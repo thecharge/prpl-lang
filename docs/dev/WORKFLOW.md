@@ -277,7 +277,8 @@ Run `./scripts/clean.sh --verify` to check for stray files.
 ## 4. Publishing GitHub Pages Locally
 
 GitHub Actions stays disabled for all ordinary development.
-Enable it temporarily only for an authorized release push per `prpl-release-actions`.
+Get explicit user authorization for that release before enabling GitHub Actions or pushing a release tag.
+Follow the [release plan](RELEASE_PLAN.md) and `prpl-release-actions` during an authorized release window.
 Disable GitHub Actions right after every release and Pages workflow finishes green.
 Publish the verified static portal from your local machine instead:
 

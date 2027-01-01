@@ -237,7 +237,7 @@ def page_shell(
 {f"      {pager_html}" if pager_html else ""}
       <footer class="site-footer">
         <div>PRPL v{prpl_ver} (created by {author} · <a href="{homepage_url}" target="_blank" rel="noopener">{homepage_label}</a>) · <a href="{repo_url}" target="_blank" rel="noopener">GitHub</a> · <a href="{tag_url}" target="_blank" rel="noopener">Releases</a> · {license_name}</div>
-        <p class="site-disclaimer"><strong>Alpha Software Notice:</strong> PRPL is active alpha software under development; syntax, APIs, and binary formats may evolve before v1.0.0. Provided &ldquo;as is&rdquo; under the {license_name} without warranty. <strong>Independent Project &amp; Trademark Disclaimer:</strong> PRPL is an independent open-source programming language by {author} and is not affiliated with, endorsed by, or sponsored by the prpl Foundation, Purple Innovation, or any other third-party organization, product, or brand using &ldquo;PRPL&rdquo; or &ldquo;prpl&rdquo;. All third-party trademarks belong to their respective owners.</p>
+        <p class="site-disclaimer"><strong>Alpha Software Notice:</strong> PRPL is active alpha software under development. Syntax, APIs, and binary formats may change before v1.0.0. Provided &ldquo;as is&rdquo; under the {license_name} without warranty. <strong>Independent Project &amp; Trademark Disclaimer:</strong> PRPL is an independent open-source language by {author}. It is not affiliated with or endorsed by the prpl Foundation, Purple Innovation, or any other organization using &ldquo;PRPL&rdquo;. All third-party trademarks belong to their respective owners.</p>
       </footer>
     </main>
     {toc_html}

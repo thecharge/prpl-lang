@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>Build Mobile Apps for Android 15 and iOS — PRPL Docs</title>
+  <link rel="canonical" href="https://prpl.sndv.xyz/guides/mobile-apps.html">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-prefix="../" data-section="Guides">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="top">
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.8.9</span></a>
+    <nav aria-label="Sections">
+      <a href="../README.html">Start</a><a href="../language/index.html">Learn</a><a href="../PRPL-Syntax.html">Reference</a><a href="../docs.html" aria-current="location">Guides</a><a href="../examples/README.html">Examples</a><a href="../benchmarks.html">Performance</a>
+      <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
+      <a class="cta" href="../ide/index.html">Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+      <details class="nav-drawer" open>
+        <summary>Browse documentation</summary>
+<div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
+<details class="nav-group">
+<summary class="nav-group-title">Start</summary>
+<ul class="nav-list">
+<li><a href="../README.html">Install and run</a></li>
+<li><a href="../index.html">Home</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Learn</summary>
+<ul class="nav-list">
+<li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/00-levels-and-grammar.html">Language Levels (--level 0/1/2/3) and Core Grammar</a></li>
+<li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
+<li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
+<li><a href="../language/02a-permission-flags.html">Check file permissions</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="../language/04a-repair-readings.html">Repair one bad reading</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="../language/05a-counter-keys.html">Choose keys for a report</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/07a-import-names.html">Give imports local names</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Run independent work with cap</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
+<li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
+<li><a href="../language/13-gpu-kernels.html">Chapter 13: GPU Compute Kernels (CUDA, ROCm, SPIR-V, WGSL)</a></li>
+<li><a href="../language/14-embedded-mcus.html">Chapter 14: Bare-Metal Embedded MCUs and Static Arenas</a></li>
+<li><a href="../language/15-distributed-stages.html">Chapter 15: Distributed @stage, @checkpoint, and Multi-Node Recovery</a></li>
+<li><a href="../language/16-native-algorithms.html">Chapter 16: Native std/sort and std/search Algorithms</a></li>
+<li><a href="../language/book.html">Complete Single-Page Book</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Reference</summary>
+<ul class="nav-list">
+<li><a href="../PRPL-Syntax.html">Syntax and operators</a></li>
+<li><a href="../DESIGN.html">Human–Agent Co-Design</a></li>
+<li><a href="../guides/types-and-conversions.html">Types, units and conversions</a></li>
+<li><a href="../guides/stdlib-reference.html">Standard library</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics</a></li>
+<li><a href="../guides/cli-reference.html">Command line</a></li>
+<li><a href="../guides/config-manifest.html">Compiler configuration</a></li>
+<li><a href="../dev/ARCHITECTURE_AND_DELIVERY.html">PRPL Architecture and Standard Delivery Guide</a></li>
+<li><a href="../dev/CROSS_COMPILATION_VISION.html">PRPL Multi-Architecture and Multi-OS Cross-Compilation Vision</a></li>
+<li><a href="../dev/EMBEDDED_ECOSYSTEM_VISION.html">PRPL Production Embedded Ecosystem and Chip-Assurance Vision</a></li>
+<li><a href="../dev/LOCAL_SETUP.html">Local Development Setup</a></li>
+<li><a href="../dev/REGEX_ENGINE_RESEARCH.html">Regular expressions in PRPL</a></li>
+<li><a href="../dev/VISIBILITY_AND_ECOSYSTEM_TRACKER.html">PRPL Visibility and Ecosystem Tracker</a></li>
+<li><a href="../dev/WORKFLOW.html">Local Development Workflow</a></li>
+<li><a href="../dev/feature-tests.html">Language feature tests</a></li>
+<li><a href="../dev/formal-checks.html">What the formal checks cover</a></li>
+<li><a href="../guidelines/CODING_GUIDELINES.html">PRPL Coding Guidelines</a></li>
+<li><a href="../guidelines/THREAT_MODEL.html">PRPL STRIDE Threat Model</a></li>
+<li><a href="../std/index.html">Standard Library Index</a></li>
+<li><a href="../std/array.html">std/array</a></li>
+<li><a href="../std/bits.html">std/bits</a></li>
+<li><a href="../std/ble.html">std/ble</a></li>
+<li><a href="../std/board.html">std/board</a></li>
+<li><a href="../std/bpe.html">std/bpe</a></li>
+<li><a href="../std/buf.html">std/buf</a></li>
+<li><a href="../std/bytes.html">std/bytes</a></li>
+<li><a href="../std/cert.html">std/cert</a></li>
+<li><a href="../std/coap.html">std/coap</a></li>
+<li><a href="../std/compress.html">std/compress</a></li>
+<li><a href="../std/crypto.html">std/crypto</a></li>
+<li><a href="../std/csv.html">std/csv</a></li>
+<li><a href="../std/data.html">std/data</a></li>
+<li><a href="../std/db.html">std/db</a></li>
+<li><a href="../std/decimal.html">std/decimal</a></li>
+<li><a href="../std/encoding.html">std/encoding</a></li>
+<li><a href="../std/fft.html">std/fft</a></li>
+<li><a href="../std/frame.html">std/frame</a></li>
+<li><a href="../std/fs.html">std/fs</a></li>
+<li><a href="../std/gpu.html">std/gpu</a></li>
+<li><a href="../std/graph.html">std/graph</a></li>
+<li><a href="../std/grpc.html">std/grpc</a></li>
+<li><a href="../std/hid.html">std/hid</a></li>
+<li><a href="../std/html.html">std/html</a></li>
+<li><a href="../std/http.html">std/http</a></li>
+<li><a href="../std/integrate.html">std/integrate</a></li>
+<li><a href="../std/interpolate.html">std/interpolate</a></li>
+<li><a href="../std/iso.html">std/iso</a></li>
+<li><a href="../std/json.html">std/json</a></li>
+<li><a href="../std/linalg.html">std/linalg</a></li>
+<li><a href="../std/log.html">std/log</a></li>
+<li><a href="../std/map.html">std/map</a></li>
+<li><a href="../std/math.html">std/math</a></li>
+<li><a href="../std/mem.html">std/mem</a></li>
+<li><a href="../std/meta.html">std/meta</a></li>
+<li><a href="../std/mqtt.html">std/mqtt</a></li>
+<li><a href="../std/ndimage.html">std/ndimage</a></li>
+<li><a href="../std/net.html">std/net</a></li>
+<li><a href="../std/once.html">std/once</a></li>
+<li><a href="../std/optimize.html">std/optimize</a></li>
+<li><a href="../std/os.html">std/os</a></li>
+<li><a href="../std/path.html">std/path</a></li>
+<li><a href="../std/plot.html">std/plot</a></li>
+<li><a href="../std/pool.html">std/pool</a></li>
+<li><a href="../std/pqc.html">std/pqc</a></li>
+<li><a href="../std/probe.html">std/probe</a></li>
+<li><a href="../std/queue.html">std/queue</a></li>
+<li><a href="../std/quic.html">std/quic</a></li>
+<li><a href="../std/ram.html">std/ram</a></li>
+<li><a href="../std/regex.html">std/regex</a></li>
+<li><a href="../std/rpc.html">std/rpc</a></li>
+<li><a href="../std/sdio.html">std/sdio</a></li>
+<li><a href="../std/search.html">std/search</a></li>
+<li><a href="../std/set.html">std/set</a></li>
+<li><a href="../std/signal.html">std/signal</a></li>
+<li><a href="../std/sort.html">std/sort</a></li>
+<li><a href="../std/sparse.html">std/sparse</a></li>
+<li><a href="../std/spatial.html">std/spatial</a></li>
+<li><a href="../std/stats.html">std/stats</a></li>
+<li><a href="../std/testing.html">std/testing</a></li>
+<li><a href="../std/text.html">std/text</a></li>
+<li><a href="../std/time.html">std/time</a></li>
+<li><a href="../std/ui.html">std/ui</a></li>
+<li><a href="../std/usb.html">std/usb</a></li>
+<li><a href="../std/wifi.html">std/wifi</a></li>
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">What the compiler checks</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Follow a value through optimization</a></li>
+<li><a href="../internals/03-c11-runtime.html">Follow cleanup through a loop</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Separate test cases from proofs</a></li>
+</ul></details>
+<details class="nav-group" open>
+<summary class="nav-group-title">Guides</summary>
+<ul class="nav-list">
+<li><a href="../docs.html">Guides by task</a></li>
+<li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
+<li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
+<li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
+<li><a href="../guides/design-system-and-tui.html">Cross-Platform App, Design System, Embedded, and FPGA Guide</a></li>
+<li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
+<li><a href="../guides/editor-and-ide-setup.html">Editor, IDE, Browser IDE, and AI Agent Setup</a></li>
+<li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
+<li><a href="../guides/embedded-and-boards.html">Embedded Microcontrollers and Board Definitions Guide</a></li>
+<li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
+<li><a href="../guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
+<li><a href="../guides/gpu-programming.html">Production GPU Programming Guide</a></li>
+<li><a href="../guides/http-services.html">Web · browser and HTTP server</a></li>
+<li><a href="../guides/hypergraph-architecture.html">How the PRPL Hypergraph Works</a></li>
+<li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
+<li><a href="../guides/logging-and-observability.html">Logging &amp; Observability (OTel)</a></li>
+<li><a href="../guides/mcu-ch32v003.html">CH32V003 · Calculate a duty cycle</a></li>
+<li><a href="../guides/mcu-ch32v307.html">CH32V307 · Keep four samples</a></li>
+<li><a href="../guides/mcu-esp32c3.html">ESP32-C3 · Encode a sensor packet</a></li>
+<li><a href="../guides/mcu-esp32c6.html">ESP32-C6 · Count missing packets</a></li>
+<li><a href="../guides/mcu-esp32c61.html">ESP32-C61 · Read CAN and USB packets</a></li>
+<li><a href="../guides/mcu-rp2040.html">RP2040 · Adjust a simulated motor</a></li>
+<li><a href="../guides/mcu-stm32f4.html">STM32F4 · Limit a noisy reading</a></li>
+<li><a href="../guides/mcu-stm32h7.html">STM32H7 · Smooth three consecutive readings</a></li>
+<li><a href="../guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
+<li><a href="../guides/mobile-apps.html" class="active" aria-current="page">Build Mobile Apps for Android 15 and iOS</a></li>
+<li><a href="../guides/observability-otel.html">Trace a build and its executable</a></li>
+<li><a href="../guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
+<li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
+<li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
+<li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/policy-engine.html">Hypergraph Policy Engine Guide</a></li>
+<li><a href="../guides/pqc-and-cnsa2.html">Post-Quantum Cryptography and CNSA 2.0 Guide</a></li>
+<li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
+<li><a href="../guides/release-pipeline.html">How the Hypergraph Release Pipeline Works</a></li>
+<li><a href="../guides/safety-manual.html">PRPL Tool Safety Manual</a></li>
+<li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
+<li><a href="../guides/stdlib-cookbook.html">Standard Library Cookbook</a></li>
+<li><a href="../guides/stdlib-decision-matrix.html">Standard Library Decision Matrix (66 Modules)</a></li>
+<li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
+<li><a href="../guides/taskfile-runner.html">Taskfile v3 Runner (prpl-task)</a></li>
+<li><a href="../guides/turing-completeness.html">Turing-Completeness Gate</a></li>
+<li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Examples</summary>
+<ul class="nav-list">
+<li><a href="../examples/README.html">Runnable Examples</a></li>
+<li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
+<li><a href="../guides/conformance-cases.html">Conformance Cases</a></li>
+<li class="lab-heading"><a href="../examples/README.html#lab">Interactive lab</a></li>
+<li><a href="../demos.html">Interactive Demos</a></li>
+<li><a href="../design-system.html">Thermostat and terminal</a></li>
+<li><a href="../pulse.html">PRPL Pulse</a></li>
+<li><a href="../opentui-rune.html">OpenTUI and Rune</a></li>
+<li><a href="../hopf-loom.html">Hopf Loom</a></li>
+<li><a href="../yesterday.html">Yesterday</a></li>
+<li><a href="../bloody-good.html">Bloody Good</a></li>
+<li><a href="../event-horizon.html">Event Horizon</a></li>
+<li><a href="../echo-vault.html">Echo Vault</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Performance</summary>
+<ul class="nav-list">
+<li><a href="../benchmarks.html">Workloads and results</a></li>
+</ul></details>
+      </details>
+    </aside>
+    <main class="content" id="main-content" tabindex="-1">
+      <div class="breadcrumbs"><a href="../index.html">PRPL</a> / <a href="../docs.html">Guides</a> / <strong>Build Mobile Apps for Android 15 and iOS</strong></div>
+<h1 id="build-mobile-apps-for-android-15-and-ios">Build Mobile Apps for Android 15 and iOS</h1>
+<p>This step-by-step guide walks you through building real Android 15 and iOS apps from one PRPL core.</p>
+<p>You will compile zero-GC shared libraries, wire native JNI and Swift bridges, and verify layouts with Z3.</p>
+<p>Jump to a section:</p>
+<ul>
+<li><a href="#1-shared-prpl-core-and-z3-layout-proofs">1. Shared PRPL Core and Z3 Layout Proofs</a></li>
+<li><a href="#2-build-a-native-android-15-app-jni-cmake-kotlin-compose">2. Build a Native Android 15 App (JNI, CMake, Kotlin, Compose)</a></li>
+<li><a href="#3-build-a-native-ios-app-xcframework-bridging-header-swiftui">3. Build a Native iOS App (XCFramework, Bridging Header, SwiftUI)</a></li>
+<li><a href="#4-supported-mobile-targets-and-verification-checklist">4. Supported Mobile Targets and Verification Checklist</a></li>
+</ul>
+<h2 id="1-shared-prpl-core-and-z3-layout-proofs">1. Shared PRPL Core and Z3 Layout Proofs</h2>
+<p>Both Android and iOS apps share one pure PRPL library.</p>
+<p>Every exported function rewinds its arena automatically and returns explicit <code>prpl_status</code> codes.</p>
+<h3 id="step-1-create-pkg-toml">Step 1: Create <code>pkg.toml</code></h3>
+<p>Create a package manifest with level 3 verification and zero ambient capabilities.</p>
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre tabindex="0"><code class="lang-toml">[package]
+name = &quot;mobile_ffi&quot;
+version = &quot;1.0.0&quot;
+level = 3
+license = &quot;MIT&quot;
+description = &quot;Checked shared-ABI mobile core for Android 15 and iOS&quot;
+
+[capabilities]
+fs = &quot;none&quot;
+net = false
+exec = false
+env = false
+ffi = false
+gpu = false</code></pre></div>
+<h3 id="step-2-write-main-prpl-with-export-fn-prpl-view-and-z3-proofs">Step 2: Write <code>main.prpl</code> with <code>export fn</code>, <code>prpl_view</code>, and Z3 Proofs</h3>
+<p>Write pure layout, span-validation, and dot-product functions.</p>
+<p>Add Z3 proof blocks to verify portrait and landscape bounds at compile time.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=QHB1cmUKQGhvdApleHBvcnQgZm4gc2FmZV9jb250ZW50X3dpZHRoKHZpZXdwb3J0X3c6IGludCwgaW5zZXRfbGVmdDogaW50LCBpbnNldF9yaWdodDogaW50KTogaW50IHsKICAgIGlmIHZpZXdwb3J0X3cgPD0gMCB8fCBpbnNldF9sZWZ0IDwgMCB8fCBpbnNldF9yaWdodCA8IDAgewogICAgICAgIHJldHVybiAwCiAgICB9CiAgICBsZXQgdG90YWxfaW5zZXQgPSBpbnNldF9sZWZ0ICsgaW5zZXRfcmlnaHQKICAgIGlmIHRvdGFsX2luc2V0ID49IHZpZXdwb3J0X3cgewogICAgICAgIHJldHVybiAxCiAgICB9CiAgICByZXR1cm4gdmlld3BvcnRfdyAtIHRvdGFsX2luc2V0Cn0KCkBwdXJlCkBob3QKZXhwb3J0IGZuIHNhZmVfY29udGVudF9oZWlnaHQodmlld3BvcnRfaDogaW50LCBpbnNldF90b3A6IGludCwgaW5zZXRfYm90dG9tOiBpbnQpOiBpbnQgewogICAgaWYgdmlld3BvcnRfaCA8PSAwIHx8IGluc2V0X3RvcCA8IDAgfHwgaW5zZXRfYm90dG9tIDwgMCB7CiAgICAgICAgcmV0dXJuIDAKICAgIH0KICAgIGxldCB0b3RhbF9pbnNldCA9IGluc2V0X3RvcCArIGluc2V0X2JvdHRvbQogICAgaWYgdG90YWxfaW5zZXQgPj0gdmlld3BvcnRfaCB7CiAgICAgICAgcmV0dXJuIDEKICAgIH0KICAgIHJldHVybiB2aWV3cG9ydF9oIC0gdG90YWxfaW5zZXQKfQoKQHB1cmUKZXhwb3J0IGZuIHBycGxfdmlld19zcGFuX3ZhbGlkKG9mZnNldDogaW50LCBjb3VudDogaW50LCBzdHJpZGU6IGludCwgZWxlbV9ieXRlczogaW50LCB0b3RhbF9ieXRlczogaW50KTogYm9vbCB7CiAgICBpZiBvZmZzZXQgPCAwIHx8IGNvdW50IDwgMCB8fCBlbGVtX2J5dGVzIDw9IDAgfHwgc3RyaWRlIDwgZWxlbV9ieXRlcyB8fCB0b3RhbF9ieXRlcyA8IDAgewogICAgICAgIHJldHVybiBmYWxzZQogICAgfQogICAgaWYgb2Zmc2V0ID4gdG90YWxfYnl0ZXMgewogICAgICAgIHJldHVybiBmYWxzZQogICAgfQogICAgaWYgY291bnQgPT0gMCB7CiAgICAgICAgcmV0dXJuIHRydWUKICAgIH0KICAgIGlmIGVsZW1fYnl0ZXMgPiB0b3RhbF9ieXRlcyAtIG9mZnNldCB7CiAgICAgICAgcmV0dXJuIGZhbHNlCiAgICB9CiAgICByZXR1cm4gY291bnQgLSAxIDw9IGRpdih0b3RhbF9ieXRlcyAtIG9mZnNldCAtIGVsZW1fYnl0ZXMsIHN0cmlkZSkKfQoKQHB1cmUKQGhvdApAYWxsb3dfbXV0YXRpb24oYGxvY2FsIGFjY3VtdWxhdG9yIGZvciBjaGVja2VkIGludGVnZXIgZG90IHByb2R1Y3RgKQpleHBvcnQgZm4gc3E4X2RvdChhOiBpbnRbXSwgYjogaW50W10pOiBpbnQgewogICAgbGV0IG4gPSBhLmxlbgogICAgaWYgbiAhPSBiLmxlbiB7CiAgICAgICAgcmV0dXJuIDAKICAgIH0KICAgIGxldCBtdXQgYWNjID0gMAogICAgZm9yIGkgaW4gMC4ubiB7CiAgICAgICAgYWNjID0gYWNjICsgYVtpXSAqIGJbaV0KICAgIH0KICAgIHJldHVybiBhY2MKfQoKcHJvdmUgYG1vYmlsZV9wb3J0cmFpdF9zYWZlX2FyZWFfZml0c2AgewogICAgbGV0IHc6IGludCA9IGFueSgpCiAgICBsZXQgbGVmdDogaW50ID0gYW55KCkKICAgIGxldCByaWdodDogaW50ID0gYW55KCkKICAgIGlmIHcgPj0gMzIwICYmIHcgPD0gNDgwICYmIGxlZnQgPj0gMCAmJiBsZWZ0IDw9IDQ0ICYmIHJpZ2h0ID49IDAgJiYgcmlnaHQgPD0gNDQgewogICAgICAgIGxldCBjdyA9IHNhZmVfY29udGVudF93aWR0aCh3LCBsZWZ0LCByaWdodCkKICAgICAgICBhc3NlcnQoY3cgPj0gMjMyICYmIGxlZnQgKyBjdyArIHJpZ2h0ID09IHcsIGBob3Jpem9udGFsIHNhZmUgYXJlYSBmaXRzYCkKICAgIH0KfQoKcHJvdmUgYG1vYmlsZV92ZXJ0aWNhbF9zYWZlX2FyZWFfZml0c2AgewogICAgbGV0IGg6IGludCA9IGFueSgpCiAgICBsZXQgdG9wOiBpbnQgPSBhbnkoKQogICAgbGV0IGJvdHRvbTogaW50ID0gYW55KCkKICAgIGlmIGggPj0gNTY4ICYmIGggPD0gOTMyICYmIHRvcCA-PSAwICYmIHRvcCA8PSA1OSAmJiBib3R0b20gPj0gMCAmJiBib3R0b20gPD0gMzQgewogICAgICAgIGxldCBjaCA9IHNhZmVfY29udGVudF9oZWlnaHQoaCwgdG9wLCBib3R0b20pCiAgICAgICAgYXNzZXJ0KGNoID49IDQ3NSAmJiB0b3AgKyBjaCArIGJvdHRvbSA9PSBoLCBgdmVydGljYWwgc2FmZSBhcmVhIGZpdHNgKQogICAgfQp9CgpleHBvcnQgZm4gbWFpbigpIHsKICAgIGxldCB3ID0gc2FmZV9jb250ZW50X3dpZHRoKDQxMiwgMTYsIDE2KQogICAgbGV0IGggPSBzYWZlX2NvbnRlbnRfaGVpZ2h0KDkxNSwgNDgsIDI0KQogICAgbGV0IGRvdCA9IHNxOF9kb3QoWzMsIC0yLCA1LCA0XSwgWzIsIDQsIDEsIC0xXSkKICAgIHByaW50KGBtb2JpbGVfZmZpIHNhZmU9e3d9eHtofSBkb3Q9e2RvdH1gKQp9">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-dec">@pure</span>
+<span class="tok-dec">@hot</span>
+<span class="tok-kw">export</span> <span class="tok-kw">fn</span> safe_content_width(viewport_w: <span class="tok-ty">int</span>, inset_left: <span class="tok-ty">int</span>, inset_right: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+    <span class="tok-kw">if</span> viewport_w <span class="tok-op">&lt;=</span> <span class="tok-num">0</span> <span class="tok-op">||</span> inset_left <span class="tok-op">&lt;</span> <span class="tok-num">0</span> <span class="tok-op">||</span> inset_right <span class="tok-op">&lt;</span> <span class="tok-num">0</span> {
+        <span class="tok-kw">return</span> <span class="tok-num">0</span>
+    }
+    <span class="tok-kw">let</span> total_inset <span class="tok-op">=</span> inset_left <span class="tok-op">+</span> inset_right
+    <span class="tok-kw">if</span> total_inset <span class="tok-op">&gt;=</span> viewport_w {
+        <span class="tok-kw">return</span> <span class="tok-num">1</span>
+    }
+    <span class="tok-kw">return</span> viewport_w <span class="tok-op">-</span> total_inset
+}
+
+<span class="tok-dec">@pure</span>
+<span class="tok-dec">@hot</span>
+<span class="tok-kw">export</span> <span class="tok-kw">fn</span> safe_content_height(viewport_h: <span class="tok-ty">int</span>, inset_top: <span class="tok-ty">int</span>, inset_bottom: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+    <span class="tok-kw">if</span> viewport_h <span class="tok-op">&lt;=</span> <span class="tok-num">0</span> <span class="tok-op">||</span> inset_top <span class="tok-op">&lt;</span> <span class="tok-num">0</span> <span class="tok-op">||</span> inset_bottom <span class="tok-op">&lt;</span> <span class="tok-num">0</span> {
+        <span class="tok-kw">return</span> <span class="tok-num">0</span>
+    }
+    <span class="tok-kw">let</span> total_inset <span class="tok-op">=</span> inset_top <span class="tok-op">+</span> inset_bottom
+    <span class="tok-kw">if</span> total_inset <span class="tok-op">&gt;=</span> viewport_h {
+        <span class="tok-kw">return</span> <span class="tok-num">1</span>
+    }
+    <span class="tok-kw">return</span> viewport_h <span class="tok-op">-</span> total_inset
+}
+
+<span class="tok-dec">@pure</span>
+<span class="tok-kw">export</span> <span class="tok-kw">fn</span> prpl_view_span_valid(offset: <span class="tok-ty">int</span>, count: <span class="tok-ty">int</span>, stride: <span class="tok-ty">int</span>, elem_bytes: <span class="tok-ty">int</span>, total_bytes: <span class="tok-ty">int</span>): <span class="tok-ty">bool</span> {
+    <span class="tok-kw">if</span> offset <span class="tok-op">&lt;</span> <span class="tok-num">0</span> <span class="tok-op">||</span> count <span class="tok-op">&lt;</span> <span class="tok-num">0</span> <span class="tok-op">||</span> elem_bytes <span class="tok-op">&lt;=</span> <span class="tok-num">0</span> <span class="tok-op">||</span> stride <span class="tok-op">&lt;</span> elem_bytes <span class="tok-op">||</span> total_bytes <span class="tok-op">&lt;</span> <span class="tok-num">0</span> {
+        <span class="tok-kw">return</span> <span class="tok-kw">false</span>
+    }
+    <span class="tok-kw">if</span> offset <span class="tok-op">&gt;</span> total_bytes {
+        <span class="tok-kw">return</span> <span class="tok-kw">false</span>
+    }
+    <span class="tok-kw">if</span> count <span class="tok-op">==</span> <span class="tok-num">0</span> {
+        <span class="tok-kw">return</span> <span class="tok-kw">true</span>
+    }
+    <span class="tok-kw">if</span> elem_bytes <span class="tok-op">&gt;</span> total_bytes <span class="tok-op">-</span> offset {
+        <span class="tok-kw">return</span> <span class="tok-kw">false</span>
+    }
+    <span class="tok-kw">return</span> count <span class="tok-op">-</span> <span class="tok-num">1</span> <span class="tok-op">&lt;=</span> <span class="tok-bi">div</span>(total_bytes <span class="tok-op">-</span> offset <span class="tok-op">-</span> elem_bytes, stride)
+}
+
+<span class="tok-dec">@pure</span>
+<span class="tok-dec">@hot</span>
+<span class="tok-dec">@allow_mutation</span>(<span class="tok-str">`local accumulator for checked integer dot product`</span>)
+<span class="tok-kw">export</span> <span class="tok-kw">fn</span> sq8_dot(a: <span class="tok-ty">int</span>[], b: <span class="tok-ty">int</span>[]): <span class="tok-ty">int</span> {
+    <span class="tok-kw">let</span> n <span class="tok-op">=</span> a.len
+    <span class="tok-kw">if</span> n <span class="tok-op">!=</span> b.len {
+        <span class="tok-kw">return</span> <span class="tok-num">0</span>
+    }
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> acc <span class="tok-op">=</span> <span class="tok-num">0</span>
+    <span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-num">0</span><span class="tok-op">..</span>n {
+        acc <span class="tok-op">=</span> acc <span class="tok-op">+</span> a[i] <span class="tok-op">*</span> b[i]
+    }
+    <span class="tok-kw">return</span> acc
+}
+
+<span class="tok-kw">prove</span> <span class="tok-str">`mobile_portrait_safe_area_fits`</span> {
+    <span class="tok-kw">let</span> w: <span class="tok-ty">int</span> <span class="tok-op">=</span> <span class="tok-bi">any</span>()
+    <span class="tok-kw">let</span> left: <span class="tok-ty">int</span> <span class="tok-op">=</span> <span class="tok-bi">any</span>()
+    <span class="tok-kw">let</span> right: <span class="tok-ty">int</span> <span class="tok-op">=</span> <span class="tok-bi">any</span>()
+    <span class="tok-kw">if</span> w <span class="tok-op">&gt;=</span> <span class="tok-num">320</span> <span class="tok-op">&amp;&amp;</span> w <span class="tok-op">&lt;=</span> <span class="tok-num">480</span> <span class="tok-op">&amp;&amp;</span> left <span class="tok-op">&gt;=</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> left <span class="tok-op">&lt;=</span> <span class="tok-num">44</span> <span class="tok-op">&amp;&amp;</span> right <span class="tok-op">&gt;=</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> right <span class="tok-op">&lt;=</span> <span class="tok-num">44</span> {
+        <span class="tok-kw">let</span> cw <span class="tok-op">=</span> safe_content_width(w, left, right)
+        <span class="tok-bi">assert</span>(cw <span class="tok-op">&gt;=</span> <span class="tok-num">232</span> <span class="tok-op">&amp;&amp;</span> left <span class="tok-op">+</span> cw <span class="tok-op">+</span> right <span class="tok-op">==</span> w, <span class="tok-str">`horizontal safe area fits`</span>)
+    }
+}
+
+<span class="tok-kw">prove</span> <span class="tok-str">`mobile_vertical_safe_area_fits`</span> {
+    <span class="tok-kw">let</span> h: <span class="tok-ty">int</span> <span class="tok-op">=</span> <span class="tok-bi">any</span>()
+    <span class="tok-kw">let</span> top: <span class="tok-ty">int</span> <span class="tok-op">=</span> <span class="tok-bi">any</span>()
+    <span class="tok-kw">let</span> bottom: <span class="tok-ty">int</span> <span class="tok-op">=</span> <span class="tok-bi">any</span>()
+    <span class="tok-kw">if</span> h <span class="tok-op">&gt;=</span> <span class="tok-num">568</span> <span class="tok-op">&amp;&amp;</span> h <span class="tok-op">&lt;=</span> <span class="tok-num">932</span> <span class="tok-op">&amp;&amp;</span> top <span class="tok-op">&gt;=</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> top <span class="tok-op">&lt;=</span> <span class="tok-num">59</span> <span class="tok-op">&amp;&amp;</span> bottom <span class="tok-op">&gt;=</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> bottom <span class="tok-op">&lt;=</span> <span class="tok-num">34</span> {
+        <span class="tok-kw">let</span> ch <span class="tok-op">=</span> safe_content_height(h, top, bottom)
+        <span class="tok-bi">assert</span>(ch <span class="tok-op">&gt;=</span> <span class="tok-num">475</span> <span class="tok-op">&amp;&amp;</span> top <span class="tok-op">+</span> ch <span class="tok-op">+</span> bottom <span class="tok-op">==</span> h, <span class="tok-str">`vertical safe area fits`</span>)
+    }
+}
+
+<span class="tok-kw">export</span> <span class="tok-kw">fn</span> main() {
+    <span class="tok-kw">let</span> w <span class="tok-op">=</span> safe_content_width(<span class="tok-num">412</span>, <span class="tok-num">16</span>, <span class="tok-num">16</span>)
+    <span class="tok-kw">let</span> h <span class="tok-op">=</span> safe_content_height(<span class="tok-num">915</span>, <span class="tok-num">48</span>, <span class="tok-num">24</span>)
+    <span class="tok-kw">let</span> dot <span class="tok-op">=</span> sq8_dot([<span class="tok-num">3</span>, <span class="tok-op">-</span><span class="tok-num">2</span>, <span class="tok-num">5</span>, <span class="tok-num">4</span>], [<span class="tok-num">2</span>, <span class="tok-num">4</span>, <span class="tok-num">1</span>, <span class="tok-op">-</span><span class="tok-num">1</span>])
+    <span class="tok-bi">print</span>(<span class="tok-str">`mobile_ffi safe=<span class="tok-interp">{w}</span>x<span class="tok-interp">{h}</span> dot=<span class="tok-interp">{dot}</span>`</span>)
+}</code></pre></div>
+<h3 id="step-3-check-prove-and-run-locally">Step 3: Check, Prove, and Run Locally</h3>
+<p>Validate types, run Z3 proofs, and execute the host VM before cross-compiling.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span> check main.prpl
+<span class="tok-kw">prpl</span> prove main.prpl
+<span class="tok-kw">prpl</span> run <span class="tok-op">--vm</span> main.prpl</code></pre></div>
+<p>You can also run the shipped reference package with <code>prpl test examples/mobile_ffi/</code>.</p>
+<h2 id="2-build-a-native-android-15-app-jni-cmake-kotlin-compose">2. Build a Native Android 15 App (JNI, CMake, Kotlin, Compose)</h2>
+<p>PRPL cross-compiles directly with your host Android NDK <code>clang</code> toolchain.</p>
+<p>It emits hardened <code>-fPIC</code> shared libraries (<code>-Wl,-z,relro,-z,now,-z,noexecstack</code>) and a C11 header.</p>
+<h3 id="step-1-set-android-ndk-environment-variables">Step 1: Set Android NDK Environment Variables</h3>
+<p>Install Android NDK r26+ and Android SDK Platform 35, then export <code>ANDROID_NDK_HOME</code>.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash">export ANDROID_NDK_HOME=&quot;$HOME/Android/Sdk/ndk/27.0.12077973&quot;
+export ANDROID_HOME=&quot;$HOME/Android/Sdk&quot;</code></pre></div>
+<h3 id="step-2-cross-compile-shared-libraries-for-android-abis">Step 2: Cross-Compile Shared Libraries for Android ABIs</h3>
+<p>Build <code>arm64-v8a</code> for physical devices and <code>x86_64</code> for Android Studio emulators.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span> build <span class="tok-op">--shared</span> <span class="tok-op">--target</span> aarch64-linux-android main.prpl \
+  <span class="tok-op">-o</span> app/src/main/jniLibs/arm64-v8a/libmobile_ffi.so
+
+<span class="tok-kw">prpl</span> build <span class="tok-op">--shared</span> <span class="tok-op">--target</span> x86_64-linux-android main.prpl \
+  <span class="tok-op">-o</span> app/src/main/jniLibs/x86_64/libmobile_ffi.so</code></pre></div>
+<p>PRPL places the generated header <code>prpl_mobile_ffi.h</code> alongside each compiled <code>.so</code> artifact.</p>
+<h3 id="step-3-inspect-the-generated-c11-header-prpl-mobile-ffi-h">Step 3: Inspect the Generated C11 Header (<code>prpl_mobile_ffi.h</code>)</h3>
+<p>Copy <code>prpl_mobile_ffi.h</code> into <code>app/src/main/cpp/include/</code>.</p>
+<p>Every exported symbol uses the versioned <code>prpl_v1_</code> prefix and returns a <code>prpl_status</code> integer.</p>
+<div class="code-block"><div class="code-bar"><span>c</span></div><pre tabindex="0"><code class="lang-c">#ifndef PRPL_MOBILE_FFI_H
+#define PRPL_MOBILE_FFI_H
+#include &lt;stddef.h&gt;
+#include &lt;stdint.h&gt;
+#ifdef __cplusplus
+extern &quot;C&quot; {
+#endif
+int32_t prpl_last_error(void);
+int32_t prpl_v1_safe_content_width(const void* in_ptr, size_t in_len, void* out_ptr, size_t out_cap);
+int32_t prpl_v1_safe_content_height(const void* in_ptr, size_t in_len, void* out_ptr, size_t out_cap);
+int32_t prpl_v1_prpl_view_span_valid(const void* in_ptr, size_t in_len, void* out_ptr, size_t out_cap);
+#ifdef __cplusplus
+}
+#endif
+#endif /* PRPL_MOBILE_FFI_H */</code></pre></div>
+<h3 id="step-4-write-the-jni-bridge-app-src-main-cpp-jni-bridge-c">Step 4: Write the JNI Bridge (<code>app/src/main/cpp/jni_bridge.c</code>)</h3>
+<p>Wrap each <code>prpl_v1_*</code> call in a thin JNI function.</p>
+<p>Check the returned <code>prpl_status</code> code and throw a Java exception if any call fails.</p>
+<div class="code-block"><div class="code-bar"><span>c</span></div><pre tabindex="0"><code class="lang-c">#include &lt;jni.h&gt;
+#include &lt;stdint.h&gt;
+#include &lt;stdio.h&gt;
+#include &quot;include/prpl_mobile_ffi.h&quot;
+
+typedef struct {
+    int64_t viewport;
+    int64_t inset_a;
+    int64_t inset_b;
+} SafeAreaArgs;
+
+static void throw_prpl_error(JNIEnv* env, int32_t status) {
+    char msg[96];
+    int32_t err = prpl_last_error();
+    snprintf(msg, sizeof(msg), &quot;PRPL ABI error: status=%d code=%d&quot;, status, err);
+    jclass ex = (*env)-&gt;FindClass(env, &quot;java/lang/IllegalStateException&quot;);
+    if (ex != NULL) {
+        (*env)-&gt;ThrowNew(env, ex, msg);
+    }
+}
+
+JNIEXPORT jint JNICALL
+Java_dev_prpl_mobile_ExternalLib_safeContentWidth(
+    JNIEnv* env, jclass clazz, jint viewport_w, jint inset_left, jint inset_right
+) {
+    (void)clazz;
+    SafeAreaArgs args = { viewport_w, inset_left, inset_right };
+    int64_t result = 0;
+    int32_t status = prpl_v1_safe_content_width(&amp;args, sizeof(args), &amp;result, sizeof(result));
+    if (status != 0) {
+        throw_prpl_error(env, status);
+        return 0;
+    }
+    return (jint)result;
+}
+
+JNIEXPORT jint JNICALL
+Java_dev_prpl_mobile_ExternalLib_safeContentHeight(
+    JNIEnv* env, jclass clazz, jint viewport_h, jint inset_top, jint inset_bottom
+) {
+    (void)clazz;
+    SafeAreaArgs args = { viewport_h, inset_top, inset_bottom };
+    int64_t result = 0;
+    int32_t status = prpl_v1_safe_content_height(&amp;args, sizeof(args), &amp;result, sizeof(result));
+    if (status != 0) {
+        throw_prpl_error(env, status);
+        return 0;
+    }
+    return (jint)result;
+}</code></pre></div>
+<h3 id="step-5-configure-app-src-main-cpp-cmakelists-txt">Step 5: Configure <code>app/src/main/cpp/CMakeLists.txt</code></h3>
+<p>Import the prebuilt <code>libmobile_ffi.so</code> for the active ABI and link it into <code>libprpl_jni.so</code>.</p>
+<div class="code-block"><div class="code-bar"><span>cmake</span></div><pre tabindex="0"><code class="lang-cmake">cmake_minimum_required(VERSION 3.22.1)
+project(prpl_android_bridge C)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+
+add_library(mobile_ffi SHARED IMPORTED)
+set_target_properties(mobile_ffi PROPERTIES
+    IMPORTED_LOCATION
+    &quot;${CMAKE_CURRENT_SOURCE_DIR}/../jniLibs/${ANDROID_ABI}/libmobile_ffi.so&quot;
+)
+
+add_library(prpl_jni SHARED jni_bridge.c)
+target_include_directories(prpl_jni PRIVATE &quot;${CMAKE_CURRENT_SOURCE_DIR}/include&quot;)
+target_link_libraries(prpl_jni mobile_ffi log)</code></pre></div>
+<h3 id="step-6-write-kotlin-bindings-app-src-main-java-dev-prpl-mobile-externallib-kt">Step 6: Write Kotlin Bindings (<code>app/src/main/java/dev/prpl/mobile/ExternalLib.kt</code>)</h3>
+<p>Load both native shared libraries in order before calling any <code>external fun</code>.</p>
+<div class="code-block"><div class="code-bar"><span>kotlin</span></div><pre tabindex="0"><code class="lang-kotlin">package dev.prpl.mobile
+
+object ExternalLib {
+    init {
+        System.loadLibrary(&quot;mobile_ffi&quot;)
+        System.loadLibrary(&quot;prpl_jni&quot;)
+    }
+
+    @JvmStatic
+    external fun safeContentWidth(viewportW: Int, insetLeft: Int, insetRight: Int): Int
+
+    @JvmStatic
+    external fun safeContentHeight(viewportH: Int, insetTop: Int, insetBottom: Int): Int
+}</code></pre></div>
+<h3 id="step-7-build-the-jetpack-compose-screen-mainactivity-kt">Step 7: Build the Jetpack Compose Screen (<code>MainActivity.kt</code>)</h3>
+<p>Read live Android 15 edge-to-edge <code>WindowInsets.safeDrawing</code> values and pass them to your verified PRPL core.</p>
+<div class="code-block"><div class="code-bar"><span>kotlin</span></div><pre tabindex="0"><code class="lang-kotlin">package dev.prpl.mobile
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.dp
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            MaterialTheme {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    SafeLayoutScreen()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SafeLayoutScreen() {
+    val config = LocalConfiguration.current
+    val density = LocalDensity.current
+    val dir = LocalLayoutDirection.current
+    val insets = WindowInsets.safeDrawing
+
+    val left = with(density) { insets.getLeft(density, dir).toDp().value.toInt() }
+    val right = with(density) { insets.getRight(density, dir).toDp().value.toInt() }
+    val top = with(density) { insets.getTop(density).toDp().value.toInt() }
+    val bottom = with(density) { insets.getBottom(density).toDp().value.toInt() }
+
+    val safeW = ExternalLib.safeContentWidth(config.screenWidthDp, left, right)
+    val safeH = ExternalLib.safeContentHeight(config.screenHeightDp, top, bottom)
+
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(&quot;PRPL Android 15 Native Core&quot;, style = MaterialTheme.typography.headlineSmall)
+        Text(&quot;Viewport: ${config.screenWidthDp} x ${config.screenHeightDp} dp&quot;)
+        Text(&quot;Z3-Verified Safe Area: $safeW x $safeH dp&quot;)
+    }
+}</code></pre></div>
+<h3 id="step-8-configure-app-build-gradle-kts">Step 8: Configure <code>app/build.gradle.kts</code></h3>
+<p>Target Android 15 (<code>compileSdk = 35</code>, <code>targetSdk = 35</code>) and register the CMake bridge.</p>
+<div class="code-block"><div class="code-bar"><span>kotlin</span></div><pre tabindex="0"><code class="lang-kotlin">plugins {
+    id(&quot;com.android.application&quot;)
+    id(&quot;org.jetbrains.kotlin.android&quot;)
+    id(&quot;org.jetbrains.kotlin.plugin.compose&quot;)
+}
+
+android {
+    namespace = &quot;dev.prpl.mobile&quot;
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = &quot;dev.prpl.mobile&quot;
+        minSdk = 24
+        targetSdk = 35
+        versionCode = 1
+        versionName = &quot;1.0.0&quot;
+        ndk {
+            abiFilters += listOf(&quot;arm64-v8a&quot;, &quot;x86_64&quot;)
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file(&quot;src/main/cpp/CMakeLists.txt&quot;)
+            version = &quot;3.22.1&quot;
+        }
+    }
+
+    buildFeatures {
+        compose = true
+    }
+}</code></pre></div>
+<h3 id="step-9-build-install-via-adb-and-verify-live-output">Step 9: Build, Install via ADB, and Verify Live Output</h3>
+<p>Assemble the debug APK, install it on your Pixel 6 API 35 emulator, and inspect runtime logs.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">./gradlew</span> assembleDebug
+adb install <span class="tok-op">-r</span> app/build/outputs/apk/debug/app-debug.apk
+adb shell am start <span class="tok-op">-n</span> dev.prpl.mobile/.MainActivity
+adb logcat <span class="tok-op">-d</span> <span class="tok-op">-s</span> AndroidRuntime:E prpl:I</code></pre></div>
+<figure class="guide-figure"><img src="../assets/design-system/mobile-native-android.webp" alt="PRPL native Android 15 APK running compiled NativeActivity library on Pixel 6 emulator with live touch input" loading="lazy" style="width:100%;height:auto;border-radius:8px;display:block;"><figcaption>PRPL native Android 15 APK running compiled NativeActivity library on Pixel 6 emulator with live touch input</figcaption></figure>
+<p><em>Signed Android 15 APK (<code>dev.prpl.design</code>) runs compiled <code>libprpl_android.so</code> on <code>Pixel_6_API_35</code> with live touch input.</em></p>
+<h2 id="3-build-a-native-ios-app-xcframework-bridging-header-swiftui">3. Build a Native iOS App (XCFramework, Bridging Header, SwiftUI)</h2>
+<p>PRPL uses macOS host Xcode tools (<code>xcrun --sdk iphoneos</code> and <code>iphonesimulator</code>) to compile native Apple dynamic libraries.</p>
+<p>It generates <code>module.modulemap</code>, <code>Info.plist</code>, and C headers ready for Swift and SwiftUI.</p>
+<h3 id="step-1-verify-macos-xcode-command-line-tools">Step 1: Verify macOS Xcode Command Line Tools</h3>
+<p>Confirm <code>xcrun</code> and <code>xcodebuild</code> are active on your macOS build host.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash">xcode-select <span class="tok-op">--install</span>
+xcrun <span class="tok-op">--sdk</span> iphoneos <span class="tok-op">--show-sdk-path</span>
+xcrun <span class="tok-op">--sdk</span> iphonesimulator <span class="tok-op">--show-sdk-path</span></code></pre></div>
+<h3 id="step-2-compile-device-and-simulator-slices">Step 2: Compile Device and Simulator Slices</h3>
+<p>Build separate slices for <code>aarch64-apple-ios</code> (iPhone hardware) and <code>aarch64-apple-ios-sim</code> (Apple Silicon Simulator).</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span> build <span class="tok-op">--shared</span> <span class="tok-op">--target</span> aarch64-apple-ios main.prpl \
+  <span class="tok-op">-o</span> build/ios-device/MobileFfi.xcframework
+
+<span class="tok-kw">prpl</span> build <span class="tok-op">--shared</span> <span class="tok-op">--target</span> aarch64-apple-ios-sim main.prpl \
+  <span class="tok-op">-o</span> build/ios-sim/MobileFfi.xcframework</code></pre></div>
+<h3 id="step-3-merge-into-a-universal-multi-slice-xcframework">Step 3: Merge into a Universal Multi-Slice XCFramework</h3>
+<p>Combine both compiled frameworks with <code>xcodebuild -create-xcframework</code> so one artifact runs everywhere.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash">xcodebuild <span class="tok-op">-create-xcframework</span> \
+  <span class="tok-op">-framework</span> build/ios-device/MobileFfi.xcframework/ios-arm64/MobileFfi.framework \
+  <span class="tok-op">-framework</span> build/ios-sim/MobileFfi.xcframework/ios-arm64-simulator/MobileFfi.framework \
+  <span class="tok-op">-output</span> dist/MobileFfi.xcframework</code></pre></div>
+<p>Drag <code>dist/MobileFfi.xcframework</code> into Xcode under <strong>Frameworks, Libraries, and Embedded Content</strong> and select <strong>Embed &amp; Sign</strong>.</p>
+<h3 id="step-4-configure-the-bridging-header-mobileapp-bridging-header-h">Step 4: Configure the Bridging Header (<code>MobileApp-Bridging-Header.h</code>)</h3>
+<p>If you link the header directly instead of importing the Clang module, declare it in your bridging header.</p>
+<div class="code-block"><div class="code-bar"><span>c</span></div><pre tabindex="0"><code class="lang-c">#import &quot;prpl_mobile_ffi.h&quot;</code></pre></div>
+<p>When using the generated <code>module.modulemap</code>, Swift can import <code>MobileFfi</code> directly without a bridging header.</p>
+<h3 id="step-5-write-a-checked-swift-wrapper-prplcorebridge-swift">Step 5: Write a Checked Swift Wrapper (<code>PrplCoreBridge.swift</code>)</h3>
+<p>Check every <code>prpl_status</code> return code and surface <code>prpl_last_error()</code> as a typed Swift <code>Error</code>.</p>
+<div class="code-block"><div class="code-bar"><span>swift</span></div><pre tabindex="0"><code class="lang-swift">import Foundation
+import MobileFfi
+
+public enum PrplError: Error, LocalizedError {
+    case abiFailure(status: Int32, code: Int32)
+
+    public var errorDescription: String? {
+        switch self {
+        case let .abiFailure(status, code):
+            return &quot;PRPL ABI call failed (status=\(status), error=\(code))&quot;
+        }
+    }
+}
+
+private struct SafeAreaArgs {
+    var viewport: Int64
+    var insetA: Int64
+    var insetB: Int64
+}
+
+public enum PrplCoreBridge {
+    public static func safeContentWidth(viewport: Int, left: Int, right: Int) throws -&gt; Int {
+        var args = SafeAreaArgs(viewport: Int64(viewport), insetA: Int64(left), insetB: Int64(right))
+        var result: Int64 = 0
+        let status = withUnsafeBytes(of: &amp;args) { inBuf in
+            withUnsafeMutableBytes(of: &amp;result) { outBuf in
+                prpl_v1_safe_content_width(inBuf.baseAddress, inBuf.count, outBuf.baseAddress, outBuf.count)
+            }
+        }
+        guard status == 0 else {
+            throw PrplError.abiFailure(status: status, code: prpl_last_error())
+        }
+        return Int(result)
+    }
+
+    public static func safeContentHeight(viewport: Int, top: Int, bottom: Int) throws -&gt; Int {
+        var args = SafeAreaArgs(viewport: Int64(viewport), insetA: Int64(top), insetB: Int64(bottom))
+        var result: Int64 = 0
+        let status = withUnsafeBytes(of: &amp;args) { inBuf in
+            withUnsafeMutableBytes(of: &amp;result) { outBuf in
+                prpl_v1_safe_content_height(inBuf.baseAddress, inBuf.count, outBuf.baseAddress, outBuf.count)
+            }
+        }
+        guard status == 0 else {
+            throw PrplError.abiFailure(status: status, code: prpl_last_error())
+        }
+        return Int(result)
+    }
+}</code></pre></div>
+<h3 id="step-6-build-the-swiftui-view-contentview-swift">Step 6: Build the SwiftUI View (<code>ContentView.swift</code>)</h3>
+<p>Use <code>GeometryReader</code> to forward safe-area insets into <code>PrplCoreBridge</code> on every rotation or window resize.</p>
+<div class="code-block"><div class="code-bar"><span>swift</span></div><pre tabindex="0"><code class="lang-swift">import SwiftUI
+
+struct ContentView: View {
+    var body: some View {
+        GeometryReader { proxy in
+            let w = Int(proxy.size.width)
+            let h = Int(proxy.size.height)
+            let left = Int(proxy.safeAreaInsets.leading)
+            let right = Int(proxy.safeAreaInsets.trailing)
+            let top = Int(proxy.safeAreaInsets.top)
+            let bottom = Int(proxy.safeAreaInsets.bottom)
+
+            let safeW = (try? PrplCoreBridge.safeContentWidth(viewport: w, left: left, right: right)) ?? 0
+            let safeH = (try? PrplCoreBridge.safeContentHeight(viewport: h, top: top, bottom: bottom)) ?? 0
+
+            VStack(alignment: .leading, spacing: 12) {
+                Text(&quot;PRPL iOS Native Core&quot;)
+                    .font(.title2.bold())
+                Text(&quot;Viewport: \(w) x \(h) pt&quot;)
+                Text(&quot;Z3-Verified Safe Area: \(safeW) x \(safeH) pt&quot;)
+            }
+            .padding(24)
+        }
+    }
+}</code></pre></div>
+<h3 id="step-7-build-and-verify-on-the-ios-simulator">Step 7: Build and Verify on the iOS Simulator</h3>
+<p>Compile the Xcode scheme for the Simulator, install the <code>.app</code> bundle, and launch it with <code>simctl</code>.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash">xcodebuild <span class="tok-op">-scheme</span> MobileApp <span class="tok-op">-sdk</span> iphonesimulator \
+  <span class="tok-op">-destination</span> &#x27;platform=iOS Simulator,name=iPhone 16&#x27; \
+  <span class="tok-op">-derivedDataPath</span> build/DerivedData build
+
+xcrun simctl boot &quot;iPhone 16&quot; || true
+xcrun simctl install booted build/DerivedData/Build/Products/Debug-iphonesimulator/MobileApp.app
+xcrun simctl launch <span class="tok-op">--console</span> booted dev.prpl.mobile</code></pre></div>
+<h2 id="4-supported-mobile-targets-and-verification-checklist">4. Supported Mobile Targets and Verification Checklist</h2>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Target Triple</th><th>Platform</th><th>ABI / Slice</th><th>Required Host SDK</th></tr></thead><tbody><tr><td><code>aarch64-linux-android</code></td><td>Android 64-bit ARM</td><td><code>arm64-v8a</code></td><td>Android NDK r26+ (<code>ANDROID_NDK_HOME</code>)</td></tr><tr><td><code>armv7-linux-androideabi</code></td><td>Android 32-bit ARM</td><td><code>armeabi-v7a</code></td><td>Android NDK r26+ (<code>ANDROID_NDK_HOME</code>)</td></tr><tr><td><code>x86_64-linux-android</code></td><td>Android x86_64 Emulator</td><td><code>x86_64</code></td><td>Android NDK r26+ (<code>ANDROID_NDK_HOME</code>)</td></tr><tr><td><code>aarch64-apple-ios</code></td><td>iOS Device</td><td><code>ios-arm64</code></td><td>macOS + Xcode (<code>xcrun</code>)</td></tr><tr><td><code>aarch64-apple-ios-sim</code></td><td>iOS Apple Silicon Sim</td><td><code>ios-arm64-simulator</code></td><td>macOS + Xcode (<code>xcrun</code>)</td></tr><tr><td><code>x86_64-apple-ios</code></td><td>iOS Intel Simulator</td><td><code>ios-x86_64-simulator</code></td><td>macOS + Xcode (<code>xcrun</code>)</td></tr></tbody></table></div>
+<p>Before shipping a release, verify every layer end to end:</p>
+<ol>
+<li>Run <code>prpl check</code>, <code>prpl prove</code>, and <code>prpl test</code> on your shared PRPL core.</li>
+<li>Confirm both Android <code>.so</code> libraries load cleanly with zero <code>UnsatisfiedLinkError</code> exceptions.</li>
+<li>Confirm your universal <code>MobileFfi.xcframework</code> contains both device and simulator slices.</li>
+<li>Inspect shared W3C DTCG tokens in the <a href="../design-system.html">Design System Studio</a> and <a href="design-system-and-tui.html">Cross-Platform App Guide</a>.</li>
+<li>Compare token emission and Z3 proof timings in the <a href="../benchmarks.html?suite=design_tokens_tui">Design System and TUI benchmark suite</a>.</li>
+</ol>
+<p>See also the <a href="ffi-and-interop.html">FFI and Interop Guide</a> and <code>examples/mobile_ffi/</code>.</p>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/memory-and-cluster.html"><span class="dir">← Previous</span><span class="title">Memory Model &amp; Backends</span></a><a class="next" href="../guides/observability-otel.html"><span class="dir">Next →</span><span class="title">Trace a build and its executable</span></a></nav>
+      <footer class="site-footer">
+        <div>PRPL v1.0.0-alpha.8.9 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.9" target="_blank" rel="noopener">Releases</a> · MIT License</div>
+        <p class="site-disclaimer"><strong>Alpha Software Notice:</strong> PRPL is active alpha software under development; syntax, APIs, and binary formats may evolve before v1.0.0. Provided &ldquo;as is&rdquo; under the MIT License without warranty. <strong>Independent Project &amp; Trademark Disclaimer:</strong> PRPL is an independent open-source programming language by Radoslav Sandov and is not affiliated with, endorsed by, or sponsored by the prpl Foundation, Purple Innovation, or any other third-party organization, product, or brand using &ldquo;PRPL&rdquo; or &ldquo;prpl&rdquo;. All third-party trademarks belong to their respective owners.</p>
+      </footer>
+    </main>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-shared-prpl-core-and-z3-layout-proofs">1. Shared PRPL Core and Z3 Layout Proofs</a></li><li class="lvl3"><a href="#step-1-create-pkg-toml">Step 1: Create pkg.toml</a></li><li class="lvl3"><a href="#step-2-write-main-prpl-with-export-fn-prpl-view-and-z3-proofs">Step 2: Write main.prpl with export fn, prpl_view, and Z3 Proofs</a></li><li class="lvl3"><a href="#step-3-check-prove-and-run-locally">Step 3: Check, Prove, and Run Locally</a></li><li class="lvl2"><a href="#2-build-a-native-android-15-app-jni-cmake-kotlin-compose">2. Build a Native Android 15 App (JNI, CMake, Kotlin, Compose)</a></li><li class="lvl3"><a href="#step-1-set-android-ndk-environment-variables">Step 1: Set Android NDK Environment Variables</a></li><li class="lvl3"><a href="#step-2-cross-compile-shared-libraries-for-android-abis">Step 2: Cross-Compile Shared Libraries for Android ABIs</a></li><li class="lvl3"><a href="#step-3-inspect-the-generated-c11-header-prpl-mobile-ffi-h">Step 3: Inspect the Generated C11 Header (prpl_mobile_ffi.h)</a></li><li class="lvl3"><a href="#step-4-write-the-jni-bridge-app-src-main-cpp-jni-bridge-c">Step 4: Write the JNI Bridge (app/src/main/cpp/jni_bridge.c)</a></li><li class="lvl3"><a href="#step-5-configure-app-src-main-cpp-cmakelists-txt">Step 5: Configure app/src/main/cpp/CMakeLists.txt</a></li><li class="lvl3"><a href="#step-6-write-kotlin-bindings-app-src-main-java-dev-prpl-mobile-externallib-kt">Step 6: Write Kotlin Bindings (app/src/main/java/dev/prpl/mobile/ExternalLib.kt)</a></li><li class="lvl3"><a href="#step-7-build-the-jetpack-compose-screen-mainactivity-kt">Step 7: Build the Jetpack Compose Screen (MainActivity.kt)</a></li><li class="lvl3"><a href="#step-8-configure-app-build-gradle-kts">Step 8: Configure app/build.gradle.kts</a></li><li class="lvl3"><a href="#step-9-build-install-via-adb-and-verify-live-output">Step 9: Build, Install via ADB, and Verify Live Output</a></li><li class="lvl2"><a href="#3-build-a-native-ios-app-xcframework-bridging-header-swiftui">3. Build a Native iOS App (XCFramework, Bridging Header, SwiftUI)</a></li><li class="lvl3"><a href="#step-1-verify-macos-xcode-command-line-tools">Step 1: Verify macOS Xcode Command Line Tools</a></li><li class="lvl3"><a href="#step-2-compile-device-and-simulator-slices">Step 2: Compile Device and Simulator Slices</a></li><li class="lvl3"><a href="#step-3-merge-into-a-universal-multi-slice-xcframework">Step 3: Merge into a Universal Multi-Slice XCFramework</a></li><li class="lvl3"><a href="#step-4-configure-the-bridging-header-mobileapp-bridging-header-h">Step 4: Configure the Bridging Header (MobileApp-Bridging-Header.h)</a></li><li class="lvl3"><a href="#step-5-write-a-checked-swift-wrapper-prplcorebridge-swift">Step 5: Write a Checked Swift Wrapper (PrplCoreBridge.swift)</a></li><li class="lvl3"><a href="#step-6-build-the-swiftui-view-contentview-swift">Step 6: Build the SwiftUI View (ContentView.swift)</a></li><li class="lvl3"><a href="#step-7-build-and-verify-on-the-ios-simulator">Step 7: Build and Verify on the iOS Simulator</a></li><li class="lvl2"><a href="#4-supported-mobile-targets-and-verification-checklist">4. Supported Mobile Targets and Verification Checklist</a></li></ul></aside>
+  </div>
+  <script src="../assets/site.js" defer></script>
+  <script src="../assets/explore.js" defer></script>
+</body>
+</html>

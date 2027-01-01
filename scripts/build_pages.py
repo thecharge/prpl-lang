@@ -160,7 +160,7 @@ def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
       <div class="lb-head">
         <div>
           <h2>Collapsible Evidence Workbench</h2>
-          <p>Each collapsed dossier loads on demand to keep this page responsive. Expand any dossier to inspect same-host hardware limits, methodology, OTel spans, and raw JSON receipts—including both where PRPL leads and where competitors lead.</p>
+          <p>Each collapsed dossier loads on demand. Expand any dossier to inspect hardware limits, methodology, OTel spans, and JSON receipts. Each dossier shows wins and trade-offs.</p>
         </div>
         <div class="lab-filter-bar" role="group" aria-label="Filter evidence dossiers">
           <button type="button" class="ds-control lab-filter-btn" data-filter="all" aria-pressed="true">All (""" + str(dossier_count) + """)</button>
@@ -240,7 +240,7 @@ def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
     <div id="bench-kpis" class="bench-kpis"></div>
 
     <h2 id="head-to-head">1. Head-to-Head Peak RSS &amp; Throughput (14 MB Cap)</h2>
-    <p>Under a strict 14 MB memory cap, Linux terminates <code>jq -s</code> with OOM (exit 137) while compiled PRPL streams with bounded scoped-arena resets.</p>
+    <p>Under a 14 MB memory cap, Linux kills <code>jq -s</code> with OOM (exit 137). Compiled PRPL streams with bounded arena resets.</p>
     <div class="bench-panel">
       <h3>Peak Resident Memory (RSS) vs. 14.0 MB Hard Cap</h3>
       <div id="chart-rss"></div>

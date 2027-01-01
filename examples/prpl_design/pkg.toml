@@ -7,7 +7,7 @@ license = "MIT"
 description = "Formally verified PRPL design system proving WCAG AA/AAA contrast, D-pad focus reachability, and safe-area layout bounds."
 
 [capabilities]
-fs = "none"
+fs = "read"
 net = false
 exec = false
 env = false

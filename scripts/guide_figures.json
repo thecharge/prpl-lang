@@ -7,7 +7,7 @@
       "examples/prpl_jq/main.prpl": "e250e38967e4286a3784b29b66ec6cd417530efec83e8845ecd05701e0d3cab1",
       "examples/prpl_task/main.prpl": "d89e3a43cd7cffb47ce39548ef2baed20c14aec48cb9d26fb7a87d8b0a861aa3",
       "scripts/pack_cli_archive.sh": "6b38ee9987617af1185e18636713a21db16f878340e063827d99085d9b7dc944",
-      "scripts/package_release.sh": "ba6c0b679abca5aac478108f54849fb8bdf5ac0ea14f9aae441b40b85dc2b238"
+      "scripts/package_release.sh": "1a15a8533dd4bd5365139eab9a696001fafe27de603d2de14fccc4f917d6e1b0"
     }
   },
   "cli-reference": {
@@ -56,7 +56,7 @@
     "diagram": "ff261d8d4f5759a357f487a91177e672c2a7a8f49b647a93fde2332e8e4ca3f2",
     "question": "What does the installer check before running the compiler?",
     "sources": {
-      "scripts/install.sh": "98948bb0698091ba62cccd5a662fa8ee105e94072b552e921d3b28d71d63f47f",
+      "scripts/install.sh": "4bf65f46d9f7fb0d187db811496846deb06939ea15039c3050ada576a34bd496",
       "scripts/verify_linux_archive.sh": "7b050c135bd6ced46c6aebc2a0cbc6db8d58935c5002124f856f6c78d8a32e04"
     }
   },
@@ -81,7 +81,7 @@
     "diagram": "1769fd7905f4470600a711057fb0caec6052d0c8dfb675ef4470625b4a73a5e3",
     "question": "Which output needs a firmware linker?",
     "sources": {
-      "crates/prpl-cli/tests/cli_options.rs": "bd157d0155fa48fb0d8444fa3f0dc5594a506ac0eb44388c5e7088d344e74e0a"
+      "crates/prpl-cli/tests/cli_options.rs": "0eb90b55b2693a31293b494c833a86727609d784143eb5ae35b1c15e1c839c40"
     }
   }
 }

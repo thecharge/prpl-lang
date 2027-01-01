@@ -502,8 +502,8 @@ def alpha6_summary_rows(root: Path) -> str:
         rows.append(
             f'<tr data-suite-row="x_algorithm"><td><a href="ide/index.html#project=x_algorithm">X Algorithm Feed Ranker</a></td>'
             f'<td>1M posts, 1K viewers, 22-head ranker</td>'
-            f'<td><a href="benchmarks/x_algorithm_receipt.json">{pr["feeds_per_sec_1t"]:,.0f} feeds/s (1T)</a> vs {rs["feeds_per_sec"]} (Rust 1T) · '
-            f'{xa["speedup_1t_vs_rust"]}× faster (1T vs 1T) · {pr["feeds_per_sec_8t"]:,.0f} feeds/s (8T PRPL) · {xa["ram_ratio_vs_rust"]}× less RAM · bit-exact checksum</td></tr>'
+            f'<td><a href="benchmarks/x_algorithm_receipt.json">{pr["feeds_per_sec_1t"]:,.0f} feeds/s (1T)</a> vs {rs["feeds_per_sec"]} (Rust). '
+            f'{xa["speedup_1t_vs_rust"]}× faster, {pr["feeds_per_sec_8t"]:,.0f} feeds/s (8T), {xa["ram_ratio_vs_rust"]}× less RAM, bit-exact.</td></tr>'
         )
     lsd = _load(root, "prpl_lsd/receipt.json")
     if lsd:
@@ -515,7 +515,7 @@ def alpha6_summary_rows(root: Path) -> str:
             f'<tr data-suite-row="prpl_lsd"><td><a href="benchmarks/prpl_lsd_receipt.json">prpl-lsd (3-Way vs Rust lsd &amp; Blood blsd)</a></td>'
             f'<td>1k -1/-la/grid, 2k --tree, crates/</td>'
             f'<td><a href="benchmarks/prpl_lsd_receipt.json">{w1k["prpl_c11"]["median_ms"]} ms (1k -1)</a> vs '
-            f'{w1k.get("rust_lsd", {}).get("median_ms", "-")} ms (Rust lsd) vs {w1k.get("blood_blsd", {}).get("median_ms", "-")} ms (Blood blsd) · '
-            f'{wla["prpl_c11"]["median_ms"]} ms (-la) · {pr_c11["binary_bytes"]//1024} KiB · 0 subprocesses</td></tr>'
+            f'{w1k.get("rust_lsd", {}).get("median_ms", "-")} ms (Rust) / {w1k.get("blood_blsd", {}).get("median_ms", "-")} ms (blsd). '
+            f'{wla["prpl_c11"]["median_ms"]} ms (-la), {pr_c11["binary_bytes"]//1024} KiB, 0 subprocesses.</td></tr>'
         )
     return "\n        ".join(rows)

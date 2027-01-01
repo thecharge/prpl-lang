@@ -178,6 +178,7 @@
 <li><a href="../guides/mcu-stm32f4.html">STM32F4 · Limit a noisy reading</a></li>
 <li><a href="../guides/mcu-stm32h7.html">STM32H7 · Smooth three consecutive readings</a></li>
 <li><a href="../guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
+<li><a href="../guides/mobile-apps.html">Build Mobile Apps for Android 15 and iOS</a></li>
 <li><a href="../guides/observability-otel.html">Trace a build and its executable</a></li>
 <li><a href="../guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
 <li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
@@ -303,6 +304,7 @@ gpu = false</code></pre></div>
 <span class="tok-kw">prpl</span> run <span class="tok-op">--vm</span> main.prpl</code></pre></div>
 <h3 id="step-4-inspect-the-live-design-system-studio">Step 4: Inspect the live Design System Studio</h3>
 <p>Open the interactive <a href="../design-system.html">Design System Studio</a> to test light, dark, and high-contrast themes live.</p>
+<p>Inspect render timings and Z3 proof counts in the <a href="../benchmarks.html?suite=design_tokens_tui">Design System and TUI benchmark suite</a>.</p>
 <p>Explore the full shipped package in <code>examples/prpl_design/</code> and <code>examples/design_tokens_tui/</code>.</p>
 <h2 id="2-build-a-terminal-ui-tui-app">2. Build a Terminal UI (TUI) App</h2>
 <p>Build fast, deterministic terminal apps using <code>std/ui</code> ANSI roles and pure state reducers.</p>
@@ -502,6 +504,7 @@ gpu = false</code></pre></div>
 <span class="tok-kw">prpl</span> build <span class="tok-op">--shared</span> <span class="tok-op">--target</span> aarch64-apple-ios main.prpl <span class="tok-op">-o</span> MobileFfi.xcframework</code></pre></div>
 <h3 id="step-4-package-into-an-android-apk-or-xcode-app">Step 4: Package into an Android APK or Xcode app</h3>
 <p>Bundle <code>libmobile_ffi.so</code> inside <code>jniLibs/arm64-v8a/</code> for Android or link <code>MobileFfi.xcframework</code> in Xcode.</p>
+<p>Follow the complete JNI, Jetpack Compose, and SwiftUI walkthrough in the <a href="mobile-apps.html">Android 15 and iOS Mobile Apps Guide</a>.</p>
 <p>See the full shipped package in <code>examples/mobile_ffi/</code> and the <a href="ffi-and-interop.html">FFI and Interop Guide</a>.</p>
 <figure class="guide-figure"><img src="../assets/design-system/mobile-native-android.webp" alt="PRPL native Android 15 APK running compiled NativeActivity library on Pixel 6 emulator with live touch input" loading="lazy" style="width:100%;height:auto;border-radius:8px;display:block;"><figcaption>PRPL native Android 15 APK running compiled NativeActivity library on Pixel 6 emulator with live touch input</figcaption></figure>
 <p><em>Signed Android 15 APK (<code>dev.prpl.design</code>) runs PRPL-compiled <code>libprpl_android.so</code> on <code>Pixel_6_API_35</code> with live touch input.</em></p>

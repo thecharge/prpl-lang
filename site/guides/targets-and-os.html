@@ -226,10 +226,12 @@
 <p>Start with the artifact you need. A processor can run an executable that matches its operating system and architecture.</p>
 <p>A GPU kernel needs a host program. A microcontroller object needs startup code and a linker script.</p>
 <p>Run the examples from the checkout with the matching compiler on your path. Create an empty <code>out</code> directory first.</p>
-<div class="mermaid-wrap"><div class="mermaid">flowchart TD
+<figure class="guide-figure" data-diagram="1769fd7905f4470600a711057fb0caec6052d0c8dfb675ef4470625b4a73a5e3">
+      <figcaption>Which output needs a firmware linker?</figcaption><div class="mermaid-wrap"><div class="mermaid">flowchart TD
   Build[&quot;prpl build&quot;] --&gt;|--target| CPU[&quot;Executable for the selected system&quot;]
   Build --&gt;|--backend gpu| GPU[&quot;Kernel for a host program&quot;]
-  Build --&gt;|--mcu| MCU[&quot;Object for a firmware linker&quot;]</div></div>
+  Build --&gt;|--mcu| MCU[&quot;Object for a firmware linker&quot;]</div></div><details><summary>Check the source</summary>
+      <ul><li><code>crates/prpl-cli/tests/cli_options.rs</code></li></ul><p>Input revision SHA-256 <code>48c89e9ec7c68bd36d8de7adafc38f6a8a45e74be212ae5475dabc5238c35fd6</code></p></details></figure>
 <h2 id="cross-os-interop-native-sandboxes">Cross-OS Interop &amp; Native Sandboxes</h2>
 <p><code>runtime/c11/prpl_os.h</code> and <code>runtime/c11/prpl_sandbox.c</code> provide unified threading, clocks, RSS, sockets, and sandboxes.</p>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Target OS</th><th><code>--target</code> Flag</th><th>Native Kernel Sandbox</th></tr></thead><tbody><tr><td>Linux x86_64 / ARM64</td><td><code>linux-x86_64</code>, <code>linux-aarch64</code></td><td>Landlock LSM + seccomp-bpf</td></tr><tr><td>macOS ARM64 / x86_64</td><td><code>macos-aarch64</code>, <code>macos-x86_64</code></td><td>Apple Seatbelt (<code>sandbox_init</code>)</td></tr><tr><td>Windows x86_64</td><td><code>windows-x86_64</code></td><td>Win32 Job Object + memory cap</td></tr><tr><td>FreeBSD x86_64</td><td><code>freebsd-x86_64</code></td><td>Capsicum (<code>cap_enter</code>)</td></tr><tr><td>OpenBSD x86_64</td><td><code>openbsd-x86_64</code></td><td><code>pledge</code> + <code>unveil</code></td></tr></tbody></table></div>

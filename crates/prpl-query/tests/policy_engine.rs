@@ -572,6 +572,9 @@ fn repo_7_packs_discover_and_pass_self_tests() {
         "TEST-PATH-001",
         "PARITY-001",
         "REL-GATE-001",
+        "DOCS-DESIGN-001",
+        "DOCS-MOBILE-001",
+        "DOCS-SKILLS-001",
         "SLA-BUILD-001",
     ] {
         assert!(engine.explain(id).unwrap().rule.locked, "{id}");

@@ -3,14 +3,28 @@
 use `std/json`
 
 export fn emit_tokens_json(): text {
-    let text_aaa = wcag_aaa(9200, 200)
-    let accent_aa = wcag_aa(4800, 200)
+    let surface = dark_surface_lum()
+    let text_l = dark_text_lum()
+    let accent = dark_accent_lum()
+    let text_aaa = wcag_aaa(text_l, surface)
+    let accent_aa = wcag_aa(accent, surface)
+    let l_surface = light_surface_lum()
+    let l_text = light_text_lum()
+    let l_accent = light_accent_lum()
+    let light_text_aaa = wcag_aaa(l_text, l_surface)
+    let light_accent_aa = wcag_aa(l_accent, l_surface)
     return json.format({
-            surface_lum: 200,
-            text_lum: 9200,
-            accent_lum: 4800,
+            theme_sha256: shipped_theme_sha256(),
+            surface_lum: surface,
+            text_lum: text_l,
+            accent_lum: accent,
             text_aaa: text_aaa,
             accent_aa: accent_aa,
+            light_surface_lum: l_surface,
+            light_text_lum: l_text,
+            light_accent_lum: l_accent,
+            light_text_aaa: light_text_aaa,
+            light_accent_aa: light_accent_aa,
         })
 }
 

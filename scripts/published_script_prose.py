@@ -37,6 +37,17 @@ def sentences(node):
     return (sentence for text in expression_parts(node) for sentence in split_sentences(text))
 
 
+_CODE_FIELD_KEYS = frozenset({"starter", "solution", "grader"})
+
+
+def _is_code_fixture_literal(node):
+    parent = node.parent()
+    if parent is None or parent.kind() != "pair":
+        return False
+    key = parent.field("key")
+    return key is not None and key.text().strip("\"'") in _CODE_FIELD_KEYS
+
+
 def check_script(path):
     tree = SgRoot(path.read_text(), "javascript").root()
     errors = []
@@ -44,6 +55,8 @@ def check_script(path):
         errors.append(f"{path}:{node.range().start.line + 1}: cannot parse published JavaScript")
     for kind in ("string", "template_string", "binary_expression"):
         for node in tree.find_all(kind=kind):
+            if _is_code_fixture_literal(node):
+                continue
             line = node.range().start.line + 1
             for sentence in sentences(node):
                 count = count_words(sentence)

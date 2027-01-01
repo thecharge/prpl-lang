@@ -6,7 +6,7 @@ Apply the [proof-first engineering skill](.agents/skills/prpl-proof-first-engine
 Apply the [SQLite hypergraph skill](.agents/skills/prpl-sqlite-hypergraph/SKILL.md) before changing `crates/prpl-query/` or SQLite queries.
 Apply the [security and compliance skill](.agents/skills/prpl-security-and-compliance/SKILL.md) before changing crypto, TLS, C11 runtimes, or packaging.
 Apply the [docs and release hygiene skill](.agents/skills/prpl-docs-and-release-hygiene/SKILL.md) before changing docs, templates, or site assets.
-Apply the [PRPL release actions skill](.agents/skills/prpl-release-actions/SKILL.md) for every release push. Enable Actions before push, wait for green runs, then disable Actions.
+Apply the [PRPL release actions skill](.agents/skills/prpl-release-actions/SKILL.md) and [release plan](docs/dev/RELEASE_PLAN.md) for releases. Get explicit user authorization for that release before enabling GitHub Actions or pushing a release tag. Wait for green runs, then disable Actions.
 Follow the [coding guide](docs/guidelines/CODING_GUIDELINES.md) and [local workflow](docs/dev/WORKFLOW.md).
 Keep quality gates active after archiving OpenSpec changes.
 

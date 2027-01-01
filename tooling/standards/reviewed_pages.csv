@@ -1,12 +1,12 @@
 page,status,instruction,sha256
 DESIGN.html,checked,Reviewed published page DESIGN.html.,f5f5e53284cff9c4ff400a4f9e31a6e3864c6e602e5191f6dea0358ec85db89c
 PRPL-Syntax.html,checked,Checked 22 bookmarks and 206 destinations. Replayed all programs from both views.,70d748090ecd107b92c03f56a74e188087b3126d04fffcdd04b78c57f8b8e599
-README.html,checked,Run the starter and its native build. Check the backtick repair.,ce4f9a3598786ea21cfa45ddfa67c24764e0a4ce1ee4b87097748e9e945e74fd
+README.html,checked,Run the starter and its native build. Check the backtick repair.,dd28fa6be594778f1eedf8b86c27e6e972cecdf290f01296b39be106a404b311
 benchmarks.html,checked,Check the optimized labels and compare the task figures with the measured medians.,209633a83e08ce36fae6a90b65d999c70137389088533d232935ebe41d6224a5
 benchmarks/lang-bench-360/VISUALIZATIONS/report.html,checked,Check paired bars and headings at five widths. Verify every build and keep W4 unranked.,8b6a4c23eeef6aac77fea574e65db93fc3dd1614fc89b6948301178b84a30528
 bloody-good.html,checked,Play the assembly in reverse and compare the WebGPU and CPU renderers.,d675a880775204bbaf1e08eed5f09e8d1e4473470e5145715684ac50e28af23d
 demos.html,checked,Reviewed published page demos.html.,1fa402bedd6646d45d1680222255cf15c7ae476ae8d17a21b0bed6d958a23e08
-design-system.html,checked,Checked the paired thermostat views and platform snippets against the controller.,192cbae931d0d1b494892fabe57e0a3e3d32c8e8c9b7381bb0ff716105014e88
+design-system.html,checked,Checked the paired thermostat views and platform snippets against the controller.,8c6ec8b968e71187dab21ebdcd93dd13a6f1be81b403945f5fdd0e539c59c3cb
 dev/ARCHITECTURE_AND_DELIVERY.html,checked,Reviewed generated architecture and delivery guide,ae0e54df7de975f4f633bd554563235de39aa016924c58e3d8a16f5246a91f75
 dev/CROSS_COMPILATION_VISION.html,checked,Reviewed published page dev/CROSS_COMPILATION_VISION.html.,94ade9b72d4b8a127ea2473f2d9fb0dbbf8cc5a2d0f1ed2c7c784f90b6cdef05
 dev/EMBEDDED_ECOSYSTEM_VISION.html,checked,Reviewed published page dev/EMBEDDED_ECOSYSTEM_VISION.html.,b1560dd99755f53a9f8895d1e6dcec238b02fabcb47250a3c2c7ce2c62700260
@@ -30,7 +30,7 @@ guides/config-manifest.html,checked,Check HTTP body and stream defaults against 
 guides/conformance-cases.html,checked,Identify each test input and expected exit status.,48448e2982eaf64618b7765bc187291b52116b3b93a0b980ae411f913996cef2
 guides/decorators-and-quality.html,checked,Count the initial attempt and require idempotence. Check the spelling rules.,981ab5f7687a01d846b89259fa3506f4dde0b6baf134be290a6cf459b947d112
 guides/design-patterns.html,checked,Find each package and compare its expected output.,78caaad6e0b00696d205869caeffcea2b63e4b8875a6d4493b259ebeae5b2876
-guides/design-system-and-tui.html,checked,Checked reset cancellation and terminal replay against the program.,3383db5634dfdb742165d34f0cf4b8a1adc98cafad01070b757d6b577250e2ca
+guides/design-system-and-tui.html,checked,Checked reset cancellation and terminal replay against the program.,a065a0f78a1e9a9abee8575a8a9f538dc61e6eae7b5267d377a945f9f9ef9db4
 guides/diagnostics.html,checked,Look up error codes and their linked specification rules.,13dd0333070446eeecad894e4e6b6ccea10185e6cb17c13071de8dfc2b31632b
 guides/distributed-stages.html,checked,Handle a failed remote call with an explicit fallback.,351d182047f6781cc87c4bd95c8d2a06a0bbfc84debf6d5f1be8512990544c5f
 guides/editor-and-ide-setup.html,checked,Reviewed published page guides/editor-and-ide-setup.html.,510f43948f8714af953cc5de8e63b409de9cc292d896a6f1aff73d0ad84c345a
@@ -53,6 +53,7 @@ guides/mcu-rp2040.html,checked,Checked object sections and matching VM and host 
 guides/mcu-stm32f4.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,59fc89d06707128f633053d0b882aa540896886984a6fb847a403bd776dac010
 guides/mcu-stm32h7.html,checked,Checked object sections and matching VM and host output. No claim of physical execution.,bf0ea8d82ae5c491c7b5e515d3d97b3b303abd9c337ba0406f016995d0457558
 guides/memory-and-cluster.html,checked,Replayed both budgets and checked the Decimal total after another allocation in both engines.,f06f7bc1cc558b6d3f853e519d5f93ae74fcf1c74f133116a343170d0a557c6f
+guides/mobile-apps.html,checked,Reviewed published page guides/mobile-apps.html.,57e550673ab07454b545869afb3415e99fa0a7c4a672fddcffb36a224f41e859
 guides/observability-otel.html,checked,Replay separate build and executable captures with measured parent IDs.,771b6851807c8770d6ad813fd936cf50bbff7bf9e74b1e85eea953ba3a74c6c1
 guides/opencode-server.html,checked,Reviewed 1:1 OpenCode server monorepo guide and benchmark.,6dc564f0959960e8482bfa8cbd7fa187a87a7400481f9dc60f08b5a13dc2a3f9
 guides/package-spelling.html,checked,Match the dictionary and warning with the replayed fixture.,0a6a2a86ffbc28097c69224e89bc6ba8c55b3f2fd639f10d0b7acf6cf54046b1
@@ -67,14 +68,14 @@ guides/security-regression-tests.html,checked,Build the selected compiler before
 guides/stdlib-cookbook.html,checked,Reviewed published page guides/stdlib-cookbook.html.,4370d22e8f03b7d41964d9e56132f9564852835e3e2aa6a0a44b83396a3b08c6
 guides/stdlib-decision-matrix.html,checked,Reviewed published page guides/stdlib-decision-matrix.html.,2e6464caed186e62dbd7009005ea1d57576438c00597ae7198ae850efd790818
 guides/stdlib-reference.html,checked,Verified fixed-point group totals and rejection of the second input row.,8095cf957cefba9b470da85a826ac0511763e6cb162b852bfe1b6aee40e20488
-guides/targets-and-os.html,checked,Distinguish target flags from host requirements.,423a680fb898d64d73b31f9d35655f991a9c407cb2e4f088b2d44e99eba825fc
+guides/targets-and-os.html,checked,Distinguish target flags from host requirements.,0729b2c3112a27882edbbbebb1109b75b7d0a3c46407d10c68fa9c213b351150
 guides/taskfile-runner.html,checked,Check the task outcomes and cache invalidation. Send the task trace to a local collector.,65b6f37f31e19fc469bf434aea737000b3606ee563bff74ecccf2cb59d52376a
 guides/turing-completeness.html,checked,Reviewed published page guides/turing-completeness.html.,4252c933dcf37fdabd562f7592f63bf491ff2d7c05e4874d16e91bf7276cf7fc
 guides/typed-csv.html,checked,Change a count and verify field completion and binding spans after edits and undo.,1d25c964e2e936c0ac75b8e955ce2220970fd5f3d2d63bae9fceb5181d6c4d2c
 guides/types-and-conversions.html,checked,Checked invoice rejection and replayed structured identifiers,74e7d80971d9a333c15dc73134cc5a17b24e5fa5690a66b6ef8e4e9e067f131f
 hopf-loom.html,checked,Separate the rings and check the link count before exporting the mesh.,38ba28ec2613cb44dd1481bae8d670a5864f1ce8ef343859286a340060e07134
 ide/index.html,checked,Checked file drawer controls and accessible keyboard separators.,b43b6db3ef78357e43d07f3c216d1d7d27f4122f9d43d67813974f896a30da01
-index.html,checked,Verified the tokenizer benchmark description names the same-model reference.,1e78eef19d1a9a8c5d9ff4f7d8ee6e8c706b441ab43e46228b9fa4503e650dc8
+index.html,checked,Verified the tokenizer benchmark description names the same-model reference.,d003ef5e38a5177159603803b6b0a3494a9df93e2fd2f6b95833ed38c69ac5dd
 internals/01-frontend-cst.html,checked,Follow the source through parsing and checking.,87e6fd66ddd0e9fb21f662696db5d7c8ecf344d59499d34f56c439cec19336bf
 internals/02-typed-ssa-pir.html,checked,Identify the intermediate form before optimization.,5a872dc238a4772a9a02e6fc3f5f66c1afed1dcff8e45b2f5190686b6943f4e5
 internals/03-c11-runtime.html,checked,Check that skip runs both cleanup calls in reverse order.,5f0fab44b2c01c270a9aae68e36d7fdfcdfac45216518d6287d4c36cc8a28a3a
@@ -102,7 +103,7 @@ language/14-embedded-mcus.html,checked,Verified bounded 64 KiB arena PWM ramp E2
 language/15-distributed-stages.html,checked,Verified @stage and cap parallel fallback E2E doc test.,0dbe789332d013e6fad4c0ca80ef37b95304a0450278ba2a72788e58dec6042e
 language/16-native-algorithms.html,checked,Verified std/sort radix_parallel and std/search eytzinger E2E doc test.,8048703c70df5d18a79c1709e4effc74ea9b25ad2a6df209df011e4053712330
 language/book.html,checked,Regenerate the combined chapters from passing lesson tests.,e3c34f3f9fc8e857742bc0908b095098c076ead827e51562a3fd9d84709e0cf8
-language/index.html,checked,Follow the numbered lessons and check each chapter label.,96c5f34efab3fe1f0b42dacd0d72612258cf9fe459ef942aabfb450338ab278a
+language/index.html,checked,Follow the numbered lessons and check each chapter label.,ef80586940fe72e13d3a7f87c8acd488e3f821b4ce88d80945c7babb164cb1e4
 opentui-rune.html,checked,Reviewed live WASM OpenTUI and Rune pure-PRPL adapter page.,577dabb7fa9155d8951ea5bbb40e9a81a940b5e20c82e66d864c714d69bcead2
 pulse.html,checked,Reviewed PRPL Pulse live WASM monitor and benchmark page.,201c93b6181d31dacdfeb7c873fac526234c6080d5db8b0dd318e9334616d447
 std/array.html,checked,Reviewed published page std/array.html.,4e131e46317f494c5385927f1292b7894b710db591c56874b06b160c83a273b6

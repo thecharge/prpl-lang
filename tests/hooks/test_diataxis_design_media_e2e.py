@@ -16,6 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SITE = ROOT / "site"
 GUIDE_MD = ROOT / "docs/guides/design-system-and-tui.md"
+MOBILE_GUIDE_MD = ROOT / "docs/guides/mobile-apps.md"
 
 REQUIRED_PLATFORM_IDS = (
     "diataxis-index",
@@ -131,6 +132,7 @@ class DiataxisDesignMediaE2ETest(unittest.TestCase):
                 self.assertIn(keyword, text, f"{page_rel} missing keyword {keyword!r}")
             for anchor in TUTORIAL_SECTION_IDS:
                 self.assertIn(f"guides/design-system-and-tui.html#{anchor}", text, f"{page_rel} missing tutorial link #{anchor}")
+            self.assertIn("guides/mobile-apps.html", text, f"{page_rel} missing link to guides/mobile-apps.html")
 
     def test_guide_contains_all_eight_step_by_step_app_tutorials(self) -> None:
         text, parser = self._parse_page("guides/design-system-and-tui.html")
@@ -151,23 +153,44 @@ class DiataxisDesignMediaE2ETest(unittest.TestCase):
                 "Tutorial missing prpl CLI command",
             )
 
-    def test_all_eight_guide_prpl_blocks_pass_prpl_check(self) -> None:
+    def test_all_guide_prpl_blocks_pass_prpl_check(self) -> None:
         prpl_bin = ROOT / "target/debug/prpl"
         if not prpl_bin.is_file():
             prpl_bin = ROOT / "target/release/prpl"
         self.assertTrue(prpl_bin.is_file(), "Expected prebuilt target/debug/prpl or target/release/prpl")
-        md = GUIDE_MD.read_text(encoding="utf-8")
-        tomls = re.findall(r"```toml\n(.*?)\n```", md, re.S)
-        prpls = re.findall(r"```prpl\n(.*?)\n```", md, re.S)
-        self.assertEqual(len(tomls), 8, "Expected 8 pkg.toml blocks in guide")
-        self.assertEqual(len(prpls), 8, "Expected 8 PRPL code blocks in guide")
-        for idx, (toml_src, prpl_src) in enumerate(zip(tomls, prpls), 1):
-            with tempfile.TemporaryDirectory() as td:
-                proj = Path(td)
-                (proj / "pkg.toml").write_text(toml_src + "\n", encoding="utf-8")
-                (proj / "main.prpl").write_text(prpl_src + "\n", encoding="utf-8")
-                res = subprocess.run([str(prpl_bin), "check", str(proj / "main.prpl")], capture_output=True, text=True)
-                self.assertEqual(res.returncode, 0, f"Tutorial {idx} failed prpl check:\n{res.stdout}\n{res.stderr}")
+        for guide_path, expected_count in ((GUIDE_MD, 8), (MOBILE_GUIDE_MD, 1)):
+            md = guide_path.read_text(encoding="utf-8")
+            tomls = re.findall(r"```toml\n(.*?)\n```", md, re.S)
+            prpls = re.findall(r"```prpl\n(.*?)\n```", md, re.S)
+            self.assertGreaterEqual(len(tomls), expected_count, f"Expected >= {expected_count} pkg.toml blocks in {guide_path.name}")
+            self.assertGreaterEqual(len(prpls), expected_count, f"Expected >= {expected_count} PRPL code blocks in {guide_path.name}")
+            for idx, prpl_src in enumerate(prpls, 1):
+                toml_src = tomls[min(idx - 1, len(tomls) - 1)]
+                with tempfile.TemporaryDirectory() as td:
+                    proj = Path(td)
+                    (proj / "pkg.toml").write_text(toml_src + "\n", encoding="utf-8")
+                    (proj / "main.prpl").write_text(prpl_src + "\n", encoding="utf-8")
+                    res = subprocess.run([str(prpl_bin), "check", str(proj / "main.prpl")], capture_output=True, text=True)
+                    self.assertEqual(res.returncode, 0, f"{guide_path.name} block {idx} failed prpl check:\n{res.stdout}\n{res.stderr}")
+
+    def test_mobile_guide_page_and_links(self) -> None:
+        text, parser = self._parse_page("guides/mobile-apps.html")
+        for token in (
+            "aarch64-linux-android",
+            "aarch64-apple-ios",
+            "JNIEXPORT",
+            "xcodebuild -create-xcframework",
+            "prpl_v1_safe_content_width",
+            "prpl_last_error",
+            "MainActivity.kt",
+            "ContentView.swift",
+        ):
+            self.assertIn(token, text, f"guides/mobile-apps.html missing {token!r}")
+        img_srcs = {src for src, _ in parser.images}
+        self.assertIn("../assets/design-system/mobile-native-android.webp", img_srcs)
+        guide_text, _ = self._parse_page("guides/design-system-and-tui.html")
+        self.assertIn("mobile-apps.html", guide_text, "guides/design-system-and-tui.html missing link to mobile-apps.html")
+        self.assertIn("../benchmarks.html?suite=design_tokens_tui", guide_text, "guides/design-system-and-tui.html missing benchmark suite link")
 
     def test_all_four_platform_webps_embedded_and_valid(self) -> None:
         pages = (
@@ -187,7 +210,7 @@ class DiataxisDesignMediaE2ETest(unittest.TestCase):
             self.assertIn(f"{prefix}assets/design-system/tv-10ft-focus.png", img_map, f"{page_rel} missing TV capture")
 
     def test_every_referenced_webp_has_riff_header_alt_and_http_200(self) -> None:
-        pages = ("index.html", "language/index.html", "design-system.html", "guides/design-system-and-tui.html")
+        pages = ("index.html", "language/index.html", "design-system.html", "guides/design-system-and-tui.html", "guides/mobile-apps.html")
         seen_webps: set[Path] = set()
         for page_rel in pages:
             _, parser = self._parse_page(page_rel)
@@ -209,7 +232,7 @@ class DiataxisDesignMediaE2ETest(unittest.TestCase):
             self.assertEqual(payload[8:12], b"WEBP", f"{rel_url} missing WEBP signature")
 
     def test_zero_broken_links_on_target_pages(self) -> None:
-        pages = ("index.html", "language/index.html", "design-system.html", "guides/design-system-and-tui.html")
+        pages = ("index.html", "language/index.html", "design-system.html", "guides/design-system-and-tui.html", "guides/mobile-apps.html")
         broken: list[str] = []
         for page_rel in pages:
             _, parser = self._parse_page(page_rel)

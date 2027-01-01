@@ -92,6 +92,30 @@ locked = true
 stage = "all"
 params = { paths = ["site/guides/design-system-and-tui.html", "scripts/pages_assets/home_showcase.html", "scripts/pages_assets/diataxis_platforms.html"], require_exists = true, forbid_any = ["!<a href=", "alt=\"\""] }
 
+[[policy]]
+id = "DOCS-MOBILE-001"
+domain = "release"
+threat_ids = ["R-01"]
+languages = ["*"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["docs/guides/mobile-apps.md"], require_exists = true, require_all = ["prpl build --shared --target aarch64-linux-android", "prpl build --shared --target aarch64-apple-ios", "JNIEXPORT", "xcodebuild -create-xcframework", "prpl_v1_", "prpl_last_error"] }
+
+[[policy]]
+id = "DOCS-SKILLS-001"
+domain = "release"
+threat_ids = ["R-01", "T-03"]
+languages = ["python"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["scripts/verify_quickstart.py"], require_exists = true, ignore_comments = true, require_all = ["MAX_SKILL_TOKENS = 500", "run_prpl_snippet", "replay_skills", "verify_skill_coverage_and_tokens"] }
+
 [[test]]
 name = "rel_gate001_halts_on_git_push_no_verify"
 policy_id = "REL-GATE-001"
@@ -187,5 +211,33 @@ expect_decision = "halt"
 name = "docs_design001_passes_accessible_rendered_figures"
 policy_id = "DOCS-DESIGN-001"
 fixture_files = { "site/guides/design-system-and-tui.html" = "<figure><img src=\"img.webp\" alt=\"Design tokens preview\"></figure>\n", "scripts/pages_assets/home_showcase.html" = "<img src=\"demo.webp\" alt=\"Titan CLI screenshot\">\n", "scripts/pages_assets/diataxis_platforms.html" = "<img src=\"board.webp\" alt=\"Embedded board diagram\">\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "docs_mobile001_halts_when_android_or_ios_tutorial_incomplete"
+policy_id = "DOCS-MOBILE-001"
+fixture_files = { "docs/guides/mobile-apps.md" = "# Mobile Apps\nComing soon.\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "docs_mobile001_passes_complete_android_and_ios_guide"
+policy_id = "DOCS-MOBILE-001"
+fixture_files = { "docs/guides/mobile-apps.md" = "prpl build --shared --target aarch64-linux-android\nprpl build --shared --target aarch64-apple-ios\nJNIEXPORT jint JNICALL\nxcodebuild -create-xcframework\nprpl_v1_safe_content_width\nprpl_last_error\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "docs_skills001_halts_when_skill_e2e_or_token_cap_missing"
+policy_id = "DOCS-SKILLS-001"
+fixture_files = { "scripts/verify_quickstart.py" = "def main(): pass\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "docs_skills001_passes_when_skill_e2e_and_500_token_cap_enforced"
+policy_id = "DOCS-SKILLS-001"
+fixture_files = { "scripts/verify_quickstart.py" = "MAX_SKILL_TOKENS = 500\ndef run_prpl_snippet(): pass\ndef verify_skill_coverage_and_tokens(): pass\ndef replay_skills(): pass\n" }
 expect_verdict = "pass"
 expect_decision = "allow"

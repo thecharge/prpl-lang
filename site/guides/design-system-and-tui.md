@@ -96,6 +96,7 @@ prpl run --vm main.prpl
 ### Step 4: Inspect the live Design System Studio
 
 Open the interactive [Design System Studio](../design-system.html) to test light, dark, and high-contrast themes live.
+Inspect render timings and Z3 proof counts in the [Design System and TUI benchmark suite](../benchmarks.html?suite=design_tokens_tui).
 Explore the full shipped package in `examples/prpl_design/` and `examples/design_tokens_tui/`.
 
 ## 2. Build a Terminal UI (TUI) App
@@ -350,6 +351,7 @@ prpl build --shared --target aarch64-apple-ios main.prpl -o MobileFfi.xcframewor
 ### Step 4: Package into an Android APK or Xcode app
 
 Bundle `libmobile_ffi.so` inside `jniLibs/arm64-v8a/` for Android or link `MobileFfi.xcframework` in Xcode.
+Follow the complete JNI, Jetpack Compose, and SwiftUI walkthrough in the [Android 15 and iOS Mobile Apps Guide](mobile-apps.md).
 See the full shipped package in `examples/mobile_ffi/` and the [FFI and Interop Guide](ffi-and-interop.md).
 
 ![PRPL native Android 15 APK running compiled NativeActivity library on Pixel 6 emulator with live touch input](../assets/design-system/mobile-native-android.webp)
