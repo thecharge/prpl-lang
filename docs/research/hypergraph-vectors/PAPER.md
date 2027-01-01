@@ -664,6 +664,65 @@ Lessons from these `14` audits also produced the reusable **Polyglot Leak, Quadr
 
 These results confirm that HyperVec views, pluggable adapters, and policy packs generalize to large external polyglot repositories offline.
 
+### 7.10 Assertion-Linked RIPR Mutation Proving & Unified 7-Domain Hypergraph Model
+
+Blind vector pruning cannot safely skip mutation tests.
+On `9,289` PRPL mutants, cosine-similarity pruning produced a `76.72%` false-negative rate, confirming Proof 04's soundness limit.
+Linking AST, CFG, DFG, single-run traces, and test assertions into the hypergraph resolves this limit with formal soundness.
+
+#### Sound 3-Way RIPR Partition & Z3 `5.5.0.0` Theorems
+
+Over five canonical language-agnostic edge kinds (`ast:op`, `cfg:reach`, `dfg:flow`, `test:covers_input`, `test:asserts`), RIPR partitions mutants into three disjoint sets:
+
+$$M = M_{\text{PROVEN\_KILLED}} \sqcup M_{\text{PROVEN\_SURVIVED}} \sqcup M_{\text{RESIDUAL}}$$
+
+Z3 `5.5.0.0` verified four theorems across `12/12` `check-sat` obligations (`4 sat` witnesses and `8 unsat` soundness proofs):
+
+| Theorem | Scope | Z3 Verification Guarantee |
+| :--- | :--- | :--- |
+| **Theorem 1** | `PROVEN_KILLED` soundness | Reachability, infection, injective DFG propagation, and assertion failure prove kills (`0%` false kills) |
+| **Theorem 2A–2C** | `PROVEN_SURVIVED` soundness | Unreachable code (`2A`), non-infecting inputs (`2B`), or masked/unasserted outputs (`2C`) prove survival (`0%` false survivors) |
+| **Theorem 3** | 3-way partition & Rice boundary | Kill and survival proofs never overlap; opaque FFI, mutable aliasing, and unbounded loops stay in $M_{\text{RESIDUAL}}$ |
+| **Theorem 4** | Language-agnostic transportability | Isomorphic hypergraphs across `.rs`, `.py`, and `.prpl` produce identical verdicts with zero solver rewrites |
+
+#### Empirical Validation Against Ground-Truth `cargo-mutastic`
+
+We evaluated the RIPR prototype against ground-truth `cargo-mutastic` reports on `1,213` real mutants across five PRPL crates.
+RIPR achieved **0.00% soundness error** (`0/16` false kills and `0/89` false survivors) in `199.3 ms` versus `254.36 s` for `cargo-mutastic`.
+
+- **Full RIPR with 1-run input trace (`prpl-constants`, `11` mutants):** Decided **100.0%** (`81.8%` proven killed, `18.2%` proven survived, `0.0%` residual).
+  Execution took `~509 ms` versus `4,485 ms` (**8.8x faster**) with zero mutant builds.
+- **Static 5-crate baseline (`1,213` mutants):** Decided `1.3%` killed and `7.3%` survived, leaving `1,108` (`91.3%`) residual without operand traces.
+  Of those residuals, `53.3%` need 1-run operand traces and `17.6%` need checked-coverage slicing.
+  Only **15.3%** (`169` mutable-aliasing/FFI calls) sit on the true Rice boundary.
+- **Cross-language parity (Theorem 4):** Lowering a 5-case benchmark from `.rs`, `.py`, and `.prpl` yielded `100%` identical Z3 verdicts.
+
+#### Unified 7-Domain Language-Agnostic Hypergraph Model
+
+One SQLite incidence hypergraph unifies **seven** software-engineering and assurance domains across all supported languages:
+
+```mermaid
+flowchart LR
+    Src["Polyglot Frontends\n(PRPL, Rust, Python, Go, C11, TS, Blood)"] --> HG["Unified Incidence Hypergraph H\n(AST + CFG + DFG + Calls + Traces + Deps + Ratchets)"]
+    HG --> D1["1. Mutations (RIPR)\nPROVEN_KILLED ⊔ PROVEN_SURVIVED ⊔ RESIDUAL"]
+    HG --> D2["2. Security\nTaint, Guards, C11 Sinks, Skill & Bidi Audits"]
+    HG --> D3["3. Vectors (HyperVec)\nVector-Void Triage, Clones, Residual Priority"]
+    HG --> D4["4. Dependencies\nClosure Digests, graph-affected, SBOM/OpenVEX/CSAF"]
+    HG --> D5["5. Optimizations\n5-View Polyglot Detector + PCO / Bounds / Fusion"]
+    HG --> D6["6. Performance\nSame-or-Better Micro-Unit Ratchets (W1-W6, RPS, SQLite)"]
+    HG --> D7["7. Builds & Sizes\nClosure Build DAG, .text.hot, Compile/Size Ratchets"]
+```
+
+| Domain | Shared Hypergraph Primitives | Formal Guarantee / Role |
+| :--- | :--- | :--- |
+| **1. Mutations** | `ast:op`, `cfg:reach`, `dfg:flow`, `test:covers_input`, `test:asserts` | Sound RIPR partition (`PROVEN_KILLED ⊔ PROVEN_SURVIVED ⊔ RESIDUAL`); only residuals run |
+| **2. Security** | `cfg:reach`, `dfg:flow`, `idx:c11_sink`, `idx:skill_finding` | Source-to-sink taint/capability/guard reachability plus skill/agent and Bidi audits |
+| **3. Vectors** | `node_vectors` (`HyperVec` SQ8 embeddings) | Vector-void triage, clone/hotspot ranking, and residual ordering (never replaces proof) |
+| **4. Dependencies** | `idx:dep`, `idx:ext_dep`, `closure_digest` | Exact `graph-affected` invalidation plus auditable SBOM, OpenVEX, and CSAF provenance |
+| **5. Optimizations** | `v_quad_loops`, `v_nested_loop_calls`, `v_lock_held_loops`, `v_leak_risks`, `v_state_before_validate` | Polyglot 5-view detector plus PCO, bounds elision, and stream fusion |
+| **6. Performance** | `run:gate`, fixed-point micro-unit telemetry | Dynamic same-or-better monotonic ratchets across `W1`–`W6`, gateway RPS, and SQLite budgets |
+| **7. Builds & Sizes** | `closure_digest` DAG, `.text.hot` clusters, size receipts | Incremental builds, feature dead-code stripping, and `W1`–`W6` compile/size ratchets |
+
 ---
 
 ## 8. Formal Verification (Machine-Checked Z3 Proofs)
@@ -876,3 +935,4 @@ This log records every revision of `PAPER.md` from initial creation through the 
 | `2027-01-01` | `1.0.3` (`alpha.8.9`) | Added §7.9 for the 10-repo polyglot hypergraph audit (`22,064` files, `12.6x`–`5,498.8x` speedups, `10` issues). |
 | `2027-01-01` | `1.0.3` (`alpha.8.9`) | Expanded §7.9 to the 13-repo campaign (`omarchy`, `blood`, `sglang`; `5.4x`–`56,991x` speedups). Documented `perf_leak_consistency` adapter, five SQL views, and policy pack. |
 | `2027-01-01` | `1.0.3` (`alpha.8.9`) | Added 14th audit (`omacom/omarchy#26294` Bash `systemd-hibernate` hook, `34.0x`–`471.6x`) and upstream PR `#26288` validation (`768x` fewer reads). |
+| `2027-01-01` | `1.0.3` (`alpha.8.9`) | Added §7.10 on assertion-linked RIPR mutation proving (`4` Z3 `5.5.0.0` theorems, `0.00%` error on `1,213` mutants). Added the Unified 7-Domain Hypergraph Model. |
