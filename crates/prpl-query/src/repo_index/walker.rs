@@ -15,6 +15,9 @@ use std::process::Command;
 /// Standard polyglot source roots scanned when `--allow-adapters` is active and `--include` is empty.
 const POLYGLOT_INDEX_ROOTS: &[&str] = &["cmd", "internal", "pkg", "lib", "packages", "app"];
 
+/// Hyperedge kind for Cargo `[dev-dependencies]` (tracked separately from the compile-time DAG `idx:dep`).
+const EDGE_IDX_DEV_DEP: &str = "idx:dev_dep";
+
 pub(super) fn collect_repo_files(
     root: &Path,
     opts: &IndexOptions,
@@ -165,6 +168,9 @@ pub(super) fn index_cargo_deps(
 ) -> io::Result<()> {
     if !root.join("Cargo.toml").is_file() {
         store.delete_edges_by_kind(EDGE_IDX_DEP).map_err(err_io)?;
+        store
+            .delete_edges_by_kind(EDGE_IDX_DEV_DEP)
+            .map_err(err_io)?;
         return Ok(());
     }
     let out = match Command::new(TOOL_CARGO)
@@ -190,6 +196,9 @@ pub(super) fn index_cargo_deps(
         .filter_map(|p| p.get("name").and_then(|v| v.as_str()).map(str::to_string))
         .collect();
     store.delete_edges_by_kind(EDGE_IDX_DEP).map_err(err_io)?;
+    store
+        .delete_edges_by_kind(EDGE_IDX_DEV_DEP)
+        .map_err(err_io)?;
     for pkg in pkgs {
         emit_pkg_deps(pkg, &workspace_names, batch);
     }
@@ -211,9 +220,13 @@ fn emit_pkg_deps(
         if let Some(dep_name) = dep.get("name").and_then(|v| v.as_str())
             && workspace_names.contains(dep_name)
         {
+            let edge_kind = match dep.get("kind").and_then(|v| v.as_str()) {
+                Some("dev") => EDGE_IDX_DEV_DEP,
+                _ => EDGE_IDX_DEP,
+            };
             batch.add_edge(
                 &[
-                    EDGE_IDX_DEP,
+                    edge_kind,
                     &format!("crate:{src_name}"),
                     &format!("crate:{dep_name}"),
                 ],

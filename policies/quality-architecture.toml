@@ -152,6 +152,18 @@ locked = true
 stage = "all"
 params = { paths = ["crates"], extensions = ["rs"], exclude_paths = ["/src", "build.rs", "crates/prpl-constants"], ignore_comments = true, forbid_any = ["\"prpl.lock\"", "\"prpl.toml\""] }
 
+[[policy]]
+id = "QUAL-CYCLE-001"
+domain = "quality"
+threat_ids = ["R-01", "D-01"]
+languages = ["rust", "prpl", "*"]
+evaluator = "hql"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { sql = "WITH RECURSIVE deps AS MATERIALIZED (SELECT DISTINCT CAST(n1.key AS TEXT) AS src, CAST(n2.key AS TEXT) AS dst FROM nodes n0 CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0 CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1 CROSS JOIN nodes n1 ON n1.id = i1.node_id CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2 CROSS JOIN nodes n2 ON n2.id = i2.node_id WHERE n0.key = X'6964783a646570'), walk(start_node, cur_node, path, depth, is_cycle) AS (SELECT src, dst, '|' || src || '|' || dst || '|', 1, CASE WHEN src = dst THEN 1 ELSE 0 END FROM deps UNION ALL SELECT w.start_node, d.dst, w.path || d.dst || '|', w.depth + 1, CASE WHEN d.dst = w.start_node THEN 1 ELSE 0 END FROM walk w JOIN deps d ON d.src = w.cur_node WHERE w.is_cycle = 0 AND w.depth < 16 AND (d.dst = w.start_node OR instr(w.path, '|' || d.dst || '|') = 0)) SELECT DISTINCT start_node AS src, cur_node AS dst, path, depth FROM walk WHERE is_cycle = 1 LIMIT 50", expect = "empty", finding_template = "circular dependency cycle (depth={depth}): {src} -> {dst} via {path}" }
+
 [[test]]
 name = "qual001_blocks_silent_value_error"
 policy_id = "QUAL-001"
@@ -317,5 +329,19 @@ expect_decision = "halt"
 name = "qual_const002_passes_prpl_constants_in_tests"
 policy_id = "QUAL-CONST-002"
 fixture_files = { "crates/prpl-pkg/tests/demo_const.rs" = "use prpl_constants::files::{LOCKFILE, MANIFEST};\nfn t(root: &std::path::Path) { let _a = root.join(LOCKFILE); let _b = root.join(MANIFEST); }\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "qual_cycle001_halts_on_dep_cycle"
+policy_id = "QUAL-CYCLE-001"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('kd', X'6964783a646570'), ('na', CAST('crate:alpha' AS BLOB)), ('nb', CAST('crate:beta' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 1, 0), ('e2', 1, 0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','kd',0),('e1','na',1),('e1','nb',2),('e2','kd',0),('e2','nb',1),('e2','na',2);"
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "qual_cycle001_passes_on_acyclic_dag"
+policy_id = "QUAL-CYCLE-001"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('kd', X'6964783a646570'), ('na', CAST('crate:alpha' AS BLOB)), ('nb', CAST('crate:beta' AS BLOB)), ('nc', CAST('crate:gamma' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 1, 0), ('e2', 1, 0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','kd',0),('e1','na',1),('e1','nb',2),('e2','kd',0),('e2','nb',1),('e2','nc',2);"
 expect_verdict = "pass"
 expect_decision = "allow"
