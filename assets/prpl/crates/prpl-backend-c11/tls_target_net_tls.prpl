@@ -1,0 +1,2 @@
+use `std/net`
+let _ = net.tls_connect(`127.0.0.1:443`, `example.com`)

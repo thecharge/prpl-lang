@@ -36,18 +36,18 @@ fn tls_target_module_detection_matrix() {
     assert!(!module_uses_tls(&lower(plain_src, "plain.prpl")));
 
     for positive in [
-        "use `std/http`\nlet _ = http.serve_tls(`127.0.0.1:0`, {}, r => r, 1)\n",
-        "use `std/net`\nlet _ = net.tls_connect(`127.0.0.1:443`, `example.com`)\n",
-        "use `std/db`\nlet _ = db.open(`postgres://u:p@h/db?sslmode=require`)\n",
-        "use `std/db`\nlet _ = db.open(`postgres://u:p@h/db?sslmode=verify-ca`)\n",
-        "use `std/db`\nlet _ = db.open(`postgres://u:p@h/db?sslmode=verify-full`)\n",
+        include_str!("../../../assets/prpl/crates/prpl-backend-c11/tls_target_serve_tls.prpl"),
+        include_str!("../../../assets/prpl/crates/prpl-backend-c11/tls_target_net_tls.prpl"),
+        include_str!("../../../assets/prpl/crates/prpl-backend-c11/tls_target_db_require.prpl"),
+        include_str!("../../../assets/prpl/crates/prpl-backend-c11/tls_target_db_verify_ca.prpl"),
+        include_str!("../../../assets/prpl/crates/prpl-backend-c11/tls_target_db_verify_full.prpl"),
     ] {
         assert!(module_uses_tls(&lower(positive, "pos.prpl")), "{positive}");
     }
 
     for negative in [
-        "use `std/http`\nlet _ = http.get(`http://127.0.0.1:8080/health`)\n",
-        "use `std/db`\nlet _ = db.open(`:memory:`)\n",
+        include_str!("../../../assets/prpl/crates/prpl-backend-c11/tls_target_http_plain.prpl"),
+        include_str!("../../../assets/prpl/crates/prpl-backend-c11/tls_target_db_memory.prpl"),
     ] {
         assert!(!module_uses_tls(&lower(negative, "neg.prpl")), "{negative}");
     }

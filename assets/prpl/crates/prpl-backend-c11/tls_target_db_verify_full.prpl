@@ -1,0 +1,2 @@
+use `std/db`
+let _ = db.open(`postgres://u:p@h/db?sslmode=verify-full`)
