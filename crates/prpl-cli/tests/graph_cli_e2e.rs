@@ -680,8 +680,8 @@ fn graph_broken_schema_returns_fail_exit_codes() {
         let out = run_graph(ws.path(), args);
         assert_eq!(
             out.status.code(),
-            Some(1),
-            "expected EXIT_FAIL for {args:?}, stderr: {}",
+            Some(i32::from(prpl_constants::EXIT_INTERNAL)),
+            "expected EXIT_INTERNAL for {args:?}, stderr: {}",
             String::from_utf8_lossy(&out.stderr)
         );
         assert!(!out.stderr.is_empty(), "expected stderr for {args:?}");
