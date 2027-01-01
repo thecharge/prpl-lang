@@ -72,6 +72,7 @@
 <li><a href="../dev/EMBEDDED_ECOSYSTEM_VISION.html">PRPL Production Embedded Ecosystem and Chip-Assurance Vision</a></li>
 <li><a href="../dev/LOCAL_SETUP.html">Local Development Setup</a></li>
 <li><a href="../dev/REGEX_ENGINE_RESEARCH.html">Regular expressions in PRPL</a></li>
+<li><a href="../dev/RELEASE_PLAN.html">PRPL Release Plan and $0-Budget Ecosystem Ledger</a></li>
 <li><a href="../dev/VISIBILITY_AND_ECOSYSTEM_TRACKER.html">PRPL Visibility and Ecosystem Tracker</a></li>
 <li><a href="../dev/WORKFLOW.html">Local Development Workflow</a></li>
 <li><a href="../dev/feature-tests.html">Language feature tests</a></li>
@@ -157,7 +158,7 @@
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="../guides/design-system-and-tui.html">Design System and TUI Guide</a></li>
+<li><a href="../guides/design-system-and-tui.html">Cross-Platform App, Design System, Embedded, and FPGA Guide</a></li>
 <li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
 <li><a href="../guides/editor-and-ide-setup.html">Editor, IDE, Browser IDE, and AI Agent Setup</a></li>
 <li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
@@ -178,6 +179,7 @@
 <li><a href="../guides/mcu-stm32f4.html">STM32F4 · Limit a noisy reading</a></li>
 <li><a href="../guides/mcu-stm32h7.html">STM32H7 · Smooth three consecutive readings</a></li>
 <li><a href="../guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
+<li><a href="../guides/mobile-apps.html">Build Mobile Apps for Android 15 and iOS</a></li>
 <li><a href="../guides/observability-otel.html">Trace a build and its executable</a></li>
 <li><a href="../guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
 <li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
@@ -232,7 +234,7 @@
   Verify --&gt; Bin[&quot;Installed prpl compiler&quot;]
   Verify --&gt; Tools[&quot;prpl-jq, prpl-grep and prpl-task&quot;]
   Bin --&gt; Run[&quot;prpl run --vm / prpl build&quot;]</div></div><details><summary>Check the source</summary>
-      <ul><li><code>scripts/install.sh</code></li><li><code>scripts/verify_linux_archive.sh</code></li></ul><p>Input revision SHA-256 <code>e318f39f3571008b36fc65e93f2e3223606029275ac46a229d193ce010b2e334</code></p></details></figure>
+      <ul><li><code>scripts/install.sh</code></li><li><code>scripts/verify_linux_archive.sh</code></li></ul><p>Input revision SHA-256 <code>27b4ad6870bd5922c1982e1b6cc87cfe97d7d2ddb74d9b60832a93e42440aeb9</code></p></details></figure>
 <h2 id="clean-host-installation-options">Clean-Host Installation Options</h2>
 <h3 id="shell-installer-linux-x86-64">Shell Installer (Linux x86_64)</h3>
 <p>Download the Linux archive, <code>install.sh</code>, and <code>SHA256SUMS.txt</code> from the same release.</p>
@@ -269,7 +271,7 @@ tar <span class="tok-op">-xzf</span> prpl-grep-v1.0.0-alpha.8.9-linux-x86_64.tar
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/packages-and-deps.html"><span class="dir">← Previous</span><span class="title">Packages, Private Repos &amp; Secrets Hygiene</span></a><a class="next" href="../guides/policy-engine.html"><span class="dir">Next →</span><span class="title">Hypergraph Policy Engine Guide</span></a></nav>
       <footer class="site-footer">
         <div>PRPL v1.0.0-alpha.8.9 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.9" target="_blank" rel="noopener">Releases</a> · MIT License</div>
-        <p class="site-disclaimer"><strong>Alpha Software Notice:</strong> PRPL is active alpha software under development; syntax, APIs, and binary formats may evolve before v1.0.0. Provided &ldquo;as is&rdquo; under the MIT License without warranty. <strong>Independent Project &amp; Trademark Disclaimer:</strong> PRPL is an independent open-source programming language by Radoslav Sandov and is not affiliated with, endorsed by, or sponsored by the prpl Foundation, Purple Innovation, or any other third-party organization, product, or brand using &ldquo;PRPL&rdquo; or &ldquo;prpl&rdquo;. All third-party trademarks belong to their respective owners.</p>
+        <p class="site-disclaimer"><strong>Alpha Software Notice:</strong> PRPL is active alpha software under development. Syntax, APIs, and binary formats may change before v1.0.0. Provided &ldquo;as is&rdquo; under the MIT License without warranty. <strong>Independent Project &amp; Trademark Disclaimer:</strong> PRPL is an independent open-source language by Radoslav Sandov. It is not affiliated with or endorsed by the prpl Foundation, Purple Innovation, or any other organization using &ldquo;PRPL&rdquo;. All third-party trademarks belong to their respective owners.</p>
       </footer>
     </main>
     <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#clean-host-installation-options">Clean-Host Installation Options</a></li><li class="lvl3"><a href="#shell-installer-linux-x86-64">Shell Installer (Linux x86_64)</a></li><li class="lvl3"><a href="#standalone-static-cli-tools-prpl-jq-prpl-grep-and-prpl-task">Standalone Static CLI Tools (prpl-jq, prpl-grep and prpl-task)</a></li><li class="lvl3"><a href="#rootless-oci-toolchain-container">Rootless OCI Toolchain Container</a></li><li class="lvl3"><a href="#release-outputs-and-package-manager-manifests">Release outputs and package manager manifests</a></li><li class="lvl2"><a href="#reproducible-builds-sbom-and-provenance">Reproducible Builds, SBOM, and Provenance</a></li></ul></aside>

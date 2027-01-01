@@ -504,7 +504,8 @@ pub(super) fn std_runtime_features(module: &PirModule) -> StdRuntimeFeatures {
         || imported("std/db")
         || has_protocols_import(imports)
         || has_system_import(imports)
-        || has_span;
+        || has_span
+        || module.build_meta.profile_otel;
     let reactor = system || module_has_suspending_io(module);
     let path = http || imported("std/path");
     let data = needs_data_flag(module, system, reactor);

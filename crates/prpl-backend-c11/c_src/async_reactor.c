@@ -109,6 +109,30 @@ typedef struct {
     uint64_t spans[64];
 } prpl_fiber_locals;
 
+static void prpl_fiber_locals_init(prpl_fiber_locals *state) {
+#ifdef PRPL_HAS_ARENA_SCOPE
+    memset(&state->storage, 0, sizeof(state->storage));
+    state->scope = NULL;
+    state->depth = prpl_depth;
+    state->read_depth = 0;
+    state->conflict = false;
+#endif
+#ifdef PRPL_PACKAGE_COUNT
+    state->package = 0;
+#endif
+    state->unwind = NULL;
+    state->mem = g_prpl_mem;
+    state->call_depth = 0;
+    state->readers = NULL;
+    state->span_depth = 0;
+    if (g_prpl_otel_mode != PRPL_OTEL_RT_OFF)
+        memset(&state->trace, 0, sizeof(state->trace));
+    state->socket_read_ns = 0;
+#if defined(PRPL_MEM_ENGINE_TREE)
+    state->spare_pages = 0;
+#endif
+}
+
 static void prpl_fiber_save(prpl_fiber_locals *state) {
 #ifdef PRPL_HAS_ARENA_SCOPE
     state->storage = prpl_storage_take();
@@ -125,7 +149,8 @@ static void prpl_fiber_save(prpl_fiber_locals *state) {
     state->mem = g_prpl_mem;
     state->readers = prpl_request_readers;
     state->span_depth = g_prpl_otel_depth;
-    state->trace = prpl_request_trace;
+    if (g_prpl_otel_mode != PRPL_OTEL_RT_OFF)
+        state->trace = prpl_request_trace;
     state->socket_read_ns = prpl_socket_read_ns;
 #if defined(PRPL_MEM_ENGINE_TREE)
     state->spare_pages = prpl_spare_pages;
@@ -152,7 +177,8 @@ static void prpl_fiber_restore(const prpl_fiber_locals *state) {
     g_prpl_mem = state->mem;
     prpl_request_readers = state->readers;
     g_prpl_otel_depth = state->span_depth;
-    prpl_request_trace = state->trace;
+    if (g_prpl_otel_mode != PRPL_OTEL_RT_OFF)
+        prpl_request_trace = state->trace;
     prpl_socket_read_ns = state->socket_read_ns;
 #if defined(PRPL_MEM_ENGINE_TREE)
     prpl_spare_pages = state->spare_pages;
@@ -168,6 +194,7 @@ struct prpl_fiber {
     void *arg;
     int state;
     int wait_fd;
+    int last_wait_fd;
     uint32_t wait_events;
     int fd_ready;
     int64_t wake_ns;
@@ -186,8 +213,40 @@ struct prpl_reactor {
     prpl_fiber *current;
     size_t active, suspended_reads;
     bool closing;
+    uint64_t active_mask[2];
+    uint64_t wait_mask[2];
     prpl_fiber slots[PRPL_FIBER_MAX];
 };
+
+static inline void prpl_mask_set(uint64_t mask[2], size_t idx) {
+    mask[idx >> 6] |= UINT64_C(1) << (idx & 63u);
+}
+
+static inline void prpl_mask_clear(uint64_t mask[2], size_t idx) {
+    mask[idx >> 6] &= ~(UINT64_C(1) << (idx & 63u));
+}
+
+static inline size_t prpl_ctz64(uint64_t bits) {
+#if defined(__GNUC__) || defined(__clang__)
+    return (size_t)__builtin_ctzll(bits);
+#else
+    size_t n = 0;
+    while (!(bits & UINT64_C(1))) {
+        bits >>= 1;
+        ++n;
+    }
+    return n;
+#endif
+}
+
+static size_t prpl_reactor_find_free(const prpl_reactor *r) {
+    for (size_t w = 0; w < 2u; ++w) {
+        uint64_t inv = ~r->active_mask[w];
+        if (inv)
+            return w * 64u + prpl_ctz64(inv);
+    }
+    return PRPL_FIBER_MAX;
+}
 
 static _Thread_local prpl_reactor *g_prpl_reactor = NULL;
 
@@ -300,49 +359,49 @@ static void prpl_reactor_resume(prpl_reactor *r, prpl_fiber *f) {
     prpl_ctx_swap(&r->sched_ctx, &f->ctx);
     PRPL_ASAN_FINISH_SWITCH(r->sched_asan_fake, NULL, NULL);
     r->current = NULL;
-    prpl_fiber_save(&f->locals);
-    prpl_fiber_restore(&scheduler);
     if (f->state == PRPL_FIBER_DONE) {
+        size_t idx = (size_t)(f - r->slots);
         f->state = PRPL_FIBER_FREE;
+        prpl_mask_clear(r->active_mask, idx);
+        prpl_mask_clear(r->wait_mask, idx);
         if (r->active > 0)
             --r->active;
+    } else {
+        prpl_fiber_save(&f->locals);
     }
+    prpl_fiber_restore(&scheduler);
 }
 
 static bool prpl_reactor_spawn(prpl_reactor *r, void (*entry)(void *), void *arg) {
-    for (size_t i = 0; i < PRPL_FIBER_MAX; ++i) {
-        prpl_fiber *f = &r->slots[i];
-        if (f->state != PRPL_FIBER_FREE)
-            continue;
-        if (!f->stack) {
-            size_t page_sz = 4096u;
-            void *mem = mmap(NULL, PRPL_FIBER_STACK_SIZE + page_sz, PROT_READ | PROT_WRITE,
-                             MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-            if (mem == MAP_FAILED)
-                return false;
-            (void)mprotect(mem, page_sz, PROT_NONE);
-            f->stack = (uint8_t *)mem + page_sz;
-        }
-        f->entry = entry;
-        f->arg = arg;
-        f->state = PRPL_FIBER_READY;
-        f->wait_fd = -1;
-        f->fd_ready = 0;
-        f->wake_ns = 0;
-        f->asan_fake = NULL;
-#ifdef PRPL_HAS_ARENA_SCOPE
-        f->locals = (prpl_fiber_locals){.mem = g_prpl_mem, .depth = prpl_depth};
-#else
-        f->locals = (prpl_fiber_locals){.mem = g_prpl_mem};
-#endif
-        f->held_rdlock = NULL;
-        f->holding_wrlock = false;
-        prpl_fiber_init_ctx(f);
-        ++r->active;
-        prpl_reactor_resume(r, f);
-        return true;
+    size_t idx = prpl_reactor_find_free(r);
+    if (idx >= PRPL_FIBER_MAX)
+        return false;
+    prpl_fiber *f = &r->slots[idx];
+    if (!f->stack) {
+        size_t page_sz = 4096u;
+        void *mem = mmap(NULL, PRPL_FIBER_STACK_SIZE + page_sz, PROT_READ | PROT_WRITE,
+                         MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (mem == MAP_FAILED)
+            return false;
+        (void)mprotect(mem, page_sz, PROT_NONE);
+        f->stack = (uint8_t *)mem + page_sz;
     }
-    return false;
+    f->entry = entry;
+    f->arg = arg;
+    f->state = PRPL_FIBER_READY;
+    f->wait_fd = -1;
+    f->last_wait_fd = -1;
+    f->fd_ready = 0;
+    f->wake_ns = 0;
+    f->asan_fake = NULL;
+    prpl_fiber_locals_init(&f->locals);
+    f->held_rdlock = NULL;
+    f->holding_wrlock = false;
+    prpl_fiber_init_ctx(f);
+    prpl_mask_set(r->active_mask, idx);
+    ++r->active;
+    prpl_reactor_resume(r, f);
+    return true;
 }
 
 static bool prpl_async_yield_timer(int64_t ms) {
@@ -352,9 +411,12 @@ static bool prpl_async_yield_timer(int64_t ms) {
     if (!r || !r->current || r->current->holding_wrlock || ms <= 0)
         return false;
     prpl_fiber *f = r->current;
+    size_t idx = (size_t)(f - r->slots);
     f->wake_ns = pv_monotonic_now_ns() + ms * INT64_C(1000000);
     f->state = PRPL_FIBER_WAIT_TIMER;
+    prpl_mask_set(r->wait_mask, idx);
     prpl_fiber_yield_to_sched(r, f);
+    prpl_mask_clear(r->wait_mask, idx);
     return true;
 }
 
@@ -362,8 +424,8 @@ static int prpl_reactor_arm_fd(prpl_reactor *r, size_t idx, int fd, uint32_t eve
 #if PRPL_REACTOR_EPOLL
     struct epoll_event ev = {.events = events | EPOLLONESHOT,
                              .data = {.u64 = PRPL_FIBER_TAG | idx}};
-    if (epoll_ctl(r->epfd, EPOLL_CTL_ADD, fd, &ev) < 0 &&
-        (errno != EEXIST || epoll_ctl(r->epfd, EPOLL_CTL_MOD, fd, &ev) < 0))
+    if (epoll_ctl(r->epfd, EPOLL_CTL_MOD, fd, &ev) < 0 &&
+        (errno != ENOENT || epoll_ctl(r->epfd, EPOLL_CTL_ADD, fd, &ev) < 0))
         return 0;
 #elif PRPL_REACTOR_KQUEUE
     struct kevent kev;
@@ -408,15 +470,20 @@ static int prpl_async_wait_fd(int fd, uint32_t events, int64_t timeout_ms) {
         return poll(&pfd, 1, (int)(timeout_ms > 0 ? timeout_ms : 2000)) > 0 ? 1 : 0;
     }
     prpl_fiber *f = r->current;
-    if (!prpl_reactor_arm_fd(r, (size_t)(f - r->slots), fd, events))
+    size_t idx = (size_t)(f - r->slots);
+    if (!prpl_reactor_arm_fd(r, idx, fd, events))
         return 0;
     f->wait_fd = fd;
+    f->last_wait_fd = fd;
     f->wait_events = events;
     f->fd_ready = 0;
     f->wake_ns = pv_monotonic_now_ns() + (timeout_ms > 0 ? timeout_ms : 2000) * INT64_C(1000000);
     f->state = PRPL_FIBER_WAIT_FD;
+    prpl_mask_set(r->wait_mask, idx);
     prpl_fiber_yield_to_sched(r, f);
-    prpl_reactor_disarm_fd(r, fd, events);
+    prpl_mask_clear(r->wait_mask, idx);
+    if (!f->fd_ready)
+        prpl_reactor_disarm_fd(r, fd, events);
     f->wait_fd = -1;
     f->wait_events = 0;
     return f->fd_ready;
@@ -428,27 +495,36 @@ static void prpl_reactor_wake_fd(prpl_reactor *r, size_t idx) {
     prpl_fiber *f = &r->slots[idx];
     if (f->state != PRPL_FIBER_WAIT_FD)
         return;
+    prpl_mask_clear(r->wait_mask, idx);
     f->fd_ready = 1;
     f->state = PRPL_FIBER_READY;
     prpl_reactor_resume(r, f);
 }
 
 static int prpl_reactor_tick(prpl_reactor *r) {
+    if (!r->wait_mask[0] && !r->wait_mask[1])
+        return 100;
     int64_t now = pv_monotonic_now_ns();
     int wait_ms = 100;
-    for (size_t i = 0; i < PRPL_FIBER_MAX; ++i) {
-        prpl_fiber *f = &r->slots[i];
-        if (f->state != PRPL_FIBER_WAIT_TIMER && f->state != PRPL_FIBER_WAIT_FD)
-            continue;
-        if (f->wake_ns <= now) {
-            f->fd_ready = 0;
-            f->state = PRPL_FIBER_READY;
-            prpl_reactor_resume(r, f);
-            now = pv_monotonic_now_ns();
-        } else {
-            int64_t rem = (f->wake_ns - now) / INT64_C(1000000) + 1;
-            if (rem < wait_ms)
-                wait_ms = (int)rem;
+    for (size_t w = 0; w < 2u; ++w) {
+        uint64_t bits = r->wait_mask[w];
+        while (bits) {
+            size_t i = w * 64u + prpl_ctz64(bits);
+            bits &= bits - UINT64_C(1);
+            prpl_fiber *f = &r->slots[i];
+            if (f->state != PRPL_FIBER_WAIT_TIMER && f->state != PRPL_FIBER_WAIT_FD)
+                continue;
+            if (f->wake_ns <= now) {
+                prpl_mask_clear(r->wait_mask, i);
+                f->fd_ready = 0;
+                f->state = PRPL_FIBER_READY;
+                prpl_reactor_resume(r, f);
+                now = pv_monotonic_now_ns();
+            } else {
+                int64_t rem = (f->wake_ns - now) / INT64_C(1000000) + 1;
+                if (rem < wait_ms)
+                    wait_ms = (int)rem;
+            }
         }
     }
     return wait_ms < 1 ? 1 : wait_ms;

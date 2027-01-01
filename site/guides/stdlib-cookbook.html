@@ -72,6 +72,7 @@
 <li><a href="../dev/EMBEDDED_ECOSYSTEM_VISION.html">PRPL Production Embedded Ecosystem and Chip-Assurance Vision</a></li>
 <li><a href="../dev/LOCAL_SETUP.html">Local Development Setup</a></li>
 <li><a href="../dev/REGEX_ENGINE_RESEARCH.html">Regular expressions in PRPL</a></li>
+<li><a href="../dev/RELEASE_PLAN.html">PRPL Release Plan and $0-Budget Ecosystem Ledger</a></li>
 <li><a href="../dev/VISIBILITY_AND_ECOSYSTEM_TRACKER.html">PRPL Visibility and Ecosystem Tracker</a></li>
 <li><a href="../dev/WORKFLOW.html">Local Development Workflow</a></li>
 <li><a href="../dev/feature-tests.html">Language feature tests</a></li>
@@ -157,7 +158,7 @@
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="../guides/design-system-and-tui.html">Design System and TUI Guide</a></li>
+<li><a href="../guides/design-system-and-tui.html">Cross-Platform App, Design System, Embedded, and FPGA Guide</a></li>
 <li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
 <li><a href="../guides/editor-and-ide-setup.html">Editor, IDE, Browser IDE, and AI Agent Setup</a></li>
 <li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
@@ -178,6 +179,7 @@
 <li><a href="../guides/mcu-stm32f4.html">STM32F4 · Limit a noisy reading</a></li>
 <li><a href="../guides/mcu-stm32h7.html">STM32H7 · Smooth three consecutive readings</a></li>
 <li><a href="../guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
+<li><a href="../guides/mobile-apps.html">Build Mobile Apps for Android 15 and iOS</a></li>
 <li><a href="../guides/observability-otel.html">Trace a build and its executable</a></li>
 <li><a href="../guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
 <li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
@@ -433,7 +435,7 @@ fs.remove(tmp) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/security-regression-tests.html"><span class="dir">← Previous</span><span class="title">Security regression tests</span></a><a class="next" href="../guides/stdlib-decision-matrix.html"><span class="dir">Next →</span><span class="title">Standard Library Decision Matrix (66 Modules)</span></a></nav>
       <footer class="site-footer">
         <div>PRPL v1.0.0-alpha.8.9 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.9" target="_blank" rel="noopener">Releases</a> · MIT License</div>
-        <p class="site-disclaimer"><strong>Alpha Software Notice:</strong> PRPL is active alpha software under development; syntax, APIs, and binary formats may evolve before v1.0.0. Provided &ldquo;as is&rdquo; under the MIT License without warranty. <strong>Independent Project &amp; Trademark Disclaimer:</strong> PRPL is an independent open-source programming language by Radoslav Sandov and is not affiliated with, endorsed by, or sponsored by the prpl Foundation, Purple Innovation, or any other third-party organization, product, or brand using &ldquo;PRPL&rdquo; or &ldquo;prpl&rdquo;. All third-party trademarks belong to their respective owners.</p>
+        <p class="site-disclaimer"><strong>Alpha Software Notice:</strong> PRPL is active alpha software under development. Syntax, APIs, and binary formats may change before v1.0.0. Provided &ldquo;as is&rdquo; under the MIT License without warranty. <strong>Independent Project &amp; Trademark Disclaimer:</strong> PRPL is an independent open-source language by Radoslav Sandov. It is not affiliated with or endorsed by the prpl Foundation, Purple Innovation, or any other organization using &ldquo;PRPL&rdquo;. All third-party trademarks belong to their respective owners.</p>
       </footer>
     </main>
     <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#module-map-65-std-modules">Module Map (65 std/* Modules)</a></li><li class="lvl2"><a href="#1-files-paths-and-os-std-fs-std-path-std-os">1. Files, Paths, and OS (std/fs, std/path, std/os)</a></li><li class="lvl2"><a href="#2-data-codecs-compression-and-regex-std-json-std-data-std-compress-std-regex">2. Data, Codecs, Compression, and Regex (std/json, std/data, std/compress, std/regex)</a></li><li class="lvl2"><a href="#3-networking-web-and-rpc-std-http-std-net-std-rpc">3. Networking, Web, and RPC (std/http, std/net, std/rpc)</a></li><li class="lvl2"><a href="#4-cryptography-certificates-and-post-quantum-std-crypto-std-cert-std-pqc">4. Cryptography, Certificates, and Post-Quantum (std/crypto, std/cert, std/pqc)</a></li><li class="lvl3"><a href="#authenticated-encryption-ed25519-eddsa-jwt-jwks-and-paseto-v4-std-crypto">Authenticated Encryption, Ed25519, EdDSA JWT/JWKS, and PASETO v4 (std/crypto)</a></li><li class="lvl3"><a href="#x-509-ca-csr-signing-and-chain-verification-std-cert">X.509 CA, CSR Signing, and Chain Verification (std/cert)</a></li><li class="lvl3"><a href="#nist-post-quantum-cryptography-std-pqc">NIST Post-Quantum Cryptography (std/pqc)</a></li><li class="lvl2"><a href="#5-hypergraph-and-algorithms-std-graph-std-sort-std-search-std-stats-std-math">5. Hypergraph and Algorithms (std/graph, std/sort, std/search, std/stats, std/math)</a></li><li class="lvl2"><a href="#6-hardware-embedded-and-wire-protocols">6. Hardware, Embedded, and Wire Protocols</a></li><li class="lvl2"><a href="#7-design-system-ui-std-ui">7. Design System UI (std/ui)</a></li></ul></aside>

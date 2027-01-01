@@ -48,6 +48,8 @@ pub struct PirMemory {
 pub struct PirBuildMeta {
     /// Native allocation policy selected after linking.
     pub memory: Option<PirMemory>,
+    /// True when the build enables native profiling, slot counters, or `OTel` emission.
+    pub profile_otel: bool,
     /// Package version string.
     pub version: String,
     /// Git commit revision string.
@@ -60,6 +62,7 @@ impl Default for PirBuildMeta {
     fn default() -> Self {
         Self {
             memory: None,
+            profile_otel: false,
             version: env!("CARGO_PKG_VERSION").to_owned(),
             git_rev: "dev".to_owned(),
             lock_sha256: "0000000000000000000000000000000000000000000000000000000000000000"

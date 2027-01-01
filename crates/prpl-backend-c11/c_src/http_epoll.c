@@ -1,8 +1,11 @@
 #if !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__) && !defined(_WIN32)
+enum { PRPL_CLIENT_BUSY = 1u << 0, PRPL_CLIENT_RECHECK = 1u << 1, PRPL_CLIENT_WRITING = 1u << 2 };
+
 typedef struct {
     struct pollfd sockets[PRPL_HTTP_CONNECTIONS + 1];
     int64_t expires[PRPL_HTTP_CONNECTIONS + 1];
     prpl_http_input *pending[PRPL_HTTP_CONNECTIONS + 1];
+    uint8_t flags[PRPL_HTTP_CONNECTIONS + 1];
     int64_t now;
     size_t count;
 } prpl_http_clients;
@@ -122,6 +125,7 @@ static void prpl_http_accept(prpl_http_worker_slot *slot, prpl_http_clients *set
     set->sockets[++set->count] = (struct pollfd){.fd = fd, .events = POLLIN};
     set->expires[set->count] = prpl_idle_deadline();
     set->pending[set->count] = NULL;
+    set->flags[set->count] = 0;
 }
 
 static void prpl_http_idle(int ready, size_t clients) {
@@ -177,6 +181,7 @@ static void prpl_epoll_drop(int epfd, prpl_http_worker_slot *slot, prpl_http_cli
     atomic_fetch_sub(&slot->clients, 1);
     set->sockets[idx] = set->sockets[set->count];
     set->expires[idx] = set->expires[set->count];
+    set->flags[idx] = set->flags[set->count];
     set->pending[idx] = set->pending[set->count--];
 }
 
@@ -220,7 +225,7 @@ static bool prpl_epoll_continue(int res, uint32_t events) {
 static bool prpl_epoll_watch(int epfd, int fd, int operation, bool writing) {
     uint32_t mask = writing ? EPOLLOUT : EPOLLIN | EPOLLRDHUP;
 #if PRPL_ASYNC_FIBERS && defined(PRPL_MODULE_HAS_ASYNC)
-    mask |= EPOLLONESHOT;
+    mask |= EPOLLET;
 #endif
     struct epoll_event ev = {.events = mask, .data = {.fd = fd}};
     return !epoll_ctl(epfd, operation, fd, &ev);
@@ -266,35 +271,61 @@ static size_t prpl_epoll_find_hint(const prpl_http_clients *set, int fd, size_t 
     return prpl_epoll_find(set, fd);
 }
 
+static void prpl_http_fiber_finish(const prpl_http_fiber_task *task, size_t idx, int res,
+                                   prpl_http_input *parked) {
+    task->set->expires[idx] =
+        parked && parked->deadline
+            ? parked->deadline
+            : (task->set->now ? prpl_idle_deadline_from(task->set->now) : prpl_idle_deadline());
+    bool want_write = res == PRPL_WRITE_MORE;
+#if defined(PRPL_MODULE_HAS_ASYNC)
+    task->set->flags[idx] &= (uint8_t)~PRPL_CLIENT_BUSY;
+    bool was_write = (task->set->flags[idx] & PRPL_CLIENT_WRITING) != 0;
+    bool touched = g_prpl_reactor && g_prpl_reactor->current &&
+                   g_prpl_reactor->current->last_wait_fd == task->fd;
+    if (want_write != was_write || touched) {
+        if (want_write)
+            task->set->flags[idx] |= PRPL_CLIENT_WRITING;
+        else
+            task->set->flags[idx] &= (uint8_t)~PRPL_CLIENT_WRITING;
+        if (!prpl_epoll_watch(task->epfd, task->fd, EPOLL_CTL_MOD, want_write))
+            prpl_epoll_drop(task->epfd, task->slot, task->set, idx);
+    }
+#else
+    if (!prpl_epoll_watch(task->epfd, task->fd, EPOLL_CTL_ADD, want_write))
+        prpl_epoll_drop(task->epfd, task->slot, task->set, idx);
+#endif
+}
+
 static void prpl_http_fiber_run(void *arg) {
     prpl_http_fiber_task task = *(prpl_http_fiber_task *)arg;
     prpl_http_task_put((prpl_http_fiber_task *)arg);
     size_t idx = prpl_epoll_find_hint(task.set, task.fd, task.idx_hint);
     if (!idx)
         return;
-    prpl_http_input *parked = task.set->pending[idx];
-    task.set->pending[idx] = NULL;
-    int res = prpl_http_handle_async(task.slot->server, task.fd, &parked);
-    idx = prpl_epoll_find_hint(task.set, task.fd, idx);
-    if (!idx) {
-        prpl_http_forget(parked);
-        return;
-    }
-    task.set->pending[idx] = parked;
-    if (prpl_epoll_continue(res, task.events)) {
-        task.set->expires[idx] =
-            parked && parked->deadline
-                ? parked->deadline
-                : (task.set->now ? prpl_idle_deadline_from(task.set->now) : prpl_idle_deadline());
-#if defined(PRPL_MODULE_HAS_ASYNC)
-        int op = EPOLL_CTL_MOD;
-#else
-        int op = EPOLL_CTL_ADD;
-#endif
-        if (!prpl_epoll_watch(task.epfd, task.fd, op, res == PRPL_WRITE_MORE))
+    for (;;) {
+        prpl_http_input *parked = task.set->pending[idx];
+        task.set->pending[idx] = NULL;
+        int res = prpl_http_handle_async(task.slot->server, task.fd, &parked);
+        idx = prpl_epoll_find_hint(task.set, task.fd, idx);
+        if (!idx) {
+            prpl_http_forget(parked);
+            return;
+        }
+        task.set->pending[idx] = parked;
+        if (!prpl_epoll_continue(res, task.events)) {
             prpl_epoll_drop(task.epfd, task.slot, task.set, idx);
-    } else {
-        prpl_epoll_drop(task.epfd, task.slot, task.set, idx);
+            return;
+        }
+#if defined(PRPL_MODULE_HAS_ASYNC)
+        if (res != PRPL_WRITE_MORE && (task.set->flags[idx] & PRPL_CLIENT_RECHECK)) {
+            task.set->flags[idx] &= (uint8_t)~PRPL_CLIENT_RECHECK;
+            task.events = EPOLLIN;
+            continue;
+        }
+#endif
+        prpl_http_fiber_finish(&task, idx, res, parked);
+        return;
     }
 }
 
@@ -307,6 +338,9 @@ static bool prpl_epoll_spawn(int epfd, prpl_http_worker_slot *slot, prpl_http_cl
             *task = (prpl_http_fiber_task){epfd, slot, set, fd, idx, events};
 #if !defined(PRPL_MODULE_HAS_ASYNC)
             epoll_ctl(epfd, EPOLL_CTL_DEL, fd, NULL);
+#else
+            set->flags[idx] =
+                (uint8_t)((set->flags[idx] | PRPL_CLIENT_BUSY) & ~PRPL_CLIENT_RECHECK);
 #endif
             int64_t expiry = set->expires[idx];
             set->expires[idx] = 0;
@@ -315,6 +349,7 @@ static bool prpl_epoll_spawn(int epfd, prpl_http_worker_slot *slot, prpl_http_cl
             set->expires[idx] = expiry;
             prpl_http_task_put(task);
 #if defined(PRPL_MODULE_HAS_ASYNC)
+            set->flags[idx] &= (uint8_t)~PRPL_CLIENT_BUSY;
             int op = EPOLL_CTL_MOD;
 #else
             int op = EPOLL_CTL_ADD;
@@ -392,8 +427,15 @@ static void prpl_epoll_step(int epfd, prpl_http_worker_slot *slot, prpl_http_cli
             continue;
         }
         size_t idx = prpl_epoll_find(set, fd);
-        if (idx)
+        if (idx) {
+#if PRPL_ASYNC_FIBERS && defined(PRPL_MODULE_HAS_ASYNC)
+            if (set->flags[idx] & PRPL_CLIENT_BUSY) {
+                set->flags[idx] |= PRPL_CLIENT_RECHECK;
+                continue;
+            }
+#endif
             prpl_epoll_dispatch_client(epfd, slot, set, idx, evs[k].events);
+        }
     }
 }
 

@@ -164,12 +164,13 @@ pub(crate) fn cmd_build(raw_args: &[String]) -> u8 {
     let (otel_mode, otel_out) = resolve_otel_settings(args, &cluster, work_dir);
     let mut tracer = prpl_pir::PassTracer::default();
     let pco_ref = emit_pco.as_deref();
-    let (prog, pir) = match tracer.trace("parse_check_lower", || {
+    let (prog, mut pir) = match tracer.trace("parse_check_lower", || {
         prepare_native_build(path, work_dir, level, cache.as_deref(), args, file, pco_ref)
     }) {
         Ok(pair) => pair,
         Err(code) => return code,
     };
+    pir.build_meta.profile_otel = needs_profile_otel(profile, args, &cluster.otel.mode);
     if let Err(code) = check_build_profile(file, profile, &prog) {
         return code;
     }
@@ -220,6 +221,10 @@ pub(crate) fn cmd_build(raw_args: &[String]) -> u8 {
     );
     crate::commands_build_shared::flush_build_hypergraph(&tracer, file, args);
     status
+}
+
+fn needs_profile_otel(profile: Option<&str>, args: &[String], otel_mode: &str) -> bool {
+    profile == Some("native") || args.iter().any(|a| a == "--slots") || otel_mode != "off"
 }
 
 fn parse_build_profile(args: &[String]) -> Result<Option<&str>, u8> {

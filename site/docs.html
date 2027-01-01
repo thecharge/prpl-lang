@@ -72,6 +72,7 @@
 <li><a href="dev/EMBEDDED_ECOSYSTEM_VISION.html">PRPL Production Embedded Ecosystem and Chip-Assurance Vision</a></li>
 <li><a href="dev/LOCAL_SETUP.html">Local Development Setup</a></li>
 <li><a href="dev/REGEX_ENGINE_RESEARCH.html">Regular expressions in PRPL</a></li>
+<li><a href="dev/RELEASE_PLAN.html">PRPL Release Plan and $0-Budget Ecosystem Ledger</a></li>
 <li><a href="dev/VISIBILITY_AND_ECOSYSTEM_TRACKER.html">PRPL Visibility and Ecosystem Tracker</a></li>
 <li><a href="dev/WORKFLOW.html">Local Development Workflow</a></li>
 <li><a href="dev/feature-tests.html">Language feature tests</a></li>
@@ -157,7 +158,7 @@
 <li><a href="guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="guides/concurrency-models.html">Concurrency model checks</a></li>
 <li><a href="guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="guides/design-system-and-tui.html">Design System and TUI Guide</a></li>
+<li><a href="guides/design-system-and-tui.html">Cross-Platform App, Design System, Embedded, and FPGA Guide</a></li>
 <li><a href="guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
 <li><a href="guides/editor-and-ide-setup.html">Editor, IDE, Browser IDE, and AI Agent Setup</a></li>
 <li><a href="guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
@@ -178,6 +179,7 @@
 <li><a href="guides/mcu-stm32f4.html">STM32F4 · Limit a noisy reading</a></li>
 <li><a href="guides/mcu-stm32h7.html">STM32H7 · Smooth three consecutive readings</a></li>
 <li><a href="guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
+<li><a href="guides/mobile-apps.html">Build Mobile Apps for Android 15 and iOS</a></li>
 <li><a href="guides/observability-otel.html">Trace a build and its executable</a></li>
 <li><a href="guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
 <li><a href="guides/package-spelling.html">Configure package spelling</a></li>
@@ -226,6 +228,123 @@
     <h1>Guides by task</h1>
     <p>Explore PRPL's core strengths and task-focused guides. For a first run, start with the
     <a href="README.html">installation and greeting lesson</a>.</p>
+    <section class="diataxis-hub" id="diataxis-index" aria-labelledby="diataxis-index-heading">
+      <div class="section-head">
+        <h2 id="diataxis-index-heading">Diátaxis Documentation Index</h2>
+      </div>
+      <p>Pick a documentation quadrant. Follow tutorials, build a target app, look up syntax, or read system architecture.</p>
+      <div class="cards">
+        <a class="card" href="language/index.html">
+          <span class="eyebrow">Tutorials · Learn</span>
+          <h3>Language Book &amp; Platform Tutorials</h3>
+          <p>16 hands-on chapters plus step-by-step app guides for Design System, TUI, Desktop, Mobile, TV, Web, Embedded, and FPGA.</p>
+        </a>
+        <a class="card" href="guides/design-system-and-tui.html">
+          <span class="eyebrow">How-To · Step-by-Step App Guides</span>
+          <h3>Build Apps Across All 8 Targets</h3>
+          <p>Complete <code>pkg.toml</code>, compiling PRPL source, Z3 proofs, and exact <code>prpl build</code> commands for every platform.</p>
+        </a>
+        <a class="card" href="PRPL-Syntax.html">
+          <span class="eyebrow">Reference · Exact Specs</span>
+          <h3>Syntax, Standard Library &amp; CLI</h3>
+          <p>Complete grammar, operator table, standard library APIs, compiler flags, and diagnostic codes.</p>
+        </a>
+        <a class="card" href="DESIGN.html">
+          <span class="eyebrow">Explanation · Architecture</span>
+          <h3>Human–Agent Co-Design &amp; Proofs</h3>
+          <p>Deterministic zero-GC arenas, Z3 formal verification, Packed CSR hypergraph caching, and security guarantees.</p>
+        </a>
+      </div>
+    </section>
+
+    <section class="platform-showcase" id="design-system-and-platforms" aria-labelledby="design-system-heading">
+      <div class="section-head">
+        <h2 id="design-system-heading">Step-by-Step App Guides: Design System &amp; Cross-Platform UI</h2>
+      </div>
+      <p>Each target links to its full tutorial (<code>pkg.toml</code>, compiling PRPL, Z3 proofs, and build commands) in the <a href="guides/design-system-and-tui.html">Cross-Platform App Guide</a>.</p>
+      <div class="cards">
+        <article class="card platform-media-card" id="design-system">
+          <span class="eyebrow">Tutorial 1 · W3C DTCG + Z3</span>
+          <h3>Design System &amp; Token Proofs</h3>
+          <p>Load <code>assets/ui/tokens.json</code> with <code>std/ui</code>, emit CSS variables, and prove WCAG 2.1 AA/AAA contrast with <code>prpl prove main.prpl</code>.</p>
+          <p><a href="guides/design-system-and-tui.html#1-design-system-and-w3c-dtcg-tokens">Step-by-Step Tutorial →</a> · <a href="design-system.html">Interactive Studio</a> · <a href="examples/prpl_design/main.prpl"><code>examples/prpl_design/</code></a></p>
+        </article>
+
+        <article class="card platform-media-card" id="tui">
+          <a href="guides/design-system-and-tui.html#2-build-a-terminal-ui-tui-app">
+            <img src="assets/design-system/tui-titan-cli.webp" alt="PRPL Titan CLI terminal user interface running live slash commands and side panel in gnome-terminal" loading="lazy" style="width:100%;height:auto;border-radius:8px;display:block;">
+          </a>
+          <span class="eyebrow">Tutorial 2 · TUI App</span>
+          <h3>Build a Terminal UI (TUI) App</h3>
+          <p>Write a pure state reducer with <code>ui.ansi_style</code> and <code>ui.strip_ansi</code>, test with <code>prpl test</code>, and compile with <code>prpl build main.prpl -o my_tui</code>.</p>
+          <p><a href="guides/design-system-and-tui.html#2-build-a-terminal-ui-tui-app">Step-by-Step TUI Tutorial →</a> · <a href="design-system.html">Live Terminal Preview</a> · <a href="examples/titan_cli/main.prpl"><code>examples/titan_cli/</code></a></p>
+        </article>
+
+        <article class="card platform-media-card" id="desktop">
+          <a href="guides/design-system-and-tui.html#3-build-a-native-desktop-app-linux-macos-windows">
+            <img src="assets/design-system/desktop-native-linux.webp" alt="PRPL native Linux desktop application running shared W3C DTCG design tokens and Z3-verified layout" loading="lazy" style="width:100%;height:auto;border-radius:8px;display:block;">
+          </a>
+          <span class="eyebrow">Tutorial 3 · Desktop App</span>
+          <h3>Build a Native Desktop App</h3>
+          <p>Export a Z3-verified layout solver and build a native shared library with <code>prpl build --shared main.prpl -o libdesktop_core.so</code>.</p>
+          <p><a href="guides/design-system-and-tui.html#3-build-a-native-desktop-app-linux-macos-windows">Step-by-Step Desktop Tutorial →</a> · <a href="guides/targets-and-os.html">Targets &amp; OS</a></p>
+        </article>
+
+        <article class="card platform-media-card" id="mobile-android">
+          <a href="guides/mobile-apps.html">
+            <img src="assets/design-system/mobile-native-android.webp" alt="PRPL native Android 15 APK running compiled NativeActivity library on Pixel 6 emulator with live touch input" loading="lazy" style="width:100%;height:auto;border-radius:8px;display:block;">
+          </a>
+          <span class="eyebrow">Tutorial 4 · Mobile &amp; Android 15 + iOS</span>
+          <h3>Build an Android 15 &amp; iOS Mobile App</h3>
+          <p>Export checked safe-area and span FFI functions, then wire JNI/Jetpack Compose and XCFramework/SwiftUI with <code>prpl build --shared --target</code>.</p>
+          <p><a href="guides/mobile-apps.html">Full Android 15 &amp; iOS Guide →</a> · <a href="guides/design-system-and-tui.html#4-build-a-mobile-app-android-15-and-ios-ffi">Quickstart</a> · <a href="guides/ffi-and-interop.html">FFI &amp; Interop</a></p>
+        </article>
+
+        <article class="card platform-media-card" id="tv">
+          <a href="guides/design-system-and-tui.html#5-build-a-tv-10-foot-living-room-app">
+            <img src="assets/design-system/tv-10ft-focus.png" alt="PRPL 10-foot living-room TV interface with Z3-verified D-pad focus graph and 48px safe-area insets" loading="lazy" style="width:100%;height:auto;border-radius:8px;display:block;">
+          </a>
+          <span class="eyebrow">Tutorial 5 · TV (10-Foot UI)</span>
+          <h3>Build a TV 10-Foot App</h3>
+          <p>Model D-pad focus transitions in pure PRPL, prove zero focus traps with Z3, and enforce 48px overscan safe areas.</p>
+          <p><a href="guides/design-system-and-tui.html#5-build-a-tv-10-foot-living-room-app">Step-by-Step TV Tutorial →</a> · <a href="examples/prpl_design/focus.prpl"><code>focus.prpl</code></a></p>
+        </article>
+
+        <article class="card platform-media-card" id="web-wasm">
+          <a href="guides/design-system-and-tui.html#6-build-a-web-and-webassembly-wasm-app">
+            <img src="assets/design-system/web-wasm-app.webp" alt="PRPL Browser IDE running the compiled Rust WebAssembly VM and interactive Tour of PRPL in Chrome" loading="lazy" style="width:100%;height:auto;border-radius:8px;display:block;">
+          </a>
+          <span class="eyebrow">Tutorial 6 · Web &amp; WASM</span>
+          <h3>Build a Web / WebAssembly App</h3>
+          <p>Emit shared CSS variables from <code>std/ui</code> and compile with <code>prpl build --target wasm32-unknown-unknown main.prpl -o app.wasm</code>.</p>
+          <p><a href="guides/design-system-and-tui.html#6-build-a-web-and-webassembly-wasm-app">Step-by-Step WASM Tutorial →</a> · <a href="ide/index.html">Launch Browser IDE</a></p>
+        </article>
+      </div>
+    </section>
+
+    <section class="hardware-tracks" id="embedded-and-fpga" aria-labelledby="hardware-tracks-heading">
+      <div class="section-head">
+        <h2 id="hardware-tracks-heading">Step-by-Step Hardware Guides: Embedded MCUs &amp; FPGA (HDL)</h2>
+      </div>
+      <p>Follow the complete bare-metal firmware and SystemVerilog HDL tutorials with board manifests, compiling PRPL source, and verification commands.</p>
+      <div class="cards">
+        <article class="card" id="embedded-mcus">
+          <span class="eyebrow">Tutorial 7 · Embedded MCUs</span>
+          <h3>Build an Embedded MCU App</h3>
+          <p>Write a zero-heap STM32F4 / ESP32-C6 / RP2040 / CH32V003 firmware filter and build with <code>prpl build --profile embedded --board boards/st/stm32f4.toml</code>.</p>
+          <p><a href="guides/design-system-and-tui.html#7-build-an-embedded-microcontroller-mcu-app">Step-by-Step Embedded Tutorial →</a> · <a href="language/14-embedded-mcus.html">Chapter 14</a> · <a href="guides/embedded-and-boards.html">Boards Guide</a></p>
+          <p><a href="guides/mcu-esp32c61.html">ESP32-C61</a> · <a href="guides/mcu-stm32f4.html">STM32F4</a> · <a href="guides/mcu-rp2040.html">RP2040</a> · <a href="guides/mcu-ch32v003.html">CH32V003</a></p>
+        </article>
+
+        <article class="card" id="fpga-hdl">
+          <span class="eyebrow">Tutorial 8 · FPGA &amp; HDL</span>
+          <h3>Build an FPGA / HDL Module</h3>
+          <p>Write a 4-state hardware FSM, prove counter bounds with Z3, and emit SystemVerilog with <code>prpl build --backend hdl main.prpl -o controller.sv</code>.</p>
+          <p><a href="guides/design-system-and-tui.html#8-build-an-fpga-and-hardware-description-hdl-module">Step-by-Step FPGA Tutorial →</a> · <a href="guides/gpu-and-embedded.html">Hardware Reference</a> · <a href="examples/fpga_hdl/controller.prpl"><code>controller.prpl</code></a></p>
+        </article>
+      </div>
+    </section>
+
 
     <h2 id="core-strengths">Core strengths</h2>
     <div class="cards">
@@ -441,7 +560,7 @@
       <nav class="pager" aria-label="Topic navigation"><div></div><a class="next" href="guides/building-from-source.html"><span class="dir">Next →</span><span class="title">Building PRPL From Source</span></a></nav>
       <footer class="site-footer">
         <div>PRPL v1.0.0-alpha.8.9 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.9" target="_blank" rel="noopener">Releases</a> · MIT License</div>
-        <p class="site-disclaimer"><strong>Alpha Software Notice:</strong> PRPL is active alpha software under development; syntax, APIs, and binary formats may evolve before v1.0.0. Provided &ldquo;as is&rdquo; under the MIT License without warranty. <strong>Independent Project &amp; Trademark Disclaimer:</strong> PRPL is an independent open-source programming language by Radoslav Sandov and is not affiliated with, endorsed by, or sponsored by the prpl Foundation, Purple Innovation, or any other third-party organization, product, or brand using &ldquo;PRPL&rdquo; or &ldquo;prpl&rdquo;. All third-party trademarks belong to their respective owners.</p>
+        <p class="site-disclaimer"><strong>Alpha Software Notice:</strong> PRPL is active alpha software under development. Syntax, APIs, and binary formats may change before v1.0.0. Provided &ldquo;as is&rdquo; under the MIT License without warranty. <strong>Independent Project &amp; Trademark Disclaimer:</strong> PRPL is an independent open-source language by Radoslav Sandov. It is not affiliated with or endorsed by the prpl Foundation, Purple Innovation, or any other organization using &ldquo;PRPL&rdquo;. All third-party trademarks belong to their respective owners.</p>
       </footer>
     </main>
     <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#core-strengths">Core strengths</a></li><li class="lvl2"><a href="#getting-started">Build a tool</a></li><li class="lvl2"><a href="#guides-and-reference">Run and inspect a program</a></li><li class="lvl2"><a href="#starter-heading">Run your first program</a></li></ul></aside>
