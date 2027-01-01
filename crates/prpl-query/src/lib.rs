@@ -33,6 +33,8 @@ pub mod pipeline;
 pub mod policy;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod quality_metrics;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod query_cli;
 pub mod red_green;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod release_plan;

@@ -204,6 +204,12 @@ impl SqliteHyperGraph {
         &self.conn
     }
 
+    /// Return the on-disk `SQLite` database path, or `None` for in-memory stores.
+    #[must_use]
+    pub fn db_path(&self) -> Option<&Path> {
+        self.db_path.as_deref()
+    }
+
     /// Access the mutable `rusqlite::Connection` for Schema v2 migrations and `Blob::reopen` writes.
     #[must_use]
     pub fn conn_mut(&mut self) -> &mut Connection {

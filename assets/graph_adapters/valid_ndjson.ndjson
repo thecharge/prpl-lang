@@ -1,0 +1,2 @@
+{"edge": "idx:fn", "nodes": ["file:src/main.go", "fn:src/main.go::main", "lines:12"]}
+{"edge": "idx:call", "nodes": ["fn:src/main.go::main", "fn:src/main.go::helper"]}

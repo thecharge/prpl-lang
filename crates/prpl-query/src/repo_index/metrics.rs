@@ -28,15 +28,24 @@ struct ActiveFn {
     body_lines: Vec<String>,
 }
 
-pub(super) fn index_single_file(
+pub(super) fn index_file_header_only(
     graph: &mut HyperGraph,
-    vectors: &mut Vec<NodeVectorRecord>,
     rel: &str,
     file_key: &str,
     sha_node: &str,
     bytes: &[u8],
 ) {
     let text = String::from_utf8_lossy(bytes);
+    let _ = emit_file_header_edge(graph, rel, file_key, sha_node, &text);
+}
+
+fn emit_file_header_edge(
+    graph: &mut HyperGraph,
+    rel: &str,
+    file_key: &str,
+    sha_node: &str,
+    text: &str,
+) -> (&'static str, String) {
     let lines = text.lines().count();
     let lang = detect_lang(rel);
     let unit = detect_unit(rel);
@@ -57,6 +66,19 @@ pub(super) fn index_single_file(
         lines as u64,
         0,
     );
+    (lang, unit)
+}
+
+pub(super) fn index_single_file(
+    graph: &mut HyperGraph,
+    vectors: &mut Vec<NodeVectorRecord>,
+    rel: &str,
+    file_key: &str,
+    sha_node: &str,
+    bytes: &[u8],
+) {
+    let text = String::from_utf8_lossy(bytes);
+    let (lang, unit) = emit_file_header_edge(graph, rel, file_key, sha_node, &text);
 
     let ctx = FileCtx {
         rel,

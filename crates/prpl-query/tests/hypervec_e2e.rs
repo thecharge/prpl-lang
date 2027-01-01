@@ -596,6 +596,7 @@ fn wave1a_include_exclude_parser_coverage_and_snapshot_metadata() {
     let opts = IndexOptions {
         include_dirs: vec!["custom_pkg".to_string()],
         exclude_dirs: vec!["ignored_dir".to_string()],
+        ..IndexOptions::default()
     };
     let summary = index_repo_with_options(&mut store, &root, &opts).unwrap();
     assert_eq!(summary.scanned, 3);

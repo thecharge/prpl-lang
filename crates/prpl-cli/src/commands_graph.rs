@@ -9,6 +9,8 @@ mod commands_graph_analytics;
 mod commands_graph_fix;
 #[path = "commands_graph_policy.rs"]
 mod commands_graph_policy;
+#[path = "commands_graph_query.rs"]
+mod commands_graph_query;
 
 use prpl_constants::graph::{
     DEFAULT_CLONE_MIN_SIM, DEFAULT_DIFFUSION_ALPHA, DEFAULT_DIFFUSION_STEPS,
@@ -40,6 +42,12 @@ enum MutateMode {
     Schemata { fail_fast: bool },
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AdapterOptIn {
+    Disabled,
+    Enabled,
+}
+
 struct GraphOpts {
     db_path: PathBuf,
     base_rev: Option<String>,
@@ -57,6 +65,8 @@ struct GraphOpts {
     stage: Option<String>,
     include_dirs: Vec<String>,
     exclude_dirs: Vec<String>,
+    adapter_opt_in: AdapterOptIn,
+    adapter_dir: Option<PathBuf>,
     positional: Vec<String>,
 }
 
@@ -75,6 +85,7 @@ pub fn cmd_graph(args: &[String]) -> u8 {
         "analyze" => return crate::commands_graph_analyze::cmd_graph_analyze(&root, rest),
         "fix" => return commands_graph_fix::cmd_graph_fix(&root, rest),
         "policy" => return commands_graph_policy::cmd_graph_policy(&root, rest),
+        "query" => return commands_graph_query::cmd_graph_query(&root, rest),
         "compact-check" | "export-gbdt-smt" | "debt" => {
             return commands_graph_analytics::cmd_graph_analytics(sub.as_str(), &root, rest);
         }
@@ -154,6 +165,8 @@ fn parse_opts(root: &Path, args: &[String]) -> Result<GraphOpts, String> {
         stage: None,
         include_dirs: Vec::new(),
         exclude_dirs: Vec::new(),
+        adapter_opt_in: AdapterOptIn::Disabled,
+        adapter_dir: None,
         positional: Vec::new(),
     };
     let mut i = 0;
@@ -214,7 +227,7 @@ fn apply_scalar_opt(
             return Ok(Some(2));
         }
         "--db" | "--base" | "--jobs" | "--min-score" | "--steps" | "--kind" | "--limit"
-        | "--stage" => {
+        | "--stage" | "--adapter-dir" => {
             let v = require_flag_value(flag, next)?;
             apply_str_or_num_opt(opts, flag, v);
             return Ok(Some(2));
@@ -234,6 +247,7 @@ fn apply_str_or_num_opt(opts: &mut GraphOpts, flag: &str, v: &str) {
         "--kind" => opts.clone_kind = v.to_string(),
         "--limit" => opts.limit = v.parse().unwrap_or(opts.limit),
         "--stage" => opts.stage = Some(v.to_string()),
+        "--adapter-dir" => opts.adapter_dir = Some(PathBuf::from(v)),
         _ => {}
     }
 }
@@ -281,6 +295,10 @@ fn apply_list_or_toggle_opt(
             opts.strict = true;
             1
         }
+        "--allow-adapters" => {
+            opts.adapter_opt_in = AdapterOptIn::Enabled;
+            1
+        }
         _ => return Ok(None),
     };
     Ok(Some(step))
@@ -303,7 +321,7 @@ fn fail_graph(sub: &str, err: impl std::fmt::Display) -> u8 {
 }
 
 pub(crate) fn graph_help_text() -> &'static str {
-    "Usage: prpl graph <subcommand> [options]\n\nSubcommands:\n  index                                            Index repository files into the hypergraph\n  status                                           Show hypergraph stats and cached gates\n  gates [--strict]                                 Run quality and regression gates\n  policy [list|check|test|explain|enable|disable]  Manage graph policy rules\n  affected                                         Query nodes affected by changed files\n  test-crates                                      Resolve impacted workspace crates\n  mutate                                           Run mutation testing campaign\n  release-plan                                     Compute release readiness plan\n  snapshot                                         Record a hypergraph snapshot\n"
+    "Usage: prpl graph <subcommand> [options]\n\nSubcommands:\n  index [--allow-adapters] [--adapter-dir <dir>]   Index repository files into the hypergraph\n  query [--views <dir>] [--file <sql>] [--json]    Run read-only SQL/HQL queries against the graph\n  status                                           Show hypergraph stats and cached gates\n  gates [--strict]                                 Run quality and regression gates\n  policy [list|check|test|explain|enable|disable]  Manage graph policy rules\n  affected                                         Query nodes affected by changed files\n  test-crates                                      Resolve impacted workspace crates\n  mutate                                           Run mutation testing campaign\n  release-plan                                     Compute release readiness plan\n  snapshot                                         Record a hypergraph snapshot\n"
 }
 
 fn open_store(db_path: &Path) -> Option<SqliteHyperGraph> {
@@ -319,6 +337,8 @@ fn run_index(root: &Path, opts: &GraphOpts) -> u8 {
     let idx_opts = IndexOptions {
         include_dirs: opts.include_dirs.clone(),
         exclude_dirs: opts.exclude_dirs.clone(),
+        allow_adapters: opts.adapter_opt_in == AdapterOptIn::Enabled,
+        adapter_dir: opts.adapter_dir.clone(),
     };
     match index_repo_with_options(&mut store, root, &idx_opts) {
         Ok(summary) => {

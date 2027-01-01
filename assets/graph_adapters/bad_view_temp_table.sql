@@ -1,0 +1,1 @@
+CREATE TEMP TABLE evil(x INT);

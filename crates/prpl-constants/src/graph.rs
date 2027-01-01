@@ -260,3 +260,27 @@ pub const ADV_CODE_JOIN_CANDIDATE: &str = "ADV002";
 pub const ADV_CODE_DEAD_EXPORT: &str = "ADV003";
 /// LSP advisory diagnostic code for complexity/parameter budget hints (`Task 4.10`).
 pub const ADV_CODE_COMPLEXITY_BUDGET: &str = "ADV004";
+
+/// Default maximum rows returned by `prpl graph query` when `--limit` is omitted (`Task 18.13`).
+pub const DEFAULT_QUERY_LIMIT: usize = 1_000;
+/// Default directory name for external language indexer adapter manifests (`Task 18.13`).
+pub const DEFAULT_ADAPTER_DIR_NAME: &str = "adapters";
+/// Default external adapter subprocess timeout in milliseconds (`Task 18.13`).
+pub const DEFAULT_ADAPTER_TIMEOUT_MS: u64 = 10_000;
+/// Maximum allowed external adapter subprocess timeout in milliseconds (`Task 18.13`).
+pub const MAX_ADAPTER_TIMEOUT_MS: u64 = 60_000;
+/// Shell executables forbidden as external plugin or adapter commands (`Task 18.13`).
+pub const FORBIDDEN_SHELL_COMMANDS: &[&str] = &[
+    "sh",
+    "bash",
+    "zsh",
+    "dash",
+    "fish",
+    "ksh",
+    "csh",
+    "tcsh",
+    "cmd",
+    "cmd.exe",
+    "powershell",
+    "pwsh",
+];

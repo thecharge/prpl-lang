@@ -399,7 +399,7 @@ fn wave5_gates_have_zero_false_positives_on_live_c11_and_policies() {
             "crates/prpl-backend-c11/c_src".to_string(),
             "runtime/c11".to_string(),
         ],
-        exclude_dirs: Vec::new(),
+        ..prpl_query::repo_index::IndexOptions::default()
     };
     prpl_query::repo_index::index_repo_with_options(&mut store, &workspace_root, &opts)
         .expect("index live c11 dirs");

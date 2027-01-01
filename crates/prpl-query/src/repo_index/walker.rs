@@ -15,6 +15,7 @@ use std::process::Command;
 pub(super) fn collect_repo_files(
     root: &Path,
     opts: &IndexOptions,
+    extra_exts: &BTreeSet<String>,
 ) -> io::Result<BTreeSet<PathBuf>> {
     let mut disk_files = BTreeSet::new();
     if opts.include_dirs.is_empty() {
@@ -24,7 +25,7 @@ pub(super) fn collect_repo_files(
                 walk_source_files_filtered(root, &dir, &opts.exclude_dirs, &mut disk_files)?;
             }
         }
-        collect_root_source_files(root, &opts.exclude_dirs, &mut disk_files);
+        collect_root_source_files(root, &opts.exclude_dirs, extra_exts, &mut disk_files);
     } else {
         for inc in &opts.include_dirs {
             let target = root.join(inc);
@@ -58,7 +59,12 @@ fn is_excluded_path(root: &Path, path: &Path, excludes: &[String]) -> bool {
     })
 }
 
-fn collect_root_source_files(root: &Path, excludes: &[String], out: &mut BTreeSet<PathBuf>) {
+fn collect_root_source_files(
+    root: &Path,
+    excludes: &[String],
+    extra_exts: &BTreeSet<String>,
+    out: &mut BTreeSet<PathBuf>,
+) {
     let Ok(entries) = std::fs::read_dir(root) else {
         return;
     };
@@ -67,8 +73,13 @@ fn collect_root_source_files(root: &Path, excludes: &[String], out: &mut BTreeSe
         if is_excluded_path(root, &path, excludes) {
             continue;
         }
-        let ext = path.extension().and_then(|e| e.to_str());
-        if path.is_file() && matches!(ext, Some("prpl" | "py" | "c" | "rs")) {
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(str::to_ascii_lowercase);
+        let is_builtin = matches!(ext.as_deref(), Some("prpl" | "py" | "c" | "rs"));
+        let is_adapter = ext.as_deref().is_some_and(|e| extra_exts.contains(e));
+        if path.is_file() && (is_builtin || is_adapter) {
             out.insert(path);
         }
     }

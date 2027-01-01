@@ -1,0 +1,2 @@
+CREATE TEMP VIEW v_evil AS SELECT 1;
+DELETE FROM nodes;

@@ -157,6 +157,7 @@ fn walker_supports_single_file_includes_and_prefix_or_filename_excludes() {
     let opts = IndexOptions {
         include_dirs: vec!["src/only.rs".to_owned(), "src/skip_file.rs".to_owned()],
         exclude_dirs: vec![String::new(), "src/skip_file.rs".to_owned()],
+        ..IndexOptions::default()
     };
     let stats = index_repo_with_options(&mut store, root, &opts).unwrap();
     assert_eq!(stats.scanned, 1);
@@ -170,6 +171,7 @@ fn walker_supports_single_file_includes_and_prefix_or_filename_excludes() {
             "skip_file.rs".to_owned(),
             "top.rs".to_owned(),
         ],
+        ..IndexOptions::default()
     };
     let stats2 = index_repo_with_options(&mut store2, root, &opts2).unwrap();
     // Only src/only.rs and src/keep/a.rs should be indexed.

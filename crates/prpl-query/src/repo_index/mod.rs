@@ -3,6 +3,7 @@
 //! Replaces external Python indexers and CSV ledgers (`hypergraph_db.py`, `complexity.py`,
 //! `readers.csv`) with native Rust delta indexing directly into the 3-table `UUIDv7` hypergraph.
 
+pub mod adapters;
 mod c11_pp;
 mod ci_workflow;
 mod gates;
@@ -13,6 +14,11 @@ mod req_closure;
 mod rust_ast;
 mod sec_boundary;
 mod walker;
+
+pub use adapters::{
+    AdapterEdge, AdapterManifest, AdapterMode, LoadedAdapters, discover_adapters,
+    parse_adapter_ndjson, prepare_adapters, validate_adapter_command,
+};
 
 pub use c11_pp::{gate_embedded_parity_and_safety, record_embedded_chip_run};
 pub use gates::{
@@ -34,16 +40,20 @@ use crate::vector_embed::NodeVectorRecord;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-/// Custom directory include/exclude options for `prpl graph index` (`Task 4.6`).
+/// Custom directory include/exclude and external adapter options for `prpl graph index`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct IndexOptions {
     /// Optional explicit repo-relative roots to index (replaces default allowlist when non-empty).
     pub include_dirs: Vec<String>,
     /// Optional repo-relative directories or directory names to exclude from indexing.
     pub exclude_dirs: Vec<String>,
+    /// Opt-in flag enabling external language indexer adapters (`adapters/*.toml`).
+    pub allow_adapters: bool,
+    /// Optional explicit directory containing external adapter manifests (`--adapter-dir`).
+    pub adapter_dir: Option<PathBuf>,
 }
 
 /// Summary of an incremental repository index pass.
@@ -61,6 +71,12 @@ pub struct IndexSummary {
     pub elapsed_ms: u64,
     /// Per-language parser coverage and failure counts (`Task 4.7`).
     pub parser_coverage: BTreeMap<String, LangParserCoverage>,
+    /// External adapter manifests skipped because `--allow-adapters` was not passed.
+    #[serde(default)]
+    pub adapters_skipped: usize,
+    /// Total hyperedges ingested from external language indexer adapters.
+    #[serde(default)]
+    pub adapter_edges: usize,
 }
 
 /// One quality gate finding reported by `run_quality_gates`.
@@ -106,6 +122,7 @@ struct IndexPass<'a> {
     ci_policy: ci_workflow::CiPolicy,
     sec_policy: sec_boundary::SecurityBoundaryPolicy,
     perf_cfg: perf_telemetry::PerfBaselinesConfig,
+    adapters: adapters::LoadedAdapters,
 }
 
 /// Incrementally index the repository into `store`, unloading deleted/changed files.
@@ -138,20 +155,28 @@ pub fn index_repo_with_options(
             ));
         }
     }
+    let loaded_adapters =
+        adapters::prepare_adapters(root, opts.allow_adapters, opts.adapter_dir.as_deref())?;
+    let extra_exts = loaded_adapters.claimed_extensions();
     let existing = store.indexed_file_shas().map_err(err_io)?;
-    let disk_files = walker::collect_repo_files(root, opts)
+    let disk_files = walker::collect_repo_files(root, opts, &extra_exts)
         .map_err(|e| io_with_path(root, "scan repository", e))?;
+    let summary = IndexSummary {
+        adapters_skipped: loaded_adapters.skipped,
+        ..IndexSummary::default()
+    };
     let mut pass = IndexPass {
         store,
         root,
         existing: &existing,
         seen_keys: BTreeSet::new(),
-        summary: IndexSummary::default(),
+        summary,
         batch: HyperGraph::new(),
         vectors: Vec::new(),
         ci_policy: ci_workflow::CiPolicy::load(root),
         sec_policy: sec_boundary::SecurityBoundaryPolicy::load(root),
         perf_cfg: perf_telemetry::PerfBaselinesConfig::load(root),
+        adapters: loaded_adapters,
     };
 
     for path in &disk_files {
@@ -226,20 +251,40 @@ fn process_disk_file(pass: &mut IndexPass<'_>, path: &Path) -> io::Result<()> {
             .delete_static_file_edges(&format!("file_ast:{rel}"))
             .map_err(err_io)?;
     }
-    metrics::index_single_file(
-        &mut pass.batch,
-        &mut pass.vectors,
-        &rel,
-        &file_key,
-        &sha_node,
-        &bytes,
-    );
-    rust_ast::index_file(&mut pass.batch, &rel, &file_key, &bytes);
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    let matching_adapters: Vec<adapters::AdapterManifest> =
+        pass.adapters.matching(&ext).into_iter().cloned().collect();
+    let has_override = matching_adapters
+        .iter()
+        .any(|a| a.mode == adapters::AdapterMode::Override);
+
+    if has_override {
+        metrics::index_file_header_only(&mut pass.batch, &rel, &file_key, &sha_node, &bytes);
+    } else {
+        metrics::index_single_file(
+            &mut pass.batch,
+            &mut pass.vectors,
+            &rel,
+            &file_key,
+            &sha_node,
+            &bytes,
+        );
+        rust_ast::index_file(&mut pass.batch, &rel, &file_key, &bytes);
+        c11_pp::index_file(&mut pass.batch, &rel, &file_key, &bytes);
+    }
     ci_workflow::index_file(&mut pass.batch, &pass.ci_policy, &rel, &file_key, &bytes);
     sec_boundary::index_file(&mut pass.batch, &pass.sec_policy, &rel, &file_key, &bytes);
-    c11_pp::index_file(&mut pass.batch, &rel, &file_key, &bytes);
     perf_telemetry::index_file(&mut pass.batch, &pass.perf_cfg, &rel, &file_key, &bytes);
     req_closure::index_test_annotations(&mut pass.batch, &file_key, &bytes);
+    for adapter in &matching_adapters {
+        let added =
+            adapters::run_adapter_for_file(adapter, pass.root, &rel, path, &mut pass.batch)?;
+        pass.summary.adapter_edges += added;
+    }
     pass.summary.updated += 1;
     Ok(())
 }

@@ -130,6 +130,10 @@ environment! {
     TRACEPARENT;
     /// Process setting read by the native runtime.
     TRANSPORT;
+    /// Optional directory containing external language indexer adapter manifests (`adapters/*.toml`).
+    ADAPTER_DIR;
+    /// Optional directory containing external read-only `.sql` view definitions for `prpl graph query`.
+    QUERY_VIEWS_DIR;
 }
 
 macro_rules! host_keys {

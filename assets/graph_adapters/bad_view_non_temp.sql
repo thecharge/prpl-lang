@@ -1,0 +1,1 @@
+CREATE VIEW v_bad AS SELECT 1;

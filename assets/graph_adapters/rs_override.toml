@@ -1,0 +1,8 @@
+[adapter]
+id = "rs-override"
+name = "Rust Override Adapter"
+extensions = ["rs"]
+mode = "override"
+command = "python3"
+args = ["adapters/override_rs_adapter.py"]
+timeout_ms = 10000

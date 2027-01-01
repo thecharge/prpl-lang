@@ -1,0 +1,8 @@
+[adapter]
+id = "go-custom"
+name = "Go Custom Adapter"
+extensions = ["go"]
+mode = "extend"
+command = "python3"
+args = ["adapters/go_adapter.py"]
+timeout_ms = 10000

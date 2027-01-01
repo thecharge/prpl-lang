@@ -43,7 +43,7 @@ fn index_missing_root_and_include_paths_report_exact_path() {
     let missing_inc = "no-such-subdir";
     let opts = IndexOptions {
         include_dirs: vec![missing_inc.to_string()],
-        exclude_dirs: Vec::new(),
+        ..IndexOptions::default()
     };
     let err = index_repo_with_options(&mut store, tmp.path(), &opts)
         .expect_err("missing include dir must fail");
