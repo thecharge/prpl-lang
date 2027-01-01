@@ -102,7 +102,7 @@ mode = "enforce"
 stoppable = true
 locked = true
 stage = "all"
-params = { paths = ["crates/prpl-cli/tests/stdlib_parity", "crates/prpl-backend-c11/tests/tls_target.rs"], extensions = ["rs"], ignore_comments = true, forbid_any = ["fn main("] }
+params = { paths = ["crates/prpl-cli/tests/stdlib_parity", "crates/prpl-cli/tests/stdlib_exhaustive_backend_parity.rs", "crates/prpl-check/tests/stats_inference.rs", "crates/prpl-vm/tests/stats_inference.rs", "crates/prpl-cli/src/commands_build/query_dag_tests.rs", "crates/prpl-backend-c11/tests/tls_target.rs"], extensions = ["rs"], ignore_comments = true, forbid_any = ["fn main(", "\"use `std/"] }
 
 [[policy]]
 id = "QUAL-CONST-001"

@@ -194,7 +194,9 @@ pub fn verify_unsupported_target_rejections() {
     let mut embedded_rejected = 0usize;
 
     for module in STD_MODULES {
-        let src = format!("use `{}`\nprint(1)\n", module.path);
+        let template =
+            include_str!("../../../../assets/prpl/stdlib_parity/target_probe_template.prpl");
+        let src = template.replace("__MODULE__", module.path);
         let file = dir.path().join("target_gate.prpl");
         fs::write(&file, &src).expect("write target_gate.prpl");
 

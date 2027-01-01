@@ -1,0 +1,2 @@
+use `__MODULE__`
+print(1)
