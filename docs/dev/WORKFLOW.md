@@ -8,8 +8,21 @@ Every commit and push must leave the workspace clean.
 1. Pick one atomic task from the active OpenSpec change.
 2. Write unit, integration, and E2E tests alongside your code.
 3. Format Rust with `cargo fmt` and C11 with `clang-format`.
-4. Commit with a Conventional Commit message (`feat:`, `fix:`, `docs:`, `test:`, `chore:`).
-5. Push only after all local hooks pass cleanly.
+4. Cache hypergraph index, unit-test, and mutation receipts for every touched Rust crate before commit or handoff.
+5. Commit with a Conventional Commit message (`feat:`, `fix:`, `docs:`, `test:`, `chore:`).
+6. Push only after all local hooks pass cleanly.
+
+### Per-Task Shift-Left Caching (Mandatory)
+
+Every developer and agent modifying a Rust crate MUST cache hypergraph receipts during that task before commit or handoff.
+Run `prpl graph index`, `prpl graph test-crates --nextest`, and `prpl graph mutate --min-score 80` for every touched crate.
+Never defer unit-test caching or 80 percent mutation-score remediation to an end-of-release gate.
+
+```sh
+target/debug/prpl graph index
+target/debug/prpl graph test-crates --nextest
+target/debug/prpl graph mutate --min-score 80
+```
 
 ## 2. What Each Hook Checks
 

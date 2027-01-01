@@ -116,6 +116,18 @@ locked = true
 stage = "all"
 params = { sql = "WITH required AS MATERIALIZED (SELECT CASE WHEN substr(CAST(n2.key AS TEXT), 1, 8) = 'feature:' THEN substr(CAST(n2.key AS TEXT), 9) ELSE CAST(n2.key AS TEXT) END AS feature, CASE WHEN substr(CAST(n3.key AS TEXT), 1, 8) = 'backend:' THEN substr(CAST(n3.key AS TEXT), 9) ELSE CAST(n3.key AS TEXT) END AS backend FROM nodes n0 CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0 CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2 CROSS JOIN nodes n2 ON n2.id = i2.node_id CROSS JOIN incidence i3 ON i3.edge_id = i0.edge_id AND i3.position = 3 CROSS JOIN nodes n3 ON n3.id = i3.node_id WHERE n0.key = X'6964783a66656174757265'), runs AS MATERIALIZED (SELECT CASE WHEN substr(CAST(n1.key AS TEXT), 1, 8) = 'feature:' THEN substr(CAST(n1.key AS TEXT), 9) ELSE CAST(n1.key AS TEXT) END AS feature, CASE WHEN substr(CAST(n2.key AS TEXT), 1, 8) = 'backend:' THEN substr(CAST(n2.key AS TEXT), 9) ELSE CAST(n2.key AS TEXT) END AS backend, CASE WHEN substr(CAST(n3.key AS TEXT), 1, 11) = 'output_sha:' THEN substr(CAST(n3.key AS TEXT), 12) ELSE CAST(n3.key AS TEXT) END AS output_sha FROM nodes n0 CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0 CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1 CROSS JOIN nodes n1 ON n1.id = i1.node_id CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2 CROSS JOIN nodes n2 ON n2.id = i2.node_id CROSS JOIN incidence i3 ON i3.edge_id = i0.edge_id AND i3.position = 3 CROSS JOIN nodes n3 ON n3.id = i3.node_id WHERE n0.key = X'72756e3a706172697479') SELECT 'missing_runs' AS issue, 'all' AS feature, 'all' AS backend WHERE NOT EXISTS (SELECT 1 FROM runs) UNION ALL SELECT 'missing_coverage' AS issue, r.feature, r.backend FROM required r WHERE NOT EXISTS (SELECT 1 FROM runs p WHERE p.feature = r.feature AND p.backend = r.backend) UNION ALL SELECT 'divergence' AS issue, feature, GROUP_CONCAT(DISTINCT backend) AS backend FROM runs GROUP BY feature HAVING COUNT(DISTINCT output_sha) > 1 LIMIT 100", expect = "empty", finding_template = "parity {issue}: feature={feature} backend={backend}" }
 
+[[policy]]
+id = "PARITY-HONEST-001"
+domain = "parity"
+threat_ids = ["R-01", "R-02", "T-03"]
+languages = ["rust"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates"], extensions = ["rs"], exclude_paths = ["target/"], ignore_comments = true, forbid_any = ["let _ = record_parity_run(", "let _ = prpl_query::repo_index::record_parity_run(", "let _ = store.record_parity_run(", "let _ = record_perf_run(", "let _ = prpl_query::repo_index::record_perf_run(", "let _ = record_embedded_chip_run(", "let _ = prpl_query::repo_index::record_embedded_chip_run(", "output_sha, 1_000", "output_sha, 1000", "elapsed_ns = 1_000", "elapsed_ns = 1000"] }
+
 [[test]]
 name = "parity001_halts_when_missing_coverage_check_removed"
 policy_id = "PARITY-001"
@@ -246,5 +258,26 @@ expect_decision = "halt"
 name = "parity_stdlib001_passes_when_all_features_covered_and_consistent"
 policy_id = "PARITY-STDLIB-001"
 fixture_sql = "INSERT INTO nodes(id, key) VALUES('kf', X'6964783a66656174757265'), ('kr', X'72756e3a706172697479'), ('f0', CAST('file:tooling/standards/parity_matrix.toml' AS BLOB)), ('ft', CAST('feature:core.arithmetic' AS BLOB)), ('b0', CAST('backend:vm-tree' AS BLOB)), ('b1', CAST('backend:c11-o0' AS BLOB)), ('s0', CAST('output_sha:same' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1',1,0),('e2',1,0),('r1',1,10),('r2',1,10); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','kf',0),('e1','f0',1),('e1','ft',2),('e1','b0',3),('e2','kf',0),('e2','f0',1),('e2','ft',2),('e2','b1',3),('r1','kr',0),('r1','ft',1),('r1','b0',2),('r1','s0',3),('r2','kr',0),('r2','ft',1),('r2','b1',2),('r2','s0',3);"
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "parity_honest001_halts_on_discarded_parity_write"
+policy_id = "PARITY-HONEST-001"
+fixture_files = { "crates/prpl-cli/tests/stdlib_parity/harness.rs" = "fn rec() { let _ = prpl_query::repo_index::record_parity_run(&store, f, b, sha, elapsed); }\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "parity_honest001_halts_on_synthetic_constant_elapsed_ns"
+policy_id = "PARITY-HONEST-001"
+fixture_files = { "crates/prpl-cli/tests/stdlib_parity/harness.rs" = "fn rec() { prpl_query::repo_index::record_parity_run(&store, f, b, output_sha, 1_000).expect(\"ok\"); }\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "parity_honest001_passes_when_checked_with_real_elapsed_timing"
+policy_id = "PARITY-HONEST-001"
+fixture_files = { "crates/prpl-cli/tests/stdlib_parity/harness.rs" = "fn rec() { let elapsed_ns = start.elapsed().as_nanos() as u64; prpl_query::repo_index::record_parity_run(&store, f, b, output_sha, elapsed_ns).expect(\"record parity\"); }\n" }
 expect_verdict = "pass"
 expect_decision = "allow"

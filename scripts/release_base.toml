@@ -1,6 +1,6 @@
 # Review these pins once when advancing to the next published predecessor.
-tag = "v1.0.0-alpha.8.5"
-commit = "a14217e3f2a97c76f2ee4f853632e85025eaa3da"
-archive_sha256 = "8bcd2dc9b2e3edaedbd66d4f54e5d064473c02da12a88a7e0e57f90a4df385c9"
-cli_sha256 = "4d433b0f0f8364bf6b54f7ce8d0e68e83243d329952c7971880d44d47236aa62"
-tools = ["prpl", "prpl-jq", "prpl-grep"]
+tag = "v1.0.0-alpha.8.8"
+commit = "50eedb9bfbac9fc8483be2c81d3b101f608ff843"
+archive_sha256 = "94901663d607a564e76f6eb288ae9d47952d3365ec092de8be7aa0ba131801f5"
+cli_sha256 = "c20777ac3c1bc285eb2bbf241b6873eb64c9333ea98cff9d14d1975f88584d6b"
+tools = ["prpl", "prpl-jq", "prpl-grep", "prpl-task"]

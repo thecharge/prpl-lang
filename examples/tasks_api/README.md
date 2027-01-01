@@ -20,19 +20,21 @@ The service keeps tasks in memory. An optional snapshot records updates but cann
 Run these commands from `examples/tasks_api/`:
 
 ```bash
+export TASKS_API_TOKEN="$(openssl rand -hex 16)"
 ./build.sh
 ./run.sh
 ```
 
-In a second terminal, run the live checks:
+In a second terminal, run the live checks with the same token:
 
 ```bash
+export TASKS_API_TOKEN="<same-token>"
 ./test.sh
 ```
 
 ## Environment Variables
 
 - `TASKS_LISTEN`: Listen address. Default is `127.0.0.1:8090`.
-- `TASKS_API_TOKEN`: Bearer token for `/api/v1/*` routes. Required when running the compiled binary directly; `./run.sh` and `./test.sh` default to `secret123` for disposable local demo runs.
+- `TASKS_API_TOKEN`: Required bearer token for `/api/v1/*` routes. Both `./run.sh` and `./test.sh` fail closed when unset.
 - Set `TASKS_DB_PATH` to an unused writable path for JSON snapshots. Leave it empty to disable writes.
 - `PRPL_OTEL_MODE`: Set to `stream` to print OTel spans on `stderr`.

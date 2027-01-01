@@ -50,23 +50,21 @@ tasks:
         "$prpl_bin" graph affected "${changed[@]}"
 
   preflight:
-    desc: Build prpl + prpl-task, index hypergraph, enforce SQL quality gates, and check spelling once
+    desc: Build prpl + prpl-task, initialize hypergraph index, and check spelling once
     method: none
     cmds:
       - cargo build --locked -p prpl-cli
       - target/debug/prpl test --level 3 examples/prpl_task/main.prpl
       - target/debug/prpl build --level 3 examples/prpl_task/main.prpl -o target/bin/prpl-task
       - target/debug/prpl graph index
-      - target/debug/prpl graph gates --strict
       - target/debug/prpl spell --check docs examples lang-bench-360/
 
   post-package-preflight:
-    desc: Post-package preflight using target/release/prpl (merges discarded debug preflight without weakening checks)
+    desc: Post-package preflight using target/release/prpl (initializes hypergraph DB before producer waves)
     method: none
     cmds:
       - target/release/prpl test --level 3 examples/prpl_task/main.prpl
       - target/release/prpl graph index
-      - target/release/prpl graph gates --strict
       - target/release/prpl spell --check docs examples lang-bench-360/
 
   package:
@@ -129,7 +127,6 @@ tasks:
       - python3 -B scripts/render_package_manifests.py --check
       - python3 -B tests/hooks/test_packaging_manifests.py
       - python3 -B editors/gen_grammars.py --check
-      - target/release/prpl graph gates --strict
       - target/release/prpl graph supply-chain --json >/dev/null
       - target/release/prpl graph triage --limit 5 --json >/dev/null
       - target/release/prpl graph propagate --limit 5 --json >/dev/null
@@ -561,16 +558,24 @@ tasks:
       - scripts/verify_alpha87_perf.py
     cmds:
       - PRPL_BIN="$PWD/target/release/prpl" python3 -B scripts/verify_alpha87_perf.py
-      - "$PWD/target/release/prpl" graph policy check
+      - |
+        "$PWD/target/release/prpl" graph policy check
+
+  graph-gates-final:
+    desc: Final mandatory strict SQLite hypergraph quality gate after all producer waves and perf window
+    method: none
+    cmds:
+      - target/release/prpl graph gates --strict
 
   verify-gates:
-    desc: Run ALL quality gates in CPU-balanced parallel waves plus exclusive benchmark window backed by the SQLite hypergraph (<= 10 min cold)
+    desc: Run ALL 13 quality gates in CPU-balanced parallel waves plus exclusive benchmark window and final strict gate backed by the SQLite hypergraph (<= 10 min cold)
     method: none
     cmds:
       - task: verify-wave-1
       - task: verify-wave-2a
       - task: verify-wave-2b
       - task: gate-perf
+      - task: graph-gates-final
 
   site-verify:
     desc: Verify the static site bundle for https://prpl.sndv.xyz in dry-run mode
@@ -579,7 +584,7 @@ tasks:
       - PRPL_BIN="$PWD/target/release/prpl" bash scripts/publish_pages.sh --dry-run
 
   verify-all:
-    desc: End-to-end release + site verification with ALL 11 parallel gates and hypergraph quality readout (<= 10 min)
+    desc: End-to-end release + site verification with ALL 13 gates plus package in balanced parallel waves and hypergraph quality readout (<= 10 min)
     method: none
     cmds:
       - task: package
@@ -660,7 +665,13 @@ tasks:
       - test "${PRPL_ALLOW_PAGES_WORKTREE:-0}" = 1 || exit 2
       - |
         set -eu
-        mapfile -t changed < <(git diff --name-only origin/main..HEAD 2>/dev/null || true)
+        if ! git rev-parse --verify --quiet origin/main >/dev/null; then
+          echo "ERROR: release-site requires origin/main to compute changed files; base ref is unavailable. Use release-publish for full verification." >&2
+          exit 2
+        fi
+        diff_committed="$(git diff --name-only origin/main..HEAD)"
+        diff_working="$(git diff --name-only HEAD)"
+        mapfile -t changed < <(printf '%s\n%s\n' "$diff_committed" "$diff_working" | sed '/^$/d' | sort -u)
         if [ "${#changed[@]}" -gt 0 ]; then
           affected="$(target/release/prpl graph affected "${changed[@]}")"
           affected="$(printf '%s\n%s\n' "$(printf '%s\n' "${changed[@]}")" "$affected" | sort -u)"

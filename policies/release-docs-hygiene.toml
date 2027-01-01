@@ -116,6 +116,42 @@ locked = true
 stage = "all"
 params = { paths = ["scripts/verify_quickstart.py"], require_exists = true, ignore_comments = true, require_all = ["MAX_SKILL_TOKENS = 500", "run_prpl_snippet", "replay_skills", "verify_skill_coverage_and_tokens"] }
 
+[[policy]]
+id = "CI-CBOM-001"
+domain = "release"
+threat_ids = ["R-02", "T-03"]
+languages = ["*"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = [".github/workflows", "scripts"], extensions = ["yml", "yaml", "py"], ignore_comments = true, forbid_any = ["audit --cbom \"$CBOM_OUT\" .", "audit --cbom \"$CBOM\" .", "audit --cbom .", "--cbom \"$CBOM_OUT\" .", "--cbom \"$OUT\" .", "--cbom \"$1\" ."] }
+
+[[policy]]
+id = "SEC-TOKEN-001"
+domain = "security"
+threat_ids = ["S-01", "I-01", "I-02"]
+languages = ["prpl", "*"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["examples"], extensions = ["sh", "prpl"], ignore_comments = true, forbid_any = ["TOKEN:-", "SECRET:-", "PASSWORD:-", "API_KEY:-", "TOKEN:=", "SECRET:=", "PASSWORD:=", "API_KEY:=", "secret123", "changeme", "default-token"], allow_lines_matching = ["TOKEN:-}", "SECRET:-}", "PASSWORD:-}", "API_KEY:-}"] }
+
+[[policy]]
+id = "CI-TASKFILE-001"
+domain = "release"
+threat_ids = ["R-02"]
+languages = ["*"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["Taskfile.yml", ".github/workflows"], extensions = ["yml", "yaml"], ignore_comments = true, forbid_any = ["  - \"$PWD/", "  - \"$PRPL", "  - \"$BIN", "  - \"$STAGE/", "  - \"./", "  - \"target/"] }
+
 [[test]]
 name = "rel_gate001_halts_on_git_push_no_verify"
 policy_id = "REL-GATE-001"
@@ -239,5 +275,54 @@ expect_decision = "halt"
 name = "docs_skills001_passes_when_skill_e2e_and_500_token_cap_enforced"
 policy_id = "DOCS-SKILLS-001"
 fixture_files = { "scripts/verify_quickstart.py" = "MAX_SKILL_TOKENS = 500\ndef run_prpl_snippet(): pass\ndef verify_skill_coverage_and_tokens(): pass\ndef replay_skills(): pass\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "ci_cbom001_halts_when_cbom_targets_bare_repo_root"
+policy_id = "CI-CBOM-001"
+fixture_files = { ".github/workflows/cross-release.yml" = "      - run: |\n          \"$STAGE/prpl${BIN_EXT}\" audit --cbom \"$CBOM_OUT\" .\n", "scripts/render_package_manifests.py" = "cmd = '\"$STAGE/prpl\" audit --cbom \"$CBOM_OUT\" .'\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "ci_cbom001_passes_when_cbom_targets_package_dir"
+policy_id = "CI-CBOM-001"
+fixture_files = { ".github/workflows/cross-release.yml" = "      - run: |\n          \"$STAGE/prpl${BIN_EXT}\" audit --cbom \"$CBOM_OUT\" examples/tasks_api\n", "scripts/render_package_manifests.py" = "cmd = '\"$STAGE/prpl\" audit --cbom \"$CBOM_OUT\" examples/tasks_api'\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "sec_token001_halts_on_hardcoded_shell_secret_default"
+policy_id = "SEC-TOKEN-001"
+fixture_files = { "examples/tasks_api/run.sh" = "export TASKS_API_TOKEN=\"${TASKS_API_TOKEN:-dev999}\"\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "sec_token001_halts_on_hardcoded_password_or_key_default"
+policy_id = "SEC-TOKEN-001"
+fixture_files = { "examples/demo/start.sh" = "export DB_PASSWORD=\"${DB_PASSWORD:-admin123}\"\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "sec_token001_passes_when_empty_guard_and_required_env_used"
+policy_id = "SEC-TOKEN-001"
+fixture_files = { "examples/tasks_api/run.sh" = "if [ -z \"${TASKS_API_TOKEN:-}\" ]; then\n  echo \"TASKS_API_TOKEN must be set\" >&2\n  exit 1\nfi\n", "examples/tasks_api/server.prpl" = "if token == `` { exit `TASKS_API_TOKEN must be set` }\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "ci_taskfile001_halts_on_malformed_yaml_quoted_cmd_prefix"
+policy_id = "CI-TASKFILE-001"
+fixture_files = { "Taskfile.yml" = "tasks:\n  gate:\n    cmds:\n      - \"$PWD/target/release/prpl\" graph policy check\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "ci_taskfile001_passes_on_valid_yaml_command_syntax"
+policy_id = "CI-TASKFILE-001"
+fixture_files = { "Taskfile.yml" = "tasks:\n  gate:\n    cmds:\n      - target/release/prpl graph policy check\n      - '\"$PWD/target/release/prpl\" graph policy check'\n" }
 expect_verdict = "pass"
 expect_decision = "allow"

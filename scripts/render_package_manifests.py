@@ -612,11 +612,13 @@ jobs:
         run: |
           STAGE="dist-stage/prpl-${{TAG}}-${{ASSET_TARGET}}"
           CBOM_OUT="prpl-${{ASSET_TARGET}}.cbom.cdx.json"
-          "$STAGE/prpl${{BIN_EXT}}" audit --cbom "$CBOM_OUT" .
+          "$STAGE/prpl${{BIN_EXT}}" audit --cbom "$CBOM_OUT" examples/prpl_task
           python3 - "$CBOM_OUT" <<'PY'
           import json, pathlib, sys
           doc = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
           assert doc.get("bomFormat") == "CycloneDX" and doc.get("specVersion") == "1.6", doc
+          components = doc.get("components")
+          assert isinstance(components, list) and len(components) > 0, doc
           PY
 
       - name: Emit per-platform verification evidence

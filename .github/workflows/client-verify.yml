@@ -22,6 +22,7 @@ permissions:
 
 jobs:
   linux-xvfb-lavapipe:
+    if: ${{ inputs.target_suite == 'all' || inputs.target_suite == '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -29,6 +30,17 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/release/deps/
+          key: prpl-client-linux-release-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: |
+            prpl-client-linux-release-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Build PRPL native apps + Titan CLI, run thin X11 surface, and record PNG + WebP
         env:
@@ -302,6 +314,7 @@ jobs:
             client-receipt-linux.json
 
   macos-universal-dylib:
+    if: ${{ inputs.target_suite == 'all' || inputs.target_suite == '' }}
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -309,6 +322,17 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/debug/deps/
+          key: prpl-client-macos-debug-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: |
+            prpl-client-macos-debug-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Build PRPL macOS dylib + Cocoa .app surface + Titan CLI and capture PNG + WebP
         shell: bash
@@ -598,6 +622,7 @@ jobs:
             client-receipt-macos.json
 
   ios-simulator:
+    if: ${{ inputs.target_suite == 'all' || inputs.target_suite == 'mobile' || inputs.target_suite == '' }}
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -605,6 +630,17 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/debug/deps/
+          key: prpl-client-ios-debug-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: |
+            prpl-client-ios-debug-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Build PRPL iOS UIKit .app bundle, boot Simulator, and record native PNG + WebP
         shell: bash
@@ -918,6 +954,7 @@ jobs:
             client-receipt-ios.json
 
   android-kvm-avd:
+    if: ${{ inputs.target_suite == 'all' || inputs.target_suite == 'mobile' || inputs.target_suite == '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -925,6 +962,17 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/debug/deps/
+          key: prpl-client-android-debug-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: |
+            prpl-client-android-debug-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Build PRPL Android NativeActivity APK, run on AVD, and record native PNG + WebP
         shell: bash
@@ -1274,6 +1322,7 @@ jobs:
             client-receipt-android.json
 
   windows-warp:
+    if: ${{ inputs.target_suite == 'all' || inputs.target_suite == '' }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -1281,6 +1330,17 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/debug/deps/
+          key: prpl-client-windows-debug-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: |
+            prpl-client-windows-debug-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Build PRPL Windows binaries + Win32 GDI surface + Titan CLI and record PNG + WebP
         shell: bash

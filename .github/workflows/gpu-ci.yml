@@ -19,6 +19,7 @@ permissions:
 
 jobs:
   linux-gpu-tier1-tier2:
+    if: ${{ inputs.verify_profile == 'tier1-2' || inputs.verify_profile == 'full' || inputs.verify_profile == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -34,9 +35,9 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/debug/deps/
-          key: prpl-gpu-linux-${{ hashFiles('Cargo.lock') }}
+          key: prpl-gpu-linux-debug-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
           restore-keys: |
-            prpl-gpu-linux-
+            prpl-gpu-linux-debug-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Install Mesa Lavapipe, spirv-tools, and clang
         shell: bash
@@ -72,6 +73,7 @@ jobs:
           path: gpu-ci-receipt-linux.json
 
   windows-warp-dx12:
+    if: ${{ inputs.verify_profile == 'full' }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -79,6 +81,17 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/debug/deps/
+          key: prpl-gpu-windows-debug-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: |
+            prpl-gpu-windows-debug-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Build prpl-cli and run Windows WARP DX12 GPU verification
         shell: bash
@@ -117,6 +130,7 @@ jobs:
           path: gpu-ci-receipt-windows.json
 
   macos-msl-compile:
+    if: ${{ inputs.verify_profile == 'full' }}
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -124,6 +138,17 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/debug/deps/
+          key: prpl-gpu-macos-debug-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: |
+            prpl-gpu-macos-debug-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Build prpl-cli and verify macOS MSL compile-only shader pipeline
         shell: bash

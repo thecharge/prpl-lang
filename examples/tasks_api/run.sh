@@ -10,8 +10,11 @@ fi
 
 export PRPL_OTEL_MODE="${PRPL_OTEL_MODE:-stream}"
 export TASKS_LISTEN="${TASKS_LISTEN:-127.0.0.1:8090}"
-# Disposable local demo default (direct binary invocation requires an explicit TASKS_API_TOKEN).
-export TASKS_API_TOKEN="${TASKS_API_TOKEN:-secret123}"
+if [ -z "${TASKS_API_TOKEN:-}" ]; then
+    echo "error: TASKS_API_TOKEN must be set (for example: export TASKS_API_TOKEN=\"\$(openssl rand -hex 16)\")" >&2
+    exit 1
+fi
+export TASKS_API_TOKEN
 export TASKS_DB_PATH="${TASKS_DB_PATH:-${TASKS_DATA_FILE:-}}"
 
 exec "$BIN"

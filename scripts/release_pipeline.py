@@ -45,6 +45,36 @@ MANDATORY_GATE_POLICY: dict[str, str] = {
 }
 MANDATORY_GATES = frozenset(MANDATORY_GATE_POLICY)
 REQUIRED_PROVED_GATES = frozenset(k for k, v in MANDATORY_GATE_POLICY.items() if v == "proved")
+EVIDENCE_PRODUCER_GATES = frozenset({
+    "gate-rust",
+    "gate-coverage",
+    "gate-mutations",
+    "gate-perf",
+})
+GATE_EXECUTION_WAVES: tuple[tuple[tuple[str, ...], bool], ...] = (
+    (
+        (
+            "gate-standards",
+            "gate-security",
+            "gate-formal",
+            "gate-docs-site",
+            "gate-wasm-browser",
+            "gate-agent-skills",
+        ),
+        True,
+    ),
+    (("gate-coverage", "gate-mutations"), True),
+    (
+        (
+            "gate-rust",
+            "gate-runtime-c11",
+            "gate-conformance-examples",
+            "gate-embedded-gpu-cluster",
+        ),
+        True,
+    ),
+    (("gate-perf",), False),
+)
 EVIDENCE_RANK: dict[str, int] = {
     "failed": 0,
     "unknown": 1,
@@ -731,17 +761,39 @@ def publish_zenodo_if_requested(plan: dict, force_zenodo: bool) -> None:
     run(cmd)
 
 
+def partition_dirty_waves(dirty_tasks: list[str]) -> list[tuple[list[str], bool]]:
+    """Group dirty gates into Taskfile-aligned parallel waves with exclusive gate-perf."""
+    pending = [t for t in dirty_tasks if t != "package"]
+    pending_set = set(pending)
+    waves: list[tuple[list[str], bool]] = []
+    assigned: set[str] = set()
+    for wave_tasks, parallel in GATE_EXECUTION_WAVES:
+        selected = [t for t in wave_tasks if t in pending_set]
+        if selected:
+            waves.append((selected, parallel and len(selected) > 1))
+            assigned.update(selected)
+    extras = [t for t in pending if t not in assigned]
+    if extras:
+        waves.insert(max(0, len(waves) - (1 if waves and waves[-1][0] == ["gate-perf"] else 0)), (extras, False))
+    return waves
+
+
 def run_dirty_gates(task_bin: str, plan: dict, sla: int, cold: bool = False) -> None:
-    dirty = [t for t in plan["dirty_tasks"] if t != "package"]
-    if not dirty:
+    waves = partition_dirty_waves(list(plan.get("dirty_tasks") or []))
+    if not waves:
         print("Hypergraph cache hit: 0 dirty verification gates.")
         return
+    total = sum(len(w) for w, _ in waves)
     mode = "cold (PRPL_NO_CACHE=1)" if cold else "hypergraph"
-    print(f"Executing {len(dirty)} dirty gate(s) [{mode}]: {', '.join(dirty)}")
+    print(f"Executing {total} dirty gate(s) across {len(waves)} wave(s) [{mode}].")
     env = dict(os.environ, PRPL_NO_CACHE="1") if cold else None
     extra = ["-f"] if cold else []
-    for task in dirty:
-        run([task_bin, *extra, "-t", "Taskfile.yml", task, "--sla", str(sla)], env=env)
+    for wave, parallel in waves:
+        if parallel:
+            run([task_bin, *extra, "-p", "-t", "Taskfile.yml", *wave, "--sla", str(sla)], env=env)
+        else:
+            for task in wave:
+                run([task_bin, *extra, "-t", "Taskfile.yml", task, "--sla", str(sla)], env=env)
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
@@ -791,8 +843,24 @@ def refresh_derived_artifacts(args: argparse.Namespace, prpl_bin: str, plan: dic
         run(["python3", "-B", "scripts/build_pages.py"])
 
 
+def _can_produce_missing_evidence(plan: dict) -> bool:
+    if int(plan.get("hard_violations") or 0) > 0:
+        return False
+    dirty = set(plan.get("dirty_tasks") or [])
+    return bool(dirty & EVIDENCE_PRODUCER_GATES)
+
+
+def enforce_strict_gates(prpl_bin: str) -> None:
+    """Fail-closed strict hypergraph gate verification after producer waves finish."""
+    proc = subprocess.run([prpl_bin, "graph", "gates", "--strict"], cwd=ROOT, capture_output=True, text=True)
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout).strip() or f"exit {proc.returncode}"
+        raise SystemExit(f"Hypergraph gates failed strict post-wave check: {detail}")
+
+
 def prepare_artifacts(args: argparse.Namespace, prpl_bin: str, plan: dict, tag: str, cold: bool = False) -> None:
-    if not plan["gates_passed"]:
+    deferred_strict = not plan["gates_passed"]
+    if deferred_strict and not _can_produce_missing_evidence(plan):
         raise SystemExit(
             f"Hypergraph gates failed with {plan['gate_violations']} violation(s). "
             "Fix all violations before releasing."
@@ -802,8 +870,11 @@ def prepare_artifacts(args: argparse.Namespace, prpl_bin: str, plan: dict, tag: 
     extra = ["-f"] if cold else []
     if cold or args.force_package or plan["requires_package_rebuild"]:
         run([task_bin, *extra, "-t", "Taskfile.yml", "package", "--sla", str(args.sla)], env=env)
+    run([prpl_bin, "graph", "index"])
     run_dirty_gates(task_bin, plan, args.sla, cold=cold)
     refresh_derived_artifacts(args, prpl_bin, plan)
+    if deferred_strict:
+        enforce_strict_gates(prpl_bin)
 
 
 def seal_local_qualification(receipts_arg: str | None = None) -> None:

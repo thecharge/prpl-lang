@@ -35,11 +35,11 @@
     }
   },
   "hypergraph-architecture": {
-    "diagram": "270932eefdc40920c7a9b15b4cd286c07d2da50cebc188123bbb9cfabc5eb02a",
+    "diagram": "9b3c0f30d40b400c60cbc41f6f3338207ce3f9d588df3e135b454a27dfbc22ed",
     "question": "How do SQLite, Packed CSR, and delta overlays stay in sync?",
     "sources": {
       "crates/prpl-query/src/evidence.rs": "5c74df11dd8252ef3b065b97193734299619fefd60e9b08926e07d6060c28ecc",
-      "crates/prpl-query/src/packed_csr.rs": "df6a93228b6c9c28a67d5818b29f4b662671d0f514fbb1d543c34102c43b8a4c",
+      "crates/prpl-query/src/packed_csr.rs": "365aecb2b590853a288b7cb9e598e0fa456d456ad68d99cc0cc8f746a23e4ce1",
       "crates/prpl-query/src/red_green.rs": "a19a22d2b9368907d62b8c1836fa311d6e48ed2fd3b36e129a4ec4908c68ca5b"
     }
   },
@@ -65,7 +65,7 @@
     "question": "How does the hypergraph skip unchanged gates while failing fast?",
     "sources": {
       "Taskfile.yml": "b27a9be9ca4ba06e6d5fc3b1ffd0019a53831e8916a44c7df4c7339761353e87",
-      "crates/prpl-query/src/release_plan.rs": "ea4e55b500f1926e5fe6faa647a85b3c54faf9899b062617545c1f389eb05c9f",
+      "crates/prpl-query/src/release_plan.rs": "8c9bf245b45e0d1702a3ae32f81750ab2ebf98e1d90a77f6c223ee493cc05260",
       "scripts/release_pipeline.py": "8a33474938d43d0b09e3542d61c0b52d8fca911b25051a9d7104f640319d988d"
     }
   },
@@ -81,7 +81,7 @@
     "diagram": "1769fd7905f4470600a711057fb0caec6052d0c8dfb675ef4470625b4a73a5e3",
     "question": "Which output needs a firmware linker?",
     "sources": {
-      "crates/prpl-cli/tests/cli_options.rs": "0eb90b55b2693a31293b494c833a86727609d784143eb5ae35b1c15e1c839c40"
+      "crates/prpl-cli/tests/cli_options.rs": "7a6e2ffac4342de611a538da22984fcd1b8d8598edc1bd441113ab46579af91b"
     }
   }
 }

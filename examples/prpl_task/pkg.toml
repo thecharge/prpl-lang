@@ -2,6 +2,7 @@
 name = "prpl-task"
 level = 3
 version = "1.0.0-alpha.8.9"
+license = "MIT"
 description = "Taskfile v3 runner for the PRPL release workflow, written in PRPL"
 
 [capabilities]

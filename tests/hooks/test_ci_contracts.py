@@ -1,0 +1,229 @@
+"""Contract tests closing CI-01 through CI-09 audit findings."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+import release_base  # noqa: E402
+import release_pipeline  # noqa: E402
+
+SHA_USES_RE = re.compile(r"^[^@]+@[0-9a-f]{40}$")
+INPUT_EXPR_RE = re.compile(r"\$\{\{\s*inputs\.")
+
+
+def _prpl_bin() -> Path:
+    for rel in ("target/debug/prpl", "target/release/prpl"):
+        cand = ROOT / rel
+        if cand.is_file():
+            return cand
+    raise RuntimeError("prpl CLI binary not found in target/debug or target/release")
+
+
+def _build_fresh_prpl_task(out_path: Path) -> Path:
+    subprocess.run(
+        [str(_prpl_bin()), "build", "--level", "3", "examples/prpl_task/main.prpl", "-o", str(out_path)],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return out_path
+
+
+class CiAuditContractTests(unittest.TestCase):
+    def test_ci01_taskfile_valid_yaml_and_prpl_task_list(self):
+        doc = yaml.safe_load((ROOT / "Taskfile.yml").read_text(encoding="utf-8"))
+        self.assertIsInstance(doc, dict)
+        tasks = doc.get("tasks") or {}
+        for name in ("gate-perf", "graph-gates-final", "verify-gates", "verify-all"):
+            self.assertIn(name, tasks)
+        with tempfile.TemporaryDirectory() as td:
+            runner = _build_fresh_prpl_task(Path(td) / "prpl-task")
+            proc = subprocess.run(
+                [str(runner), "--list", "-t", str(ROOT / "Taskfile.yml")],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
+            listed = [ln for ln in proc.stdout.splitlines() if ln.strip().startswith("*")]
+            self.assertGreaterEqual(len(listed), 35)
+
+    def test_ci02_clean_checkout_orchestration_and_final_strict_gate(self):
+        doc = yaml.safe_load((ROOT / "Taskfile.yml").read_text(encoding="utf-8"))
+        tasks = doc["tasks"]
+        for pre_task in ("preflight", "post-package-preflight", "gate-standards"):
+            cmds = "\n".join(str(c) for c in tasks[pre_task].get("cmds", []))
+            self.assertNotIn("graph gates --strict", cmds, f"{pre_task} must not run strict gates before producers")
+        self.assertIn("graph index", "\n".join(str(c) for c in tasks["post-package-preflight"]["cmds"]))
+        verify_cmds = tasks["verify-gates"]["cmds"]
+        self.assertEqual(verify_cmds[-2], {"task": "gate-perf"})
+        self.assertEqual(verify_cmds[-1], {"task": "graph-gates-final"})
+        self.assertIn("graph gates --strict", "\n".join(str(c) for c in tasks["graph-gates-final"]["cmds"]))
+
+        clean_plan = {
+            "gates_passed": False,
+            "gate_violations": 70,
+            "hard_violations": 0,
+            "dirty_tasks": ["gate-standards", "gate-rust", "gate-perf"],
+            "requires_package_rebuild": False,
+            "requires_site_rebuild": False,
+            "changed_files": [],
+        }
+        args = release_pipeline.parse_args([])
+        calls: list[list[str]] = []
+        with (
+            patch.object(release_pipeline, "resolve_task_bin", return_value="/fake/prpl-task"),
+            patch.object(release_pipeline, "run", side_effect=lambda cmd, **kw: calls.append(cmd)),
+            patch.object(release_pipeline, "enforce_strict_gates") as mock_strict,
+        ):
+            release_pipeline.prepare_artifacts(args, "/fake/prpl", clean_plan, "v1.0.0-alpha.8.9", cold=False)
+        self.assertIn(["/fake/prpl", "graph", "index"], calls)
+        self.assertGreaterEqual(len(calls), 4)
+        mock_strict.assert_called_once_with("/fake/prpl")
+
+        hard_fail_plan = dict(clean_plan, hard_violations=1)
+        with self.assertRaises(SystemExit):
+            release_pipeline.prepare_artifacts(args, "/fake/prpl", hard_fail_plan, "v1.0.0-alpha.8.9", cold=False)
+
+    def test_ci03_cross_release_cbom_clean_root_contract(self):
+        self.assertFalse((ROOT / "pkg.toml").exists(), "repo root must not rely on a dummy root pkg.toml")
+        wf = yaml.safe_load((ROOT / ".github/workflows/cross-release.yml").read_text(encoding="utf-8"))
+        steps = wf["jobs"]["build-matrix"]["steps"]
+        cbom_step = next(s for s in steps if s.get("name") == "Generate CycloneDX 1.6 CBOM")
+        run_script = cbom_step["run"]
+        match = re.search(r'audit --cbom "\$CBOM_OUT"\s+(\S+)', run_script)
+        self.assertIsNotNone(match, f"missing audit --cbom command in:\n{run_script}")
+        target_pkg = match.group(1)
+        self.assertNotEqual(target_pkg, ".", "CBOM audit must target a real package with pkg.toml")
+
+        with tempfile.TemporaryDirectory() as td:
+            out_cbom = Path(td) / "release.cbom.cdx.json"
+            proc = subprocess.run(
+                [str(_prpl_bin()), "audit", "--cbom", str(out_cbom), target_pkg],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
+            doc = json.loads(out_cbom.read_text(encoding="utf-8"))
+            self.assertEqual(doc.get("bomFormat"), "CycloneDX")
+            self.assertEqual(doc.get("specVersion"), "1.6")
+            components = doc.get("components")
+            self.assertIsInstance(components, list)
+            self.assertGreater(len(components), 0)
+            self.assertTrue(all(c.get("bom-ref") for c in components))
+
+    def test_ci05_release_base_pin_and_site_guard_fail_closed(self):
+        pin = release_base.read_pin()
+        self.assertEqual(pin["tag"], "v1.0.0-alpha.8.8")
+        expected_commit = subprocess.check_output(
+            ["git", "rev-parse", "v1.0.0-alpha.8.8^{commit}"], cwd=ROOT, text=True
+        ).strip()
+        self.assertEqual(pin["commit"], expected_commit)
+        self.assertEqual(release_base.previous_commit(), expected_commit)
+
+        doc = yaml.safe_load((ROOT / "Taskfile.yml").read_text(encoding="utf-8"))
+        guard_cmd = "\n".join(str(c) for c in doc["tasks"]["release-site"]["cmds"])
+        self.assertIn("git rev-parse --verify --quiet origin/main", guard_cmd)
+        self.assertNotIn("git diff --name-only origin/main..HEAD 2>/dev/null || true", guard_cmd)
+
+    def test_ci07_prpl_task_shared_deadline_enforcement(self):
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            runner = _build_fresh_prpl_task(work / "prpl-task")
+            (work / "input.txt").write_text("seed\n", encoding="utf-8")
+            marker = work / "after_timeout.txt"
+            taskfile = work / "Taskfile.yml"
+            taskfile.write_text(
+                "version: '3'\n"
+                "tasks:\n"
+                "  slow_leaf:\n"
+                "    method: checksum\n"
+                "    sources: [input.txt]\n"
+                "    cmds:\n"
+                "      - sleep 4\n"
+                f"      - echo BREACHED > {marker}\n",
+                encoding="utf-8",
+            )
+            t0 = time.monotonic()
+            proc = subprocess.run(
+                [str(runner), "-t", str(taskfile), "--sla", "1", "slow_leaf"],
+                cwd=work,
+                capture_output=True,
+                text=True,
+            )
+            elapsed = time.monotonic() - t0
+            self.assertNotEqual(proc.returncode, 0, "timed-out leaf task must fail")
+            self.assertLess(elapsed, 3.0, f"process group was not terminated promptly ({elapsed:.2f}s)")
+            self.assertFalse(marker.exists(), "subsequent command must never execute after timeout")
+            receipts_dir = work / ".task" / "receipts"
+            self.assertFalse(
+                receipts_dir.is_dir() and any(receipts_dir.iterdir()),
+                "timed-out task must never write a pass receipt",
+            )
+
+    def test_ci08_release_pipeline_parallel_waves_and_exclusive_perf(self):
+        all_dirty = ["package", *release_pipeline.MANDATORY_GATE_POLICY.keys()]
+        waves = release_pipeline.partition_dirty_waves(all_dirty)
+        self.assertEqual(len(waves), 4)
+        self.assertEqual((len(waves[0][0]), waves[0][1]), (6, True))
+        self.assertEqual((len(waves[1][0]), waves[1][1]), (2, True))
+        self.assertEqual((len(waves[2][0]), waves[2][1]), (4, True))
+        self.assertEqual(waves[3], (["gate-perf"], False))
+
+        doc = yaml.safe_load((ROOT / "Taskfile.yml").read_text(encoding="utf-8"))
+        desc = doc["tasks"]["verify-all"]["desc"]
+        self.assertIn("13", desc)
+        self.assertIn("package", desc)
+        self.assertNotIn("11", desc)
+
+    def test_ci09_client_and_gpu_workflows_filtering_caching_and_pinning(self):
+        for rel, input_key, expected_jobs in (
+            (
+                ".github/workflows/client-verify.yml",
+                "inputs.target_suite",
+                {"linux-xvfb-lavapipe", "macos-universal-dylib", "ios-simulator", "android-kvm-avd", "windows-warp"},
+            ),
+            (
+                ".github/workflows/gpu-ci.yml",
+                "inputs.verify_profile",
+                {"linux-gpu-tier1-tier2", "windows-warp-dx12", "macos-msl-compile"},
+            ),
+        ):
+            wf = yaml.safe_load((ROOT / rel).read_text(encoding="utf-8"))
+            jobs = wf["jobs"]
+            self.assertEqual(set(jobs.keys()), expected_jobs, rel)
+            for jname, job in jobs.items():
+                self.assertIn(input_key, str(job.get("if", "")), f"{rel}:{jname} missing {input_key} filter")
+                has_cache = False
+                for step in job.get("steps", []):
+                    uses = step.get("uses")
+                    if uses:
+                        self.assertRegex(uses, SHA_USES_RE, f"{rel}:{jname} unpinned action {uses}")
+                        if uses.startswith("actions/cache@"):
+                            has_cache = True
+                            key = str((step.get("with") or {}).get("key", ""))
+                            self.assertIn("Cargo.lock", key, f"{rel}:{jname} cache key missing Cargo.lock")
+                            self.assertIn("runner.os", key, f"{rel}:{jname} cache key missing runner.os")
+                    run_block = step.get("run") or ""
+                    self.assertIsNone(
+                        INPUT_EXPR_RE.search(run_block),
+                        f"{rel}:{jname} must not interpolate inputs.* directly in run:",
+                    )
+                self.assertTrue(has_cache, f"{rel}:{jname} missing actions/cache step")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -23,11 +23,20 @@ Load before editing files in `crates/`, `runtime/`, `tooling/`, `scripts/`, `edi
 12. Store multi-line PRPL fixtures as standalone `.prpl` files under `assets/prpl/`.
 13. Keep root `VERSION` as the single version source.
 
+## Per-Task Shift-Left Caching (Mandatory)
+
+1. Every developer and agent modifying a Rust crate MUST cache hypergraph receipts during that task before commit or handoff.
+2. Run `prpl graph index`, `prpl graph test-crates --nextest`, and `prpl graph mutate --min-score 80` covering every touched crate.
+3. Never defer unit-test caching or 80% mutation-score remediation to an end-of-release gate.
+
 ## Verification Commands
 
 ```sh
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
+target/debug/prpl graph index
+target/debug/prpl graph test-crates --nextest
+target/debug/prpl graph mutate --min-score 80
 tooling/standards/run.sh tooling/standards/check.py --staged
 tooling/standards/run.sh tooling/standards/hygiene.py --staged
 tooling/standards/run.sh tooling/standards/complexity.py --staged

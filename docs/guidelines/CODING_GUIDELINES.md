@@ -54,6 +54,9 @@ Record unresolved findings in the active OpenSpec change.
 4. Reach 80 percent mutation kill score with `cargo-mutants` and Mull.
 5. Add a plain-English reason to every skipped mutant.
 6. Run mutations in a separate source copy with fresh build artifacts. Check which assertion caught each investigated mutation.
+7. Every developer and agent modifying a Rust crate MUST cache hypergraph receipts during that task before commit or handoff.
+8. Run `prpl graph index`, `prpl graph test-crates --nextest`, and `prpl graph mutate --min-score 80` covering every touched crate.
+9. Never defer unit-test caching or 80 percent mutation-score remediation to an end-of-release gate.
 
 ## 6. Documentation and Plain English
 
