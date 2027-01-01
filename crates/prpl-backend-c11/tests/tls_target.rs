@@ -329,12 +329,34 @@ fn assert_no_dynamic_tls_needed(bin: &Path) {
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+fn require_static_tls_qualification() -> bool {
+    ["PRPL_REQUIRE_STATIC_TLS", "PRPL_QUALIFICATION"]
+        .iter()
+        .any(|var| std::env::var(var).is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true")))
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+fn enforce_static_tls_availability(
+    provider: Option<(TlsProvider, PathBuf)>,
+    qualification_mode: bool,
+) -> Option<(TlsProvider, PathBuf)> {
+    if provider.is_none() {
+        assert!(
+            !qualification_mode,
+            "X26 fail-closed: PRPL_REQUIRE_STATIC_TLS/PRPL_QUALIFICATION requires zig and static musl TLS archives (set {} or {})",
+            prpl_constants::env::STATIC_OPENSSL_DIR,
+            prpl_constants::env::STATIC_MBEDTLS_DIR,
+        );
+    }
+    provider
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 #[test]
 fn tls_target_gnu_dynamic_openssl_live_handshake_succeeds_under_empty_path() {
     let tmp = tempfile::tempdir().expect("tempdir");
-    let Some((cert, key)) = generate_self_signed_cert(tmp.path()) else {
-        return;
-    };
+    let (cert, key) = generate_self_signed_cert(tmp.path())
+        .expect("openssl must be available to generate self-signed TLS test certificate");
     let port = TcpListener::bind("127.0.0.1:0")
         .expect("bind")
         .local_addr()
@@ -367,38 +389,10 @@ fn tls_target_gnu_dynamic_openssl_live_handshake_succeeds_under_empty_path() {
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-#[test]
-fn tls_target_static_musl_live_handshake_succeeds_under_empty_path() {
-    for provider in [TlsProvider::StaticOpenSsl, TlsProvider::StaticMbedTls] {
-        let preview_opts = BuildOptions {
-            target: CrossTarget::LinuxX86_64,
-            tls_provider: provider,
-            requires_tls: true,
-            emit_capabilities: true,
-            ..BuildOptions::default()
-        };
-        let preview = build_capabilities_receipt("zig", &preview_opts).to_json();
-        assert!(
-            preview.contains("\"target\": \"x86_64-linux-musl\""),
-            "{preview}"
-        );
-        assert!(preview.contains("\"libc\": \"musl\""), "{preview}");
-        assert!(
-            preview.contains(&format!("\"tls_provider\": \"{}\"", provider.as_str())),
-            "{preview}"
-        );
-    }
-
-    let Some((tls_provider, lib_dir)) = find_static_musl_tls_provider() else {
-        eprintln!(
-            "skipping live x86_64-linux-musl static-TLS link/handshake: zig + static musl TLS archives not installed"
-        );
-        return;
-    };
+fn run_static_musl_live_handshake(tls_provider: TlsProvider, lib_dir: PathBuf) {
     let tmp = tempfile::tempdir().expect("tempdir");
-    let Some((cert, key)) = generate_self_signed_cert(tmp.path()) else {
-        return;
-    };
+    let (cert, key) = generate_self_signed_cert(tmp.path())
+        .expect("openssl must be available to generate self-signed TLS test certificate");
     let port = TcpListener::bind("127.0.0.1:0")
         .expect("bind")
         .local_addr()
@@ -439,4 +433,48 @@ fn tls_target_static_musl_live_handshake_succeeds_under_empty_path() {
     assert_no_dynamic_tls_needed(&bin);
 
     run_live_tls_handshake_under_empty_path(&bin, &cert, port);
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[test]
+fn tls_target_static_musl_live_handshake_succeeds_under_empty_path() {
+    for provider in [TlsProvider::StaticOpenSsl, TlsProvider::StaticMbedTls] {
+        let preview_opts = BuildOptions {
+            target: CrossTarget::LinuxX86_64,
+            tls_provider: provider,
+            requires_tls: true,
+            emit_capabilities: true,
+            ..BuildOptions::default()
+        };
+        let preview = build_capabilities_receipt("zig", &preview_opts).to_json();
+        assert!(
+            preview.contains("\"target\": \"x86_64-linux-musl\""),
+            "{preview}"
+        );
+        assert!(preview.contains("\"libc\": \"musl\""), "{preview}");
+        assert!(
+            preview.contains(&format!("\"tls_provider\": \"{}\"", provider.as_str())),
+            "{preview}"
+        );
+    }
+
+    let qualification = require_static_tls_qualification();
+    if let Some((tls_provider, lib_dir)) =
+        enforce_static_tls_availability(find_static_musl_tls_provider(), qualification)
+    {
+        run_static_musl_live_handshake(tls_provider, lib_dir);
+    } else {
+        eprintln!(
+            "[UNAVAILABLE:static-musl-tls] live x86_64-linux-musl static-TLS link/handshake unavailable on dev host; set PRPL_REQUIRE_STATIC_TLS=1 with {} or {} for qualification",
+            prpl_constants::env::STATIC_OPENSSL_DIR,
+            prpl_constants::env::STATIC_MBEDTLS_DIR,
+        );
+    }
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[test]
+#[should_panic(expected = "X26 fail-closed")]
+fn tls_target_qualification_mode_fails_closed_without_static_archives() {
+    let _ = enforce_static_tls_availability(None, true);
 }

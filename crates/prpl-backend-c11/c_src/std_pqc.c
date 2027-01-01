@@ -4,11 +4,10 @@
  * - NIST FIPS 204: ML-DSA-65 (k=6,l=5) & ML-DSA-87 (k=8,l=7, CNSA 2.0 Cat-5) with ctx
  * - NIST SP 800-227: X25519MLKEM768 & SecP384r1MLKEM1024 domain-separated combiners
  * - Volatile secret zeroization across all secret buffers. */
-#if !defined(PRPL_EMBEDDED_NO_STD)
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#if !defined(__wasm__)
+#if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
 #include <stdlib.h>
 #include <string.h>
 #endif
@@ -973,4 +972,3 @@ static bool prpl_mldsa65_verify(const uint8_t pk[1952], const uint8_t *msg, size
                                 const uint8_t sig[3309]) {
     return prpl_mldsa_verify_p(PRPL_DSA65, pk, msg, mlen, (const uint8_t *)"", 0u, sig);
 }
-#endif

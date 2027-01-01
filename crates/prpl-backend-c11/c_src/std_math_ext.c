@@ -1,5 +1,5 @@
 /* Extended IEEE-754 std/math constants and scalar utilities (C11, Task 18.7). */
-#if !defined(PRPL_EMBEDDED_NO_STD) && !defined(PRPL_WASM_FREESTANDING)
+#if !defined(PRPL_WASM_FREESTANDING)
 
 #define PRPL_MATH_PI 3.14159265358979323846
 #define PRPL_MATH_TAU 6.28318530717958647692

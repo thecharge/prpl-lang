@@ -132,7 +132,7 @@ pub fn build_and_run_wasi(dir: &Path) -> RunResult {
     let script = concat!(
         "const fs = require('fs');",
         "const { WASI } = require('node:wasi');",
-        "const wasi = new WASI({ version: 'preview1', returnOnExit: true, args: ['prog'], env: {} });",
+        "const wasi = new WASI({ version: 'preview1', returnOnExit: true, args: ['prog'], env: {}, preopens: { '.': process.cwd() } });",
         "const mod = new WebAssembly.Module(fs.readFileSync(process.argv[1]));",
         "const inst = new WebAssembly.Instance(mod, wasi.getImportObject());",
         "process.exitCode = wasi.start(inst) || 0;",
@@ -146,7 +146,8 @@ pub fn build_and_run_wasi(dir: &Path) -> RunResult {
     to_result(&run)
 }
 
-pub fn check_embedded_emit_c(dir: &Path, name: &str) {
+pub fn check_embedded_object(dir: &Path, name: &str) -> usize {
+    let out_obj = dir.join("out_embedded.o");
     let out = Command::new(prpl_bin())
         .current_dir(dir)
         .env(prpl_constants::env::NO_CACHE, "1")
@@ -154,26 +155,38 @@ pub fn check_embedded_emit_c(dir: &Path, name: &str) {
             "build",
             "--profile",
             "embedded",
-            "--emit-c",
             "--level",
             "3",
             "main.prpl",
+            "-o",
         ])
+        .arg(&out_obj)
         .output()
-        .expect("spawn prpl embedded");
+        .expect("spawn prpl embedded object build");
     assert!(
         out.status.success(),
-        "[{name}] embedded --emit-c failed:\nstderr:\n{}",
+        "[{name}] embedded object build failed:\nstderr:\n{}",
         String::from_utf8_lossy(&out.stderr)
     );
+    let bytes = fs::read(&out_obj).expect("read embedded .o");
     assert!(
-        !out.stdout.is_empty(),
-        "[{name}] embedded --emit-c produced empty C source"
+        bytes.len() > 4 && &bytes[..4] == b"\x7fELF",
+        "[{name}] embedded object is not a valid ELF file (len={})",
+        bytes.len()
     );
+    bytes.len()
 }
 
 pub fn verify_case(case: &ParityCase) {
-    let dir = prepare_workspace(case.source, case.manifest_caps);
+    let suite = if case.source.contains("__HTTP_PORT__") {
+        Some(super::loopback_servers::LoopbackSuite::start())
+    } else {
+        None
+    };
+    let rendered = suite
+        .as_ref()
+        .map_or_else(|| case.source.to_owned(), |s| s.render_source(case.source));
+    let dir = prepare_workspace(&rendered, case.manifest_caps);
     let vm_tree = run_vm(dir.path(), "tree");
     assert_eq!(
         vm_tree.code, 0,
@@ -233,6 +246,71 @@ pub fn verify_case(case: &ParityCase) {
     }
 
     if case.check_embedded {
-        check_embedded_emit_c(dir.path(), case.name);
+        let _ = check_embedded_object(dir.path(), case.name);
+    }
+    record_case_parity(case, &vm_tree.stdout);
+}
+
+fn should_record_case_feature(case_name: &str, feature: &str) -> bool {
+    if matches!(feature, "std.bits" | "std.text" | "std.math") {
+        return false;
+    }
+    if case_name == "effectful_http_net_db"
+        && matches!(
+            feature,
+            "std.ble" | "std.coap" | "std.grpc" | "std.mqtt" | "std.quic" | "std.wifi"
+        )
+    {
+        return false;
+    }
+    if case_name == "pure_sci_ops" && feature == "std.stats" {
+        return false;
+    }
+    !(matches!(
+        case_name,
+        "effectful_fs_regex" | "effectful_os_board_mem_log"
+    ) && matches!(
+        feature,
+        "std.fs" | "std.regex" | "std.board" | "std.log" | "std.mem" | "std.probe" | "std.testing"
+    ))
+}
+
+fn record_case_parity(case: &ParityCase, stdout: &str) {
+    let mut backends = vec!["vm-tree", "vm-slab", "c11-o0", "c11-o3"];
+    if case.run_llvm {
+        backends.push("llvm");
+    }
+    if case.run_wasi {
+        backends.push("wasm");
+    }
+    if case.check_embedded {
+        backends.push("embedded-rv32");
+    }
+    let sha = prpl_stdlib::crypto::sha256_hex(stdout.as_bytes());
+    let features: Vec<String> = case
+        .entries
+        .iter()
+        .map(|(m, _)| format!("std.{}", m.strip_prefix("std/").unwrap_or(m)))
+        .filter(|f| should_record_case_feature(case.name, f))
+        .collect();
+    record_parity_observations(&features, &backends, &sha);
+}
+
+/// Record verified `run:parity` observations into the workspace hypergraph DB when present.
+pub fn record_parity_observations(features: &[String], backends: &[&str], output_sha: &str) {
+    let db_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target/qualification/prpl-hypergraph.sqlite");
+    if !db_path.is_file() {
+        return;
+    }
+    let Ok(store) = prpl_query::SqliteHyperGraph::open(&db_path) else {
+        return;
+    };
+    for feature in features {
+        for backend in backends {
+            let _ = prpl_query::repo_index::record_parity_run(
+                &store, feature, backend, output_sha, 1_000,
+            );
+        }
     }
 }

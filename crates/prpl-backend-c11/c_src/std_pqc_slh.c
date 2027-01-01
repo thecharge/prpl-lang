@@ -1,6 +1,5 @@
 /* Pure-MIT ISO C11 FIPS 205 SLH-DSA-SHAKE-128f/256f, NIST SP 800-208 LMS-SHA256/192,
  * and PRPL std/pqc runtime bindings. */
-#if !defined(PRPL_EMBEDDED_NO_STD)
 
 typedef struct {
     size_t n;
@@ -925,5 +924,4 @@ static prpl_val_t pv_std_pqc(const char *method, int argc, const prpl_val_t *arg
     }
     return pv_pqc_slh_call(method, a0, a1, a2);
 }
-#endif
 #endif

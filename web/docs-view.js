@@ -53,7 +53,9 @@ function wrapScrollTables(view) {
 
 function attachSnippetButtons(view, tab, isTestSnippet, openSnippet) {
   for (const pre of view.querySelectorAll("pre")) pre.tabIndex = 0;
-  view.querySelectorAll("pre > code.language-prpl").forEach((codeEl) => {
+  view.querySelectorAll("pre code.language-prpl").forEach((codeEl) => {
+    const pre = codeEl.closest("pre");
+    if (!pre || pre.querySelector("button.try-btn")) return;
     const btn = document.createElement("button");
     btn.className = "try-btn";
     btn.textContent = messages.tryInEditor;
@@ -61,7 +63,7 @@ function attachSnippetButtons(view, tab, isTestSnippet, openSnippet) {
       const snippet = codeEl.textContent || "";
       openSnippet(snippet, tab === "syntax" ? (isTestSnippet(snippet) ? 2 : 1) : null);
     };
-    codeEl.parentElement.appendChild(btn);
+    pre.appendChild(btn);
   });
 }
 

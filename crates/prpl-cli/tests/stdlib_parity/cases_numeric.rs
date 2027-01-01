@@ -71,23 +71,7 @@ pub const NUMERIC_CASES: &[ParityCase] = &[
                     "topk",
                 ],
             ),
-            (
-                "std/stats",
-                &[
-                    "mean",
-                    "median",
-                    "variance",
-                    "stddev",
-                    "normal_cdf",
-                    "zscore",
-                    "pearsonr",
-                    "ttest_ind",
-                    "linregress",
-                    "welford",
-                    "mahalanobis_diag",
-                    "centered_cos_i8",
-                ],
-            ),
+            ("std/stats", &["mean", "median", "variance", "stddev"]),
         ],
         source: include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
@@ -316,6 +300,19 @@ pub const NUMERIC_CASES: &[ParityCase] = &[
             (
                 "std/optimize",
                 &["brentq", "minimize", "least_squares", "curve_fit", "root"],
+            ),
+            (
+                "std/stats",
+                &[
+                    "normal_cdf",
+                    "zscore",
+                    "pearsonr",
+                    "ttest_ind",
+                    "linregress",
+                    "welford",
+                    "mahalanobis_diag",
+                    "centered_cos_i8",
+                ],
             ),
         ],
         source: include_str!(concat!(

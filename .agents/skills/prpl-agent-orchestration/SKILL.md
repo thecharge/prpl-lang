@@ -14,7 +14,7 @@ Load when spawning subagents or running as a delegated worker in this repository
 3. Stop and message the coordinator if a cross-crate change is required.
 4. Never create linked Git worktrees without explicit user permission.
 5. Never push or enable GitHub Actions without following `prpl-release-actions`.
-6. Keep `/dev/shm` usage bounded and clean temporary scratch directories on exit.
+6. Keep `/dev/shm` usage bounded and clean scratch directories on exit. Run `./scripts/clean.sh --disk && ./scripts/clean.sh --verify` after every agent or stage.
 
 ## Shift-Left Hypergraph Caching
 

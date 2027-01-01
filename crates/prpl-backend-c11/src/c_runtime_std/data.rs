@@ -203,14 +203,7 @@ data_runtime!(
     ),
 );
 
-const PV_TEXT_COPY_N_SHIM: &str = "#if !defined(PRPL_EMBEDDED_NO_STD)\n\
-static prpl_val_t pv_text_copy_n(const uint8_t *p, size_t n) {\n\
-    char *s = (char *)prpl_rt_alloc(n + 1u);\n\
-    if (n > 0u && p) { memcpy(s, p, n); }\n\
-    s[n] = '\\0';\n\
-    return pv_text_n(s, n);\n\
-}\n\
-#endif\n";
+const PV_TEXT_COPY_N_SHIM: &str = include_str!("../../c_src/text_copy_shim.c");
 
 fn emit_tail_sections(out: &mut String, features: StdRuntimeFeatures) {
     let need_iso = features.has(StdRuntimeFeatures::REGISTRY);

@@ -55,7 +55,7 @@ impl Default for ParitySettings {
                 .iter()
                 .map(|s| (*s).to_string())
                 .collect(),
-            require_recorded_runs: false,
+            require_recorded_runs: true,
         }
     }
 }
@@ -112,49 +112,38 @@ fn index_stdlib_catalog_features(
     batch: &mut HyperGraph,
 ) {
     let rel = "crates/prpl-stdlib/src/catalog.rs";
-    let Ok(src) = std::fs::read_to_string(root.join(rel)) else {
+    if !root.join(rel).is_file() {
         return;
-    };
+    }
     let file_node = format!("file:{rel}");
-    for module in extract_catalog_modules(&src) {
-        let fid = format!("std.{module}");
-        if seen.contains(&fid) {
+    for module in prpl_stdlib::STD_MODULES {
+        let short = module.path.strip_prefix("std/").unwrap_or(module.path);
+        let fid = format!("std.{short}");
+        if seen.contains(&fid) || short == "gpu" {
             continue;
         }
         for backend in default_backends {
-            batch.add_edge(
-                &[
-                    EDGE_IDX_FEATURE,
-                    &file_node,
-                    &format!("feature:{fid}"),
-                    &format!("backend:{backend}"),
-                ],
-                1,
-                0,
-            );
+            let applicable = match backend.as_str() {
+                "vm-tree" | "vm-slab" | "c11-o0" | "c11-o3" | "llvm" => module.targets.native,
+                "wasm" => module.targets.wasm,
+                "embedded-rv32" => module.targets.embedded,
+                "cranelift" => matches!(short, "bits" | "text" | "math"),
+                _ => false,
+            };
+            if applicable {
+                batch.add_edge(
+                    &[
+                        EDGE_IDX_FEATURE,
+                        &file_node,
+                        &format!("feature:{fid}"),
+                        &format!("backend:{backend}"),
+                    ],
+                    1,
+                    0,
+                );
+            }
         }
     }
-}
-
-fn extract_catalog_modules(src: &str) -> BTreeSet<String> {
-    let mut out = BTreeSet::new();
-    let Some(start) = src.find("const MODULE_MEMBERS") else {
-        return out;
-    };
-    let block = &src[start..];
-    let Some(end) = block.find("];") else {
-        return out;
-    };
-    for line in block[..end].lines() {
-        let trimmed = line.trim();
-        if let Some(rest) = trimmed.strip_prefix("(\"")
-            && let Some((name, _)) = rest.split_once('"')
-            && !name.is_empty()
-        {
-            out.insert(name.to_string());
-        }
-    }
-    out
 }
 
 /// Record a backend parity execution observation (`run:parity`) into `store`.
@@ -188,6 +177,14 @@ pub fn gate_backend_parity_matrix(
     let cfg = load_matrix(root);
     let required = load_required_feature_backends(store)?;
     let runs = load_parity_runs(store)?;
+
+    if cfg.parity.require_recorded_runs && required.is_empty() && runs.is_empty() {
+        violations.push(GateViolation {
+            rule: "backend_parity_missing_coverage".to_string(),
+            subject: "parity_matrix".to_string(),
+            detail: "no idx:feature or run:parity observations recorded".to_string(),
+        });
+    }
 
     for (feature, expected_backends) in &required {
         match runs.get(feature) {

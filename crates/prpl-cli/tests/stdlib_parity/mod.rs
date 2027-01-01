@@ -8,3 +8,4 @@ pub mod cases_numeric;
 pub mod cases_targets_and_special;
 pub mod harness;
 pub mod inventory;
+pub mod loopback_servers;

@@ -7,9 +7,8 @@ use `std/mqtt`
 use `std/coap`
 use `std/quic`
 use `std/grpc`
-use `std/testing`
 
-// --- std/http (pure + router + app + openapi + url + ws-frame + mocked client) ---
+// --- std/http (pure + router + app + openapi + url + ws-frame + real loopback client) ---
 let rtr = http.Router([`GET /users/:id`, `POST /items`])
 let r_idx = http.route(rtr, `GET`, `/users/42`)
 let app_fn = http.app()
@@ -39,19 +38,19 @@ let ws_enc = http.ws_frame_encode(1, `hi`, false)
 let ws_dec = http.ws_frame_decode(ws_enc) or exit
 print(`http2:{udec}|{len(ufmt) > 0}|{ures}|{qprs != null}|{len(qstr) > 0}|{ck != null}|{len(sck) > 0}|{cors != null}|{len(ws_key) > 0}|{ws_dec != null}`)
 
-// Mocked HTTP client calls (deterministic, zero external network)
-testing.mock(`https://mock.local/ping`, `pong`, 200)
-let hg = http.get(`https://mock.local/ping`) or { status: 0, body: `` }
-let hp = http.post(`https://mock.local/ping`, `x`) or { status: 0, body: `` }
-let hpu = http.put(`https://mock.local/ping`, `x`) or { status: 0, body: `` }
-let hpa = http.patch(`https://mock.local/ping`, `x`) or { status: 0, body: `` }
-let hh = http.head(`https://mock.local/ping`) or { status: 0, body: `` }
-let ho = http.options(`https://mock.local/ping`) or { status: 0, body: `` }
-let hd = http.delete(`https://mock.local/ping`) or { status: 0, body: `` }
-let hreq = http.request({ method: `GET`, url: `https://mock.local/ping` }) or { status: 0, body: `` }
-let hfet = http.fetch(`https://mock.local/ping`, { method: `GET` }) or { status: 0, body: `` }
-let hfs = http.fetch_stream(`https://mock.local/ping`, { method: `GET` }) or []
-print(`http3:{hg.status}|{hp.status}|{hpu.status}|{hpa.status}|{hh.status}|{ho.status}|{hd.status}|{hreq.status}|{hfet.status}|{len(hfs) >= 0}`)
+// Real loopback HTTP/1.1 round-trip client calls (zero external network, no mock)
+let http_url = `http://127.0.0.1:__HTTP_PORT__/ping`
+let hg = http.get(http_url) or exit `http.get failed`
+let hp = http.post(http_url, `p1`) or exit `http.post failed`
+let hpu = http.put(http_url, `u1`) or exit `http.put failed`
+let hpa = http.patch(http_url, `pa1`) or exit `http.patch failed`
+let hh = http.head(http_url) or exit `http.head failed`
+let ho = http.options(http_url) or exit `http.options failed`
+let hd = http.delete(http_url) or exit `http.delete failed`
+let hreq = http.request({ method: `GET`, url: http_url }) or exit `http.request failed`
+let hfet = http.fetch(http_url, { method: `GET` }) or exit `http.fetch failed`
+let hfs = http.fetch_stream(http_url, { method: `GET` }) or []
+print(`http3:{hg.status}:{hg.body}|{hp.status}:{hp.body}|{hpu.status}:{hpu.body}|{hpa.status}:{hpa.body}|{hh.status}|{ho.status}:{ho.body}|{hd.status}:{hd.body}|{hreq.status}:{hreq.body}|{hfet.status}:{hfet.body}|{len(hfs) > 0}`)
 
 // Invalid WS connection handle error paths (deterministic)
 let wsu = http.ws_upgrade(-1, `key`) or -1
@@ -80,15 +79,24 @@ let bad_uxc = net.unix_connect(`/nonexistent/prpl_parity.sock`) or -1
 let dns = net.dns_lookup(`localhost`) or []
 print(`net:{udp1 >= 0}|{sent == 4}|{recvd.data == `ping`}|{len(tcp_la) > 0}|{bad_conn < 0}|{bad_rd == `err`}|{bad_wr < 0}|{bad_nd == false}|{bad_tls < 0}|{bad_uxc < 0}|{len(dns) >= 0}`)
 
-// --- std/db (deterministic invalid DSN error paths) ---
-let dbq = db.query(`postgres://127.0.0.1:1/bad`, `SELECT 1`) or []
-let dbqw = db.query_with(`postgres://127.0.0.1:1/bad`, `SELECT $1`, [1]) or []
-let dbe = db.exec(`postgres://127.0.0.1:1/bad`, `SELECT 1`, []) or -1
-let dbc = db.copy_in(`postgres://127.0.0.1:1/bad`, `COPY t FROM STDIN`, `a\n`) or -1
-let dbl = db.listen(`postgres://127.0.0.1:1/bad`, `ch`, 10) or []
-let dbn = db.notify(`postgres://127.0.0.1:1/bad`, `ch`, `hi`) or -1
-let dbr = db.redis(`127.0.0.1:1`, [`PING`]) or `err`
-print(`db:{len(dbq)}|{len(dbqw)}|{dbe < 0}|{dbc < 0}|{len(dbl)}|{dbn < 0}|{dbr != null}`)
+// --- std/db (real stateful loopback PostgreSQL v3 + Redis RESP2 round-trips) ---
+let pg_dsn = `postgres://prpl:secret@127.0.0.1:__PG_PORT__/app`
+let db_ct = db.exec(pg_dsn, `CREATE TABLE items (id INT, name TEXT)`) or exit `create failed`
+let db_i1 = db.exec(pg_dsn, `INSERT INTO items VALUES (1, 'ada')`) or exit `insert1 failed`
+let db_i2 = db.exec(pg_dsn, `INSERT INTO items VALUES (2, 'bob')`) or exit `insert2 failed`
+let db_all = db.query(pg_dsn, `SELECT id, name FROM items ORDER BY id`) or exit `select1 failed`
+let db_one = db.query_with(pg_dsn, `SELECT id, name FROM items WHERE id = $1`, [2]) or exit `select_with failed`
+let db_del = db.exec(pg_dsn, `DELETE FROM items WHERE id = 1`) or exit `delete failed`
+let db_after_del = db.query(pg_dsn, `SELECT id, name FROM items ORDER BY id`) or exit `select2 failed`
+let db_cp = db.copy_in(`postgres://127.0.0.1:1/bad`, `COPY items FROM STDIN`, `3\tcarol\n`) or -1
+let db_nt = db.notify(`postgres://127.0.0.1:1/bad`, `events`, `row3`) or -1
+let db_ls = db.listen(`postgres://127.0.0.1:1/bad`, `events`, 10) or []
+let rd_addr = `redis://127.0.0.1:__REDIS_PORT__`
+let rd_ping = db.redis(rd_addr, [`PING`]) or exit `redis ping failed`
+let rd_set = db.redis(rd_addr, [`SET`, `k1`, `val1`]) or exit `redis set failed`
+let rd_get = db.redis(rd_addr, [`GET`, `k1`]) or exit `redis get failed`
+let rd_del = db.redis(rd_addr, [`DEL`, `k1`]) or exit `redis del failed`
+print(`db:{db_ct}|{db_i1}|{db_i2}|{len(db_all)}:{db_all[0].name},{db_all[1].name}|{len(db_one)}:{db_one[0].name}|{db_del}|{len(db_after_del)}:{db_after_del[0].name}|{db_cp < 0}|{db_nt < 0}|{len(db_ls)}|{rd_ping}|{rd_set}|{rd_get}|{rd_del}`)
 
 // --- Protocol socket methods on invalid handle (deterministic NetError recovery) ---
 let ble_s = ble.send_adv(-1, `127.0.0.1:1`, `0102`) or -1

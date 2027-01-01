@@ -1,10 +1,9 @@
 /* Pure-MIT ISO C11 EdDSA JWT (RFC 8037), JWKS (RFC 7517), and PASETO v4 (v4.public & v4.local).
  * Zero external dependencies; relies on prpl_ed25519_* from std_curve25519.c. */
-#if !defined(PRPL_EMBEDDED_NO_STD)
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#if !defined(__wasm__)
+#if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -865,5 +864,4 @@ static prpl_val_t pv_std_crypto_jwt_paseto(const char *method, int argc, const p
     }
     return pv_jp_paseto_loc(method, argc, argv);
 }
-#endif
 #endif

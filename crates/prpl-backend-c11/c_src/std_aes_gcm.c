@@ -1,6 +1,5 @@
 /* Pure ISO C11 FIPS 197 AES-256 + NIST SP 800-38D GCM (zero external dependencies).
  * Constant-time algebraic GF(2^8) S-box, branchless GHASH, and volatile key zeroization. */
-#if !defined(PRPL_EMBEDDED_NO_STD)
 
 enum {
     PRPL_AES_KEY_BYTES = 32,
@@ -267,4 +266,3 @@ static bool prpl_crypto_aes256_gcm_decrypt(const uint8_t key[PRPL_AES_KEY_BYTES]
     pv_crypto_zeroize(j0, sizeof(j0));
     return ok;
 }
-#endif

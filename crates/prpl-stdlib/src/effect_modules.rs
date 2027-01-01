@@ -241,7 +241,7 @@ pub const STD_MODULES: &[StdModuleSpec] = &[
         path: "std/bpe",
         effectful: false,
         capability: None,
-        targets: TargetSupport::HOSTED,
+        targets: TargetSupport::NATIVE_ONLY,
         taint: TaintRole::Neutral,
     },
     StdModuleSpec {

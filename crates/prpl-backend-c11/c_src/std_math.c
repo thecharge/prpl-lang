@@ -1,11 +1,14 @@
 /* Helpers for the scalar calls that need more than a C math function. */
-#if !defined(PRPL_EMBEDDED_NO_STD) && !defined(PRPL_WASM_FREESTANDING)
+#if !defined(PRPL_WASM_FREESTANDING)
+#if !defined(PRPL_EMBEDDED_NO_STD)
 #include <float.h>
+#endif
 
 /* The Linux musl double approximation loses more than two ULP near the
  * first poles. Round once from extended precision on supported x86 hosts. */
 static double pv_math_gamma(double x) {
-#if defined(__linux__) && defined(__x86_64__) && LDBL_MANT_DIG > DBL_MANT_DIG
+#if !defined(PRPL_EMBEDDED_NO_STD) && defined(__linux__) && defined(__x86_64__) &&                 \
+    LDBL_MANT_DIG > DBL_MANT_DIG
     return (double)tgammal((long double)x);
 #else
     return tgamma(x);
@@ -123,17 +126,9 @@ static double prpl_chip_exp(double x) {
 #define round prpl_chip_round
 #undef exp
 #define exp prpl_chip_exp
-
-static prpl_val_t pv_std_math_ext(const char *method, int argc, const prpl_val_t *argv) {
-    if (strcmp(method, "round") == 0) {
-        double x = argc > 0 ? pv_as_quantity(argv[0]).val : 0.0;
-        return pv_float(prpl_chip_round(x));
-    }
-    return pv_null();
-}
 #endif
 
-#if !defined(PRPL_EMBEDDED_NO_STD) && !defined(PRPL_WASM_FREESTANDING)
+#if !defined(PRPL_WASM_FREESTANDING)
 static double pv_math_even(double x) {
     if (!isfinite(x))
         return x;

@@ -7,6 +7,7 @@ use `std/spatial`
 use `std/ndimage`
 use `std/integrate`
 use `std/optimize`
+use `std/stats`
 
 // --- std/linalg (8) ---
 let mat = [[4.0, 1.0], [1.0, 3.0]]
@@ -68,3 +69,15 @@ let ls = optimize.least_squares(v => [v[0] - 3.0], [0.0], 0.001, 50)
 let cf = optimize.curve_fit((x, p) => p[0] * x + p[1], [0.0, 1.0, 2.0], [1.0, 3.0, 5.0], [1.0, 0.0], 0.001, 50)
 let rt = optimize.root(v => [v[0] - 5.0], [0.0], 0.001, 50)
 print(`optimize:{br != null}|{mn != null}|{ls != null}|{cf != null}|{rt != null}`)
+
+// --- std/stats (8 hosted/WASI inference operations) ---
+let vals = [2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0]
+let scdf = stats.normal_cdf(0.0)
+let sz = stats.zscore([1.0, 2.0, 3.0])
+let sp = stats.pearsonr([1.0, 2.0, 3.0, 4.0], [2.0, 4.0, 6.0, 8.0])
+let stt = stats.ttest_ind([1.0, 2.0, 3.0], [4.0, 5.0, 6.0])
+let slr = stats.linregress([1.0, 2.0, 3.0], [3.0, 5.0, 7.0])
+let sw = stats.welford(vals)
+let smah = stats.mahalanobis_diag([2.0, 4.0], [1.0, 2.0], [1.0, 4.0])
+let scos = stats.centered_cos_i8([10, 20, 30], [10, 20, 30], [5, 10, 15])
+print(`stats_inf:{scdf == 0.5}|{len(sz)}|{sp != null}|{stt != null}|{slr.slope > 1.99}|{sw != null}|{smah}|{scos == 1.0}`)

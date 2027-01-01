@@ -1,6 +1,5 @@
 /* Pure ISO C11 wireless & network protocols (Task 19.7):
  * std/ble, std/wifi, std/mqtt, std/coap, std/quic, std/grpc. */
-#if !defined(PRPL_EMBEDDED_NO_STD)
 
 static prpl_val_t pv_text_copy_n(const uint8_t *p, size_t n) {
     char *s = (char *)prpl_rt_alloc(n + 1u);
@@ -795,4 +794,3 @@ static prpl_val_t pv_std_grpc(const char *method, int argc, const prpl_val_t *ar
     }
     return pv_null();
 }
-#endif

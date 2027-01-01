@@ -147,6 +147,7 @@ const EMBEDDED_NO_STD_RUNTIME: &str = concat!(
     include_str!("../c_src/freestanding_format.c"),
     include_str!("../c_src/embedded_slab.c"),
     include_str!("../c_src/embedded_runtime.c"),
+    include_str!("../c_src/embedded_math.c"),
 );
 
 /// Standalone C runtime used by the browser WebAssembly backend.
@@ -238,8 +239,10 @@ impl Visitor for EmbeddedSubset {
             receiver, method, ..
         } = expr
             && let PirExpr::Var(module, _) = receiver.as_ref()
-            && HOSTED_MODULES.contains(&module.as_str())
-            && module != "math"
+            && ((HOSTED_MODULES.contains(&module.as_str()) && module != "math")
+                || prpl_stdlib::lookup_std_module(&format!("std/{module}"))
+                    .and_then(|spec| spec.member_targets(method))
+                    .is_some_and(|targets| !targets.embedded))
         {
             self.errors
                 .push(prpl_diag::native::embedded_hosted_module(module, method));

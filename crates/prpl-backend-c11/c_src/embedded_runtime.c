@@ -178,6 +178,32 @@ static char *prpl_emb_strchr(const char *s, int c) {
     }
     return c == 0 ? (char *)s : NULL;
 }
+static size_t prpl_emb_strcspn(const char *s, const char *reject) {
+    size_t n = 0u;
+    while (s && s[n] != '\0') {
+        if (prpl_emb_strchr(reject, (unsigned char)s[n]) != NULL)
+            break;
+        ++n;
+    }
+    return n;
+}
+static size_t prpl_emb_strspn(const char *s, const char *accept) {
+    size_t n = 0u;
+    while (s && s[n] != '\0') {
+        if (prpl_emb_strchr(accept, (unsigned char)s[n]) == NULL)
+            break;
+        ++n;
+    }
+    return n;
+}
+static int prpl_emb_isspace(int c) {
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v';
+}
+static int prpl_emb_isdigit(int c) { return c >= '0' && c <= '9'; }
+static int prpl_emb_isalpha(int c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+static int prpl_emb_isalnum(int c) { return prpl_emb_isalpha(c) || prpl_emb_isdigit(c); }
+static int prpl_emb_tolower(int c) { return (c >= 'A' && c <= 'Z') ? (c + 32) : c; }
+static int prpl_emb_toupper(int c) { return (c >= 'a' && c <= 'z') ? (c - 32) : c; }
 static char *prpl_emb_strstr(const char *hay, const char *needle) {
     if (!*needle)
         return (char *)hay;
@@ -217,13 +243,22 @@ static void prpl_emb_qsort(void *base, size_t nmemb, size_t size,
 #define strcmp prpl_emb_strcmp
 #define strncmp prpl_emb_strncmp
 #define strchr prpl_emb_strchr
+#define strcspn prpl_emb_strcspn
+#define strspn prpl_emb_strspn
 #define strstr prpl_emb_strstr
+#define isspace prpl_emb_isspace
+#define isdigit prpl_emb_isdigit
+#define isalpha prpl_emb_isalpha
+#define isalnum prpl_emb_isalnum
+#define tolower prpl_emb_tolower
+#define toupper prpl_emb_toupper
 #define strtoll prpl_emb_strtoll
 #define strtol prpl_emb_strtol
 #define strtod prpl_emb_strtod
 #define qsort prpl_emb_qsort
 
 static double prpl_emb_fabs(double x) { return x < 0.0 ? -x : x; }
+static float prpl_emb_fabsf(float x) { return x < 0.0f ? -x : x; }
 static int prpl_emb_isnan(double x) { return x != x; }
 static int prpl_emb_isinf(double x) { return !prpl_emb_isnan(x) && prpl_emb_isnan(x - x); }
 static int prpl_emb_isfinite(double x) { return !prpl_emb_isnan(x) && !prpl_emb_isinf(x); }
@@ -369,6 +404,7 @@ static double prpl_emb_sin(double x) {
 }
 static double prpl_emb_cos(double x) { return prpl_emb_sin(x + 1.5707963267948966); }
 #define fabs prpl_emb_fabs
+#define fabsf prpl_emb_fabsf
 #define isnan prpl_emb_isnan
 #define isinf prpl_emb_isinf
 #define isfinite prpl_emb_isfinite

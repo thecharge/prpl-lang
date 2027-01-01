@@ -131,7 +131,18 @@ clean_target_bloat() {
         /tmp/prpl-final-*
         /tmp/prpl-audit-*
         /tmp/prpl-bench-*
+        /tmp/prpl-math-*
+        /tmp/prpl-log-*
     )
+    if ! pgrep -x cargo-mutastic >/dev/null 2>&1; then
+        target_stale+=(
+            /dev/shm/prpl-mut-worker-*
+            /dev/shm/prpl_mut_inc_cache_*
+            /dev/shm/prpl_c11_*
+            /dev/shm/prpl_ast-*
+            /dev/shm/prpl_engine-parity_*
+        )
+    fi
     for item in "${target_stale[@]}"; do
         remove_path "$item"
     done

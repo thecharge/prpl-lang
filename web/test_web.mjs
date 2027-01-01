@@ -743,6 +743,18 @@ test("web/pkg WASM artifact metadata and exports match the candidate build contr
   assert.equal(probe.compiler_version, rootVersion);
 });
 
+test("WASM test runner executes 12-http-services with self-signed TLS cert without trapping", () => {
+  const md = fs.readFileSync(path.join(REPO_ROOT, "docs/language/12-http-services.md"), "utf8");
+  const blocks = [...md.matchAll(/```prpl\n([\s\S]*?)```/g)].map((m) => m[1]);
+  assert.ok(blocks.length > 0, "12-http-services.md must contain a PRPL lesson block");
+  const res = runPrplTool("test", blocks[blocks.length - 1], { fileName: "scratch.prpl", level: 2 });
+  assert.equal(res.exit_code, 0, res.output);
+  assert.equal(res.passed, 1, res.output);
+  assert.equal(res.failed, 0, res.output);
+  assert.match(res.output, /PASS HTTP Route Decorators, JWT Auth, Validation, OpenAPI, and TLS/);
+  assert.match(res.output, /http app ok: 200 401 400 201 200 text\/event-stream/);
+});
+
 test("messages catalog exposes exact UI strings and formatters", () => {
   assert.equal(messages.fuelExhausted, "F006: execution step/fuel limit exceeded (infinite loop trapped)\n");
   assert.equal(messages.jitTrap(new Error("boom")), "F002/Trap: boom\n");

@@ -1,5 +1,4 @@
 /* Pure C11 W3C DTCG 2025.10 token helper & ANSI terminal styling (std/ui, Task 18.12). */
-#if !defined(PRPL_EMBEDDED_NO_STD)
 
 static int prpl_ui_hex_nibble(char c) {
     if (c >= '0' && c <= '9') {
@@ -557,4 +556,3 @@ static prpl_val_t pv_std_ui(const char *method, int argc, const prpl_val_t *argv
         return pv_int(pv_ui_term_dim(false));
     return pv_ui_node_call(method, argc, argv);
 }
-#endif

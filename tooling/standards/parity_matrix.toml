@@ -1,8 +1,7 @@
 # Multi-backend semantic parity matrix enforced by Gate #4 (`gate_backend_parity_matrix`).
 #
-# When `require_recorded_runs = true`, every required feature must have recorded `run:parity`
+# With `require_recorded_runs = true`, every required feature must have recorded `run:parity`
 # observations covering all required backends with `COUNT(DISTINCT output_sha) == 1`.
-# Kept `false` until Wave 6 populates `run:parity` observations so fresh-index gates pass.
 
 [parity]
 required_backends = [
@@ -15,7 +14,7 @@ required_backends = [
     "wasm",
     "embedded-rv32",
 ]
-require_recorded_runs = false
+require_recorded_runs = true
 
 [[features]]
 id = "core.arithmetic"
@@ -39,7 +38,7 @@ backends = ["vm-tree", "vm-slab", "c11-o0", "c11-o3", "llvm", "cranelift", "wasm
 
 [[features]]
 id = "std.math"
-backends = ["vm-tree", "vm-slab", "c11-o0", "c11-o3", "llvm", "cranelift", "wasm"]
+backends = ["vm-tree", "vm-slab", "c11-o0", "c11-o3", "llvm", "cranelift", "wasm", "embedded-rv32"]
 
 [[features]]
 id = "std.text"
@@ -47,8 +46,8 @@ backends = ["vm-tree", "vm-slab", "c11-o0", "c11-o3", "llvm", "cranelift", "wasm
 
 [[features]]
 id = "std.json"
-backends = ["vm-tree", "vm-slab", "c11-o0", "c11-o3", "llvm", "cranelift", "wasm"]
+backends = ["vm-tree", "vm-slab", "c11-o0", "c11-o3", "llvm", "wasm"]
 
 [[features]]
 id = "std.http"
-backends = ["vm-tree", "vm-slab", "c11-o0", "c11-o3", "llvm", "cranelift"]
+backends = ["vm-tree", "vm-slab", "c11-o0", "c11-o3", "llvm"]

@@ -314,3 +314,13 @@ fn source_graph_keeps_incidence_order_and_isolates_edits() {
     assert_eq!(edited["relations"][0][1], "file_ast:session.prpl");
     assert_eq!(edited["relations"][0][3], "loc_bucket:ok");
 }
+
+#[test]
+fn browser_test_runner_executes_self_signed_cert_generation() {
+    let suite = "use `std/cert`\ntest `tls cert` {\n  let c = cert.generate_self_signed(`api.internal`, [`api.internal`], 365) or exit `cert failed`\n  assert(cert.verify_hostname(c.cert_pem, `api.internal`) or false, `hostname`)\n  assert(c.cert_pem.contains(`BEGIN CERTIFICATE`), `pem`)\n}\n";
+    let report = response(&prpl_test_vm(suite, FILE, "", false, "{}", Some(2)));
+    assert_eq!(report["exit_code"], 0, "{report}");
+    assert_eq!(report["passed"], 1, "{report}");
+    assert_eq!(report["failed"], 0, "{report}");
+    assert_eq!(report["executions"], json!({"vm":{"tree":1,"slab":1}}));
+}

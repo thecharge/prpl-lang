@@ -1,0 +1,17 @@
+use `std/board`
+use `std/fs`
+use `std/log`
+use `std/regex`
+use `std/testing`
+
+fn main() {
+    let mut b: Board<int> = board.open()
+    board.put(b, `k`, 7)
+    let bv = board.get(b, `k`) or 0
+    let rx = regex.is_match(`[0-9]+`, `abc123`)
+    let sp = fs.safe_path(`.`, `hello.txt`)
+    let bad = fs.safe_path(`.`, `../escape.txt`) is IoError
+    log.set_level(`error`)
+    testing.snapshot(42, `wasi_parity_snap`)
+    print(bv, rx, sp != ``, bad)
+}

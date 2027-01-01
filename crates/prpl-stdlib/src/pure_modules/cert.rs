@@ -13,6 +13,7 @@ use super::crypto_ext::{
 };
 use crate::crypto::{sha256_hex, to_hex};
 use std::net::IpAddr;
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const OID_CN: &[u8] = &[0x55, 0x04, 0x03];
@@ -534,6 +535,9 @@ fn build_signed_cert(
     is_ca: bool,
     days: u32,
 ) -> Result<String, &'static str> {
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    let now = crate::time::utc_now_ms() / 1_000;
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|_| prpl_diag::stdlib::SYSTEM_CLOCK_BEFORE_EPOCH)?

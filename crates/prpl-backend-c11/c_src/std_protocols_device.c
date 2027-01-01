@@ -1,5 +1,4 @@
 /* Pure ISO C11 device & storage protocols (Task 19.6): std/hid, std/usb, std/sdio, std/ram. */
-#if !defined(PRPL_EMBEDDED_NO_STD)
 
 static int64_t pv_proto_i64(int argc, const prpl_val_t *argv, int idx) {
     if (idx >= argc) {
@@ -432,4 +431,3 @@ static prpl_val_t pv_std_ram(const char *method, int argc, const prpl_val_t *arg
     }
     return pv_null();
 }
-#endif

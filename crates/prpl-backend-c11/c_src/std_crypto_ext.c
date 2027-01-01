@@ -1,7 +1,6 @@
 /* Pure ISO C11 extended std/crypto runtime (Task 18.8, zero external dependencies):
  * BLAKE3, FIPS 180-4 SHA-512, RFC 2104 HMAC-SHA512, RFC 2898 PBKDF2-HMAC-SHA256,
  * AES-256-GCM (std_aes_gcm.c), Ed25519/X25519 (std_curve25519.c), and RFC 7519 JWT HS256. */
-#if !defined(PRPL_EMBEDDED_NO_STD)
 
 /* ── Pure C11 BLAKE3 ─────────────────────────────────────────────────────── */
 
@@ -533,4 +532,3 @@ static prpl_val_t pv_std_crypto_ext(const char *method, int argc, const prpl_val
     }
     return pv_std_crypto_ext_keys(method, a0, a1, argc, argv);
 }
-#endif

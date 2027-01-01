@@ -1,0 +1,10 @@
+use `std/mem`
+use `std/probe`
+
+fn main() {
+    let used = mem.used()
+    let peak = mem.peak()
+    let steps = probe.steps()
+    let bytes = probe.bytes()
+    print(used >= 0, peak >= 0, steps >= 0, bytes >= 0)
+}

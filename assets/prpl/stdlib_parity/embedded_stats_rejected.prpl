@@ -1,0 +1,3 @@
+use `std/stats`
+
+print(stats.normal_cdf(0.0))

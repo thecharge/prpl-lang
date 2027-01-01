@@ -2,7 +2,6 @@
  * Wire format:
  * [magic:4 ("PRPC")][flags:1][req_id:8 BE][method_len:2 BE][tp_len:2 BE][payload_len:4 BE]
  * [method][traceparent][payload][crc32:4 BE] */
-#if !defined(PRPL_EMBEDDED_NO_STD)
 
 static bool pv_rpc_is_hex_ch(char c) {
     return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
@@ -177,4 +176,3 @@ static prpl_val_t pv_std_rpc(const char *method, int argc, const prpl_val_t *arg
     }
     return pv_null();
 }
-#endif

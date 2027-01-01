@@ -1,5 +1,4 @@
 /* Pure C11 RFC 1951 DEFLATE & RFC 1952 GZIP compress/decompress (std/compress, Task 18.9). */
-#if !defined(PRPL_EMBEDDED_NO_STD)
 
 #define PRPL_DEFLATE_MAX_BITS 15
 #define PRPL_DEFLATE_MAX_OUT (64U * 1024U * 1024U)
@@ -803,4 +802,3 @@ static prpl_val_t pv_std_compress(const char *method, int argc, const prpl_val_t
         return pv_zstd_hex_decompress(a0);
     return pv_null();
 }
-#endif

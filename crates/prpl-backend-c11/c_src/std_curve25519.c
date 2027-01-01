@@ -2,7 +2,6 @@
  * Uses 5-limb radix-2^51 field arithmetic, optimal inversion/sqrt addition chains,
  * dedicated extended point doubling, and Straus/sliding-window double scalar
  * multiplication for fast RFC 8032 verification with constant-time signing & X25519. */
-#if !defined(PRPL_EMBEDDED_NO_STD)
 
 typedef uint64_t prpl_fe[5];
 
@@ -817,4 +816,3 @@ static bool prpl_ed25519_verify_raw(const uint8_t pk[32], const uint8_t *msg, si
     prpl_ed_pack(check, r);
     return pv_crypto_ct_bytes_eq(check, sig, 32u);
 }
-#endif

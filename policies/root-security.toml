@@ -152,6 +152,42 @@ locked = true
 stage = "all"
 params = { paths = ["crates/prpl-vm/src/builtins_rt/io.rs", "crates/prpl-vm/src/builtins_rt/os_calls.rs"], require_exists = true, ignore_comments = true, require_scope = "each_file", require = "sandbox_fs" }
 
+[[policy]]
+id = "SEC-TLS-QUAL-001"
+domain = "security"
+threat_ids = ["S-01", "R-01", "I-01"]
+languages = ["rust"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates/prpl-backend-c11/tests/tls_target.rs"], require_exists = true, ignore_comments = true, require_all = ["PRPL_REQUIRE_STATIC_TLS", "require_static_tls_qualification", "X26 fail-closed"], forbid_any = ["skipping live x86_64-linux-musl", "return;"] }
+
+[[policy]]
+id = "SEC-AGENT-CRED-001"
+domain = "security"
+threat_ids = ["I-01", "I-02", "I-03"]
+languages = ["prpl"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["examples/titan_cli/wire.prpl", "examples/titan_cli/config.prpl"], require_exists = true, ignore_comments = true, require_scope = "any_file", require_all = ["validate_wire_transport", "redact_secrets", "[REDACTED]"], forbid_any = ["sk-ant-", "sk-proj-", "AIzaSy"] }
+
+[[policy]]
+id = "SEC-AGENT-SHELL-001"
+domain = "security"
+threat_ids = ["T-01", "E-01", "E-02"]
+languages = ["prpl"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["examples/titan_cli/tools.prpl", "examples/titan_cli/verify.prpl"], require_exists = true, ignore_comments = true, require_scope = "each_file", require = "tokenize_argv", forbid_any = ["os.run(`sh`", "os.run(`bash`", "os.run_opts(`sh`", "os.run_opts(`bash`", "sh -c", "bash -c"] }
+
 [[test]]
 name = "sec002_blocks_unsafe_c11_strcpy"
 policy_id = "SEC-002"
@@ -322,5 +358,47 @@ expect_decision = "halt"
 name = "sec005_passes_when_release_baseline_complete"
 policy_id = "SEC-005"
 fixture_files = { "security/release_baseline.json" = "{\"baseline_version\":\"1.0\",\"tolerances\":{},\"metrics\":{}}\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "sec_tls_qual001_halts_on_silent_early_return_skip"
+policy_id = "SEC-TLS-QUAL-001"
+fixture_files = { "crates/prpl-backend-c11/tests/tls_target.rs" = "fn t() { let Some(x) = find() else { eprintln!(\"skipping live x86_64-linux-musl\"); return; }; }\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "sec_tls_qual001_passes_with_fail_closed_qualification_guard"
+policy_id = "SEC-TLS-QUAL-001"
+fixture_files = { "crates/prpl-backend-c11/tests/tls_target.rs" = "fn require_static_tls_qualification() -> bool { std::env::var(\"PRPL_REQUIRE_STATIC_TLS\").is_ok() }\nfn check() { assert!(!require_static_tls_qualification(), \"X26 fail-closed\"); }\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "sec_agent_cred001_halts_on_hardcoded_api_key"
+policy_id = "SEC-AGENT-CRED-001"
+fixture_files = { "examples/titan_cli/wire.prpl" = "let k = `sk-ant-1234567890`\nfn f() { validate_wire_transport(url, k) }\n", "examples/titan_cli/config.prpl" = "fn redact_secrets(x: text): text { return `[REDACTED]` }\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "sec_agent_cred001_passes_with_transport_validation_and_redaction"
+policy_id = "SEC-AGENT-CRED-001"
+fixture_files = { "examples/titan_cli/wire.prpl" = "fn ask(u: text, k: text) { let _ = validate_wire_transport(u, k) }\n", "examples/titan_cli/config.prpl" = "fn redact_secrets(raw: text): text { return `[REDACTED]` }\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "sec_agent_shell001_halts_on_shell_invocation_in_tools"
+policy_id = "SEC-AGENT-SHELL-001"
+fixture_files = { "examples/titan_cli/tools.prpl" = "fn run(cmd: text) { let _ = tokenize_argv(cmd); let _ = os.run(`sh`, [`-c`, cmd]) }\n", "examples/titan_cli/verify.prpl" = "fn v(cmd: text) { let _ = tokenize_argv(cmd) }\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "sec_agent_shell001_passes_with_shell_safe_argv_dispatch"
+policy_id = "SEC-AGENT-SHELL-001"
+fixture_files = { "examples/titan_cli/tools.prpl" = "fn run(cmd: text) { let argv = tokenize_argv(cmd) }\n", "examples/titan_cli/verify.prpl" = "fn v(cmd: text) { let argv = tokenize_argv(cmd) }\n" }
 expect_verdict = "pass"
 expect_decision = "allow"

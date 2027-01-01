@@ -1,7 +1,8 @@
 //! Cranelift parity, error semantics parity, memory limits, and unsupported-target rejection.
 
 use super::harness::{
-    build_and_run_native, build_and_run_wasi, prepare_workspace, prpl_bin, run_vm,
+    build_and_run_native, build_and_run_wasi, check_embedded_object, prepare_workspace, prpl_bin,
+    record_parity_observations, run_vm,
 };
 use prpl_stdlib::STD_MODULES;
 use std::fs;
@@ -29,6 +30,105 @@ pub fn verify_cranelift_stdlib_parity() {
     let wasi = build_and_run_wasi(dir.path());
     assert_eq!(wasi.code, 0, "WASI failed: {}", wasi.stderr);
     assert_eq!(wasi.stdout, vm_tree.stdout, "WASI stdout mismatch");
+
+    let _ = check_embedded_object(dir.path(), "cranelift_stdlib");
+    let sha = prpl_stdlib::crypto::sha256_hex(vm_tree.stdout.as_bytes());
+    let unified: Vec<String> = [
+        "core.arithmetic",
+        "core.control_flow",
+        "core.records",
+        "core.enums",
+        "core.collections",
+        "std.bits",
+        "std.text",
+        "std.math",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect();
+    record_parity_observations(
+        &unified,
+        &[
+            "vm-tree",
+            "vm-slab",
+            "c11-o0",
+            "c11-o3",
+            "llvm",
+            "cranelift",
+            "wasm",
+            "embedded-rv32",
+        ],
+        &sha,
+    );
+    verify_hosted_mem_probe_parity();
+    verify_hosted_wasi_parity();
+}
+
+fn verify_hosted_mem_probe_parity() {
+    let mp_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/stdlib_parity/hosted_mem_probe_parity.prpl"
+    ));
+    let mp_dir = prepare_workspace(mp_src, None);
+    let mp_vm = run_vm(mp_dir.path(), "tree");
+    assert_eq!(mp_vm.code, 0, "mem/probe VM failed: {}", mp_vm.stderr);
+    assert_eq!(run_vm(mp_dir.path(), "slab").stdout, mp_vm.stdout);
+    assert_eq!(
+        build_and_run_native(mp_dir.path(), "c11").stdout,
+        mp_vm.stdout
+    );
+    assert_eq!(
+        build_and_run_native(mp_dir.path(), "llvm").stdout,
+        mp_vm.stdout
+    );
+    assert_eq!(build_and_run_wasi(mp_dir.path()).stdout, mp_vm.stdout);
+    let _ = check_embedded_object(mp_dir.path(), "hosted_mem_probe_parity");
+    let mp_sha = prpl_stdlib::crypto::sha256_hex(mp_vm.stdout.as_bytes());
+    record_parity_observations(
+        &["std.mem".to_owned(), "std.probe".to_owned()],
+        &[
+            "vm-tree",
+            "vm-slab",
+            "c11-o0",
+            "c11-o3",
+            "llvm",
+            "wasm",
+            "embedded-rv32",
+        ],
+        &mp_sha,
+    );
+}
+
+fn verify_hosted_wasi_parity() {
+    let hw_src = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/prpl/stdlib_parity/hosted_wasi_parity.prpl"
+    ));
+    let hw_dir = prepare_workspace(hw_src, Some("fs = \"read\""));
+    let hw_vm = run_vm(hw_dir.path(), "tree");
+    assert_eq!(hw_vm.code, 0, "hosted wasi VM failed: {}", hw_vm.stderr);
+    assert_eq!(run_vm(hw_dir.path(), "slab").stdout, hw_vm.stdout);
+    assert_eq!(
+        build_and_run_native(hw_dir.path(), "c11").stdout,
+        hw_vm.stdout
+    );
+    assert_eq!(
+        build_and_run_native(hw_dir.path(), "llvm").stdout,
+        hw_vm.stdout
+    );
+    assert_eq!(build_and_run_wasi(hw_dir.path()).stdout, hw_vm.stdout);
+    let hw_sha = prpl_stdlib::crypto::sha256_hex(hw_vm.stdout.as_bytes());
+    record_parity_observations(
+        &[
+            "std.board".to_owned(),
+            "std.fs".to_owned(),
+            "std.log".to_owned(),
+            "std.regex".to_owned(),
+            "std.testing".to_owned(),
+        ],
+        &["vm-tree", "vm-slab", "c11-o0", "c11-o3", "llvm", "wasm"],
+        &hw_sha,
+    );
 }
 
 pub fn verify_error_semantics_parity() {
@@ -253,6 +353,31 @@ pub fn verify_unsupported_target_rejections() {
     assert!(
         embedded_rejected >= 15,
         "expected >= 15 embedded-unsupported modules"
+    );
+    verify_embedded_member_rejection(dir.path());
+}
+
+fn verify_embedded_member_rejection(dir: &std::path::Path) {
+    let stats_probe = dir.join("embedded_stats_rejected.prpl");
+    fs::write(
+        &stats_probe,
+        include_str!("../../../../assets/prpl/stdlib_parity/embedded_stats_rejected.prpl"),
+    )
+    .expect("write embedded_stats_rejected.prpl");
+    assert_target_rejected(
+        dir,
+        &[
+            "build",
+            "--profile",
+            "embedded",
+            "--level",
+            "3",
+            "embedded_stats_rejected.prpl",
+            "-o",
+            "rejected.o",
+        ],
+        "stats.normal_cdf",
+        "embedded",
     );
 }
 

@@ -163,7 +163,7 @@ impl Vm<'_> {
 
     fn eval_std_host_call(&mut self, module: &str, func: &str, args: &[Value]) -> Option<Value> {
         match (module, func) {
-            ("db", "query" | "query_with" | "exec" | "redis") => {
+            ("db", "query" | "query_with" | "exec" | "redis" | "copy_in" | "listen" | "notify") => {
                 Some(Self::eval_std_db(func, args))
             }
             ("probe", "steps") => Some(Value::Int(
