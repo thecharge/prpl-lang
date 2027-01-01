@@ -15,7 +15,7 @@ flowchart LR
     Idx --> DB[".prpl/hypergraph.sqlite\n(nodes, edges, incidence, node_vectors)"]
     DB --> CSR["PackedCsrGraph\n(in-memory contiguous u32 arrays)"]
     Delta["Sorted Delta Overlay\n(live edits, 23.7 us)"] --> CSR
-    DB --> SQL["prpl graph query\n(18 v_* views + temp .sql views)"]
+    DB --> SQL["prpl graph query\n(20 v_* views + temp .sql views)"]
     CSR --> Q1["Impact & Affected Gates"]
     CSR --> Q2["Risk Propagation & Fuzz Targets"]
     CSR --> Q3["Incremental Mutation Selection"]
@@ -107,9 +107,9 @@ prpl graph query [--db <path>] [--views <dir>] [--file <query.sql>] [--json] [--
 | `--json` | — | Emit structured JSON (`columns`, `rows`, `row_count`, `elapsed_ms`) |
 | `--limit <n>` | — | Cap maximum returned rows |
 
-### All 18 Built-In Read-Only `v_*` Views
+### All 20 Built-In Read-Only `v_*` Views
 
-Every `prpl graph query` session and `hql` policy rule exposes eighteen built-in read-only views:
+Every `prpl graph query` session and `hql` policy rule exposes twenty built-in read-only views:
 
 | View | Columns | Purpose |
 | :--- | :--- | :--- |
@@ -131,6 +131,8 @@ Every `prpl graph query` session and `hql` policy rule exposes eighteen built-in
 | `v_ir_matches` | `edge_id, file, match_info, is_wildcard` | Rust IR enum match exhaustiveness records |
 | `v_test_spawns` | `edge_id, file, spawn_info, is_guarded` | Test subprocess spawn `ChildGuard` records |
 | `v_fn_allocs` | `edge_id, file, function_name, alloc_kind, line` | Heap allocation sites inside PRPL functions |
+| `v_file_hotspots` | `file, fn_count, total_lines, max_complexity, total_opt_score, max_opt_score` | Per-file hotspot aggregates for complexity, size, and optimization score |
+| `v_skill_findings` | `file, rule_id, severity, line, detail` | Security findings emitted by the external skill Markdown adapter |
 
 ### Example Queries
 
@@ -283,7 +285,7 @@ timeout_ms = 10000
 
 PRPL separates domain policies from compiler code into external TOML packs under `policies/`.
 Policy packs support five generic evaluators: `hql`, `prpl`, `pattern`, `metric_ratchet`, and `external_plugin`.
-All `hql` and `prpl` policy rules query the same eighteen `v_*` views exposed by `prpl graph query`.
+All `hql` and `prpl` policy rules query the same twenty `v_*` views exposed by `prpl graph query`.
 
 Read the [Hypergraph Policy Engine Guide](policy-engine.md) for four-tier discovery, locked root rules, self-tests, and CVE response playbooks.
 

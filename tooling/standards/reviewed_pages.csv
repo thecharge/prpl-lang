@@ -1,7 +1,7 @@
 page,status,instruction,sha256
 DESIGN.html,checked,Reviewed published page DESIGN.html.,96ff58d28c0c95607b5c516afc178d1d1e490c6faec574b3d3e36ecca79110ef
 PRPL-Syntax.html,checked,Checked 22 bookmarks and 206 destinations. Replayed all programs from both views.,7b583995ccd535630f7bd78226dd869cb90825ad22ad5d34752cabeb8c3d1e75
-README.html,checked,Run the starter and its native build. Check the backtick repair.,4bd3603fd14c6fe92dad94668e7b6a26ebfc5df0d58ac9fa5be3015f64cd54ae
+README.html,checked,Run the starter and its native build. Check the backtick repair.,f9702bbc515b90abd30428c2716094a57ad367102d559f2fc6d1e5f0153e2333
 benchmarks.html,checked,Check the optimized labels and compare the task figures with the measured medians.,3e8380402f6c5ef41244a55844a84fa00987e221c8394c8c3ad34893673a32cf
 benchmarks/lang-bench-360/VISUALIZATIONS/report.html,checked,Check paired bars and headings at five widths. Verify every build and keep W4 unranked.,f395ed7b125ea18d36cc4420a5556f947e21fa88b2a252d150e9f1906415726a
 bloody-good.html,checked,Play the assembly in reverse and compare the WebGPU and CPU renderers.,21b8eb89c6d1c6198156c4a25248bf58a9cd2a15de5757c67e845714830f6ce3
@@ -41,7 +41,7 @@ guides/ffi-and-interop.html,checked,Ran the training and replacement lesson agai
 guides/gpu-and-embedded.html,fixed,Checked eight processor examples and the link to the emulated reset.,e06cd5cd945aa184183f57b490279d5ee9cca07e3d5ae2b7272e6f8982b69a14
 guides/gpu-programming.html,checked,Reviewed published page guides/gpu-programming.html.,da68492b29e513a36ffcad76abfa54861d8020678f0150601362f8388f36f9c2
 guides/http-services.html,checked,Compared the form with 400 and 200 responses from both PRPL listeners.,20a2d98777bc4a9683eeb324cd834357ccbf3ad6207235f4ab852ead581149a3
-guides/hypergraph-architecture.html,checked,Reviewed published page guides/hypergraph-architecture.html.,1f569a6000c704444a666079f260ce93d13674ec1a636111f9585b1854d4a823
+guides/hypergraph-architecture.html,checked,Reviewed published page guides/hypergraph-architecture.html.,3e23933a4d2e9dd5f0b2f3e293ebf7288b5935e2f6a59b2f46825dd3f8c1be3f
 guides/incremental-native-builds.html,checked,Change the risk score and inspect object reuse.,a1fc0be9c50c744de01069e42c47e0de1df0c0cbf663916eace20132a0bcde17
 guides/language-comparison.html,checked,Check that an old bookmark opens the CSV lesson without a search result.,a1af434061f17c61e253853c2a96588cc6e32a9ac8afef084eb6348121c7728c
 guides/logging-and-observability.html,checked,Match the accepted page size and its trace to the handler.,3bc2d53601c9f3e01a109dff228464f46c5dd51f05552724ce27391da3958e7c

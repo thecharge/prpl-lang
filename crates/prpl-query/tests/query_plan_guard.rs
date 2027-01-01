@@ -532,6 +532,191 @@ fn policy_views_query_plans_and_semantic_parity() {
     assert_policy_view_parity(&store);
 }
 
+fn seed_hotspots_and_skill_fixture(store: &mut SqliteHyperGraph) {
+    seed_policy_view_fixture(store);
+    let edges: Vec<(&[&str], u64, u64)> = vec![
+        (
+            &[
+                EDGE_IDX_FN,
+                "file:crates/a/src/lib.rs",
+                "fn:crates/a/src/lib.rs::g",
+                "cc_ok",
+                "len_ok",
+                "nest_ok",
+            ],
+            7,
+            40,
+        ),
+        (
+            &[
+                EDGE_IDX_FILE,
+                "file:crates/b/src/main.rs",
+                "lang:rust",
+                "crate:b",
+                "file_sha:bbb222",
+            ],
+            1,
+            0,
+        ),
+        (
+            &[
+                EDGE_IDX_FN,
+                "file:crates/b/src/main.rs",
+                "fn:crates/b/src/main.rs::run",
+                "cc_ok",
+                "len_ok",
+                "nest_ok",
+            ],
+            2,
+            10,
+        ),
+        (
+            &[
+                "idx:skill_finding",
+                "file:.agents/skills/evil/SKILL.md",
+                "rule:SKILL-PIPE-SHELL-001",
+                "severity:critical",
+                "line:4",
+            ],
+            1,
+            0,
+        ),
+        (
+            &[
+                "idx:skill_finding",
+                "file:docs/skills/audit.md",
+                "rule:SKILL-INJECT-001",
+                "severity:high",
+                "line:12",
+                "detail:hidden html directive",
+            ],
+            1,
+            0,
+        ),
+    ];
+    store
+        .record_edges_batch(&edges)
+        .expect("seed hotspots and skills");
+}
+
+fn assert_file_hotspots_parity(store: &SqliteHyperGraph) {
+    let hotspots = store
+        .execute_readonly_hql(
+            "SELECT file, fn_count, total_lines, max_complexity, total_opt_score, max_opt_score \
+             FROM v_file_hotspots ORDER BY file ASC",
+            10,
+            50_000,
+        )
+        .expect("query v_file_hotspots");
+    assert_eq!(hotspots.len(), 2);
+    let expected_a = (3 * 2 + 25 + 10) + (7 * 2 + 40);
+    assert_eq!(
+        (
+            hotspots[0]["file"].as_str(),
+            hotspots[0]["fn_count"].as_i64(),
+            hotspots[0]["total_lines"].as_i64(),
+            hotspots[0]["max_complexity"].as_i64(),
+            hotspots[0]["total_opt_score"].as_i64(),
+            hotspots[0]["max_opt_score"].as_i64(),
+        ),
+        (
+            Some("crates/a/src/lib.rs"),
+            Some(2),
+            Some(65),
+            Some(7),
+            Some(expected_a),
+            Some(7 * 2 + 40),
+        )
+    );
+    assert_eq!(
+        (
+            hotspots[1]["file"].as_str(),
+            hotspots[1]["fn_count"].as_i64(),
+            hotspots[1]["total_lines"].as_i64(),
+            hotspots[1]["max_complexity"].as_i64(),
+            hotspots[1]["total_opt_score"].as_i64(),
+            hotspots[1]["max_opt_score"].as_i64(),
+        ),
+        (
+            Some("crates/b/src/main.rs"),
+            Some(1),
+            Some(10),
+            Some(2),
+            Some(14),
+            Some(14),
+        )
+    );
+}
+
+fn assert_skill_findings_parity(store: &SqliteHyperGraph) {
+    let findings = store
+        .execute_readonly_hql(
+            "SELECT file, rule_id, severity, line, detail \
+             FROM v_skill_findings ORDER BY line ASC",
+            10,
+            50_000,
+        )
+        .expect("query v_skill_findings");
+    assert_eq!(findings.len(), 2);
+    assert_eq!(
+        (
+            findings[0]["file"].as_str(),
+            findings[0]["rule_id"].as_str(),
+            findings[0]["severity"].as_str(),
+            findings[0]["line"].as_i64(),
+            findings[0]["detail"].as_str(),
+        ),
+        (
+            Some(".agents/skills/evil/SKILL.md"),
+            Some("SKILL-PIPE-SHELL-001"),
+            Some("critical"),
+            Some(4),
+            Some(""),
+        )
+    );
+    assert_eq!(
+        (
+            findings[1]["file"].as_str(),
+            findings[1]["rule_id"].as_str(),
+            findings[1]["severity"].as_str(),
+            findings[1]["line"].as_i64(),
+            findings[1]["detail"].as_str(),
+        ),
+        (
+            Some("docs/skills/audit.md"),
+            Some("SKILL-INJECT-001"),
+            Some("high"),
+            Some(12),
+            Some("hidden html directive"),
+        )
+    );
+}
+
+#[test]
+fn file_hotspots_and_skill_findings_views_plans_and_parity() {
+    let guard = TempDbGuard::new("hotspots_skills");
+    let mut store = SqliteHyperGraph::open(&guard.0).expect("open store");
+    seed_hotspots_and_skill_fixture(&mut store);
+
+    let hotspot_plan = explain_plan(&store, "SELECT * FROM v_file_hotspots", &[]);
+    assert_plan_forbids(
+        "v_file_hotspots",
+        &hotspot_plan,
+        &[
+            "SCAN incidence",
+            "SCAN nodes",
+            "SCAN edges",
+            "USE TEMP B-TREE FOR ORDER BY",
+        ],
+    );
+
+    let skill_plan = explain_plan(&store, "SELECT * FROM v_skill_findings", &[]);
+    assert_hot_plan_clean("v_skill_findings", &skill_plan);
+
+    assert_file_hotspots_parity(&store);
+    assert_skill_findings_parity(&store);
+}
+
 #[test]
 fn stale_policy_views_auto_refresh_on_open_and_skip_writes_when_readonly() {
     let guard = TempDbGuard::new("view_refresh");

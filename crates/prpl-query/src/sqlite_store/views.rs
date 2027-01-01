@@ -40,7 +40,7 @@ const FORBIDDEN_SQL_KEYWORDS: &[&str] = &[
     "LOAD_EXTENSION",
 ];
 
-/// DDL creating all 18 read-only hypergraph policy views (`CREATE VIEW IF NOT EXISTS`).
+/// DDL creating all 20 read-only hypergraph policy views (`CREATE VIEW IF NOT EXISTS`).
 pub const SQL_CREATE_POLICY_VIEWS: &str = r#"
 CREATE VIEW IF NOT EXISTS v_files AS
 WITH parse_fails AS MATERIALIZED (
@@ -509,9 +509,49 @@ LEFT JOIN nodes n3 ON n3.id = i3.node_id
 LEFT JOIN incidence i4 ON i4.edge_id = i0.edge_id AND i4.position = 4
 LEFT JOIN nodes n4 ON n4.id = i4.node_id
 WHERE n0.key = X'6964783a666e5f616c6c6f63';
+
+CREATE VIEW IF NOT EXISTS v_file_hotspots AS
+WITH hotspot_rows AS MATERIALIZED (
+    SELECT file, lines, cyclomatic, opt_score
+    FROM v_opt_candidates
+)
+SELECT
+    file,
+    COUNT(*) AS fn_count,
+    SUM(lines) AS total_lines,
+    MAX(cyclomatic) AS max_complexity,
+    SUM(opt_score) AS total_opt_score,
+    MAX(opt_score) AS max_opt_score
+FROM hotspot_rows
+GROUP BY file;
+
+CREATE VIEW IF NOT EXISTS v_skill_findings AS
+SELECT
+    CASE WHEN substr(CAST(n1.key AS TEXT), 1, 5) = 'file:' THEN substr(CAST(n1.key AS TEXT), 6) ELSE CAST(n1.key AS TEXT) END AS file,
+    CASE WHEN substr(CAST(n2.key AS TEXT), 1, 5) = 'rule:' THEN substr(CAST(n2.key AS TEXT), 6) ELSE CAST(n2.key AS TEXT) END AS rule_id,
+    CASE WHEN substr(CAST(n3.key AS TEXT), 1, 9) = 'severity:' THEN substr(CAST(n3.key AS TEXT), 10) ELSE CAST(n3.key AS TEXT) END AS severity,
+    CASE WHEN substr(CAST(n4.key AS TEXT), 1, 5) = 'line:' THEN CAST(substr(CAST(n4.key AS TEXT), 6) AS INTEGER) ELSE 0 END AS line,
+    CASE
+        WHEN n5.key IS NULL THEN ''
+        WHEN substr(CAST(n5.key AS TEXT), 1, 7) = 'detail:' THEN substr(CAST(n5.key AS TEXT), 8)
+        ELSE CAST(n5.key AS TEXT)
+    END AS detail
+FROM nodes n0
+CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
+CROSS JOIN nodes n1 ON n1.id = i1.node_id
+CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
+CROSS JOIN nodes n2 ON n2.id = i2.node_id
+CROSS JOIN incidence i3 ON i3.edge_id = i0.edge_id AND i3.position = 3
+CROSS JOIN nodes n3 ON n3.id = i3.node_id
+LEFT JOIN incidence i4 ON i4.edge_id = i0.edge_id AND i4.position = 4
+LEFT JOIN nodes n4 ON n4.id = i4.node_id
+LEFT JOIN incidence i5 ON i5.edge_id = i0.edge_id AND i5.position = 5
+LEFT JOIN nodes n5 ON n5.id = i5.node_id
+WHERE n0.key = X'6964783a736b696c6c5f66696e64696e67';
 "#;
 
-/// Ensure all 18 read-only policy views exist and match the current optimized DDL.
+/// Ensure all 20 read-only policy views exist and match the current optimized DDL.
 ///
 /// Compares stored `sqlite_master` view SQL first so up-to-date or read-only
 /// connections take zero write locks; only missing or stale views are recreated.
