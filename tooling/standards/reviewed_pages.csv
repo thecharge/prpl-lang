@@ -1,7 +1,7 @@
 page,status,instruction,sha256
 DESIGN.html,checked,Reviewed published page DESIGN.html.,96ff58d28c0c95607b5c516afc178d1d1e490c6faec574b3d3e36ecca79110ef
 PRPL-Syntax.html,checked,Checked 22 bookmarks and 206 destinations. Replayed all programs from both views.,7b583995ccd535630f7bd78226dd869cb90825ad22ad5d34752cabeb8c3d1e75
-README.html,checked,Run the starter and its native build. Check the backtick repair.,14bbc617fb3657bbc00450fdb531c5a5f57cf897bffcd90684ac86ea8511ace3
+README.html,checked,Run the starter and its native build. Check the backtick repair.,3f3ede4301addd314b2f667bd8fa4c3ddd6cf011fc371c7c8ca458e2b52e029f
 benchmarks.html,checked,Check the optimized labels and compare the task figures with the measured medians.,3e8380402f6c5ef41244a55844a84fa00987e221c8394c8c3ad34893673a32cf
 benchmarks/lang-bench-360/VISUALIZATIONS/report.html,checked,Check paired bars and headings at five widths. Verify every build and keep W4 unranked.,f395ed7b125ea18d36cc4420a5556f947e21fa88b2a252d150e9f1906415726a
 bloody-good.html,checked,Play the assembly in reverse and compare the WebGPU and CPU renderers.,21b8eb89c6d1c6198156c4a25248bf58a9cd2a15de5757c67e845714830f6ce3
@@ -20,7 +20,7 @@ dev/formal-checks.html,checked,Match the formulas and model properties to their 
 docs.html,checked,Checked the syntax finder link and the six navigation sections.,cab278a0cd9e9642e895c1654a650520af9928969c60aa2d31cb8b6a5ffa42d1
 echo-vault.html,checked,Move through the arena and rewind the game before retrying.,90874df060fe420500c904eee7289bd7fa777d97aaf6ba79734debcd202f56e2
 event-horizon.html,checked,Adjust the terminal theme and compare the exported ANSI frame.,da37a86ce200087fa42356324fbccf52e3864067f0405ab678d67b82a41d11fb
-examples/README.html,checked,Check the new task runner source in the IDE and preserve all other example links.,f2dfb591225b3ad03244171c6d95b1873d38441311f09b648f3cb9d820bc0685
+examples/README.html,checked,Check the new task runner source in the IDE and preserve all other example links.,8bd07db91fd940141e30b899eb5e4a5f485a424ce7d23dfa59ed087a87377067
 examples/household_power/index.html,checked,Check keyboard navigation and keep the meter report hidden until validation passes.,786752bd1543aaf191052edc9b79237d74ec618e14236ff26087b217b7eca2e3
 guidelines/CODING_GUIDELINES.html,checked,Identify ownership requirements and quality checks.,bce4e22984d227612197819d9b4a21bea8714c3a1688f289b0980558a040bd7e
 guidelines/THREAT_MODEL.html,checked,Map risks to automated security checks.,4c225a2c2eb5bece2e7d6a8f7faba61de57da03bda51b374723653ab23fc5150
@@ -68,7 +68,7 @@ guides/safety-manual.html,checked,Reviewed published page guides/safety-manual.h
 guides/security-regression-tests.html,checked,Build the selected compiler before running the security suite.,11d54c80f6223db4904bbf8710eff37f25f0ea9dd651b1aaecd3290747107ca2
 guides/stdlib-cookbook.html,checked,Reviewed published page guides/stdlib-cookbook.html.,d8b7c4cdefad1bcca5ce7289311b339bd2b203eb71ea8b16bba97f081e10d404
 guides/stdlib-decision-matrix.html,checked,Reviewed published page guides/stdlib-decision-matrix.html.,4b80165175ba32553523f444065cfb2afc9f93528d45599360b39cad10114742
-guides/stdlib-reference.html,checked,Verified fixed-point group totals and rejection of the second input row.,e7a300a8d2fa82fe637f6780ce5c66c7274d39650bd8af26ae5e7649b4b3dff2
+guides/stdlib-reference.html,checked,Verified fixed-point group totals and rejection of the second input row.,fb15af375f39f511457f934dec0a6531527beb595a35dda2acd8458154266af6
 guides/targets-and-os.html,checked,Distinguish target flags from host requirements.,f4682f2f15a648e87a7bf5635942cf84728ac7df31756170529d911e1b0f3133
 guides/taskfile-runner.html,checked,Check the task outcomes and cache invalidation. Send the task trace to a local collector.,297e854640e1a80a508013552149ecf159d8f74a9275f144efcd2563948998eb
 guides/turing-completeness.html,checked,Reviewed published page guides/turing-completeness.html.,02216f025559f9fc65478beede4fce32cfee76b4a560213f20c840f62dff8bba

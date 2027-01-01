@@ -59,6 +59,34 @@ export fn lane_mix(seed: int): int {
     return seed + 18
 }
 
+export fn controller_step_code(state: int, enable: bool, clear: bool, fault: bool): int {
+    if fault {
+        return 3
+    }
+    if state == 3 {
+        if clear {
+            return 0
+        }
+        return 3
+    }
+    if state == 0 {
+        if enable {
+            return 1
+        }
+        return 0
+    }
+    if state == 1 {
+        if enable {
+            return 2
+        }
+        return 0
+    }
+    if clear {
+        return 0
+    }
+    return 2
+}
+
 prove `counter_never_exceeds_limit` {
     let c: int = any()
     let lim: int = any()

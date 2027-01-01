@@ -1237,7 +1237,7 @@ This table lists registered members and backend target compatibility for every s
 | `std/crypto` | None | Yes | Yes | Yes | Yes | - | Yes | `sha256`, `hmac_sha256`, `hkdf_sha256`, `encrypt`, `decrypt`, `constant_time_eq`, `random_hex`, `sha512`, `blake3`, `hmac_sha512`, `pbkdf2_sha256`, `aes256_gcm_encrypt` |
 | `std/crypto` | | | | | | | | `aes256_gcm_decrypt`, `ed25519_keygen`, `ed25519_sign`, `ed25519_verify`, `x25519_keygen`, `x25519_shared_secret`, `random_bytes`, `jwt_sign_hs256`, `jwt_verify_hs256`, `jwt_eddsa_sign`, `jwt_eddsa_verify`, `jwks_export_ed25519` |
 | `std/crypto` | | | | | | | | `jwks_verify_jwt`, `paseto_v4_public_sign`, `paseto_v4_public_verify`, `paseto_v4_local_encrypt`, `paseto_v4_local_decrypt` |
-| `std/bpe` | None | Yes | Yes | Yes | Yes | - | - | `encode_pair`, `encode_literal`, `offsets`, `close`, `last_error`, `load`, `load_handle`, `vocab_size`, `encode`, `encode_with`, `encode_flat`, `decode` |
+| `std/bpe` | None | Yes | Yes | Yes | - | - | - | `encode_pair`, `encode_literal`, `offsets`, `close`, `last_error`, `load`, `load_handle`, `vocab_size`, `encode`, `encode_with`, `encode_flat`, `decode` |
 | `std/bpe` | | | | | | | | `decode_with` |
 | `std/encoding` | None | Yes | Yes | Yes | Yes | - | Yes | `base64_encode`, `base64_decode`, `base64url_encode`, `base64url_decode`, `base32_encode`, `base32_decode`, `hex_encode`, `hex_decode`, `basic_auth` |
 | `std/csv` | None | Yes | Yes | Yes | Yes | - | Yes | `parse`, `write` |

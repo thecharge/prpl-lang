@@ -90,6 +90,10 @@ fn setup_workspace(prefix: &str, with_inventories: bool) -> (TempWorkspace, Path
         "tooling/standards/ownership.toml",
         "[complexity]\nvendor = []\n",
     );
+    ws.write_file(
+        "tooling/standards/parity_matrix.toml",
+        "[parity]\nrequire_recorded_runs = false\nbackends = []\n",
+    );
     if with_inventories {
         ws.write_file("formal/p.smt2", "(check-sat)\n");
         ws.write_file("security/stride.toml", "[S]\nt = \"ok\"\n");

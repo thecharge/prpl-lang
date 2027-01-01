@@ -428,6 +428,7 @@ tests/language/refinement_contracts.prpl,"named text check enforced at let, call
 tests/language/refinement_contracts.prpl,"multi-field record check enforced at let, call, return, and field mutation","multi-field record check enforced at let, call, return, and field mutation",Unit,1,pass
 tests/language/scalar_defaults.prpl,missing numeric and boolean fields use their declared defaults,missing numeric and boolean fields use their declared defaults,Unit,1,pass
 examples/prpl_design/design_test.prpl,contrast meets WCAG AA and AAA,contrast meets WCAG AA and AAA,Unit,1,pass
+examples/prpl_design/design_test.prpl,shipped theme digest binds proof inputs,shipped theme digest binds proof inputs,Unit,1,pass
 examples/prpl_design/design_test.prpl,focus graph reaches all nodes and escapes to root,focus graph reaches all nodes and escapes to root,Unit,1,pass
 examples/prpl_design/design_test.prpl,safe area layout fits Mobile Desktop and TV,safe area layout fits Mobile Desktop and TV,Unit,1,pass
 examples/prpl_design/design_test.prpl,emits verified JSON tables,emits verified JSON tables,Unit,1,pass

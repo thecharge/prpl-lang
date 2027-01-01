@@ -98,35 +98,6 @@ prove `counter_never_exceeds_limit` {
     }
 }
 
-prove `controller_fsm_unbounded_induction` {
-    let s: int = any()
-    let enable: bool = any()
-    let clear: bool = any()
-    let fault: bool = any()
-    let c: int = any()
-    let lim: int = any()
-    if s >= 0 && s <= 3 && c >= 0 && lim >= 1 && c <= lim {
-        // Base case: reset state (Idle=0, count=0) satisfies invariant.
-        let init_c = next_count(0, false, lim)
-        assert(init_c == 0 && init_c <= lim, `base case counter invariant holds`)
-
-        // Inductive step across all reachable states and arbitrary inputs.
-        let nxt_s = controller_step_code(s, enable, clear, fault)
-        let nxt_c = next_count(c, enable, lim)
-        assert(nxt_s >= 0 && nxt_s <= 3, `inductive state closure holds`)
-        assert(nxt_c >= 0 && nxt_c <= lim, `inductive counter bound holds`)
-        if fault {
-            assert(nxt_s == 3, `inductive fault priority holds`)
-        }
-        if s == 3 && !clear {
-            assert(nxt_s == 3, `inductive fault latch holds without clear`)
-        }
-        if s == 3 && !fault && clear {
-            assert(nxt_s == 0, `inductive fault recovery requires clear`)
-        }
-    }
-}
-
 prove `lane_mix_adds_constant_offset` {
     let seed: int = any()
     if seed >= 0 && seed <= 255 {

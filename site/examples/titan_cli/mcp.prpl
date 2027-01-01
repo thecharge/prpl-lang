@@ -6,12 +6,25 @@ use `std/os`
 
 export type McpResult = { ok: bool, tool: text, output: text, error: text }
 
-/// Resolve the `prpl` binary path (respecting `PRPL_BIN` or workspace build).
+/// Return the running executable path if it is a `prpl` binary (Linux `/proc/self/exe`).
+fn self_prpl_exe(): text {
+    let exe = fs.readlink(`/proc/self/exe`) or ``
+    if exe != `` && (exe.ends_with(`/prpl`) || exe == `prpl`) && fs.is_file(exe) {
+        return exe
+    }
+    return ``
+}
+
+/// Resolve the `prpl` binary path (respecting `PRPL_BIN`, running exe, workspace build, or `PATH`).
 export fn resolve_prpl_bin(): text {
     let env_bin = os.env(`PRPL_BIN`)
-    if env_bin != null && env_bin != `` { return env_bin }
+    if env_bin != null && env_bin != `` && fs.is_file(env_bin) { return env_bin }
+    let self_bin = self_prpl_exe()
+    if self_bin != `` { return self_bin }
     if fs.is_file(`./target/release/prpl`) { return `./target/release/prpl` }
     if fs.is_file(`../../target/release/prpl`) { return `../../target/release/prpl` }
+    if fs.is_file(`./target/debug/prpl`) { return `./target/debug/prpl` }
+    if fs.is_file(`../../target/debug/prpl`) { return `../../target/debug/prpl` }
     return `prpl`
 }
 
@@ -48,12 +61,10 @@ export fn mcp_parse_response(tool_name: text, stdout: text): McpResult {
 fn run_prpl_mcp(bin: text, root: text, req: text, timeout_ms: int): record {
     let args = [`mcp`, `--root`, root]
     let opts = { stdin: req, timeout_ms: timeout_ms }
-    if bin == `./target/release/prpl` { return os.run_opts(`./target/release/prpl`, args, opts) }
-    if bin == `../../target/release/prpl` { return os.run_opts(`../../target/release/prpl`, args, opts) }
-    if bin == `./target/debug/prpl` { return os.run_opts(`./target/debug/prpl`, args, opts) }
-    if bin == `../../target/debug/prpl` { return os.run_opts(`../../target/debug/prpl`, args, opts) }
-    if fs.is_file(`./target/release/prpl`) { return os.run_opts(`./target/release/prpl`, args, opts) }
-    if fs.is_file(`../../target/release/prpl`) { return os.run_opts(`../../target/release/prpl`, args, opts) }
+    let target = bin != ``? bin: resolve_prpl_bin()
+    if target != `prpl` && fs.is_file(target) {
+        return os.run_opts(`env`, [target, ...args], opts)
+    }
     return os.run_opts(`prpl`, args, opts)
 }
 

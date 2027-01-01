@@ -1,0 +1,17 @@
+[tasks]
+prove
+
+[options]
+prove: mode prove
+prove: depth 20
+multiclock off
+
+[engines]
+smtbmc z3
+
+[script]
+read -formal -sv controller.sv
+prep -top controller
+
+[files]
+controller.sv

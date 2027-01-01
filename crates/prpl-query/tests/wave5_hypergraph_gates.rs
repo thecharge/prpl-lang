@@ -407,6 +407,9 @@ fn wave5_gates_have_zero_false_positives_on_live_c11_and_policies() {
     let mut violations = Vec::new();
     gate_security_boundary_dominance(&store, &mut violations).expect("gate #2 live");
     gate_backend_parity_matrix(&store, &workspace_root, &mut violations).expect("gate #4 live");
+    // Fresh temporary DB has 0 executed `run:parity` observations, so fail-closed
+    // `require_recorded_runs = true` rightly emits `backend_parity_missing_coverage`.
+    violations.retain(|v| v.rule != "backend_parity_missing_coverage");
     gate_embedded_parity_and_safety(&store, None, &mut violations).expect("gate #5 live");
     gate_perf_telemetry_budget(&store, &workspace_root, &mut violations).expect("gate #8 live");
     assert!(

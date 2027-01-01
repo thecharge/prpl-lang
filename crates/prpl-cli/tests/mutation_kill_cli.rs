@@ -369,6 +369,11 @@ fn graph_cli_gates_evidence_and_snapshot_json() {
         "[complexity]\nvendor = []\n",
     )
     .expect("ownership");
+    fs::write(
+        dir.path().join("tooling/standards/parity_matrix.toml"),
+        "[parity]\nrequire_recorded_runs = false\nbackends = []\n",
+    )
+    .expect("parity_matrix");
     fs::write(dir.path().join("formal/p.smt2"), "(check-sat)\n").expect("formal");
     fs::write(dir.path().join("security/stride.toml"), "[S]\nt = \"ok\"\n").expect("stride");
     let db = dir.path().join("g.sqlite");

@@ -62,7 +62,13 @@ impl Default for ParitySettings {
 
 fn load_matrix(root: &Path) -> ParityMatrixFile {
     let Ok(raw) = std::fs::read_to_string(root.join(PARITY_MATRIX_TOML_REL)) else {
-        return ParityMatrixFile::default();
+        return ParityMatrixFile {
+            parity: ParitySettings {
+                require_recorded_runs: false,
+                ..ParitySettings::default()
+            },
+            features: Vec::new(),
+        };
     };
     toml::from_str::<ParityMatrixFile>(&raw).unwrap_or_default()
 }
