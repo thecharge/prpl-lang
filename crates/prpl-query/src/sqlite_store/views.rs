@@ -213,9 +213,10 @@ WITH
     latest_gate_edge AS MATERIALIZED (
         SELECT
             substr(CAST(n1.key AS TEXT), 17) AS crate_name,
-            MAX(i1.edge_id) AS edge_id
+            MAX(e.rowid) AS max_rowid
         FROM nodes n1
         CROSS JOIN incidence i1 ON i1.node_id = n1.id AND i1.position = 1
+        CROSS JOIN edges e ON e.id = i1.edge_id
         CROSS JOIN incidence i0 ON i0.edge_id = i1.edge_id AND i0.position = 0
         CROSS JOIN gate_kind gk ON gk.id = i0.node_id
         CROSS JOIN incidence i2 ON i2.edge_id = i1.edge_id AND i2.position = 2
@@ -230,9 +231,10 @@ WITH
             CASE WHEN substr(CAST(n2.key AS TEXT), 1, 6) = 'input:' THEN substr(CAST(n2.key AS TEXT), 7) ELSE CAST(n2.key AS TEXT) END AS closure_digest,
             CASE WHEN substr(CAST(n4.key AS TEXT), 1, 7) = 'status:' THEN substr(CAST(n4.key AS TEXT), 8) ELSE CAST(n4.key AS TEXT) END AS status
         FROM latest_gate_edge lge
-        CROSS JOIN incidence i2 ON i2.edge_id = lge.edge_id AND i2.position = 2
+        CROSS JOIN edges e ON e.rowid = lge.max_rowid
+        CROSS JOIN incidence i2 ON i2.edge_id = e.id AND i2.position = 2
         CROSS JOIN nodes n2 ON n2.id = i2.node_id
-        CROSS JOIN incidence i4 ON i4.edge_id = lge.edge_id AND i4.position = 4
+        CROSS JOIN incidence i4 ON i4.edge_id = e.id AND i4.position = 4
         CROSS JOIN nodes n4 ON n4.id = i4.node_id
     ),
     mutant_counts AS MATERIALIZED (
@@ -282,9 +284,10 @@ WITH
     latest_gate_edge AS MATERIALIZED (
         SELECT
             substr(CAST(n1.key AS TEXT), 16) AS crate_name,
-            MAX(i1.edge_id) AS edge_id
+            MAX(e.rowid) AS max_rowid
         FROM nodes n1
         CROSS JOIN incidence i1 ON i1.node_id = n1.id AND i1.position = 1
+        CROSS JOIN edges e ON e.id = i1.edge_id
         CROSS JOIN incidence i0 ON i0.edge_id = i1.edge_id AND i0.position = 0
         CROSS JOIN gate_kind gk ON gk.id = i0.node_id
         CROSS JOIN incidence i2 ON i2.edge_id = i1.edge_id AND i2.position = 2
@@ -299,9 +302,10 @@ WITH
             CASE WHEN substr(CAST(n2.key AS TEXT), 1, 6) = 'input:' THEN substr(CAST(n2.key AS TEXT), 7) ELSE CAST(n2.key AS TEXT) END AS closure_digest,
             CASE WHEN substr(CAST(n4.key AS TEXT), 1, 7) = 'status:' THEN substr(CAST(n4.key AS TEXT), 8) ELSE CAST(n4.key AS TEXT) END AS status
         FROM latest_gate_edge lge
-        CROSS JOIN incidence i2 ON i2.edge_id = lge.edge_id AND i2.position = 2
+        CROSS JOIN edges e ON e.rowid = lge.max_rowid
+        CROSS JOIN incidence i2 ON i2.edge_id = e.id AND i2.position = 2
         CROSS JOIN nodes n2 ON n2.id = i2.node_id
-        CROSS JOIN incidence i4 ON i4.edge_id = lge.edge_id AND i4.position = 4
+        CROSS JOIN incidence i4 ON i4.edge_id = e.id AND i4.position = 4
         CROSS JOIN nodes n4 ON n4.id = i4.node_id
     )
 SELECT

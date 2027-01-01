@@ -422,7 +422,6 @@ fn seed_policy_view_fixture(store: &mut SqliteHyperGraph) {
         ),
     ];
     store.record_edges_batch(&old_edges).expect("seed old");
-    std::thread::sleep(std::time::Duration::from_millis(2));
     let extra_edges: Vec<(&[&str], u64, u64)> = vec![
         (
             &[
