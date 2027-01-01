@@ -21,10 +21,10 @@ fn observe(engine: &[&str], level: &str, header: &str, fallback: &str) -> (bool,
         .args(["--otel", "file", "--otel-out"])
         .arg(&spans)
         .arg(file)
-        .env("PRPL_NO_CACHE", "1")
-        .env("PRPL_LOG_LEVEL", level)
-        .env("TRACEPARENT", header)
-        .env("PRPL_TRACEPARENT", fallback)
+        .env(prpl_constants::env::NO_CACHE, "1")
+        .env(prpl_constants::env::LOG_LEVEL, level)
+        .env(prpl_constants::env::HOST_TRACEPARENT, header)
+        .env(prpl_constants::env::TRACEPARENT, fallback)
         .output()
         .unwrap();
     assert!(
@@ -92,7 +92,7 @@ fn native_builds_include_package_policy_and_recover_with_unchanged_source() {
     for backend in ["c11", "llvm"] {
         let build = || {
             let out = Command::new(env!("CARGO_BIN_EXE_prpl"))
-                .env("PRPL_CACHE_DIR", dir.path().join("cache"))
+                .env(prpl_constants::CACHE_DIR_ENV, dir.path().join("cache"))
                 .args(["build", "--backend", backend])
                 .arg(&file)
                 .arg("-o")

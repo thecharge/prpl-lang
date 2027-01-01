@@ -101,12 +101,8 @@ fn net_tcp_udp_unix_roundtrip() {
 fn net_unix_socket_roundtrip() {
     let cfg = VmConfig::default();
     let mut vm = Vm::new(&cfg);
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .expect("ok")
-        .as_nanos();
-    let sock_path =
-        std::env::temp_dir().join(format!("prpl_ut_{}_{nanos}.sock", std::process::id()));
+    let tmp_dir = tempfile::tempdir().expect("ok");
+    let sock_path = tmp_dir.path().join("prpl_ut.sock");
     let sp = sock_path.to_string_lossy().into_owned();
     let ul = vm
         .eval_std_net_call("unix_listen", &[txt(&sp)])
@@ -128,7 +124,6 @@ fn net_unix_socket_roundtrip() {
     for h in [us, uc, ul] {
         vm.eval_std_net_call("tcp_close", &[h]);
     }
-    let _ = std::fs::remove_file(&sock_path);
 }
 
 #[test]
@@ -356,7 +351,8 @@ fn http_ext_multipart_file_and_serve_tls_errors() {
             .expect("ok")
     ));
 
-    let tmp = std::env::temp_dir().join(format!("prpl_http_file_{}.json", std::process::id()));
+    let tmp_dir = tempfile::tempdir().expect("ok");
+    let tmp = tmp_dir.path().join("http_file.json");
     std::fs::write(&tmp, r#"{"ok":true}"#).expect("ok");
     let tp = tmp.to_string_lossy().into_owned();
     let f1 = vm
@@ -381,7 +377,6 @@ fn http_ext_multipart_file_and_serve_tls_errors() {
             .expect("ok")
             .expect("ok")
     ));
-    let _ = std::fs::remove_file(&tmp);
 }
 
 #[test]

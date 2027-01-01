@@ -57,7 +57,8 @@ struct TempFixtureDir(PathBuf);
 
 impl TempFixtureDir {
     fn new(label: &str) -> Result<Self, String> {
-        let dir = std::env::temp_dir().join(format!("prpl_policy_test_{label}_{}", uuid_v7()));
+        let base = std::env::temp_dir();
+        let dir = base.join(format!("prpl_policy_test_{label}_{}", uuid_v7()));
         if let Err(e) = fs::create_dir_all(&dir) {
             let msg = format!("failed to create policy test temp dir: {e}");
             return Err(msg);

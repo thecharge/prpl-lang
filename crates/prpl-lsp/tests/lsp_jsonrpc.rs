@@ -562,7 +562,7 @@ impl Drop for ChildGuard {
 #[test]
 fn stdio_exit_requires_prior_shutdown() {
     use std::process::Command;
-    const CHILD: &str = "PRPL_TEST_LSP_CHILD";
+    const CHILD: &str = prpl_constants::env::TEST_LSP_CHILD;
     if let Some(mode) = std::env::var_os(CHILD) {
         let result = prpl_lsp::run_stdio_server(None);
         assert_eq!(result.is_ok(), mode == "shutdown");

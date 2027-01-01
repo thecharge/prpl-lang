@@ -134,6 +134,67 @@ environment! {
     ADAPTER_DIR;
     /// Optional directory containing external read-only `.sql` view definitions for `prpl graph query`.
     QUERY_VIEWS_DIR;
+    /// Override the content-addressed object file cache directory.
+    OBJ_CACHE;
+    /// Listen address for PRPL HTTP servers.
+    HTTP_ADDR;
+    /// Database connection string (DSN) for PRPL database clients.
+    DB_DSN;
+}
+
+macro_rules! rust_env_keys {
+    ($($(#[$doc:meta])* $name:ident;)+) => {
+        $($(#[$doc])* pub const $name: &str = concat!("PRPL_", stringify!($name));)+
+    };
+}
+
+rust_env_keys! {
+    /// Override the root hypergraph policy pack directory.
+    ROOT_POLICY_DIR;
+    /// Override the workspace hypergraph policy pack directory.
+    POLICY_DIR;
+    /// Optional overlay policy file or directory applied on top of active policy packs.
+    POLICY_OVERLAY;
+    /// Require a real `wasmtime` binary during WASI component tests.
+    REQUIRE_WASMTIME;
+    /// Duration in seconds for fuzzing runs in CLI tests.
+    FUZZ_SECONDS;
+    /// Example name selector passed to CLI example tests.
+    EXAMPLE;
+    /// Update golden snapshot fixtures in place when set.
+    BLESS;
+    /// Secret value injected into sandbox isolation tests to verify scrubbing.
+    TEST_SANDBOX_SECRET;
+    /// Stage address override for the `scan` stage (`PRPL_STAGE_SCAN_ADDR`).
+    STAGE_SCAN_ADDR;
+    /// Isolated root directory passed to child processes in toolchain discovery tests.
+    TEST_TOOL_ROOT;
+    /// Subprocess case selector for isolated object-cache unit tests.
+    OBJECT_TEST_ISOLATED_CASE;
+    /// Subprocess case selector for binary-cache integration tests.
+    TEST_BINARY_CACHE_CASE;
+    /// Host C compiler path passed to child processes in toolchain selection tests.
+    TEST_SYSTEM_CC;
+    /// Subprocess case selector for LLVM native cache integration tests.
+    TEST_LLVM_CACHE_CASE;
+    /// Subprocess mode selector for LLVM sharded TU and PCO integration tests.
+    TEST_R12_MODE;
+    /// Output path passed to child processes in LLVM sharded TU and PCO tests.
+    TEST_R12_OUT;
+    /// Subprocess cache setting selector for SMT proof-cache unit tests.
+    TEST_PROOF_CACHE_SETTING;
+    /// Subprocess response selector for external SMT solver integration tests.
+    TEST_SOLVER_RESPONSE;
+    /// Subprocess lifecycle mode for LSP stdio exit integration tests.
+    TEST_LSP_CHILD;
+    /// Subprocess cache setting selector for LSP package-policy integration tests.
+    TEST_LSP_CACHE_SETTING;
+}
+
+/// Format the per-stage address environment variable key (`PRPL_STAGE_<NAME>_ADDR`).
+#[must_use]
+pub fn stage_address_env(name: &str) -> String {
+    format!("PRPL_STAGE_{}_ADDR", name.to_ascii_uppercase())
 }
 
 macro_rules! host_keys {

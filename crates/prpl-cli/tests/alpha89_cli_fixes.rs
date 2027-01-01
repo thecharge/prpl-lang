@@ -267,7 +267,7 @@ fn p1_4_fips_profiles_and_ota_update_fail_closed() {
     let env_fips_none = Command::new(env!("CARGO_BIN_EXE_prpl"))
         .current_dir(dir.path())
         .env(prpl_constants::env::NO_CACHE, "1")
-        .env("PRPL_FIPS", "1")
+        .env(prpl_constants::env::FIPS, "1")
         .args(["build", "--tls", "none", ok_src.to_str().unwrap()])
         .output()
         .expect("run env fips");

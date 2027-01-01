@@ -5,7 +5,7 @@ use prpl_backend_c11::{BuildOptions, CrossTarget, build_compiler_args};
 use std::path::Path;
 use std::process::Command;
 
-const SYSTEM_CC: &str = "PRPL_TEST_SYSTEM_CC";
+const SYSTEM_CC: &str = prpl_constants::env::TEST_SYSTEM_CC;
 
 #[test]
 fn missing_zig_allows_native_cc_and_rejects_cross_compilation() {

@@ -362,22 +362,26 @@ fn lockfile_roundtrip_frozen_tamper_e033_and_upgrade_diff() {
         ],
     };
     let toml_text = lock.to_canonical_toml().unwrap();
-    assert_eq!(lock, Lockfile::from_toml(&toml_text, "prpl.lock").unwrap());
+    assert_eq!(
+        lock,
+        Lockfile::from_toml(&toml_text, prpl_constants::LOCK_FILE).unwrap()
+    );
     assert_eq!(lock.sha256_hex().unwrap().len(), 64);
 
     let mut cached = BTreeMap::new();
     cached.insert("tls@1".to_owned(), tls_dir.as_path());
-    assert!(verify_frozen_lockfile(&lock, &lock, &cached, "prpl.lock").is_empty());
+    assert!(verify_frozen_lockfile(&lock, &lock, &cached, prpl_constants::LOCK_FILE).is_empty());
 
     ws.write_prpl("tls/tls.prpl", "export let ok = false\n");
-    let tamper = verify_frozen_lockfile(&lock, &lock, &cached, "prpl.lock");
+    let tamper = verify_frozen_lockfile(&lock, &lock, &cached, prpl_constants::LOCK_FILE);
     assert!(
         tamper
             .iter()
             .any(|d| d.code == "E033" && d.message.contains("tree_sha256"))
     );
 
-    let (upgraded, diff, up_diags) = upgrade_lockfile(&lock, &idx, &freezes, None, "prpl.lock");
+    let (upgraded, diff, up_diags) =
+        upgrade_lockfile(&lock, &idx, &freezes, None, prpl_constants::LOCK_FILE);
     assert_eq!(diff.upgraded.len(), 1);
     assert_eq!(diff.kept_frozen.len(), 1);
     assert!(up_diags.iter().any(|d| d.code == "W004"));

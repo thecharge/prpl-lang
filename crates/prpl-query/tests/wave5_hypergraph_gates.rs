@@ -1,34 +1,15 @@
 #![forbid(unsafe_code)]
 //! Integration tests for Wave 5 hypergraph gates (#2, #4, #5, #8).
 
+use prpl_query::SqliteHyperGraph;
 use prpl_query::repo_index::{
     CANONICAL_BACKENDS, gate_backend_parity_matrix, gate_embedded_parity_and_safety,
     gate_perf_telemetry_budget, gate_security_boundary_dominance, index_repo,
     record_embedded_chip_run, record_parity_run, record_perf_run,
 };
-use prpl_query::{SqliteHyperGraph, uuid_v7};
+use prpl_test_support::TempWorkspace as TempDir;
 use std::fs;
-use std::path::{Path, PathBuf};
-
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new(tag: &str) -> Self {
-        let p = std::env::temp_dir().join(format!("prpl-wave5-{tag}-{}", uuid_v7()));
-        fs::create_dir_all(&p).expect("create temp dir");
-        Self(p)
-    }
-
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
+use std::path::Path;
 
 fn write_rel(root: &Path, rel: &str, content: &str) {
     let path = root.join(rel);

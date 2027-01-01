@@ -63,7 +63,9 @@ pub fn rt_cache_dir() -> PathBuf {
             .join("cas")
             .join("rt");
     }
-    std::env::temp_dir().join("prpl-cas-rt")
+    PathBuf::from(prpl_constants::CACHE_DIR_NAME)
+        .join("cas")
+        .join("rt")
 }
 
 /// Return the path to the precompiled `libprpl_rt.a`, building and caching it once if missing.

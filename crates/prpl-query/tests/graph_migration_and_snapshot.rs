@@ -37,18 +37,15 @@ const SQL_COUNT_INCIDENCE: &str = "SELECT COUNT(*) FROM incidence";
 const SQL_COUNT_LEDGER: &str = "SELECT COUNT(*) FROM graph_migrations";
 const SQL_HAS_INDEX: &str = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = ?1";
 
-struct TempFileGuard(PathBuf);
-
-impl Drop for TempFileGuard {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-        let _ = std::fs::remove_file(format!("{}-wal", self.0.display()));
-        let _ = std::fs::remove_file(format!("{}-shm", self.0.display()));
-    }
-}
+struct TempFileGuard(
+    PathBuf,
+    #[allow(dead_code)] prpl_test_support::TempWorkspace,
+);
 
 fn temp_path(label: &str, ext: &str) -> TempFileGuard {
-    TempFileGuard(std::env::temp_dir().join(format!("prpl_mig_{label}_{}.{ext}", uuid_v7())))
+    let ws = prpl_test_support::TempWorkspace::new(&format!("mig_{label}"));
+    let path = ws.path().join(format!("{}.{ext}", uuid_v7()));
+    TempFileGuard(path, ws)
 }
 
 fn seed_sample_graph(conn: &Connection) {
@@ -409,7 +406,8 @@ fn backend_agnostic_in_memory_rolling_migration_and_snapshot_roundtrip() {
 
 #[test]
 fn snapshot_path_helpers_migrate_db_at_and_overwrite_existing_db() {
-    let base = std::env::temp_dir().join(format!("prpl_path_helpers_{}", uuid_v7()));
+    let ws = prpl_test_support::TempWorkspace::new("path_helpers");
+    let base = ws.path();
     let src_db = base.join("nested_a/src.sqlite");
     let dst_db = base.join("nested_b/dst.sqlite");
     let snap = base.join("nested_c/graph.prplg");
@@ -445,10 +443,8 @@ fn snapshot_path_helpers_migrate_db_at_and_overwrite_existing_db() {
 
     // Error paths for missing snapshot file and directory-as-db.
     assert!(inspect_snapshot(&base.join("missing.prplg")).is_err());
-    assert!(prpl_query::sqlite_store::snapshot::export_snapshot_at(&base, &snap).is_err());
-    assert!(prpl_query::sqlite_store::migrations::migrate_db_at(&base).is_err());
-
-    let _ = std::fs::remove_dir_all(&base);
+    assert!(prpl_query::sqlite_store::snapshot::export_snapshot_at(base, &snap).is_err());
+    assert!(prpl_query::sqlite_store::migrations::migrate_db_at(base).is_err());
 }
 
 fn build_prplg_with_raw_payload(

@@ -322,13 +322,13 @@ if (sections.length !== 1) process.exit(2);
 const tag = Buffer.from(sections[0]).toString('utf8');
 process.stdout.write(tag);
 ";
-    let tmp = std::env::temp_dir().join(format!("prpl_wasm_lite_prov_{}.wasm", std::process::id()));
+    let tmp_dir = tempfile::tempdir().expect("create temp dir");
+    let tmp = tmp_dir.path().join("prov.wasm");
     std::fs::write(&tmp, &bytes).expect("write temp wasm");
     let out = std::process::Command::new("node")
         .args(["-e", script, tmp.to_str().unwrap()])
         .output()
         .expect("run node");
-    let _ = std::fs::remove_file(&tmp);
     assert!(
         out.status.success(),
         "stderr: {}",

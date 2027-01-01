@@ -5,9 +5,7 @@ use prpl_constants::{
     CACHE_DIR_ENV,
     env::{HOME, NO_CACHE, XDG_CACHE_HOME},
 };
-use prpl_query::{
-    HyperGraph, current_exe_sha256, default_hypergraph_path, flush_to_sqlite, uuid_v7,
-};
+use prpl_query::{HyperGraph, current_exe_sha256, default_hypergraph_path, flush_to_sqlite};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::Path;
@@ -24,7 +22,7 @@ fn compiler_identity_is_the_digest_of_the_running_file() {
 
 #[test]
 fn cache_precedence_and_empty_values() {
-    const CASE: &str = "PRPL_TEST_QUERY_PATH";
+    const CASE: &str = "QUERY_STORAGE_TEST_PATH";
     if let Ok(expected) = std::env::var(CASE) {
         let path = default_hypergraph_path();
         assert_eq!(
@@ -61,7 +59,8 @@ fn cache_precedence_and_empty_values() {
 
 #[test]
 fn sqlite_new_parent_repeat_writes_and_schema_errors() {
-    let root = std::env::temp_dir().join(format!("prpl-query-{}", uuid_v7()));
+    let ws = prpl_test_support::TempWorkspace::new("query_sqlite");
+    let root = ws.path();
     let file = root.join("nested").join("profile.sqlite");
     let mut graph = HyperGraph::new();
     graph.add_edge(&["pass:check", "file:one", "pass:check"], 4, 71);
@@ -105,14 +104,13 @@ with sqlite3.connect(sys.argv[1]) as db:
     query("ALTER TABLE nodes RENAME COLUMN reserved TO key;");
     flush_to_sqlite(&graph, &file).unwrap();
     assert_eq!(query("SELECT COUNT(*) FROM incidence"), "3\n");
-    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
 #[cfg(unix)]
 fn corrupt_symlinks_and_blocked_parents_keep_their_contents() {
-    let dir = std::env::temp_dir().join(format!("prpl-query-{}", uuid_v7()));
-    fs::create_dir(&dir).unwrap();
+    let ws = prpl_test_support::TempWorkspace::new("query_symlink");
+    let dir = ws.path().to_path_buf();
     let image = dir.join("external");
     let link = dir.join("alias");
     let bytes = b"corrupt profile - preserve for diagnostics";
@@ -145,8 +143,8 @@ fn corrupt_symlinks_and_blocked_parents_keep_their_contents() {
 #[cfg(unix)]
 fn embedded_sqlite_works_without_external_sqlite_or_python_binaries() {
     use prpl_query::SqliteHyperGraph;
-    let dir = std::env::temp_dir().join(format!("prpl-query-embedded-{}", uuid_v7()));
-    fs::create_dir(&dir).unwrap();
+    let ws = prpl_test_support::TempWorkspace::new("query_embedded");
+    let dir = ws.path().to_path_buf();
     let db_path = dir.join("hypergraph.sqlite");
 
     let mut store = SqliteHyperGraph::open(&db_path).unwrap();
@@ -230,7 +228,8 @@ fn repo_indexer_gates_and_incremental_unload_cover_violations_and_recovery() {
     use prpl_query::mutate_engine::resolve_base_rev;
     use prpl_query::repo_index::{index_repo, run_quality_gates};
 
-    let dir = std::env::temp_dir().join(format!("prpl-query-repo-{}", uuid_v7()));
+    let ws = prpl_test_support::TempWorkspace::new("query_repo");
+    let dir = ws.path().to_path_buf();
     fs::create_dir_all(dir.join("crates/demo/src")).unwrap();
     fs::create_dir_all(dir.join("formal")).unwrap();
     fs::create_dir_all(dir.join("security")).unwrap();
@@ -309,7 +308,8 @@ fn graph_gates_reject_fn_metrics_env_reads_and_vendor_digest_mismatch() {
     use prpl_query::SqliteHyperGraph;
     use prpl_query::repo_index::{index_repo, run_quality_gates};
 
-    let dir = std::env::temp_dir().join(format!("prpl-query-neg-{}", uuid_v7()));
+    let ws = prpl_test_support::TempWorkspace::new("query_neg");
+    let dir = ws.path().to_path_buf();
     fs::create_dir_all(dir.join("crates/demo/src")).unwrap();
     fs::create_dir_all(dir.join("formal")).unwrap();
     fs::create_dir_all(dir.join("security")).unwrap();
@@ -391,8 +391,8 @@ fn mutastic_report_parsing_and_sqlite_gc_cover_all_statuses() {
     use prpl_query::SqliteHyperGraph;
     use prpl_query::mutate_engine::{parse_mutastic_report, run_bundled_mutations};
 
-    let dir = std::env::temp_dir().join(format!("prpl-query-mut-{}", uuid_v7()));
-    fs::create_dir_all(&dir).unwrap();
+    let ws = prpl_test_support::TempWorkspace::new("query_mut");
+    let dir = ws.path().to_path_buf();
     let db_path = dir.join("graph.sqlite");
     let mut store = SqliteHyperGraph::open(&db_path).unwrap();
 
@@ -477,8 +477,8 @@ fn mutastic_report_parsing_and_sqlite_gc_cover_all_statuses() {
 fn cross_process_sqlite_hydration_skips_smt_and_cgu() {
     use prpl_query::SqliteHyperGraph;
 
-    let dir = std::env::temp_dir().join(format!("prpl-query-hyd-{}", uuid_v7()));
-    fs::create_dir_all(&dir).unwrap();
+    let ws = prpl_test_support::TempWorkspace::new("query_hyd");
+    let dir = ws.path().to_path_buf();
     let db_path = dir.join("graph.sqlite");
     let mut store = SqliteHyperGraph::open(&db_path).unwrap();
 
@@ -532,9 +532,9 @@ fn cross_process_sqlite_hydration_skips_smt_and_cgu() {
 
 #[test]
 fn corrupt_sqlite_file_recovers_fail_closed() {
-    let dir = std::env::temp_dir().join(format!("prpl-query-corrupt-{}", uuid_v7()));
+    let ws = prpl_test_support::TempWorkspace::new("query_corrupt");
+    let dir = ws.path().to_path_buf();
     let db_path = dir.join("hypergraph.sqlite");
-    fs::create_dir_all(&dir).unwrap();
     fs::write(&db_path, b"NOT A VALID SQLITE DATABASE BYTES!!!").unwrap();
     let mut g = HyperGraph::new();
     g.add_edge(
@@ -554,7 +554,8 @@ fn queries_closure_and_cached_mutation_campaign() {
     use prpl_query::mutate_engine::{resolve_base_rev, run_bundled_mutations};
     use std::process::Command;
 
-    let dir = std::env::temp_dir().join(format!("prpl-query-cov-{}", uuid_v7()));
+    let ws = prpl_test_support::TempWorkspace::new("query_cov");
+    let dir = ws.path().to_path_buf();
     fs::create_dir_all(dir.join("crates/alpha/src")).unwrap();
     fs::create_dir_all(dir.join("scripts")).unwrap();
     fs::write(dir.join("crates/alpha/src/lib.rs"), "pub fn a() {}\n").unwrap();
@@ -628,7 +629,8 @@ fn multilang_metrics_secrets_stride_formal_and_unsafe_gates_are_enforced() {
     use prpl_query::SqliteHyperGraph;
     use prpl_query::repo_index::{index_repo, run_quality_gates};
 
-    let dir = std::env::temp_dir().join(format!("prpl-query-ml-{}", uuid_v7()));
+    let ws = prpl_test_support::TempWorkspace::new("query_ml");
+    let dir = ws.path().to_path_buf();
     fs::create_dir_all(dir.join("crates/demo/src")).unwrap();
     fs::create_dir_all(dir.join("runtime/c11")).unwrap();
     fs::create_dir_all(dir.join("scripts")).unwrap();

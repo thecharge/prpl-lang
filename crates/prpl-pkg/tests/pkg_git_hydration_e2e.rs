@@ -113,11 +113,12 @@ fn git_hydration_caches_locks_verifies_offline_and_detects_new_release() {
     // 2. Record exact commit SHA & `tree_sha256` in `prpl.lock` and roundtrip it.
     let lock_v1 = lockfile_for_fetched("mathkit@1", "1.0.0", &fetched_v1);
     let lock_v1_toml = lock_v1.to_canonical_toml().expect("render prpl.lock");
-    app_ws.write_file("prpl.lock", &lock_v1_toml);
+    app_ws.write_file(prpl_constants::LOCK_FILE, &lock_v1_toml);
     assert!(lock_v1_toml.contains(&v1_commit));
     assert!(lock_v1_toml.contains(&fetched_v1.tree_sha256));
 
-    let reloaded_v1 = Lockfile::from_toml(&lock_v1_toml, "prpl.lock").expect("parse prpl.lock");
+    let reloaded_v1 =
+        Lockfile::from_toml(&lock_v1_toml, prpl_constants::LOCK_FILE).expect("parse prpl.lock");
     assert_eq!(reloaded_v1, lock_v1);
     assert_eq!(
         reloaded_v1.package[0].source.commit.as_deref(),
@@ -173,7 +174,12 @@ fn verify_offline_cache(
 
     let mut cached_trees = BTreeMap::new();
     cached_trees.insert("mathkit@1".to_owned(), offline_v1.root_dir.as_path());
-    let frozen_diags = verify_frozen_lockfile(reloaded_v1, reloaded_v1, &cached_trees, "prpl.lock");
+    let frozen_diags = verify_frozen_lockfile(
+        reloaded_v1,
+        reloaded_v1,
+        &cached_trees,
+        prpl_constants::LOCK_FILE,
+    );
     assert!(
         frozen_diags.is_empty(),
         "expected clean offline frozen lockfile check, got: {frozen_diags:?}"
@@ -219,7 +225,12 @@ fn verify_upstream_upgrade(
 
     let mut updated_trees = BTreeMap::new();
     updated_trees.insert("mathkit@1".to_owned(), fetched_v2.root_dir.as_path());
-    let drift_diags = verify_frozen_lockfile(reloaded_v1, reloaded_v1, &updated_trees, "prpl.lock");
+    let drift_diags = verify_frozen_lockfile(
+        reloaded_v1,
+        reloaded_v1,
+        &updated_trees,
+        prpl_constants::LOCK_FILE,
+    );
     assert!(
         drift_diags
             .iter()
@@ -237,12 +248,20 @@ fn verify_upstream_upgrade(
             "1.1.0".to_owned()
         )]
     );
-    assert!(verify_frozen_lockfile(&lock_v2, &lock_v2, &updated_trees, "prpl.lock").is_empty());
+    assert!(
+        verify_frozen_lockfile(
+            &lock_v2,
+            &lock_v2,
+            &updated_trees,
+            prpl_constants::LOCK_FILE
+        )
+        .is_empty()
+    );
 }
 
 #[test]
 fn bundle_auto_hydrates_git_dependency_and_exports_functions() {
-    const CASE: &str = "PRPL_TEST_GIT_CACHE_CASE";
+    const CASE: &str = "TEST_GIT_CACHE_CASE";
     if let Ok(case) = std::env::var(CASE) {
         verify_bundled_git_dependency(case == "custom");
         return;

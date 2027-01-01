@@ -129,7 +129,7 @@ fn native_and_vm_report_instrumented_scalar_calls() {
         let out = Command::new(env!("CARGO_BIN_EXE_prpl"))
             .args(flags)
             .arg(&path)
-            .env("PRPL_OTEL_MODE", "stream")
+            .env(prpl_constants::env::OTEL_MODE, "stream")
             .output()
             .unwrap();
         assert!(out.status.success(), "{out:?}");
@@ -178,7 +178,7 @@ fn quantity_calls_preserve_units_across_native_specialization() {
         let out = Command::new(env!("CARGO_BIN_EXE_prpl"))
             .args(flags)
             .arg(&path)
-            .env("PRPL_NO_CACHE", "1")
+            .env(prpl_constants::env::NO_CACHE, "1")
             .output()
             .unwrap();
         assert!(out.status.success(), "{out:?}");
@@ -216,7 +216,7 @@ fn trace_flags_enable_spans_and_default_run_stays_quiet() {
         let out = Command::new(env!("CARGO_BIN_EXE_prpl"))
             .args(flags)
             .arg(&path)
-            .env("PRPL_OTEL_MODE", "off")
+            .env(prpl_constants::env::OTEL_MODE, "off")
             .output()
             .unwrap();
         assert!(out.status.success(), "{out:?}");
@@ -291,7 +291,7 @@ fn check_engines(cases: &[(&str, Result<&str, &str>)]) {
             let out = Command::new(env!("CARGO_BIN_EXE_prpl"))
                 .args(flags)
                 .arg(&path)
-                .env("PRPL_NO_CACHE", "1")
+                .env(prpl_constants::env::NO_CACHE, "1")
                 .output()
                 .unwrap();
             match expected {
@@ -399,7 +399,7 @@ fn prpl_lock_tracks_all_same_major_versions_and_frozen_rejects_tampering() {
         .output()
         .unwrap();
     assert!(lock.status.success(), "{lock:?}");
-    let lock_txt = fs::read_to_string(root.join("prpl.lock")).unwrap();
+    let lock_txt = fs::read_to_string(root.join(prpl_constants::LOCK_FILE)).unwrap();
     assert!(lock_txt.contains("util@1.0.0"), "{lock_txt}");
     assert!(lock_txt.contains("util@1.2.0"), "{lock_txt}");
     project.write_prpl(

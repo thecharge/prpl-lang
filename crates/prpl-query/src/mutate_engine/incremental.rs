@@ -514,16 +514,16 @@ fn exec_schemata_mutant(
 mod tests {
     use super::*;
 
-    fn temp_store(tag: &str) -> (SqliteHyperGraph, std::path::PathBuf) {
-        let path =
-            std::env::temp_dir().join(format!("prpl_mut_inc_{tag}_{}.sqlite", crate::uuid_v7()));
+    fn temp_store(tag: &str) -> (SqliteHyperGraph, prpl_test_support::TempWorkspace) {
+        let ws = prpl_test_support::TempWorkspace::new(&format!("mut_inc_{tag}"));
+        let path = ws.path().join("store.sqlite");
         let store = SqliteHyperGraph::open(&path).unwrap();
-        (store, path)
+        (store, ws)
     }
 
     #[test]
     fn incremental_fn_cache_reuses_unchanged_fns_and_uses_single_compile_schemata() {
-        let (store, path) = temp_store("cache_schemata");
+        let (store, _ws) = temp_store("cache_schemata");
         store
             .record_coverage_edge("test_alpha", "fn:src/lib.rs::alpha")
             .unwrap();
@@ -604,13 +604,11 @@ mod tests {
         assert_eq!(rep2.executed, 5);
         assert_eq!(rep2.killed, 10);
         assert!(rep2.passed);
-
-        let _ = std::fs::remove_file(path);
     }
 
     #[test]
     fn unknown_coverage_falls_back_to_full_crate_and_fail_fast_rejects_unobserved() {
-        let (store, path) = temp_store("fallback_failfast");
+        let (store, _ws) = temp_store("fallback_failfast");
         store
             .record_edge(
                 &["idx:security", "fn:src/sec.rs::verify", "rule:auth"],
@@ -665,17 +663,11 @@ mod tests {
                 .as_deref()
                 .is_some_and(|s| s.contains("m_high") && s.contains("src/sec.rs:42"))
         );
-
-        let _ = std::fs::remove_file(path);
     }
 
     #[test]
     fn discover_schemata_mutants_reads_idx_mut_site_for_dirty_crates() {
-        let path = std::env::temp_dir().join(format!(
-            "prpl_discover_schemata_{}.sqlite",
-            crate::uuid_v7()
-        ));
-        let store = SqliteHyperGraph::open(&path).expect("open");
+        let (store, _ws) = temp_store("discover_schemata");
         store
             .record_edge(
                 &[
@@ -698,6 +690,5 @@ mod tests {
         assert_eq!(found[0].line, 42);
         let none = discover_schemata_mutants(&store, &["other-crate".to_string()]).expect("empty");
         assert!(none.is_empty());
-        let _ = std::fs::remove_file(path);
     }
 }

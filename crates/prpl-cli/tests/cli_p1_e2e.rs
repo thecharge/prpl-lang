@@ -196,7 +196,7 @@ fn cli_p1_run_vm_exit_codes_and_analysis_commands() {
 
 fn check_lock_recovery(dir: &std::path::Path) {
     // The four-character placeholder cannot be the package's API digest.
-    let path = dir.join("prpl.lock");
+    let path = dir.join(prpl_constants::LOCK_FILE);
     let stale = fs::read(&path).unwrap();
     let rejected = Command::new(prpl_bin())
         .args(["lock", "--check", dir.to_str().unwrap()])
@@ -271,7 +271,7 @@ fn cli_p1_test_mutate_fuzz_version_lock_and_completions() {
     )
     .unwrap();
     fs::write(
-        dir.path().join("prpl.lock"),
+        dir.path().join(prpl_constants::LOCK_FILE),
         "lockfile_version = 1\nprpl_toolchain = \">=0.1.0\"\n\n[[root]]\nname = \"demo\"\nversion = \"1.2.3\"\napi_sha256 = \"0000\"\n",
     )
     .unwrap();
@@ -513,7 +513,7 @@ fn vm_sandbox_setting_controls_visibility_of_a_test_environment_variable() {
     let program = dir.path().join("environment.prpl");
     std::fs::write(
         &program,
-        "let label = env(`PRPL_TEST_RUN_LABEL`) or `private`\nprint(label)",
+        "let label = env(`TEST_RUN_LABEL`) or `private`\nprint(label)",
     )
     .unwrap();
     for (setting, expected) in [(Some("1"), "private"), (Some("0"), "demo"), (None, "demo")] {
@@ -522,10 +522,10 @@ fn vm_sandbox_setting_controls_visibility_of_a_test_environment_variable() {
             .args(["run", "--vm"])
             .arg(&program)
             .args(["--", "--sandbox"])
-            .env("PRPL_TEST_RUN_LABEL", "demo")
-            .env_remove("PRPL_VM_SANDBOX");
+            .env("TEST_RUN_LABEL", "demo")
+            .env_remove(prpl_constants::env::VM_SANDBOX);
         if let Some(value) = setting {
-            command.env("PRPL_VM_SANDBOX", value);
+            command.env(prpl_constants::env::VM_SANDBOX, value);
         }
         let output = command.output().unwrap();
         assert!(

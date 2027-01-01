@@ -11,17 +11,21 @@ use prpl_constants::graph::{
 use std::path::PathBuf;
 
 struct TempWorkspace {
+    _ws: prpl_test_support::TempWorkspace,
     root: PathBuf,
     db_path: PathBuf,
 }
 
 impl TempWorkspace {
     fn new(tag: &str) -> Self {
-        let root =
-            std::env::temp_dir().join(format!("prpl_unified_analyzer_{tag}_{}", crate::uuid_v7()));
-        std::fs::create_dir_all(&root).expect("create temp workspace");
+        let ws = prpl_test_support::TempWorkspace::new(&format!("unified_analyzer_{tag}"));
+        let root = ws.path().to_path_buf();
         let db_path = root.join("hypergraph.sqlite");
-        Self { root, db_path }
+        Self {
+            _ws: ws,
+            root,
+            db_path,
+        }
     }
 
     fn open_store(&self) -> SqliteHyperGraph {
@@ -34,12 +38,6 @@ impl TempWorkspace {
             std::fs::create_dir_all(parent).expect("create parent dirs");
         }
         std::fs::write(full, content).expect("write temp file");
-    }
-}
-
-impl Drop for TempWorkspace {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.root);
     }
 }
 

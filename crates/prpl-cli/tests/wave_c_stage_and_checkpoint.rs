@@ -109,23 +109,23 @@ fn task_16_4_streaming_tcp_stage_rpc_with_unified_otel_trace_and_auth() {
     let mut worker_cmd = Command::new(&bin);
     worker_cmd
         .args(["--serve-stage", "scan", "--listen", &addr])
-        .env("PRPL_STAGE_ONCE", "1")
-        .env("PRPL_STAGE_TOKEN", "wavec-secret")
-        .env("PRPL_OTEL_MODE", "file")
-        .env("PRPL_OTEL_OUT", &worker_spans)
-        .env("PRPL_NODE_ID", "worker-2")
-        .env("PRPL_TRANSPORT", "tcp");
+        .env(prpl_constants::env::STAGE_ONCE, "1")
+        .env(prpl_constants::env::STAGE_TOKEN, "wavec-secret")
+        .env(prpl_constants::env::OTEL_MODE, "file")
+        .env(prpl_constants::env::OTEL_OUT, &worker_spans)
+        .env(prpl_constants::env::NODE_ID, "worker-2")
+        .env(prpl_constants::env::TRANSPORT, "tcp");
     let worker = ChildGuard::spawn_piped(&mut worker_cmd).expect("spawn worker");
 
     thread::sleep(Duration::from_millis(120));
 
     let coord = Command::new(&bin)
-        .env("PRPL_STAGE_SCAN_ADDR", &addr)
-        .env("PRPL_STAGE_TOKEN", "wavec-secret")
-        .env("PRPL_OTEL_MODE", "file")
-        .env("PRPL_OTEL_OUT", &coord_spans)
-        .env("PRPL_NODE_ID", "coord-1")
-        .env("PRPL_TRANSPORT", "tcp")
+        .env(prpl_constants::env::STAGE_SCAN_ADDR, &addr)
+        .env(prpl_constants::env::STAGE_TOKEN, "wavec-secret")
+        .env(prpl_constants::env::OTEL_MODE, "file")
+        .env(prpl_constants::env::OTEL_OUT, &coord_spans)
+        .env(prpl_constants::env::NODE_ID, "coord-1")
+        .env(prpl_constants::env::TRANSPORT, "tcp")
         .output()
         .expect("run coord");
     let worker_out = worker.wait_with_output().expect("wait worker");
@@ -212,9 +212,9 @@ fn task_16_5_checkpoint_state_serialization_and_verified_resume() {
 
     let ckpt_file = dir.path().join("step.ckpt.json");
     let run = Command::new(&bin)
-        .env("PRPL_CHECKPOINT_OUT", &ckpt_file)
-        .env("PRPL_CHECKPOINT_PROGRAM", "ckpt_prog.prpl")
-        .env("PRPL_CHECKPOINT_SHA256", &sha)
+        .env(prpl_constants::env::CHECKPOINT_OUT, &ckpt_file)
+        .env(prpl_constants::env::CHECKPOINT_PROGRAM, "ckpt_prog.prpl")
+        .env(prpl_constants::env::CHECKPOINT_SHA256, &sha)
         .output()
         .expect("run ckpt");
     assert!(run.status.success());

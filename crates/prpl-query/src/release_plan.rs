@@ -511,7 +511,8 @@ mod tests {
 
     #[test]
     fn parse_taskfile_and_helpers_work() {
-        let dir = std::env::temp_dir().join(format!("prpl_rp_{}", crate::uuid_v7()));
+        let ws = prpl_test_support::TempWorkspace::new("rp");
+        let dir = ws.path();
         std::fs::create_dir_all(dir.join("out")).unwrap();
         std::fs::write(dir.join("out/a.txt"), "alpha").unwrap();
         std::fs::write(
@@ -519,7 +520,7 @@ mod tests {
             "tasks:\n  package:\n    dir: sub\n    sources: [VERSION]\n    generates:\n      - \"dist/{{.TAG}}/SHA256SUMS.txt\"\n",
         )
         .unwrap();
-        let pkg = parse_taskfile_inputs(&dir, "1.2.3", "v1.2.3")
+        let pkg = parse_taskfile_inputs(dir, "1.2.3", "v1.2.3")
             .remove("package")
             .unwrap();
         assert_eq!(
@@ -531,9 +532,8 @@ mod tests {
             )
         );
         assert!(
-            hash_source_path(&dir, "out").is_some() && hash_source_path(&dir, "missing").is_none()
+            hash_source_path(dir, "out").is_some() && hash_source_path(dir, "missing").is_none()
         );
         assert!(touches_prefix(&["docs/a.md".into()], &[], &["docs/"]));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

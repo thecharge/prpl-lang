@@ -184,8 +184,8 @@ fn compiled_prpl_binary_contains_zero_sqlite3_or_prpl_query_symbols() {
         return;
     }
 
-    let tmp_dir = std::env::temp_dir().join(format!("prpl_dag_sym_check_{}", std::process::id()));
-    let _ = std::fs::create_dir_all(&tmp_dir);
+    let ws = prpl_test_support::TempWorkspace::new("dag_sym_check");
+    let tmp_dir = ws.path();
     let src_path = tmp_dir.join("hello.prpl");
     let out_bin = tmp_dir.join("hello_app");
     std::fs::write(&src_path, "print(1 + 2)\n").expect("write hello.prpl");
@@ -210,5 +210,4 @@ fn compiled_prpl_binary_contains_zero_sqlite3_or_prpl_query_symbols() {
             "compiled PRPL binary must contain zero sqlite3 or prpl_query symbols"
         );
     }
-    let _ = std::fs::remove_dir_all(&tmp_dir);
 }

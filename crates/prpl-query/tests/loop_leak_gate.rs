@@ -4,13 +4,14 @@
 use prpl_query::SqliteHyperGraph;
 use prpl_query::loop_leak::check_loop_memory_leaks;
 use prpl_query::repo_index::index_repo;
-use prpl_query::uuid_v7;
+use prpl_test_support::TempWorkspace;
 use std::collections::BTreeMap;
 use std::fs;
 
 #[test]
 fn recursive_cte_detects_two_hop_and_cyclic_loop_leaks_and_clears_when_bounded() {
-    let dir = std::env::temp_dir().join(format!("prpl-leak-cte-{}", uuid_v7()));
+    let ws = TempWorkspace::new("leak_cte");
+    let dir = ws.path();
     fs::create_dir_all(dir.join("examples/leak_case")).unwrap();
 
     // 1. Two-hop transitive allocation in a non-rewinding loop (mut param call)
@@ -23,7 +24,7 @@ fn recursive_cte_detects_two_hop_and_cyclic_loop_leaks_and_clears_when_bounded()
 
     let db_path = dir.join("graph.sqlite");
     let mut store = SqliteHyperGraph::open(&db_path).unwrap();
-    index_repo(&mut store, &dir).unwrap();
+    index_repo(&mut store, dir).unwrap();
 
     let violations = check_loop_memory_leaks(&store, &BTreeMap::new()).unwrap();
     assert!(
@@ -40,18 +41,18 @@ fn recursive_cte_detects_two_hop_and_cyclic_loop_leaks_and_clears_when_bounded()
         "/../../assets/prpl/crates/prpl-query/loop_leak_gate_outer.prpl"
     ));
     fs::write(&file, cyclic).unwrap();
-    index_repo(&mut store, &dir).unwrap();
+    index_repo(&mut store, dir).unwrap();
     let cyclic_v = check_loop_memory_leaks(&store, &BTreeMap::new()).unwrap();
     assert!(
         !cyclic_v.is_empty(),
         "cyclic call graph must terminate and report leak"
     );
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn recursive_cte_clears_on_rewindable_and_mem_limit_bounded_loops() {
-    let dir = std::env::temp_dir().join(format!("prpl-leak-ok-{}", uuid_v7()));
+    let ws = TempWorkspace::new("leak_ok");
+    let dir = ws.path();
     fs::create_dir_all(dir.join("examples/leak_case")).unwrap();
     let file = dir.join("examples/leak_case/main.prpl");
     let db_path = dir.join("graph.sqlite");
@@ -63,7 +64,7 @@ fn recursive_cte_clears_on_rewindable_and_mem_limit_bounded_loops() {
         "/../../assets/prpl/crates/prpl-query/loop_leak_gate_recursive_cte_clears_on_rewindable_and_mem_limit.prpl"
     ));
     fs::write(&file, clean).unwrap();
-    index_repo(&mut store, &dir).unwrap();
+    index_repo(&mut store, dir).unwrap();
     let clean_v = check_loop_memory_leaks(&store, &BTreeMap::new()).unwrap();
     assert!(clean_v.is_empty(), "rewindable loop must pass: {clean_v:?}");
 
@@ -73,19 +74,18 @@ fn recursive_cte_clears_on_rewindable_and_mem_limit_bounded_loops() {
         "/../../assets/prpl/crates/prpl-query/loop_leak_gate_outer_2.prpl"
     ));
     fs::write(&file, bounded).unwrap();
-    index_repo(&mut store, &dir).unwrap();
+    index_repo(&mut store, dir).unwrap();
     let bounded_v = check_loop_memory_leaks(&store, &BTreeMap::new()).unwrap();
     assert!(
         bounded_v.is_empty(),
         "mem.limit-bounded loop must pass: {bounded_v:?}"
     );
-
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn loop_leak_indexer_exercises_all_ast_forms() {
-    let dir = std::env::temp_dir().join(format!("prpl-leak-forms-{}", uuid_v7()));
+    let ws = TempWorkspace::new("leak_forms");
+    let dir = ws.path();
     fs::create_dir_all(dir.join("examples/forms")).unwrap();
     let src = include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -93,21 +93,21 @@ fn loop_leak_indexer_exercises_all_ast_forms() {
     ));
     fs::write(dir.join("examples/forms/main.prpl"), src).unwrap();
     let mut store = SqliteHyperGraph::open(&dir.join("graph.sqlite")).unwrap();
-    index_repo(&mut store, &dir).unwrap();
+    index_repo(&mut store, dir).unwrap();
     let violations = check_loop_memory_leaks(&store, &BTreeMap::new()).unwrap();
     assert!(!violations.is_empty());
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn sqlite_covering_index_and_range_delete_preserve_sibling_vectors() {
-    let dir = std::env::temp_dir().join(format!("prpl-perf-plan-{}", uuid_v7()));
+    let ws = TempWorkspace::new("perf_plan");
+    let dir = ws.path();
     fs::create_dir_all(dir.join("src")).unwrap();
     fs::write(dir.join("src/a.rs"), "pub fn alpha() -> i32 { 1 }\n").unwrap();
     fs::write(dir.join("src/a_other.rs"), "pub fn beta() -> i32 { 2 }\n").unwrap();
 
     let mut store = SqliteHyperGraph::open(&dir.join("graph.sqlite")).unwrap();
-    let idx = index_repo(&mut store, &dir).unwrap();
+    let idx = index_repo(&mut store, dir).unwrap();
     assert_eq!(idx.parser_coverage.get("rust").map(|c| c.files), Some(2));
     assert_eq!(
         idx.parser_coverage.get("rust").map(|c| c.functions),
@@ -161,6 +161,4 @@ fn sqlite_covering_index_and_range_delete_preserve_sibling_vectors() {
         after_other, before_other,
         "sibling file vectors must survive range delete"
     );
-
-    fs::remove_dir_all(dir).unwrap();
 }

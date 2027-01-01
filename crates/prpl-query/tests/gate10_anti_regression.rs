@@ -1,27 +1,9 @@
 //! Unit/integration tests for Gate #10 (Anti-Regression & Security Invariants).
 
 use prpl_query::gates::gate_anti_regression_invariants;
+use prpl_test_support::TempWorkspace as TempDir;
 use std::fs;
-use std::path::{Path, PathBuf};
-
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new(prefix: &str) -> Self {
-        let p = std::env::temp_dir().join(format!("{prefix}-{}", prpl_query::uuid_v7()));
-        fs::create_dir_all(&p).expect("create tempdir");
-        Self(p)
-    }
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
+use std::path::Path;
 
 fn write_file(root: &Path, rel: &str, content: &str) {
     let full = root.join(rel);

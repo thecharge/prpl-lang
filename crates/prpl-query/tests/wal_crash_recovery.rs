@@ -14,11 +14,16 @@ use std::fs::{self, OpenOptions};
 use std::io::{Seek, SeekFrom, Write};
 use std::path::PathBuf;
 
-struct TempDbGuard(PathBuf);
+struct TempDbGuard(
+    PathBuf,
+    #[allow(dead_code)] prpl_test_support::TempWorkspace,
+);
 
 impl TempDbGuard {
     fn new(label: &str) -> Self {
-        Self(std::env::temp_dir().join(format!("prpl_wal_crash_{label}_{}.sqlite", uuid_v7())))
+        let ws = prpl_test_support::TempWorkspace::new(&format!("wal_crash_{label}"));
+        let path = ws.path().join(format!("{}.sqlite", uuid_v7()));
+        Self(path, ws)
     }
 
     fn wal_path(&self) -> PathBuf {

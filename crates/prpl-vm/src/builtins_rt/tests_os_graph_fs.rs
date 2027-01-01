@@ -4,7 +4,7 @@ use super::graph_calls::eval_std_graph_call;
 use crate::eval::{Vm, VmConfig};
 use crate::value::Value;
 use indexmap::IndexMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 fn txt(s: &str) -> Value {
     Value::Text(s.to_owned())
@@ -35,14 +35,11 @@ fn is_err(v: &Value) -> bool {
     matches!(v, Value::Err { .. })
 }
 
-fn unique_temp_dir(tag: &str) -> PathBuf {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+fn unique_temp_dir(tag: &str) -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("prpl_vm_{tag}_"))
+        .tempdir()
         .expect("ok")
-        .as_nanos();
-    let dir = std::env::temp_dir().join(format!("prpl_vm_{tag}_{}_{nanos}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("ok");
-    dir
 }
 
 #[test]
@@ -237,18 +234,18 @@ fn graph_hypergraph_and_csr_packing() {
 
 #[test]
 fn fs_ops_and_entries_roundtrip() {
-    let root = unique_temp_dir("fs_ops");
+    let tmp = unique_temp_dir("fs_ops");
+    let root = tmp.path();
     let cfg = VmConfig {
-        base_dir: root.clone(),
+        base_dir: root.to_path_buf(),
         ..VmConfig::default()
     };
     let vm = Vm::new(&cfg);
     check_fs_basic_and_bytes(&vm);
     check_fs_listing_and_walk(&vm);
     check_fs_stat_entry(&vm);
-    check_fs_symlinks(&vm, &root);
-    check_fs_temp_and_remove(&vm, &root);
-    let _ = std::fs::remove_dir_all(&root);
+    check_fs_symlinks(&vm, root);
+    check_fs_temp_and_remove(&vm, root);
 }
 
 fn check_fs_basic_and_bytes(vm: &Vm<'_>) {

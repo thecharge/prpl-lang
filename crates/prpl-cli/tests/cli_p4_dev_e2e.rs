@@ -289,7 +289,7 @@ source = {{ path = "lib" }}
 tree_sha256 = "{digest}"
 "#
     );
-    fs::write(root.join("prpl.lock"), &lock).unwrap();
+    fs::write(root.join(prpl_constants::LOCK_FILE), &lock).unwrap();
     let verify = |valid: bool| {
         for args in [
             &["check", "main.prpl"][..],
@@ -307,7 +307,10 @@ tree_sha256 = "{digest}"
                 assert!(!root.join("out.c").exists());
             }
         }
-        assert_eq!(fs::read_to_string(root.join("prpl.lock")).unwrap(), lock);
+        assert_eq!(
+            fs::read_to_string(root.join(prpl_constants::LOCK_FILE)).unwrap(),
+            lock
+        );
     };
     fs::rename(&lib, root.join("absent")).unwrap();
     verify(false);
@@ -570,7 +573,7 @@ fn publish_command(pkg: &std::path::Path, registry: &std::path::Path) -> Command
         .arg("--registry")
         .arg(registry)
         .args(["--branch", "main"])
-        .env_remove("PRPL_SIGNING_KEY");
+        .env_remove(prpl_constants::env::SIGNING_KEY);
     cmd
 }
 
@@ -596,7 +599,7 @@ fn cli_publish_filters_files_and_installs_only_complete_versions() {
     publish.arg("--require-signature");
     assert!(!publish.output().unwrap().status.success());
     assert!(!reg.exists());
-    publish.env("PRPL_SIGNING_KEY", "local-test-only");
+    publish.env(prpl_constants::env::SIGNING_KEY, "local-test-only");
     let output = publish.output().unwrap();
     assert!(
         output.status.success(),

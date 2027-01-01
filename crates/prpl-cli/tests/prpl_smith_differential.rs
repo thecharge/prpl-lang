@@ -74,7 +74,7 @@ fn has_tool(name: &str, version_arg: &str) -> bool {
 }
 
 fn require_wasmtime() -> bool {
-    std::env::var("PRPL_REQUIRE_WASMTIME").is_ok_and(|v| v == "1")
+    std::env::var(prpl_constants::env::REQUIRE_WASMTIME).is_ok_and(|v| v == "1")
 }
 
 fn discover_docker_wasmtime_image() -> Option<String> {
@@ -488,7 +488,7 @@ fn fuzz_corpus_regression_seeds_match_across_backends() {
 #[test]
 fn prpl_smith_differential_parity_across_backends() {
     let ws = prpl_test_support::TempWorkspace::new("smith_diff");
-    let fuzz_secs: u64 = std::env::var("PRPL_FUZZ_SECONDS")
+    let fuzz_secs: u64 = std::env::var(prpl_constants::env::FUZZ_SECONDS)
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(0);

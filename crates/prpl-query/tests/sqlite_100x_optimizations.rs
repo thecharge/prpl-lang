@@ -15,17 +15,16 @@ use prpl_query::{HyperGraph, uuid_v7};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-fn temp_db_path(label: &str) -> PathBuf {
-    std::env::temp_dir().join(format!("prpl_sqlite_100x_{label}_{}.sqlite", uuid_v7()))
-}
+struct TempDbGuard(
+    PathBuf,
+    #[allow(dead_code)] prpl_test_support::TempWorkspace,
+);
 
-struct TempDbGuard(PathBuf);
-
-impl Drop for TempDbGuard {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-        let _ = std::fs::remove_file(format!("{}-wal", self.0.display()));
-        let _ = std::fs::remove_file(format!("{}-shm", self.0.display()));
+impl TempDbGuard {
+    fn new(label: &str) -> Self {
+        let ws = prpl_test_support::TempWorkspace::new(&format!("sqlite_100x_{label}"));
+        let path = ws.path().join(format!("{}.sqlite", uuid_v7()));
+        Self(path, ws)
     }
 }
 
@@ -90,8 +89,8 @@ fn blob_prefix_bounds_bijection_matches_starts_with() {
 
 #[test]
 fn schema_pragmas_and_covering_indexes_configured() {
-    let path = temp_db_path("pragmas");
-    let _guard = TempDbGuard(path.clone());
+    let guard = TempDbGuard::new("pragmas");
+    let path = guard.0.clone();
     let store = SqliteHyperGraph::open(&path).expect("open store");
 
     let mode: String = store
@@ -154,8 +153,8 @@ fn keyset_cursor_clamping_and_empty_page() {
         MAX_PAGE_SIZE
     );
 
-    let path = temp_db_path("pagination_empty");
-    let _guard = TempDbGuard(path.clone());
+    let guard = TempDbGuard::new("pagination_empty");
+    let path = guard.0.clone();
     let store = SqliteHyperGraph::open(&path).expect("open store");
     let empty_page = store
         .query_mut_sites_page(&KeysetCursor::new(3))
@@ -197,8 +196,8 @@ fn seed_seven_mut_sites(store: &mut SqliteHyperGraph) -> BTreeSet<String> {
 
 #[test]
 fn keyset_pagination_disjoint_complete_and_discover() {
-    let path = temp_db_path("pagination");
-    let _guard = TempDbGuard(path.clone());
+    let guard = TempDbGuard::new("pagination");
+    let path = guard.0.clone();
     let mut store = SqliteHyperGraph::open(&path).expect("open store");
     let expected_muts = seed_seven_mut_sites(&mut store);
 
@@ -240,8 +239,8 @@ fn keyset_pagination_disjoint_complete_and_discover() {
 
 #[test]
 fn query_vectors_page_streams_by_kind() {
-    let path = temp_db_path("vectors_page");
-    let _guard = TempDbGuard(path.clone());
+    let guard = TempDbGuard::new("vectors_page");
+    let path = guard.0.clone();
     let mut store = SqliteHyperGraph::open(&path).expect("open store");
 
     let mut recs = Vec::new();
@@ -284,8 +283,8 @@ fn query_vectors_page_streams_by_kind() {
 
 #[test]
 fn batch_writer_empty_and_nodes_only_flush() {
-    let path = temp_db_path("batch_nodes_only");
-    let _guard = TempDbGuard(path.clone());
+    let guard = TempDbGuard::new("batch_nodes_only");
+    let path = guard.0.clone();
     let mut store = SqliteHyperGraph::open(&path).expect("open store");
     let mut writer = HypergraphBatchWriter::new(&mut store).expect("writer");
 
@@ -308,10 +307,10 @@ fn batch_writer_empty_and_nodes_only_flush() {
 
 #[test]
 fn batch_writer_chunked_atomicity_dedup_and_parity() {
-    let path_batch = temp_db_path("batch_parity_a");
-    let path_direct = temp_db_path("batch_parity_b");
-    let _guard_a = TempDbGuard(path_batch.clone());
-    let _guard_b = TempDbGuard(path_direct.clone());
+    let guard_a = TempDbGuard::new("batch_parity_a");
+    let guard_b = TempDbGuard::new("batch_parity_b");
+    let path_batch = guard_a.0.clone();
+    let path_direct = guard_b.0.clone();
 
     let mut store_batch = SqliteHyperGraph::open(&path_batch).expect("open batch store");
     let store_direct = SqliteHyperGraph::open(&path_direct).expect("open direct store");
@@ -379,8 +378,8 @@ fn assert_flush_graph_deduplicates(store: &mut SqliteHyperGraph, prev_nodes: u64
 
 #[test]
 fn optimized_closure_sha_and_brace_buckets() {
-    let path = temp_db_path("optimized_closure_buckets");
-    let _guard = TempDbGuard(path.clone());
+    let guard = TempDbGuard::new("optimized_closure_buckets");
+    let path = guard.0.clone();
     let mut store = SqliteHyperGraph::open(&path).expect("open store");
 
     let mut writer = store.batch_writer().expect("writer");
@@ -459,8 +458,8 @@ fn optimized_closure_sha_and_brace_buckets() {
 
 #[test]
 fn optimized_gc_memos_and_delete_file_vectors() {
-    let path = temp_db_path("optimized_gc_vecs");
-    let _guard = TempDbGuard(path.clone());
+    let guard = TempDbGuard::new("optimized_gc_vecs");
+    let path = guard.0.clone();
     let mut store = SqliteHyperGraph::open(&path).expect("open store");
 
     let mut writer = store.batch_writer().expect("writer");
@@ -524,8 +523,8 @@ fn optimized_gc_memos_and_delete_file_vectors() {
 
 #[test]
 fn legacy_schema_migrates_snapshot_columns_and_drops_redundant_index() {
-    let path = temp_db_path("legacy_migrate");
-    let _guard = TempDbGuard(path.clone());
+    let guard = TempDbGuard::new("legacy_migrate");
+    let path = guard.0.clone();
     {
         let conn = rusqlite::Connection::open(&path).expect("open raw sqlite");
         conn.execute_batch(
@@ -564,8 +563,8 @@ fn legacy_schema_migrates_snapshot_columns_and_drops_redundant_index() {
 
 #[test]
 fn queries_and_writers_propagate_sqlite_errors_fail_closed() {
-    let path = temp_db_path("error_propagation");
-    let _guard = TempDbGuard(path.clone());
+    let guard = TempDbGuard::new("error_propagation");
+    let path = guard.0.clone();
     let mut store = SqliteHyperGraph::open(&path).expect("open store");
     store
         .conn()
@@ -605,8 +604,8 @@ fn queries_and_writers_propagate_sqlite_errors_fail_closed() {
 
 #[test]
 fn vector_and_query_error_propagation_fail_closed() {
-    let path = temp_db_path("error_propagation_more");
-    let _guard = TempDbGuard(path.clone());
+    let guard = TempDbGuard::new("error_propagation_more");
+    let path = guard.0.clone();
     let store = SqliteHyperGraph::open(&path).expect("open store");
     store
         .conn()
@@ -649,8 +648,8 @@ fn sqlite_storage_config_toml_builders_and_open_with_config() {
     assert_eq!(custom.max_page_size, 200);
     assert_eq!(custom.default_page_size, 200);
 
-    let path = temp_db_path("custom_config");
-    let _guard = TempDbGuard(path.clone());
+    let guard = TempDbGuard::new("custom_config");
+    let path = guard.0.clone();
     let store = SqliteHyperGraph::open_with_config(&path, custom.clone()).expect("open custom");
     assert_eq!(store.config(), &custom);
     let cache_size: i64 = store

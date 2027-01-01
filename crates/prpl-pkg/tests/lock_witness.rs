@@ -54,7 +54,8 @@ fn member_order_missing_files_and_stale_root() {
     };
     let mut old = expected.clone();
     old.root[0].source_sha256 = None;
-    let check = |l| verify_frozen_lockfile(l, &expected, &BTreeMap::new(), "prpl.lock");
+    let check =
+        |l| verify_frozen_lockfile(l, &expected, &BTreeMap::new(), prpl_constants::LOCK_FILE);
     assert!(check(&expected).is_empty());
     let errors = check(&old);
     assert_eq!(errors.len(), 1);
@@ -73,7 +74,11 @@ fn invalid_lock_and_missing_member_are_diagnostics() {
     let program = prpl_syntax::parse("print(1)", "main.prpl").program;
     fs::write(&path, "print(1)").unwrap();
     fs::write(root.join("pkg.toml"), workspace("lib")).unwrap();
-    fs::write(root.join("prpl.lock"), "lockfile_version = \"invalid\"").unwrap();
+    fs::write(
+        root.join(prpl_constants::LOCK_FILE),
+        "lockfile_version = \"invalid\"",
+    )
+    .unwrap();
     assert!(!check_package_graph(&path, &program).is_empty());
     fs::create_dir(root.join("lib")).unwrap();
     fs::write(
@@ -96,7 +101,7 @@ fn report_unreadable_member_instead_of_panicking() {
     fs::write(&path, "print(1)").unwrap();
     fs::write(root.join("pkg.toml"), workspace("lib")).unwrap();
     fs::write(
-        root.join("prpl.lock"),
+        root.join(prpl_constants::LOCK_FILE),
         "lockfile_version = 1\nprpl_toolchain = \"1\"\n",
     )
     .unwrap();

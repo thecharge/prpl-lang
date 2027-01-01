@@ -1,31 +1,23 @@
 #![forbid(unsafe_code)]
 //! Integration tests for hypergraph regression prevention gates (#1, #6, #7).
 
+use prpl_query::SqliteHyperGraph;
 use prpl_query::repo_index::{
     gate_c11_lock_blocking_io, gate_ci_workflow_contracts, gate_ir_wildcard_exhaustiveness,
     gate_test_spawn_raii, index_repo,
 };
-use prpl_query::{SqliteHyperGraph, uuid_v7};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-struct TempDir(PathBuf);
+struct TempDir(prpl_test_support::TempWorkspace);
 
 impl TempDir {
     fn new() -> Self {
-        let p = std::env::temp_dir().join(format!("prpl-reg-gates-{}", uuid_v7()));
-        fs::create_dir_all(&p).expect("create temp dir");
-        Self(p)
+        Self(prpl_test_support::TempWorkspace::new("reg_gates"))
     }
 
     fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        self.0.path()
     }
 }
 

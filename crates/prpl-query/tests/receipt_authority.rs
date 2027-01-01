@@ -13,7 +13,7 @@ use prpl_query::mutate_engine::{
 };
 use prpl_query::packed_csr::PackedCsrGraph;
 use prpl_query::release_plan::compute_release_plan;
-use prpl_query::{SqliteHyperGraph, rustc_version_digest, uuid_v7};
+use prpl_query::{SqliteHyperGraph, rustc_version_digest};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::io;
@@ -129,19 +129,19 @@ fn canonical_receipt_key_and_verify_json_fail_closed() {
     assert!(verify_receipt_json(&unknown_json, Some(&unknown_key)).is_err());
 
     // File-path input works identically to inline JSON.
-    let dir = std::env::temp_dir().join(format!("prpl_rcpt_file_{}", uuid_v7()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let ws = prpl_test_support::TempWorkspace::new("rcpt_file");
+    let dir = ws.path();
     let f = dir.join("r.json");
     std::fs::write(&f, &raw).unwrap();
     let path_str = f.to_string_lossy().to_string();
     assert_eq!(compute_receipt_key_from_input(&path_str).unwrap(), key);
     assert_eq!(verify_receipt_input(&path_str, Some(&key)).unwrap(), key);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn release_plan_rejects_raw_cached_without_canonical_receipt_and_accepts_valid_receipt() {
-    let dir = std::env::temp_dir().join(format!("prpl_rp_auth_{}", uuid_v7()));
+    let ws = prpl_test_support::TempWorkspace::new("rp_auth");
+    let dir = ws.path().to_path_buf();
     std::fs::create_dir_all(dir.join(".task/receipts")).unwrap();
     std::fs::create_dir_all(dir.join("crates")).unwrap();
     std::fs::write(
@@ -243,8 +243,8 @@ fn rustc_version_digest_keys_crate_tests_and_schemata_mutations() {
     assert!(rustc_a.bytes().all(|b| b.is_ascii_hexdigit()));
     assert_eq!(rustc_a, rustc_version_digest());
 
-    let tmp_dir = std::env::temp_dir().join(format!("prpl_rustc_key_{}", uuid_v7()));
-    std::fs::create_dir_all(&tmp_dir).unwrap();
+    let ws = prpl_test_support::TempWorkspace::new("rustc_key");
+    let tmp_dir = ws.path();
     let store = SqliteHyperGraph::open(&tmp_dir.join("graph.sqlite")).unwrap();
     store
         .record_edge(
@@ -316,5 +316,4 @@ fn rustc_version_digest_keys_crate_tests_and_schemata_mutations() {
     )
     .unwrap();
     assert_eq!((m2.builds, m2.executed, m2.cached_hits), (0, 0, 1));
-    let _ = std::fs::remove_dir_all(&tmp_dir);
 }

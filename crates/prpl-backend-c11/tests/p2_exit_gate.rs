@@ -111,12 +111,13 @@ fn verify_single_conformance_case(
     let budget = parse_cluster_budget(work_dir);
 
     let mut cmd = Command::new(&bin);
-    cmd.current_dir(work_dir).env("PRPL_REGISTRY", reg_dir);
+    cmd.current_dir(work_dir)
+        .env(prpl_constants::env::REGISTRY, reg_dir);
     if let Some(ref st) = fail_stage {
-        cmd.env("PRPL_FAIL_STAGE", st);
+        cmd.env(prpl_constants::env::FAIL_STAGE, st);
     }
     if let Some(b) = budget {
-        cmd.env("PRPL_MEM_BUDGET", b.to_string());
+        cmd.env(prpl_constants::env::MEM_BUDGET, b.to_string());
     }
     let native = run_cmd_retry(&mut cmd);
 
@@ -230,8 +231,11 @@ fn run_book_file_native_asan(path: &Path, work_dir: &Path, out_dir: &Path, opts:
             targets[idx]
                 .command()
                 .current_dir(work_dir)
-                .env("PRPL_SNAP_FILE", format!("__snapshots__/{label}.snap"))
-                .env("PRPL_TEST_NAME", &t.name),
+                .env(
+                    prpl_constants::env::SNAP_FILE,
+                    format!("__snapshots__/{label}.snap"),
+                )
+                .env(prpl_constants::env::TEST_NAME, &t.name),
         );
         assert!(
             out.status.success(),

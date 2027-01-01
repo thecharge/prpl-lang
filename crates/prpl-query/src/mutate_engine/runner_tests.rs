@@ -18,8 +18,9 @@ fn dynamic_mutastic_workers_scales_up_when_one_crate_remains() {
 
 #[test]
 fn temp_dir_guard_cleans_only_ephemeral_dirs() {
-    let eph = std::env::temp_dir().join(format!("prpl_mut_guard_eph_{}", crate::uuid_v7()));
-    let keep = std::env::temp_dir().join(format!("prpl_mut_guard_keep_{}", crate::uuid_v7()));
+    let ws = prpl_test_support::TempWorkspace::new("mut_guard");
+    let eph = ws.path().join("eph");
+    let keep = ws.path().join("keep");
     std::fs::create_dir_all(&eph).unwrap();
     std::fs::create_dir_all(&keep).unwrap();
     {
@@ -34,5 +35,4 @@ fn temp_dir_guard_cleans_only_ephemeral_dirs() {
     }
     assert!(!eph.exists());
     assert!(keep.exists());
-    let _ = std::fs::remove_dir_all(&keep);
 }

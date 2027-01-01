@@ -26,7 +26,7 @@ fn compile_and_run(work: &TempWorkspace, source: &str) -> Output {
     assert!(build.status.success(), "{build:?}");
     Command::new("timeout")
         .current_dir(work.path())
-        .env("PRPL_EXAMPLE", "sample")
+        .env(prpl_constants::env::EXAMPLE, "sample")
         .args(["5s", "./program"])
         .output()
         .unwrap()

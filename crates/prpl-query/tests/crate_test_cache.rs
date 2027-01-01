@@ -63,15 +63,10 @@ fn seed_crate(store: &SqliteHyperGraph, crate_name: &str, file_path: &str, sha: 
         .unwrap();
 }
 
-fn temp_db_path(label: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "prpl_crate_test_cache_{}_{}_{}",
-        label,
-        std::process::id(),
-        prpl_stdlib::iso::uuid_v7()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir.join("hg.sqlite")
+fn temp_db_path(label: &str) -> (prpl_test_support::TempWorkspace, std::path::PathBuf) {
+    let ws = prpl_test_support::TempWorkspace::new(&format!("crate_test_cache_{label}"));
+    let path = ws.path().join("hg.sqlite");
+    (ws, path)
 }
 
 #[test]
@@ -96,7 +91,7 @@ fn config_defaults_and_toml_override() {
 
 #[test]
 fn idempotent_cache_hit_and_invalidation_on_compiler_or_source_change() {
-    let db_path = temp_db_path("idempotent");
+    let (_ws, db_path) = temp_db_path("idempotent");
     let root = db_path.parent().unwrap();
     let store = SqliteHyperGraph::open(&db_path).unwrap();
     seed_crate(&store, "alpha", "crates/alpha/src/lib.rs", "sha_v1");
@@ -130,7 +125,7 @@ fn idempotent_cache_hit_and_invalidation_on_compiler_or_source_change() {
 
 #[test]
 fn failed_crate_is_never_cached_and_respects_fail_fast() {
-    let db_path = temp_db_path("failfast");
+    let (_ws, db_path) = temp_db_path("failfast");
     let root = db_path.parent().unwrap();
     let store = SqliteHyperGraph::open(&db_path).unwrap();
     seed_crate(&store, "alpha", "crates/alpha/src/lib.rs", "sha_a");
@@ -171,7 +166,7 @@ impl CrateTestExecutor for ErrorExecutor {
 
 #[test]
 fn executor_io_error_and_cargo_executor_error_paths() {
-    let db_path = temp_db_path("exec_err");
+    let (_ws, db_path) = temp_db_path("exec_err");
     let root = db_path.parent().unwrap();
     let store = SqliteHyperGraph::open(&db_path).unwrap();
     seed_crate(&store, "alpha", "crates/alpha/src/lib.rs", "sha_a");

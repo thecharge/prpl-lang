@@ -9,7 +9,7 @@ use prpl_query::evidence::EvidenceLevel;
 use prpl_query::packed_csr::{PackedCsrGraph, classify_edge_kind, edge_kind, verify_csr_parity};
 use prpl_query::release_plan::compute_release_plan;
 use prpl_query::sqlite_store::SqliteHyperGraph;
-use prpl_test_support::minimal_workspace_manifest;
+use prpl_test_support::{TempWorkspace as TempDir, minimal_workspace_manifest};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -30,26 +30,6 @@ const ALL_RELEASE_GATES: &[&str] = &[
     "gate-mutations",
     "gate-perf",
 ];
-
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new(tag: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("prpl_q_{tag}_{}", prpl_query::uuid_v7()));
-        std::fs::create_dir_all(&dir).unwrap();
-        Self(dir)
-    }
-
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
 
 fn git(root: &Path, args: &[&str]) {
     let out = Command::new("git")

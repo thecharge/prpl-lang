@@ -169,11 +169,11 @@ fn single_compile_mutant_schemata_switches_via_env_without_recompiling() {
     compile_c11_to_binary(&c_src, &bin).unwrap();
 
     // Baseline PRPL_MUTANT_ID=0 passes
-    let base = run_cmd_retry(Command::new(&bin).env("PRPL_MUTANT_ID", "0"));
+    let base = run_cmd_retry(Command::new(&bin).env(prpl_constants::env::MUTANT_ID, "0"));
     assert_eq!(base.status.code(), Some(0));
 
     // Mutant PRPL_MUTANT_ID=1 (`a + b` -> `a - b`) is killed (F001 exit 2)
-    let killed = run_cmd_retry(Command::new(&bin).env("PRPL_MUTANT_ID", "1"));
+    let killed = run_cmd_retry(Command::new(&bin).env(prpl_constants::env::MUTANT_ID, "1"));
     assert_eq!(killed.status.code(), Some(2));
 }
 

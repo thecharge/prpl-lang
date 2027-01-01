@@ -14,19 +14,16 @@ use prpl_query::sqlite_store::SqliteHyperGraph;
 use prpl_query::uuid_v7;
 use std::path::PathBuf;
 
-struct TempDbGuard(PathBuf);
+struct TempDbGuard(
+    PathBuf,
+    #[allow(dead_code)] prpl_test_support::TempWorkspace,
+);
 
 impl TempDbGuard {
     fn new(label: &str) -> Self {
-        Self(std::env::temp_dir().join(format!("prpl_req_closure_{label}_{}.sqlite", uuid_v7())))
-    }
-}
-
-impl Drop for TempDbGuard {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-        let _ = std::fs::remove_file(format!("{}-wal", self.0.display()));
-        let _ = std::fs::remove_file(format!("{}-shm", self.0.display()));
+        let ws = prpl_test_support::TempWorkspace::new(&format!("req_closure_{label}"));
+        let path = ws.path().join(format!("{}.sqlite", uuid_v7()));
+        Self(path, ws)
     }
 }
 

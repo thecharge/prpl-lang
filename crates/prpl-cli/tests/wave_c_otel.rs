@@ -37,9 +37,9 @@ fn task_16_3_otel_native_traceparent_and_off_mode() {
             native_spans.to_str().unwrap(),
             prog.to_str().unwrap(),
         ])
-        .env("TRACEPARENT", &traceparent)
-        .env("PRPL_NODE_ID", "node-a")
-        .env("PRPL_TRANSPORT", "tcp")
+        .env(prpl_constants::env::HOST_TRACEPARENT, &traceparent)
+        .env(prpl_constants::env::NODE_ID, "node-a")
+        .env(prpl_constants::env::TRANSPORT, "tcp")
         .output()
         .expect("run native otel");
     assert_eq!(

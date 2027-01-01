@@ -172,7 +172,7 @@ fn run_ui_case(path: &Path, ui_dir: &Path, root: &Path, bless: bool) {
 fn ui_diagnostic_snapshots_match() {
     let root = repo_root();
     let ui_dir = root.join("tests/ui");
-    let bless = std::env::var("PRPL_BLESS").ok().as_deref() == Some("1");
+    let bless = std::env::var(prpl_constants::env::BLESS).ok().as_deref() == Some("1");
     let mut fixtures: Vec<PathBuf> = fs::read_dir(&ui_dir)
         .expect("read tests/ui")
         .filter_map(Result::ok)

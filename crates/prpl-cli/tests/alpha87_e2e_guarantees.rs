@@ -14,17 +14,12 @@ fn prpl_bin() -> PathBuf {
     PathBuf::from(env!("CARGO_BIN_EXE_prpl"))
 }
 
-fn temp_file(name: &str, contents: &str) -> (PathBuf, PathBuf) {
-    let dir = std::env::temp_dir().join(format!(
-        "prpl-a87-{name}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    fs::create_dir_all(&dir).unwrap();
-    let file = dir.join(format!("{name}.prpl"));
+fn temp_file(name: &str, contents: &str) -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::Builder::new()
+        .prefix(&format!("prpl-a87-{name}-"))
+        .tempdir()
+        .unwrap();
+    let file = dir.path().join(format!("{name}.prpl"));
     fs::write(&file, contents).unwrap();
     (dir, file)
 }
@@ -35,12 +30,11 @@ fn c11_forever_loop_with_defer_and_temporaries_stays_under_2mb() {
         env!("CARGO_MANIFEST_DIR"),
         "/../../assets/prpl/crates/prpl-cli/alpha87_e2e_guarantees_c11_forever_loop_with_defer_and_temporaries_stay.prpl"
     ));
-    let (dir, file) = temp_file("defer_rewind", src);
+    let (_dir, file) = temp_file("defer_rewind", src);
     let out = Command::new(prpl_bin())
         .args(["run", "--level", "2", file.to_str().unwrap()])
         .output()
         .unwrap();
-    let _ = fs::remove_dir_all(&dir);
     assert!(
         out.status.success(),
         "stdout={} stderr={}",
@@ -56,12 +50,11 @@ fn c11_coroutine_forever_loop_reclaims_temporaries_under_2mb() {
         env!("CARGO_MANIFEST_DIR"),
         "/../../assets/prpl/crates/prpl-cli/alpha87_e2e_guarantees_c11_coroutine_forever_loop_reclaims_temporaries_.prpl"
     ));
-    let (dir, file) = temp_file("coro_rewind", src);
+    let (_dir, file) = temp_file("coro_rewind", src);
     let out = Command::new(prpl_bin())
         .args(["run", "--level", "2", file.to_str().unwrap()])
         .output()
         .unwrap();
-    let _ = fs::remove_dir_all(&dir);
     assert!(
         out.status.success(),
         "stdout={} stderr={}",
@@ -79,7 +72,7 @@ fn level3_generated_profile_relaxes_e017_but_keeps_safety_and_allows_ring_board(
         let _ = writeln!(long_fn, "    let v{i} = x + {i}");
     }
     long_fn.push_str("    return v54\n}\nprint(`{generated_long(1)}`)\n");
-    let (dir1, file1) = temp_file("gen_profile", &long_fn);
+    let (_dir1, file1) = temp_file("gen_profile", &long_fn);
 
     let strict = Command::new(prpl_bin())
         .args(["check", "--level", "3", file1.to_str().unwrap()])
@@ -98,7 +91,6 @@ fn level3_generated_profile_relaxes_e017_but_keeps_safety_and_allows_ring_board(
         ])
         .output()
         .unwrap();
-    let _ = fs::remove_dir_all(&dir1);
     assert!(
         generated.status.success(),
         "generated profile must relax E017: {}",
@@ -106,7 +98,7 @@ fn level3_generated_profile_relaxes_e017_but_keeps_safety_and_allows_ring_board(
     );
 
     // 2. Safety error E010 remains non-waivable even under --profile generated
-    let (dir2, file2) = temp_file("gen_safety", "let x: int = `not_an_int`\n");
+    let (_dir2, file2) = temp_file("gen_safety", "let x: int = `not_an_int`\n");
     let safety = Command::new(prpl_bin())
         .args([
             "check",
@@ -118,7 +110,6 @@ fn level3_generated_profile_relaxes_e017_but_keeps_safety_and_allows_ring_board(
         ])
         .output()
         .unwrap();
-    let _ = fs::remove_dir_all(&dir2);
     assert!(!safety.status.success(), "E010 must remain non-waivable");
 
     // 3. Ring<T> and Board<T> pass Level 3 without E018
@@ -126,12 +117,11 @@ fn level3_generated_profile_relaxes_e017_but_keeps_safety_and_allows_ring_board(
         env!("CARGO_MANIFEST_DIR"),
         "/../../assets/prpl/crates/prpl-cli/alpha87_e2e_guarantees_level3_generated_profile_relaxes_e017_but_keeps_.prpl"
     ));
-    let (dir3, file3) = temp_file("l3_ring_board", rb);
+    let (_dir3, file3) = temp_file("l3_ring_board", rb);
     let check_rb = Command::new(prpl_bin())
         .args(["check", "--level", "3", file3.to_str().unwrap()])
         .output()
         .unwrap();
-    let _ = fs::remove_dir_all(&dir3);
     assert!(
         check_rb.status.success(),
         "Ring/Board must pass L3 without E018: {}",
@@ -145,7 +135,7 @@ fn deterministic_cap_widths_preserve_order_and_board_integrity() {
         env!("CARGO_MANIFEST_DIR"),
         "/../../assets/prpl/crates/prpl-cli/alpha87_e2e_guarantees_deterministic_cap_widths_preserve_order_and_boar.prpl"
     ));
-    let (dir, file) = temp_file("cap_board", src);
+    let (_dir, file) = temp_file("cap_board", src);
     for args in [
         vec!["run", "--level", "2", "--vm", file.to_str().unwrap()],
         vec!["run", "--level", "2", file.to_str().unwrap()],
@@ -158,19 +148,18 @@ fn deterministic_cap_widths_preserve_order_and_board_integrity() {
         );
         assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "1200");
     }
-    let _ = fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn read_lines_propagates_io_error_and_handles_empty_file_on_vm_and_c11() {
     let (dir, empty_txt) = temp_file("empty_input", "");
-    let missing_path = dir.join("definitely_does_not_exist.txt");
+    let missing_path = dir.path().join("definitely_does_not_exist.txt");
 
     let missing_src = format!(
         "let mut n = 0\nfor line in read_lines(`{}`) {{\n    n = n + len(line)\n}}\nprint(`{{n}}`)\n",
         missing_path.display()
     );
-    let missing_prpl = dir.join("missing.prpl");
+    let missing_prpl = dir.path().join("missing.prpl");
     fs::write(&missing_prpl, &missing_src).unwrap();
 
     for mode in [vec!["run", "--vm"], vec!["run"]] {
@@ -187,7 +176,7 @@ fn read_lines_propagates_io_error_and_handles_empty_file_on_vm_and_c11() {
         "let mut n = 0\nfor line in read_lines(`{}`) {{\n    n = n + 1\n}}\nprint(`{{n}}`)\n",
         empty_txt.display()
     );
-    let empty_prpl = dir.join("empty.prpl");
+    let empty_prpl = dir.path().join("empty.prpl");
     fs::write(&empty_prpl, &empty_src).unwrap();
 
     for mode in [vec!["run", "--vm"], vec!["run"]] {
@@ -201,8 +190,6 @@ fn read_lines_propagates_io_error_and_handles_empty_file_on_vm_and_c11() {
         );
         assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "0");
     }
-
-    let _ = fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -213,7 +200,7 @@ fn record_list_through_two_functions_in_loop_stays_flat_o1_on_c11_and_llvm() {
     ));
     let (dir, file) = temp_file("rec_list_o1", src);
     for backend in ["c11", "llvm"] {
-        let bin = dir.join(format!("rec_{backend}"));
+        let bin = dir.path().join(format!("rec_{backend}"));
         let built = Command::new(prpl_bin())
             .args([
                 "build",
@@ -240,5 +227,4 @@ fn record_list_through_two_functions_in_loop_stays_flat_o1_on_c11_and_llvm() {
         );
         assert_eq!(String::from_utf8_lossy(&run.stdout).trim(), "48.0");
     }
-    let _ = fs::remove_dir_all(&dir);
 }

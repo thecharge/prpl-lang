@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// Environment variable overriding the object cache directory.
-pub const OBJ_CACHE_ENV: &str = "PRPL_OBJ_CACHE";
+pub const OBJ_CACHE_ENV: &str = prpl_constants::env::OBJ_CACHE;
 
 /// Resolve the active object cache directory, returning `None` when caching is disabled.
 pub fn object_cache_dir() -> Option<PathBuf> {

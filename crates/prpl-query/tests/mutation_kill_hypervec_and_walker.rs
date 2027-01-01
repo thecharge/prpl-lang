@@ -14,28 +14,8 @@ use prpl_query::pipeline::index_prpl_source;
 use prpl_query::repo_index::{IndexOptions, index_repo_with_options};
 use prpl_query::sqlite_store::SqliteHyperGraph;
 use prpl_query::vector_embed::NodeVectorRecord;
+use prpl_test_support::TempWorkspace as TempDir;
 use sha2::{Digest, Sha256};
-use std::path::{Path, PathBuf};
-
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new(tag: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("prpl_hw_{tag}_{}", prpl_query::uuid_v7()));
-        std::fs::create_dir_all(&dir).unwrap();
-        Self(dir)
-    }
-
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
 
 #[test]
 fn propagate_risk_handles_alpha_boundary_and_fuzz_trace_crash_vs_ok() {

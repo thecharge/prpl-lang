@@ -6,7 +6,7 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-const CASE: &str = "PRPL_TEST_BINARY_CACHE_CASE";
+const CASE: &str = prpl_constants::env::TEST_BINARY_CACHE_CASE;
 
 #[test]
 fn legacy_cache_accepts_plain_builds_and_excludes_each_sanitizer() {

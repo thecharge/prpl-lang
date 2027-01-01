@@ -31,7 +31,7 @@ fn executable(work: &TempWorkspace, name: &str) {
 
 #[test]
 fn compiler_and_subcommands_exclude_package_paths() {
-    if let Some(root) = env::var_os("PRPL_TEST_TOOL_ROOT") {
+    if let Some(root) = env::var_os(prpl_constants::env::TEST_TOOL_ROOT) {
         check_selection(Path::new(&root));
         return;
     }
@@ -73,7 +73,7 @@ fn compiler_and_subcommands_exclude_package_paths() {
     );
     let child = Command::new(env::current_exe().unwrap())
         .current_dir(root.join("package/src"))
-        .env("PRPL_TEST_TOOL_ROOT", &root)
+        .env(prpl_constants::env::TEST_TOOL_ROOT, &root)
         .env("PATH", env::join_paths(paths).unwrap())
         .output()
         .unwrap();

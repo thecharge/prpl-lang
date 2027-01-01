@@ -75,9 +75,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 
 #[test]
 fn hypervec_indexes_clones_supply_chain_cascade_deletes_and_enforces_fail_closed_triage() {
-    let root = std::env::temp_dir().join(format!("prpl-hypervec-{}", prpl_stdlib::iso::uuid_v7()));
-    fs::create_dir_all(&root).unwrap();
-    let root = root.as_path();
+    let ws = prpl_test_support::TempWorkspace::new("hypervec");
+    let root = ws.path();
     seed_fixture(root);
 
     let db_path = root.join("hypergraph.sqlite");
@@ -172,8 +171,8 @@ fn hypervec_diffusion_closed_loop_fuzz_temporal_drift_and_causal_cut_work_end_to
         propagate_risk, rank_fuzz_targets, record_snapshot,
     };
 
-    let root = std::env::temp_dir().join(format!("prpl-hv2-{}", prpl_stdlib::iso::uuid_v7()));
-    fs::create_dir_all(&root).unwrap();
+    let ws = prpl_test_support::TempWorkspace::new("hv2");
+    let root = ws.path().to_path_buf();
     seed_fixture(&root);
     let db_path = root.join("hypergraph.sqlite");
     let mut store = SqliteHyperGraph::open(&db_path).unwrap();
@@ -245,8 +244,8 @@ fn type3_clones_exhaustive_past_2000_reports_metadata() {
     use prpl_constants::graph::{HYPERVEC_DIM, VEC_KIND_FN_STRUCT};
     use prpl_query::vector_embed::NodeVectorRecord;
 
-    let root = std::env::temp_dir().join(format!("prpl-h1-{}", prpl_stdlib::iso::uuid_v7()));
-    fs::create_dir_all(&root).unwrap();
+    let ws = prpl_test_support::TempWorkspace::new("h1");
+    let root = ws.path();
     let mut store = SqliteHyperGraph::open(&root.join("graph.sqlite")).unwrap();
 
     // 2,002 orthogonal-ish filler functions sorted lexically before "zzz_target_*".
@@ -301,7 +300,6 @@ fn type3_clones_exhaustive_past_2000_reports_metadata() {
     );
     assert!(store.query_type3_clones_report(f32::NAN, 5).is_err());
     assert!(store.query_type3_clones_report(1.5, 5).is_err());
-    let _ = fs::remove_dir_all(&root);
 }
 
 #[test]
@@ -313,13 +311,13 @@ fn closures_snapshots_cut_impact_and_fuzz_ranking_fail_closed() {
     };
     use prpl_query::vector_embed::NodeVectorRecord;
 
-    let root = std::env::temp_dir().join(format!("prpl-fc-{}", prpl_stdlib::iso::uuid_v7()));
-    fs::create_dir_all(&root).unwrap();
+    let ws = prpl_test_support::TempWorkspace::new("fc");
+    let root = ws.path();
     let mut store = SqliteHyperGraph::open(&root.join("graph.sqlite")).unwrap();
 
     // Task 1.3: nonexistent paths and unknown crates fail closed with NotFound.
     let err_path =
-        SqliteHyperGraph::paths_closure_digest(&root, &["nonexistent_path.rs".to_string()])
+        SqliteHyperGraph::paths_closure_digest(root, &["nonexistent_path.rs".to_string()])
             .unwrap_err();
     assert_eq!(err_path.kind(), std::io::ErrorKind::NotFound);
     let err_crate = store.crate_closure_digest("typo_missing").unwrap_err();
@@ -394,13 +392,12 @@ fn closures_snapshots_cut_impact_and_fuzz_ranking_fail_closed() {
     assert_eq!(ranked[0].node_key, "fn:risky");
     assert!(ranked[0].diffused_risk > 0.0);
     assert!(ranked[0].score > ranked[1].score);
-    let _ = fs::remove_dir_all(&root);
 }
 
 #[test]
 fn polyglot_indexer_covers_src_root_single_line_c_alpha_t2_and_triage_short_filter() {
-    let root = std::env::temp_dir().join(format!("prpl-h2-{}", prpl_stdlib::iso::uuid_v7()));
-    fs::create_dir_all(&root).unwrap();
+    let ws = prpl_test_support::TempWorkspace::new("h2");
+    let root = ws.path().to_path_buf();
     write(
         &root,
         "Cargo.toml",
@@ -485,12 +482,9 @@ fn hypervec_20k_shuffled_filename_clone_recall_has_zero_order_bias() {
     use prpl_query::vector_embed::NodeVectorRecord;
 
     let run_order = |reversed: bool| {
-        let dir = std::env::temp_dir().join(format!(
-            "prpl-20k-{}-{}",
-            if reversed { "rev" } else { "fwd" },
-            prpl_stdlib::iso::uuid_v7()
-        ));
-        fs::create_dir_all(&dir).unwrap();
+        let ws =
+            prpl_test_support::TempWorkspace::new(if reversed { "20k_rev" } else { "20k_fwd" });
+        let dir = ws.path().to_path_buf();
         let mut store = SqliteHyperGraph::open(&dir.join("graph.sqlite")).unwrap();
 
         let mut records = Vec::with_capacity(20_000);
@@ -573,8 +567,8 @@ fn wave1a_include_exclude_parser_coverage_and_snapshot_metadata() {
     use prpl_query::hypervec_analysis::{compute_temporal_drift, record_snapshot_with_options};
     use prpl_query::repo_index::{IndexOptions, index_repo_with_options};
 
-    let root = std::env::temp_dir().join(format!("prpl-w1a-meta-{}", prpl_stdlib::iso::uuid_v7()));
-    fs::create_dir_all(&root).unwrap();
+    let ws = prpl_test_support::TempWorkspace::new("w1a_meta");
+    let root = ws.path().to_path_buf();
     write(
         &root,
         "custom_pkg/good.prpl",
@@ -632,8 +626,8 @@ fn wave1a_csr_parity_and_flat_observation_aggregation() {
         propagate_risk_sqlite_ref,
     };
 
-    let root = std::env::temp_dir().join(format!("prpl-w1a-csr-{}", prpl_stdlib::iso::uuid_v7()));
-    fs::create_dir_all(&root).unwrap();
+    let ws = prpl_test_support::TempWorkspace::new("w1a_csr");
+    let root = ws.path();
     let store = SqliteHyperGraph::open(&root.join("graph.sqlite")).unwrap();
 
     store
@@ -691,8 +685,6 @@ fn wave1a_csr_parity_and_flat_observation_aggregation() {
         .unwrap();
     assert_eq!(static_before, static_after);
     assert_eq!(inc_after_first, inc_after_100);
-
-    let _ = fs::remove_dir_all(&root);
 }
 
 #[test]

@@ -73,8 +73,8 @@ fn vm_scientific_module_dispatch_covers_all_arms() {
 
 #[test]
 fn vm_algo_and_validate_kill_remaining_mutants() {
-    let dir = std::env::temp_dir().join(format!("prpl_vm_mut_{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = prpl_test_support::TempWorkspace::new("vm_mut");
+    let dir = tmp.path();
     let json_str_path = dir.join("str.json");
     let json_obj_path = dir.join("obj.json");
     let yaml_str_path = dir.join("str.yaml");
@@ -91,11 +91,10 @@ fn vm_algo_and_validate_kill_remaining_mutants() {
     let parsed = parse(src, "vm_mut.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let cfg = VmConfig {
-        base_dir: dir.clone(),
+        base_dir: dir.to_path_buf(),
         ..VmConfig::default()
     };
     let out = run_program(&parsed.program, &cfg);
-    let _ = std::fs::remove_dir_all(&dir);
     assert_eq!(out.exit_code, 0, "fault={:?}", out.fault);
     assert_eq!(out.stdout.trim(), "mut_ok");
 }

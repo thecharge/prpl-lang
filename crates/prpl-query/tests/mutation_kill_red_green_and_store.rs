@@ -7,27 +7,7 @@ use prpl_query::red_green::{
     CycleFixpointOutcome, FacetKind, QueryDb, SymbolFacets, detect_cyclic_sccs, diff_symbol_facets,
 };
 use prpl_query::sqlite_store::{MutantRunRecord, SqliteHyperGraph};
-use std::path::{Path, PathBuf};
-
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new(tag: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("prpl_rg_{tag}_{}", prpl_query::uuid_v7()));
-        std::fs::create_dir_all(&dir).unwrap();
-        Self(dir)
-    }
-
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
+use prpl_test_support::TempWorkspace as TempDir;
 
 #[test]
 fn symbol_facets_extracts_all_six_facets_and_respects_comments_and_def_headers() {

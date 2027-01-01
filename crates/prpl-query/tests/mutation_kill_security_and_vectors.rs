@@ -6,28 +6,7 @@ use prpl_constants::graph::{HYPERVEC_DIM, VEC_KIND_FN_STRUCT};
 use prpl_query::repo_index::{index_repo, run_quality_gates};
 use prpl_query::sqlite_store::SqliteHyperGraph;
 use prpl_query::vector_embed::NodeVectorRecord;
-use prpl_test_support::minimal_workspace_manifest;
-use std::path::{Path, PathBuf};
-
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new(tag: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("prpl_sv_{tag}_{}", prpl_query::uuid_v7()));
-        std::fs::create_dir_all(&dir).unwrap();
-        Self(dir)
-    }
-
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
+use prpl_test_support::{TempWorkspace as TempDir, minimal_workspace_manifest};
 
 #[test]
 fn metrics_and_gates_detect_c11_and_js_unsafe_sinks_and_private_keys() {

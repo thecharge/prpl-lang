@@ -43,7 +43,7 @@ fn executable(root: &TempWorkspace, file: &str, body: &str) {
 
 #[test]
 fn external_solver_must_be_trusted_successful_and_unambiguous() {
-    if let Ok(case) = env::var("PRPL_TEST_SOLVER_RESPONSE") {
+    if let Ok(case) = env::var(prpl_constants::env::TEST_SOLVER_RESPONSE) {
         check_response(&case);
         return;
     }
@@ -66,7 +66,7 @@ fn external_solver_must_be_trusted_successful_and_unambiguous() {
         executable(&root, "host/cvc5", &script);
         let child = Command::new(env::current_exe().unwrap())
             .current_dir(&package)
-            .env("PRPL_TEST_SOLVER_RESPONSE", case)
+            .env(prpl_constants::env::TEST_SOLVER_RESPONSE, case)
             .env("PATH", &search)
             .output()
             .unwrap();

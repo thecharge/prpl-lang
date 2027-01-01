@@ -9,7 +9,7 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-const CASE: &str = "PRPL_TEST_LLVM_CACHE_CASE";
+const CASE: &str = env::TEST_LLVM_CACHE_CASE;
 const SOURCE: &str = "#include <stdio.h>\nint main(void) { return puts(__FILE__) < 0; }\n";
 
 fn run_child(case: &str) {

@@ -124,7 +124,8 @@ fn task_14_1_scoped_arena_flat_rss_over_200k_iterations_asan_clean() {
         ..BuildOptions::default()
     };
     compile_c11_with_options(&c, &asan_bin, &asan_opts).expect("compile ASan binary");
-    let out = run_cmd_retry(Command::new(&asan_bin).env("PRPL_SPILL_POLICY", "forbid"));
+    let out =
+        run_cmd_retry(Command::new(&asan_bin).env(prpl_constants::env::SPILL_POLICY, "forbid"));
     assert!(
         out.status.success(),
         "ASan run failed: stderr={}",

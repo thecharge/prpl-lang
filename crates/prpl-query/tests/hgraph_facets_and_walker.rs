@@ -5,27 +5,7 @@
 use prpl_query::red_green::{FacetKind, SymbolFacets};
 use prpl_query::repo_index::index_repo;
 use prpl_query::sqlite_store::SqliteHyperGraph;
-use std::path::{Path, PathBuf};
-
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new(tag: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("prpl_hg_{tag}_{}", prpl_query::uuid_v7()));
-        std::fs::create_dir_all(&dir).expect("create temp dir");
-        Self(dir)
-    }
-
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
+use prpl_test_support::TempWorkspace as TempDir;
 
 #[test]
 fn symbol_facets_from_source_single_line_body_edit_changes_ir_not_debug_only() {

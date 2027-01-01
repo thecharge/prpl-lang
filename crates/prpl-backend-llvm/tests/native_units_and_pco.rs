@@ -8,8 +8,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const MODE_ENV: &str = "PRPL_TEST_R12_MODE";
-const OUT_ENV: &str = "PRPL_TEST_R12_OUT";
+const MODE_ENV: &str = env::TEST_R12_MODE;
+const OUT_ENV: &str = env::TEST_R12_OUT;
 
 fn sample_units() -> prpl_backend_c11::NativeUnits {
     prpl_backend_c11::NativeUnits {

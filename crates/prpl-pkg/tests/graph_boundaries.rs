@@ -61,7 +61,7 @@ fn lock_hash_tracks_dependency_bytes_and_recovers_after_restore() {
     ws.write_prpl(file, "export let answer = 1");
     let digest = prpl_pkg::fetch::hash_tree_sha256(&ws.path().join("lib")).unwrap();
     ws.write_file(
-        "prpl.lock",
+        prpl_constants::LOCK_FILE,
         &format!(
             r#"[[package]]
 identity = "lib"

@@ -44,11 +44,11 @@ impl fmt::Display for PolicyMode {
 }
 
 /// Environment variable for Tier 1 root policy directory.
-pub const ENV_ROOT_POLICY_DIR: &str = "PRPL_ROOT_POLICY_DIR";
+pub const ENV_ROOT_POLICY_DIR: &str = prpl_constants::env::ROOT_POLICY_DIR;
 /// Environment variable for Tier 2 external policy directory.
-pub const ENV_POLICY_DIR: &str = "PRPL_POLICY_DIR";
+pub const ENV_POLICY_DIR: &str = prpl_constants::env::POLICY_DIR;
 /// Environment variable for Tier 4 experiment overlay path(s).
-pub const ENV_POLICY_OVERLAY: &str = "PRPL_POLICY_OVERLAY";
+pub const ENV_POLICY_OVERLAY: &str = prpl_constants::env::POLICY_OVERLAY;
 
 impl FromStr for PolicyMode {
     type Err = String;

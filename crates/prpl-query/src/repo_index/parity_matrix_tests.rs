@@ -1,8 +1,9 @@
 use super::{gate_backend_parity_matrix, index_parity_matrix, record_parity_run};
 use crate::graph::HyperGraph;
 use crate::sqlite_store::SqliteHyperGraph;
+use prpl_test_support::TempWorkspace as TempDir;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 const TWO_FEATURE_MATRIX_STRICT: &str = r#"
 [parity]
@@ -17,26 +18,6 @@ backends = ["vm-tree", "vm-slab", "c11-o0"]
 id = "core.control_flow"
 backends = ["vm-tree", "vm-slab", "c11-o0"]
 "#;
-
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new(tag: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("prpl_parity_{tag}_{}", crate::uuid_v7()));
-        fs::create_dir_all(&dir).expect("mkdir temp");
-        Self(dir)
-    }
-
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
 
 fn setup_store(root: &Path, matrix_toml: &str) -> SqliteHyperGraph {
     let toml_path = root.join("tooling/standards/parity_matrix.toml");

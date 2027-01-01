@@ -640,10 +640,11 @@ mod tests {
     use super::*;
     use std::collections::BTreeSet;
 
-    fn temp_store(tag: &str) -> (SqliteHyperGraph, std::path::PathBuf) {
-        let path = std::env::temp_dir().join(format!("prpl_csr_{tag}_{}.sqlite", crate::uuid_v7()));
+    fn temp_store(tag: &str) -> (SqliteHyperGraph, prpl_test_support::TempWorkspace) {
+        let ws = prpl_test_support::TempWorkspace::new(&format!("csr_{tag}"));
+        let path = ws.path().join("store.sqlite");
         let store = SqliteHyperGraph::open(&path).expect("open store");
-        (store, path)
+        (store, ws)
     }
 
     fn sqlite_incidences(store: &SqliteHyperGraph) -> BTreeSet<(String, String, u16)> {
@@ -666,7 +667,7 @@ mod tests {
 
     #[test]
     fn lossless_bijection_in_both_orientations() {
-        let (store, path) = temp_store("bijection");
+        let (store, _ws) = temp_store("bijection");
         store
             .record_edge(&["idx:dep", "file:a.prpl", "file:b.prpl"], 1, 10)
             .unwrap();
@@ -704,13 +705,11 @@ mod tests {
             }
         }
         assert_eq!(from_node_to_edge, expected);
-
-        let _ = std::fs::remove_file(path);
     }
 
     #[test]
     fn stale_revision_fails_closed_after_edge_insert() {
-        let (store, path) = temp_store("stale");
+        let (store, _ws) = temp_store("stale");
         store
             .record_edge(&["idx:dep", "file:x.prpl", "file:y.prpl"], 1, 1)
             .unwrap();
@@ -722,13 +721,11 @@ mod tests {
             .unwrap();
         let err = csr.verify_revision(&store).unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::InvalidData);
-
-        let _ = std::fs::remove_file(path);
     }
 
     #[test]
     fn deterministic_checksum_on_repeated_sweeps() {
-        let (store, path) = temp_store("det");
+        let (store, _ws) = temp_store("det");
         for i in 0..8 {
             let a = format!("file:f{i}.prpl");
             let b = format!("file:f{}.prpl", i + 1);
@@ -742,13 +739,11 @@ mod tests {
         assert_eq!(csr1.node_edge_entries, csr2.node_edge_entries);
         assert_eq!(csr1.edge_node_offsets, csr2.edge_node_offsets);
         assert_eq!(csr1.edge_node_entries, csr2.edge_node_entries);
-
-        let _ = std::fs::remove_file(path);
     }
 
     #[test]
     fn delta_overlay_add_delete_matches_fresh_csr_and_side_arrays() {
-        let (store, path) = temp_store("delta");
+        let (store, _ws) = temp_store("delta");
         let e1 = store
             .record_edge(&["idx:dep", "crate:a", "crate:b"], 3, 120)
             .unwrap();
@@ -790,7 +785,5 @@ mod tests {
         let rep = verify_csr_parity(&store).unwrap();
         assert!(rep.passed);
         assert!(rep.total_bytes >= rep.payload_bytes);
-
-        let _ = std::fs::remove_file(path);
     }
 }

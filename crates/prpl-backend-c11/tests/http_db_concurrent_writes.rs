@@ -290,8 +290,11 @@ fn http_db_concurrent_writes_8_32_64_zero_timeouts_and_bounded_pool() {
     let http_port = free_port();
     let dsn = format!("postgres://prpl@127.0.0.1:{pg_port}/app");
     let child = Command::new(&bin)
-        .env("PRPL_HTTP_ADDR", format!("127.0.0.1:{http_port}"))
-        .env("PRPL_DB_DSN", &dsn)
+        .env(
+            prpl_constants::env::HTTP_ADDR,
+            format!("127.0.0.1:{http_port}"),
+        )
+        .env(prpl_constants::env::DB_DSN, &dsn)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
@@ -336,7 +339,10 @@ fn http_stateful_writers_fifo_fairness_zero_starvation() {
     let bin = compile_fixture(src, "http_stateful_writer_fairness.prpl", tmp.path());
     let http_port = free_port();
     let child = Command::new(&bin)
-        .env("PRPL_HTTP_ADDR", format!("127.0.0.1:{http_port}"))
+        .env(
+            prpl_constants::env::HTTP_ADDR,
+            format!("127.0.0.1:{http_port}"),
+        )
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()

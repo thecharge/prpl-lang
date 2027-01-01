@@ -144,7 +144,7 @@ fn default_facets_cache_path() -> PathBuf {
             .join("prpl")
             .join("fn_facets.json");
     }
-    std::env::temp_dir().join("prpl-fn-facets.json")
+    PathBuf::from(prpl_constants::CACHE_DIR_NAME).join("fn_facets.json")
 }
 
 fn compiler_fingerprint() -> String {

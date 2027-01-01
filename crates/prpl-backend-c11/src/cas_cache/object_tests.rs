@@ -95,7 +95,7 @@ fn hash_header_deps_order_independent_and_errors_on_missing() -> io::Result<()> 
 }
 
 #[cfg(unix)]
-const ISOLATED_CASE_ENV: &str = "PRPL_OBJECT_TEST_ISOLATED_CASE";
+const ISOLATED_CASE_ENV: &str = prpl_constants::env::OBJECT_TEST_ISOLATED_CASE;
 
 #[cfg(unix)]
 fn run_in_isolated_cache_env(test_name: &str, mode: &str, cache_dir: &Path) {

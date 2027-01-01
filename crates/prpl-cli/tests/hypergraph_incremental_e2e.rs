@@ -98,7 +98,7 @@ fn profile_graph_records_check_build_test_and_recovers_from_corruption() {
     assert!(cached_run.status.success());
     let bin_nocache = dir.path().join("app_nocache");
     let build_nc = Command::new(prpl_bin())
-        .env("PRPL_NO_CACHE", "1")
+        .env(prpl_constants::env::NO_CACHE, "1")
         .args([
             "build",
             "-o",
@@ -167,7 +167,7 @@ fn cold_warm_trivia_and_single_edit_iteration_fidelity() {
         std::fs::write(&src, content).unwrap();
         let t0 = Instant::now();
         let build = Command::new(prpl_bin())
-            .env("PRPL_CACHE_DIR", &cache)
+            .env(prpl_constants::CACHE_DIR_ENV, &cache)
             .args([
                 "build",
                 &graph_flag,
@@ -225,8 +225,8 @@ fn no_cache_env_bypasses_default_hypergraph_path() {
 
     // With PRPL_NO_CACHE=1, default --profile-graph (no explicit path) must not write to cache.
     let out = Command::new(prpl_bin())
-        .env("PRPL_NO_CACHE", "1")
-        .env("XDG_CACHE_HOME", &cache)
+        .env(prpl_constants::env::NO_CACHE, "1")
+        .env(prpl_constants::env::XDG_CACHE_HOME, &cache)
         .args(["check", "--profile-graph", src.to_str().unwrap()])
         .output()
         .unwrap();
@@ -235,9 +235,9 @@ fn no_cache_env_bypasses_default_hypergraph_path() {
 
     // Without PRPL_NO_CACHE=1, default --profile-graph writes to $XDG_CACHE_HOME/prpl/hypergraph.sqlite.
     let out2 = Command::new(prpl_bin())
-        .env_remove("PRPL_NO_CACHE")
-        .env_remove("PRPL_CACHE_DIR")
-        .env("XDG_CACHE_HOME", &cache)
+        .env_remove(prpl_constants::env::NO_CACHE)
+        .env_remove(prpl_constants::CACHE_DIR_ENV)
+        .env(prpl_constants::env::XDG_CACHE_HOME, &cache)
         .args(["check", "--profile-graph", src.to_str().unwrap()])
         .output()
         .unwrap();
@@ -324,8 +324,11 @@ fn native_caches_track_running_compiler_and_respect_bypass() {
         let binary = dir.path().join("out");
         let build = |bypass: bool| {
             let out = Command::new(&cli)
-                .env("PRPL_CACHE_DIR", &root)
-                .env("PRPL_NO_CACHE", if bypass { "1" } else { "0" })
+                .env(prpl_constants::CACHE_DIR_ENV, &root)
+                .env(
+                    prpl_constants::env::NO_CACHE,
+                    if bypass { "1" } else { "0" },
+                )
                 .args(["build", "--backend", backend])
                 .arg(format!("--profile-graph={}", db.display()))
                 .arg(&src)
@@ -456,7 +459,7 @@ check("invalid", ["check"], "pass:check", "error")
 "#;
     let out = Command::new("python3")
         .current_dir(dir.path())
-        .env("PRPL_CACHE_DIR", dir.path().join("private"))
+        .env(prpl_constants::CACHE_DIR_ENV, dir.path().join("private"))
         .args(["-B", "-c", script, prpl_bin()])
         .output()
         .unwrap();

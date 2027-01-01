@@ -71,7 +71,7 @@ fn check_quick_fix_refresh(server: &mut LspServer) {
 
 #[test]
 fn cache_setting_preserves_manifest_repairs_and_quick_fixes() {
-    const CASE: &str = "PRPL_TEST_LSP_CACHE_SETTING";
+    const CASE: &str = prpl_constants::env::TEST_LSP_CACHE_SETTING;
     if let Ok(case) = std::env::var(CASE) {
         let mut server = project(GRANTED, GRANTED);
         assert!(errors(&open(&mut server, APP, SOURCE), APP).is_empty());
@@ -98,9 +98,9 @@ fn cache_setting_preserves_manifest_repairs_and_quick_fixes() {
                 "cache_setting_preserves_manifest_repairs_and_quick_fixes",
             ])
             .env(CASE, setting.unwrap_or("unset"))
-            .env_remove("PRPL_NO_CACHE");
+            .env_remove(prpl_constants::env::NO_CACHE);
         if let Some(value) = setting {
-            child.env("PRPL_NO_CACHE", value);
+            child.env(prpl_constants::env::NO_CACHE, value);
         }
         let output = child.output().unwrap();
         let stdout = String::from_utf8_lossy(&output.stdout);

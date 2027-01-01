@@ -239,7 +239,8 @@ struct TempWorkspace(PathBuf);
 impl TempWorkspace {
     fn new(prefix: &str) -> Result<Self, Vec<Diagnostic>> {
         let id = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!("{prefix}-{}-{id}", std::process::id()));
+        let base = std::env::temp_dir();
+        let dir = base.join(format!("{prefix}-{}-{id}", std::process::id()));
         fs::create_dir_all(&dir).map_err(|e| agent_failure(prefix, &e.to_string()))?;
         Ok(Self(dir))
     }

@@ -582,7 +582,7 @@ mod tests {
 
     #[test]
     fn cache_tracks_renamed_inputs() {
-        const CASE: &str = "PRPL_TEST_PROOF_CACHE_SETTING";
+        const CASE: &str = prpl_constants::env::TEST_PROOF_CACHE_SETTING;
         if let Ok(case) = std::env::var(CASE) {
             // Each worker has its own process cache and reads the real environment.
             assert!(SMT_CACHE.get().is_none());

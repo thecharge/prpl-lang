@@ -1,6 +1,7 @@
 //! Comprehensive unit tests exercising edge branches across `prpl-pkg`
 //! (loader, contracts, fetch, licenses, lockfile, manifest, resolver, versioning).
 
+use prpl_constants::LOCK_FILE;
 use prpl_pkg::{
     ApiSurface, AppMemoryConfig, BumpKind, Capabilities, DepSpec, DetailedDep, FetchedSource,
     FreezeRule, LOCKFILE_VERSION, LicenseException, LicensePolicy, LockedPackage, LockedSource,
@@ -257,16 +258,13 @@ fn lockfile_diff_frozen_and_upgrade_edges() {
     );
 
     assert_eq!(
-        Lockfile::from_toml("===", "prpl.lock").unwrap_err().code,
+        Lockfile::from_toml("===", LOCK_FILE).unwrap_err().code,
         "E033"
     );
     assert_eq!(
-        Lockfile::from_toml(
-            "lockfile_version = 99\nprpl_toolchain = \"1\"\n",
-            "prpl.lock"
-        )
-        .unwrap_err()
-        .code,
+        Lockfile::from_toml("lockfile_version = 99\nprpl_toolchain = \"1\"\n", LOCK_FILE)
+            .unwrap_err()
+            .code,
         "E033"
     );
 
@@ -294,7 +292,7 @@ fn lockfile_diff_frozen_and_upgrade_edges() {
     assert_eq!(diff.capability_changes, vec!["a@1"]);
     assert_eq!(diff.memory_changes, vec!["a@1"]);
 
-    let fdiags = verify_frozen_lockfile(&l1, &l2, &BTreeMap::new(), "prpl.lock");
+    let fdiags = verify_frozen_lockfile(&l1, &l2, &BTreeMap::new(), LOCK_FILE);
     assert_eq!(fdiags.iter().filter(|d| d.code == "E033").count(), 3);
 
     let mut idx = PackageIndex::default();
@@ -308,7 +306,7 @@ fn lockfile_diff_frozen_and_upgrade_edges() {
         memory_contract: MemoryContract::default(),
         security_advisory_fixed_in: None,
     });
-    let (up, _, _) = upgrade_lockfile(&l1, &idx, &BTreeMap::new(), Some("other"), "prpl.lock");
+    let (up, _, _) = upgrade_lockfile(&l1, &idx, &BTreeMap::new(), Some("other"), LOCK_FILE);
     assert_eq!(up.package[0].version, "1.0.0");
 }
 
@@ -684,7 +682,7 @@ fn frozen_lockfile_rejects_each_individual_digest_or_source_mismatch() {
         package: vec![base_pkg.clone()],
     };
     let empty_dirs = BTreeMap::new();
-    assert!(verify_frozen_lockfile(&expected, &expected, &empty_dirs, "prpl.lock").is_empty());
+    assert!(verify_frozen_lockfile(&expected, &expected, &empty_dirs, LOCK_FILE).is_empty());
 
     let mut bad_tree = base_pkg.clone();
     bad_tree.tree_sha256 = "11".repeat(32);
@@ -695,7 +693,7 @@ fn frozen_lockfile_rejects_each_individual_digest_or_source_mismatch() {
         package: vec![bad_tree],
     };
     assert_eq!(
-        verify_frozen_lockfile(&lf_tree, &expected, &empty_dirs, "prpl.lock")[0].code,
+        verify_frozen_lockfile(&lf_tree, &expected, &empty_dirs, LOCK_FILE)[0].code,
         "E033"
     );
 
@@ -708,7 +706,7 @@ fn frozen_lockfile_rejects_each_individual_digest_or_source_mismatch() {
         package: vec![bad_src],
     };
     assert_eq!(
-        verify_frozen_lockfile(&lf_src, &expected, &empty_dirs, "prpl.lock")[0].code,
+        verify_frozen_lockfile(&lf_src, &expected, &empty_dirs, LOCK_FILE)[0].code,
         "E033"
     );
 
@@ -721,7 +719,7 @@ fn frozen_lockfile_rejects_each_individual_digest_or_source_mismatch() {
         package: vec![bad_art],
     };
     assert_eq!(
-        verify_frozen_lockfile(&lf_art, &expected, &empty_dirs, "prpl.lock")[0].code,
+        verify_frozen_lockfile(&lf_art, &expected, &empty_dirs, LOCK_FILE)[0].code,
         "E033"
     );
 }

@@ -159,7 +159,7 @@ fn tampered_lockfile_reports_e033_before_e002_in_prpl_run() {
         }],
     };
     write_file(
-        &app_dir.join("prpl.lock"),
+        &app_dir.join(prpl_constants::LOCK_FILE),
         &lock.to_canonical_toml().expect("serialize lockfile"),
     );
 

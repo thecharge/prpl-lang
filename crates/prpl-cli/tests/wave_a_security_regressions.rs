@@ -377,7 +377,7 @@ fn task_14_10_vm_sandbox_confines_fs_and_blocks_host_env() {
     let out = Command::new(prpl_bin())
         .args(["run", "--vm", "--sandbox"])
         .arg(&prog)
-        .env("PRPL_TEST_SANDBOX_SECRET", "must-not-leak")
+        .env(prpl_constants::env::TEST_SANDBOX_SECRET, "must-not-leak")
         .output()
         .expect("run sandboxed vm");
     assert!(

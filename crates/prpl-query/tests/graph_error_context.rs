@@ -3,27 +3,7 @@
 use prpl_query::SqliteHyperGraph;
 use prpl_query::packed_csr::verify_csr_parity;
 use prpl_query::repo_index::{IndexOptions, index_repo_with_options, run_quality_gates};
-use std::path::{Path, PathBuf};
-
-struct TempDirGuard(PathBuf);
-
-impl TempDirGuard {
-    fn new(tag: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("prpl_graph_{tag}_{}", prpl_query::uuid_v7()));
-        std::fs::create_dir_all(&dir).expect("create temp dir");
-        Self(dir)
-    }
-
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for TempDirGuard {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
+use prpl_test_support::TempWorkspace as TempDirGuard;
 
 #[test]
 fn index_missing_root_and_include_paths_report_exact_path() {

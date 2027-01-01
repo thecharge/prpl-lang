@@ -5,24 +5,6 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-struct TempDirGuard(PathBuf);
-
-impl TempDirGuard {
-    fn new(label: &str) -> Self {
-        let dir =
-            std::env::temp_dir().join(format!("prpl_graph_fix_{label}_{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("create temp dir");
-        Self(dir)
-    }
-}
-
-impl Drop for TempDirGuard {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
 fn prpl_bin() -> PathBuf {
     PathBuf::from(env!("CARGO_BIN_EXE_prpl"))
 }
@@ -42,9 +24,12 @@ fn run_fix_json(args: &[&str]) -> serde_json::Value {
 
 #[test]
 fn graph_fix_dry_run_and_apply_c11_and_js_sinks() {
-    let dir = TempDirGuard::new("apply");
-    let c_file = dir.0.join("sample.c");
-    let js_file = dir.0.join("widget.js");
+    let dir = tempfile::Builder::new()
+        .prefix("prpl_graph_fix_apply_")
+        .tempdir()
+        .expect("create temp dir");
+    let c_file = dir.path().join("sample.c");
+    let js_file = dir.path().join("widget.js");
     let c_src = "#include <string.h>\nvoid copy_name(char dst[64], const char *src) {\n    strcpy(dst, src);\n}\n";
     let js_src =
         "function render(el, msg) {\n    document.write(msg);\n    el.innerHTML = msg;\n}\n";

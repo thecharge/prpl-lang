@@ -15,28 +15,8 @@ use prpl_query::ota_safety::{
 use prpl_query::packed_csr::PackedCsrGraph;
 use prpl_query::unified_analyzer::{AnalysisConfig, AnalysisPipeline, AnalysisRegistry};
 use prpl_stdlib::pure_modules::jwt_paseto::ed25519_pubkey;
+use prpl_test_support::TempWorkspace as TempDir;
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
-
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new(tag: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("prpl_{tag}_{}", prpl_query::uuid_v7()));
-        std::fs::create_dir_all(&dir).unwrap();
-        Self(dir)
-    }
-
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
 
 fn hex64(ch: char) -> String {
     std::iter::repeat_n(ch, 64).collect()
