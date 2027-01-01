@@ -12,7 +12,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::Instant;
 
 struct UncachedJob {
@@ -97,13 +97,14 @@ pub fn run_bundled_mutations_with_options(
     }
 
     let (mut slots, uncached) = partition_cached_crates(store, &dirty_crates, compiler_digest)?;
-    let mut outcomes = run_uncached_parallel(root, base_rev, jobs.max(1), uncached)?;
-    outcomes.sort_by_key(|o| o.slot);
-
     let mut all_passed = true;
     let mut first_err: Option<io::Error> = None;
-    for out in outcomes {
-        match finalize_crate_outcome(store, out, compiler_digest, min_score_pct) {
+    run_uncached_parallel(
+        root,
+        base_rev,
+        jobs.max(1),
+        uncached,
+        |out| match finalize_crate_outcome(store, out, compiler_digest, min_score_pct) {
             Ok(res) => {
                 if !res.cached && res.total > 0 && res.score_pct < min_score_pct {
                     all_passed = false;
@@ -116,8 +117,8 @@ pub fn run_bundled_mutations_with_options(
                     first_err = Some(err);
                 }
             }
-        }
-    }
+        },
+    )?;
     if let Some(err) = first_err {
         return Err(err);
     }
@@ -235,10 +236,11 @@ fn run_uncached_parallel(
     base_rev: &str,
     jobs: usize,
     uncached: Vec<UncachedJob>,
-) -> io::Result<Vec<ExecOutcome>> {
+    mut on_outcome: impl FnMut(ExecOutcome),
+) -> io::Result<()> {
     let workers = crate_worker_count(uncached.len());
     if workers == 0 {
-        return Ok(Vec::new());
+        return Ok(());
     }
     let z3_cfgs = cached_z3_cargo_configs(root);
     let env = WorkerEnv {
@@ -250,34 +252,38 @@ fn run_uncached_parallel(
         z3_cfgs: z3_cfgs.as_ref(),
     };
     let queue = Arc::new(Mutex::new(VecDeque::from(uncached)));
-    let results: Arc<Mutex<Vec<io::Result<ExecOutcome>>>> = Arc::new(Mutex::new(Vec::new()));
+    let (tx, rx) = mpsc::channel::<io::Result<ExecOutcome>>();
 
+    let mut first_err: Option<io::Error> = None;
     std::thread::scope(|s| {
         for worker_id in 0..workers {
             let q = Arc::clone(&queue);
-            let res = Arc::clone(&results);
+            let tx_w = tx.clone();
             let env_ref = &env;
-            s.spawn(move || run_worker_loop(worker_id, &q, &res, env_ref));
+            s.spawn(move || run_worker_loop(worker_id, &q, &tx_w, env_ref));
+        }
+        drop(tx);
+        for item in rx {
+            match item {
+                Ok(out) => on_outcome(out),
+                Err(err) if first_err.is_none() => first_err = Some(err),
+                Err(_) => {}
+            }
         }
     });
 
-    let mut out = Vec::new();
-    let mut guard = results
-        .lock()
-        .map_err(|e| io::Error::other(format!(prpl_diag::error_text!(worker_lock_poisoned), e)))?;
-    for item in guard.drain(..) {
-        out.push(item?);
+    if let Some(err) = first_err {
+        return Err(err);
     }
-    Ok(out)
+    Ok(())
 }
 
 fn run_worker_loop(
     worker_id: usize,
     queue: &Mutex<VecDeque<UncachedJob>>,
-    results: &Mutex<Vec<io::Result<ExecOutcome>>>,
+    tx: &mpsc::Sender<io::Result<ExecOutcome>>,
     env: &WorkerEnv<'_>,
 ) {
-    let target_guard = prepare_worker_target_dir(env.root, worker_id);
     loop {
         let next = queue.lock().ok().and_then(|mut q| {
             let job = q.pop_front()?;
@@ -286,15 +292,15 @@ fn run_worker_loop(
         let Some((job, queued_after)) = next else {
             break;
         };
+        let target_guard = prepare_worker_target_dir(env.root, worker_id);
         let active = env.active_workers.fetch_add(1, Ordering::AcqRel) + 1;
         let remaining = queued_after + active;
         let mutastic_workers =
             dynamic_mutastic_workers(env.total_jobs, remaining, env.max_crate_workers);
         let outcome = exec_mutastic_job(env, job, target_guard.path.as_deref(), mutastic_workers);
+        drop(target_guard);
         env.active_workers.fetch_sub(1, Ordering::AcqRel);
-        if let Ok(mut guard) = results.lock() {
-            guard.push(outcome);
-        }
+        let _ = tx.send(outcome);
     }
 }
 
