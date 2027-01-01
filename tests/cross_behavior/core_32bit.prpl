@@ -13,6 +13,9 @@ print(big_a % 13)
 print(big_a + big_b)
 print(mix64(42))
 
+let flt = (355.0 / 113.0) - 3.0
+print(flt > 0.1415 && flt < 0.1416)
+
 let mut acc = 0
 for i in 1..25 {
     acc += i * i

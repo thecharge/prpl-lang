@@ -64,6 +64,84 @@ def require_qemu_enabled():
     return REQUIRE_QEMU_CLI or env_flag in {"1", "true", "yes"}
 
 
+def find_host_qemu(qemu_bin):
+    for candidate in (qemu_bin, f"{qemu_bin}-static"):
+        found = shutil.which(candidate)
+        if found:
+            return found
+    return None
+
+
+def preferred_toolchain_image():
+    scripts_dir = str(ROOT / "scripts")
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    try:
+        import toolchain_cache  # noqa: PLC0415
+
+        return toolchain_cache.image_name()
+    except Exception:
+        return None
+
+
+def find_docker_toolchain_image():
+    if not shutil.which("docker"):
+        return None
+    try:
+        res = subprocess.run(
+            ["docker", "images", "prpl-ci-toolchain", "--format", "{{.Repository}}:{{.Tag}}"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if res.returncode != 0:
+        return None
+    images = [
+        line.strip()
+        for line in res.stdout.splitlines()
+        if line.strip() and "<none>" not in line
+    ]
+    if not images:
+        return None
+    preferred = preferred_toolchain_image()
+    if preferred and preferred in images:
+        return preferred
+    return images[0]
+
+
+def run_with_qemu(qemu_bin, binary_path, docker_image):
+    host_qemu = find_host_qemu(qemu_bin)
+    if host_qemu:
+        res = subprocess.run(
+            [host_qemu, str(binary_path)],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        return res, f"host:{Path(host_qemu).name}"
+    if not docker_image:
+        return None, None
+    mount_dir = binary_path.parent
+    mount_dir.chmod(0o755)
+    binary_path.chmod(0o755)
+    container_qemu = f"{qemu_bin}-static"
+    cmd = [
+        "docker",
+        "run",
+        "--rm",
+        "--network=none",
+        "-v",
+        f"{mount_dir}:{mount_dir}:ro",
+        docker_image,
+        container_qemu,
+        str(binary_path),
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    return res, f"docker:{container_qemu}"
+
+
 def parse_elf_header(data):
     if len(data) < 20 or data[:4] != b"\x7fELF":
         raise ValueError("not an ELF binary")
@@ -229,93 +307,83 @@ class CrossTargetTests(unittest.TestCase):
         self.assertFalse(out.exists(), "invalid target must not emit output file")
         self.assertTrue(res.stderr.strip(), "invalid target must report an error")
 
-    def test_cross_behavior_suite_parity_and_qemu_execution(self):
-        self.assertTrue(CROSS_BEHAVIOR_SUITE.is_file(), f"missing {CROSS_BEHAVIOR_SUITE}")
+    def _run_vm_suite(self, suite_path):
         vm_run = subprocess.run(
-            [str(PRPL_BIN), "run", "--vm", "--level", "2", str(CROSS_BEHAVIOR_SUITE)],
+            [str(PRPL_BIN), "run", "--vm", "--level", "2", str(suite_path)],
             env=self.env,
             capture_output=True,
             text=True,
             timeout=60,
         )
-        self.assertEqual(vm_run.returncode, 0, f"VM suite failed:\n{vm_run.stderr}")
-        expected_stdout = vm_run.stdout
+        self.assertEqual(vm_run.returncode, 0, f"VM {suite_path} failed:\n{vm_run.stderr}")
+        return vm_run.stdout
 
-        host_out = self.work / "behavior_x86_64-linux-musl"
-        host_build = subprocess.run(
+    def _build_behavior_binary(self, triple, suite_path):
+        out = self.work / f"behavior_{triple}"
+        build = subprocess.run(
             [
                 str(PRPL_BIN),
                 "build",
                 "--level",
                 "2",
                 "--target",
-                "x86_64-linux-musl",
+                triple,
                 "-o",
-                str(host_out),
-                str(CROSS_BEHAVIOR_SUITE),
+                str(out),
+                str(suite_path),
             ],
             env=self.env,
             capture_output=True,
             text=True,
             timeout=60,
         )
-        self.assertEqual(host_build.returncode, 0, f"x86_64 build failed:\n{host_build.stderr}")
+        self.assertEqual(build.returncode, 0, f"{triple} build failed:\n{build.stderr}")
+        return out
+
+    def _verify_qemu_target(self, target_spec, expected_stdout, docker_image):
+        triple, qemu_bin, exp_fmt, exp_machine, suite_path = target_spec
+        vm_ref = (
+            expected_stdout
+            if suite_path == CROSS_BEHAVIOR_SUITE
+            else self._run_vm_suite(suite_path)
+        )
+        out = self._build_behavior_binary(triple, suite_path)
+        hdr = parse_binary_header(out.read_bytes())
+        self.assertEqual(hdr["format"], exp_fmt, f"{triple}: {hdr}")
+        self.assertEqual(hdr["machine"], exp_machine, f"{triple}: {hdr}")
+        qrun, backend = run_with_qemu(qemu_bin, out, docker_image)
+        if qrun is None:
+            return False, f"{triple} ({qemu_bin} not installed and no prpl-ci-toolchain image)"
+        self.assertEqual(qrun.returncode, 0, f"{backend} failed for {triple}:\n{qrun.stderr}")
+        self.assertEqual(qrun.stdout, vm_ref, f"{triple} ({backend}) != VM")
+        return True, backend
+
+    def test_cross_behavior_suite_parity_and_qemu_execution(self):
+        self.assertTrue(CROSS_BEHAVIOR_SUITE.is_file(), f"missing {CROSS_BEHAVIOR_SUITE}")
+        expected_stdout = self._run_vm_suite(CROSS_BEHAVIOR_SUITE)
+
+        host_out = self._build_behavior_binary("x86_64-linux-musl", CROSS_BEHAVIOR_SUITE)
         host_run = subprocess.run([str(host_out)], capture_output=True, text=True, timeout=30)
         self.assertEqual(host_run.returncode, 0, host_run.stderr)
         self.assertEqual(host_run.stdout, expected_stdout, "x86_64-linux-musl != VM")
 
+        docker_image = find_docker_toolchain_image()
         compile_verified = []
         qemu_executed = []
+        qemu_backends = {}
         qemu_absent = []
-        for triple, qemu_bin, exp_fmt, exp_machine, suite_path in QEMU_BEHAVIOR_TARGETS:
+        for target_spec in QEMU_BEHAVIOR_TARGETS:
+            triple = target_spec[0]
             with self.subTest(target=triple):
-                vm_ref = expected_stdout
-                if suite_path != CROSS_BEHAVIOR_SUITE:
-                    vm_sub = subprocess.run(
-                        [str(PRPL_BIN), "run", "--vm", "--level", "2", str(suite_path)],
-                        env=self.env,
-                        capture_output=True,
-                        text=True,
-                        timeout=60,
-                    )
-                    self.assertEqual(vm_sub.returncode, 0, f"VM {suite_path} failed:\n{vm_sub.stderr}")
-                    vm_ref = vm_sub.stdout
-                out = self.work / f"behavior_{triple}"
-                build = subprocess.run(
-                    [
-                        str(PRPL_BIN),
-                        "build",
-                        "--level",
-                        "2",
-                        "--target",
-                        triple,
-                        "-o",
-                        str(out),
-                        str(suite_path),
-                    ],
-                    env=self.env,
-                    capture_output=True,
-                    text=True,
-                    timeout=60,
-                )
-                self.assertEqual(build.returncode, 0, f"{triple} build failed:\n{build.stderr}")
-                hdr = parse_binary_header(out.read_bytes())
-                self.assertEqual(hdr["format"], exp_fmt, f"{triple}: {hdr}")
-                self.assertEqual(hdr["machine"], exp_machine, f"{triple}: {hdr}")
                 compile_verified.append(triple)
-                qemu_path = shutil.which(qemu_bin)
-                if qemu_path:
-                    qrun = subprocess.run(
-                        [qemu_path, str(out)],
-                        capture_output=True,
-                        text=True,
-                        timeout=30,
-                    )
-                    self.assertEqual(qrun.returncode, 0, f"{qemu_bin} failed:\n{qrun.stderr}")
-                    self.assertEqual(qrun.stdout, vm_ref, f"{triple} != VM")
+                ran, detail = self._verify_qemu_target(
+                    target_spec, expected_stdout, docker_image
+                )
+                if ran:
                     qemu_executed.append(triple)
+                    qemu_backends[triple] = detail
                 else:
-                    qemu_absent.append(f"{triple} ({qemu_bin} not installed)")
+                    qemu_absent.append(detail)
 
         require_qemu = require_qemu_enabled()
         receipt = {
@@ -323,6 +391,7 @@ class CrossTargetTests(unittest.TestCase):
             "mode": "require_qemu" if require_qemu else "compile_only_fallback",
             "compile_verified": compile_verified,
             "qemu_executed": qemu_executed,
+            "qemu_backends": qemu_backends,
             "qemu_absent": qemu_absent,
         }
         print(f"\nCross-behavior parity receipt: {json.dumps(receipt)}")
