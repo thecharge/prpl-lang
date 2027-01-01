@@ -141,7 +141,7 @@ test `12.4 checkpoints restore modified files bit-for-bit and delete newly creat
 
 @integration
 test `12.5 DTCG tokens, unified diff, collapsible cards, bracketed paste, and @mention completion` {
-    let tp = fs.is_file(`../../assets/ui/tokens.json`)? `../../assets/ui/tokens.json`: `assets/ui/tokens.json`
+    let tp = fs.is_file(`../../assets/ui/tokens.json`)? `../../assets/ui/tokens.json`: (fs.is_file(`assets/ui/tokens.json`)? `assets/ui/tokens.json`: `recording/tokens.json`)
     let raw_tokens = text(fs.read(tp) or exit `missing tokens.json`)
     let dark = theme_from_dtcg(raw_tokens, `dark`)
     let light = theme_from_dtcg(raw_tokens, `light`)
@@ -215,19 +215,19 @@ test `12.7 verifier detects failure for re-entry and emits SHA-256 verified rece
 @e2e
 test `12.8 live prpl mcp stdio dispatches prpl_check and prpl_graph_triage` {
     let cwd = os.cwd() or ``
-    let bin = cwd != `` && fs.is_file(`{cwd}/target/release/prpl`)? `./target/release/prpl`: resolve_prpl_bin()
+    let bin = resolve_prpl_bin()
     let tools = mcp_list_tools(bin, `.`)
-    assert(tools.contains(`prpl_check`) && tools.contains(`prpl_graph_triage`))
+    assert(tools.contains(`prpl_check`) && tools.contains(`prpl_graph_triage`), `mcp tools/list missing required tools for bin={bin}`)
 
     let chk_path = cwd != `` && fs.is_file(`{cwd}/examples/titan_cli/look.prpl`)? `examples/titan_cli/look.prpl`: `look.prpl`
     let chk = mcp_call(bin, `.`, `prpl_check`, { path: chk_path }, 20000)
-    assert(chk.ok)
+    assert(chk.ok, `prpl_check failed: {chk.error}`)
     let tri = mcp_call(bin, `.`, `prpl_graph_triage`, { limit: 3 }, 20000)
-    assert(tri.ok)
+    assert(tri.ok, `prpl_graph_triage failed: {tri.error}`)
 
     let ctx_dir = fs.is_file(`pkg.toml`)? `.`: `examples/titan_cli`
     let ctx = mcp_workspace_context(ctx_dir)
-    assert(ctx.contains(`name = "titan"`) && ctx.contains(`Repo map`))
+    assert(ctx.contains(`name = "titan"`) && ctx.contains(`Repo map`), `workspace context missing manifest or repo map`)
 }
 
 // --- 12.9 Non-Interactive Headless / CI Mode ---

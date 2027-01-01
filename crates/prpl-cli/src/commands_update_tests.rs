@@ -84,13 +84,92 @@ fn create_signed_fixture(seed: [u8; 32], caps: &[&str], abi: u32) -> SignedFixtu
 }
 
 #[test]
-fn probe_host_state_does_not_mirror_untrusted_capabilities() {
+fn probe_host_state_collects_real_os_inventory_and_fails_closed() {
     let probed = probe_host_state();
     assert_eq!(probed.os, std::env::consts::OS);
     assert_eq!(probed.arch, std::env::consts::ARCH);
     assert_eq!(probed.source, "host_probe");
+    assert!(
+        !probed.binary_path.is_empty(),
+        "real binary_path must be probed from current_exe"
+    );
+    assert!(probed.cpu_count >= 1, "real cpu_count must be >= 1");
+    #[cfg(target_os = "linux")]
+    {
+        assert!(
+            probed.total_mem_kib.is_some_and(|kb| kb > 0),
+            "Linux host probe must read /proc/meminfo MemTotal"
+        );
+        assert!(
+            probed
+                .kernel_release
+                .as_deref()
+                .is_some_and(|k| !k.is_empty()),
+            "Linux host probe must read /proc/sys/kernel/osrelease"
+        );
+    }
     assert_eq!(probed.state.host_abi_version, HOST_OTA_ABI_VERSION);
     assert!(probed.state.granted_capabilities.is_empty());
+    assert_eq!(probed.caps_source, "fail_closed_empty");
+}
+
+#[test]
+fn probe_host_state_reads_real_slot_abi_caps_and_version_descriptors() {
+    let dir = tempfile::tempdir().unwrap();
+    let exe = dir.path().join("prpl");
+    std::fs::write(&exe, b"bin").unwrap();
+    std::fs::write(dir.path().join("ota_slot"), "slot_b\n").unwrap();
+    std::fs::write(dir.path().join("ota_abi_version"), "3\n").unwrap();
+    std::fs::write(
+        dir.path().join("ota_capabilities.json"),
+        r#"["net.https", "fs.read"]"#,
+    )
+    .unwrap();
+    std::fs::write(dir.path().join("VERSION"), "2.4.0\n").unwrap();
+
+    let env = HostProbeEnv {
+        exe_path: Some(exe),
+        proc_meminfo: Some("MemTotal:       16384000 kB\n".to_owned()),
+        kernel_release: Some("6.8.0-test".to_owned()),
+        cpu_count: 8,
+        system_etc_dir: dir.path().join("missing-etc"),
+        ..HostProbeEnv::default()
+    };
+    let probed = probe_host_state_from(&env);
+    assert_eq!(probed.state.active_slot, OtaSlot::SlotB);
+    assert!(probed.slot_source.starts_with("file:"));
+    assert_eq!(probed.state.host_abi_version, 3);
+    assert!(probed.abi_source.starts_with("file:"));
+    assert_eq!(probed.state.active_version, "2.4.0");
+    assert_eq!(probed.total_mem_kib, Some(16_384_000));
+    assert_eq!(probed.cpu_count, 8);
+    assert!(probed.state.granted_capabilities.contains("net.https"));
+    assert!(probed.state.granted_capabilities.contains("fs.read"));
+    assert!(probed.caps_source.starts_with("file:"));
+}
+
+#[test]
+fn probe_host_state_detects_slot_b_from_cmdline_or_exe_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let cmdline_env = HostProbeEnv {
+        proc_cmdline: Some("root=/dev/sda2 rauc.slot=B quiet".to_owned()),
+        cpu_count: 4,
+        system_etc_dir: dir.path().to_path_buf(),
+        ..HostProbeEnv::default()
+    };
+    let from_cmd = probe_host_state_from(&cmdline_env);
+    assert_eq!(from_cmd.state.active_slot, OtaSlot::SlotB);
+    assert_eq!(from_cmd.slot_source, "proc_cmdline");
+
+    let path_env = HostProbeEnv {
+        exe_path: Some(PathBuf::from("/opt/prpl/slot-b/bin/prpl")),
+        cpu_count: 4,
+        system_etc_dir: dir.path().to_path_buf(),
+        ..HostProbeEnv::default()
+    };
+    let from_path = probe_host_state_from(&path_env);
+    assert_eq!(from_path.state.active_slot, OtaSlot::SlotB);
+    assert_eq!(from_path.slot_source, "exe_path");
 }
 
 #[test]

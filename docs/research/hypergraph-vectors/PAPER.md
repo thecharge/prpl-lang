@@ -417,7 +417,7 @@ Supporting a new language requires only a parser adapter and declarative registr
 
 #### Empirical Regression Case Studies and Related Work
 
-Every built-in policy pack encodes real regressions caught and fixed during `prpl-lang` qualification. The repository ships `11` default packs plus `1` experiment overlay (`89` unique rules, `180/180` bidirectional pass and violation fixtures):
+Every built-in policy pack encodes real regressions caught and fixed during `prpl-lang` qualification. The repository ships `12` default packs plus `1` experiment overlay (`115` unique rules, `233/233` bidirectional pass and violation fixtures):
 
 - **IR soundness (`OPT-IR-001`):** Catches `_ => {}` wildcards after `collect_mutated_vars` skipped `While` and `Forever` nodes.
 - **Memory bloat (`MEM-001`, `MEM-OPT-001`):** Prevents `examples/gateway/server.prpl` conditional TLS from triggering a `3.13x` glibc RSS jump (`1,104` to `3,456 KiB`).
@@ -489,22 +489,23 @@ Tracked `v1.0.3` receipts bind each headline inventory and performance figure to
 
 - **`benchmarks/hypergraph_csr_receipt.json`** (`2026-12-29T19:48:13Z`, `compiler_sha256: 9eeb95d29348...f2a256bb`, `topology_checksum: c151eeae6193...8658fff3`): Records `3,246` files, `107,278` nodes, `108,577` edges, and `612,063` incidence rows (`5.64` mean arity). Cold CSR build takes `308.03 ms`, and warm 5-sweep runs `5.71x` faster (`47.23 ms` vs `269.44 ms`).
 - **`benchmarks/hypervec_clones_receipt.json`** (`2026-12-29T19:48:13Z`, `compiler_sha256: 9eeb95d29348...f2a256bb`): Records `16,783` functions, `15,537` unique SQ8 vectors (`92.58%`), and `15,194` unique T2 hashes. All-pairs search takes `1,482.3 ms`, and 1-function incremental search takes `26.07 ms`.
-- **`benchmarks/lang_bench_360/perf_receipt.json`** (`2026-12-31T23:14:57Z`, `prpl 1.0.0-alpha.8.9 (4439ebc6)`, `compiler_sha256: 8ef67735d091...df9237360`): Records `w1_cold_compile_ms = 1999.35 ms` (budget `3000.0 ms`) and `w5_cold_compile_ms = 694.4 ms` (`80,144 B`). Eight-thread `w4_shared_table` reaches `p99_ns = 100` (`verified = true`).
+- **`benchmarks/lang_bench_360/perf_receipt.json`** (`2027-01-01T08:50:00Z`, `prpl 1.0.0-alpha.8.9 (5769a3c9)`, `compiler_sha256: cdc9bbaf6d13...db4fb6c30`): Records `w1_cold_compile_ms = 2272.73 ms` (budget `3000.0 ms`) and `w5_cold_compile_ms = 624.88 ms` (`62,192 B`). Eight-thread `w4_shared_table` reaches `p99_ns = 101` (`verified = true`).
+- **Live SQL reconstruction (`target/qualification/prpl-hypergraph.sqlite`, `420dd51a`):** SQL queries yield `174,261` nodes, `270,646` edges, and `1,254,205` incidences (`4.63` arity, `381.86 MiB`). Dated receipts and live queries supersede historical `v1.0.0` (`2026-12-28`, `8038d156`) totals.
 
-| Metric | Tracked `v1.0.3` Value | Historical `v1.0.0` Snapshot (`2026-12-28`, superseded) | Provenance / Tracked Receipt or SQL Formula |
+| Metric | Tracked `v1.0.3` / Live `420dd51a` Value | Historical `v1.0.0` Snapshot (`2026-12-28`, superseded) | Provenance / Tracked Receipt or SQL Formula |
 | :--- | ---: | ---: | :--- |
-| Scanned source files | `3,246` files | `3,191` files (`350 ms` refresh, `3,151` skipped) | `benchmarks/hypergraph_csr_receipt.json` (`indexed_files`, `2026-12-29T19:48:13Z`); SQL `file:` count below. |
-| Total `UUIDv7` nodes | `107,278` nodes | `61,170` nodes (`27,747` `mut_id:`, `16,263` `fn:`, `3,191` `file:`) | `benchmarks/hypergraph_csr_receipt.json` (`nodes`, `2026-12-29T19:48:13Z`); SQL `COUNT(*) FROM nodes`. |
-| Total `UUIDv7` hyperedges | `108,577` edges | `117,454` edges (`42,227` `idx:mut_site`, `14,027` `idx:fn`, `430` `idx:c11_sink`) | `benchmarks/hypergraph_csr_receipt.json` (`edges`, `2026-12-29T19:48:13Z`); SQL `COUNT(*) FROM edges`. |
-| Total incidence rows | `612,063` rows (`5.64` mean arity) | `647,743` rows (`5.51` mean arity) | `benchmarks/hypergraph_csr_receipt.json` (`incidence`, `2026-12-29T19:48:13Z`); SQL `COUNT(*) FROM incidence`. |
+| Scanned source files | `3,246` files (`4,195` `file:` live) | `3,191` files (`350 ms` refresh, `3,151` skipped) | `benchmarks/hypergraph_csr_receipt.json` (`indexed_files`, `2026-12-29T19:48:13Z`); SQL `file:` count (`420dd51a`). |
+| Total `UUIDv7` nodes | `107,278` nodes (`174,261` live) | `61,170` nodes (`27,747` `mut_id:`, `16,263` `fn:`, `3,191` `file:`) | `benchmarks/hypergraph_csr_receipt.json` (`nodes`, `2026-12-29T19:48:13Z`); SQL `COUNT(*) FROM nodes` (`420dd51a`). |
+| Total `UUIDv7` hyperedges | `108,577` edges (`270,646` live) | `117,454` edges (`42,227` `idx:mut_site`, `14,027` `idx:fn`, `430` `idx:c11_sink`) | `benchmarks/hypergraph_csr_receipt.json` (`edges`, `2026-12-29T19:48:13Z`); SQL `COUNT(*) FROM edges` (`420dd51a`). |
+| Total incidence rows | `612,063` rows (`1,254,205` live) | `647,743` rows (`5.51` mean arity) | `benchmarks/hypergraph_csr_receipt.json` (`incidence`, `2026-12-29T19:48:13Z`); SQL `COUNT(*) FROM incidence` (`420dd51a`). |
 | Indexed functions / SQ8 vectors | `16,783` functions (`15,537` unique SQ8) | `16,263` `fn:` nodes (`16,219` SQ8 baseline) | `benchmarks/hypervec_clones_receipt.json` (`total_functions`, `unique_vectors`, `2026-12-29T19:48:13Z`). |
-| Compiler / runtime perf gate | `w1 1999.35 ms`, `w5 694.4 ms`, `w4 p99 100 ns` | `n/a` (added in `v1.0.3`) | `benchmarks/lang_bench_360/perf_receipt.json` (`2026-12-31T23:14:57Z`, `4439ebc6`). |
-| SQLite DB size | Local build artifact (varies by index state) | `165.55 MiB` + `3.95 MiB` WAL | Untracked local `target/qualification/prpl-hypergraph.sqlite` (`stat` bytes); not a tracked JSON receipt. |
-| Workspace crates / `idx:dep` | Recomputed via SQL formula | `26` crates / `168` `idx:dep` edges (`0` Rust `unsafe`) | Historical `v1.0.0` snapshot (`2026-12-28`, superseded); SQL `position = 0` `idx:dep` query on `target/qualification/prpl-hypergraph.sqlite`. |
-| External supply chain | Recomputed via SQL formula | `247` crates / `103` C11 files (`273` `Cargo.lock`, `430` sinks) | Historical `v1.0.0` snapshot (`2026-12-28`, superseded); SQL `idx:ext_dep` / `idx:c11_sink` query on `target/qualification/prpl-hypergraph.sqlite`. |
-| Indexed PRPL loops | Recomputed via SQL formula | `870` loops (`290` rewindable, `15` bounded, `565` non-rewindable) | Historical `v1.0.0` snapshot (`2026-12-28`, superseded); SQL `idx:loop_rewind_status` query on `target/qualification/prpl-hypergraph.sqlite`. |
-| Recorded mutation runs | Recomputed via SQL formula | `11,333` runs (`8,715` killed, `2,456` survived, `162` timeout) | Historical `v1.0.0` snapshot (`2026-12-28`, superseded); SQL `run:mutant` query on `target/qualification/prpl-hypergraph.sqlite`. |
-| STRIDE & formal proofs | Recomputed via SQL formula | `26` STRIDE / `49` formal (`14` `idx:env_read`, `1` `idx:security`, `33` `idx:contract`) | Historical `v1.0.0` snapshot (`2026-12-28`, superseded); SQL `position = 0` kind aggregation on `target/qualification/prpl-hypergraph.sqlite`. |
+| Compiler / runtime perf gate | `w1 2272.73 ms`, `w5 624.88 ms`, `w4 p99 101 ns` | `n/a` (added in `v1.0.3`) | `benchmarks/lang_bench_360/perf_receipt.json` (`2027-01-01T08:50:00Z`, `5769a3c9`). |
+| SQLite DB size | `381.86 MiB` + `0.0 MiB` WAL (`420dd51a`) | `165.55 MiB` + `3.95 MiB` WAL | Live `target/qualification/prpl-hypergraph.sqlite` (`stat` bytes, `2027-01-01`, `420dd51a`). |
+| Workspace crates / `idx:dep` | `28` crates / `189` `idx:dep` (`0` Rust `unsafe`) | `26` crates / `168` `idx:dep` edges (`0` Rust `unsafe`) | Live SQL `crate:` and `position = 0` `idx:dep` query (`2027-01-01`, `420dd51a`). |
+| External supply chain | `247` crates / `132` C11 files (`798` sinks) | `247` crates / `103` C11 files (`273` `Cargo.lock`, `430` sinks) | Live SQL `idx:ext_dep` / `idx:c11_sink` query (`2027-01-01`, `420dd51a`). |
+| Indexed PRPL loops | `1,362` loops (`419` rewind, `17` bounded, `926` non-rewind) | `870` loops (`290` rewindable, `15` bounded, `565` non-rewindable) | Live SQL `idx:loop_rewind_status` query (`2027-01-01`, `420dd51a`). |
+| Recorded mutation runs | `4,663` runs (`3,643` killed, `1,006` survived, `14` timeout) | `11,333` runs (`8,715` killed, `2,456` survived, `162` timeout) | Live SQL `run:mutant` query (`2027-01-01`, `420dd51a`). |
+| STRIDE & formal proofs | `33` STRIDE / `182` formal (`22` `idx:env_read`, `10` `idx:security`, `46` `idx:contract`) | `26` STRIDE / `49` formal (`14` `idx:env_read`, `1` `idx:security`, `33` `idx:contract`) | Live SQL `position = 0` kind aggregation (`2027-01-01`, `420dd51a`). |
 
 **Exact SQL Aggregation Formula (`target/qualification/prpl-hypergraph.sqlite`, read-only):** Operators reproduce live local counts with three read-only SQL queries. They compute table totals, mean arity, node-prefix counts, and position-0 edge-kind counts:
 
@@ -612,7 +613,7 @@ Version `1.0.3` records checked-in performance baselines and matched cross-langu
 | Interned SQ8 Clones (`benchmarks/hypervec_clones_receipt.json`) | Content-addressed SQ8 + SimHash pre-filter | `16,783` functions (`15,537` unique, `92.58%`); `26.07 ms` 1-fn (`56.9x`), `29.99 ms` 10-fn (`49.4x`) |
 | Perf Telemetry Budgets (`benchmarks/perf_baselines.toml`) | Gate #8 regression cap (`<= 10%`) | `http_ping` (`850 ms` compile, `120 µs` latency, `16 MiB` RSS); `hypergraph_csr` (`15 ms`, `32 MiB` RSS); `etl_1brc` (`250 ms`, `64 MiB` RSS) |
 | Annex H Compiler Harness (`benchmarks/hypergraph_compiler/`) | Matched C/Rust/Zig/PRPL kernels + 65k DAG planner | `stream_eager` `0.51x`, `stream_fused` `1.20x`, `graph_scan` `1.40x`, `graph_csr` `1.94x` vs C `-O3` (`320/320` parity); 65k DAG planner + `fault_probe.py` PCO checks |
-| Hypergraph Policy Engine (`policies/*.toml`, `crates/prpl-query/src/policy/`) | 5 pluggable evaluators (`hql`, `prpl`, `metric_ratchet`, `pattern`, `external_plugin`) | `11` default packs + `1` overlay (`89` unique rules, `180/180` bidirectional pass/violation fixtures pass offline) |
+| Hypergraph Policy Engine (`policies/*.toml`, `crates/prpl-query/src/policy/`) | 5 pluggable evaluators (`hql`, `prpl`, `metric_ratchet`, `pattern`, `external_plugin`) | `12` default packs + `1` overlay (`115` unique rules, `233/233` bidirectional pass/violation fixtures pass offline) |
 | Systems Primitives FFI (`benchmarks/systems_primitives_ffi/`) | Borrow-only `prpl_view` ABI (`I8`/`U32`/`F32`/`I64`) | Zero-copy C/C++/Python/WASM harnesses against `reference/view.c` with fail-closed alignment/overlap/bounds checks |
 | Lemire SIMD & Bitset Kernels (`std_bits.c`, `json_decimal.c`, `std_data.c`) | Hardware `popcnt`/`clz`/`ctz`, 651-entry Eisel-Lemire, `simdjson` Stage-1, SIMD UTF-8 | Bit-exact scalar/AVX2/NEON parity (`PRPL_FORCE_SCALAR`) with `>= 10x` bitset ops and `>= 5x` CSV float parsing |
 
@@ -656,6 +657,7 @@ In addition to the `25/25` HyperVec proofs, `scripts/verify_formal.sh` checks tw
 
 - **Systems Primitives Suite (`formal/smt/systems_primitives/`, `55/55`):** Checks `51 unsat` safety theorems and `4 sat` counterexamples (`A01..G03`). Obligations cover view bounds, lease epochs, arena budgets, VNNI `i8` dots, framing quotas, and wire encoding.
 - **Annex H Compiler Suite (`formal/smt/hypergraph_compiler/`, `47/47`):** Runs `15` upstream replay checks plus `32` new obligations (`H01..H09`, `S01..S11`, `G01..G12`: `25 unsat`, `7 sat`). It verifies compiler internals `P1..P10` including facet congruence, filter/map fusion, checked arithmetic, and CSR closure.
+- **Combined Formal Gate (`scripts/verify_formal.sh`, `79.05 s`):** Checks `18/18` Alethe proofs (`0.89 s` vs `5.00 s` budget) and Alive2 (`11/2/8`). It also verifies `6/6` policy UNSAT, `5/5` SQLite UNSAT, and `9` Quint/Apalache specs.
 
 ### 8.1 Fail-Closed Triage Priority Separation (Proofs 03 & 06)
 
@@ -743,7 +745,7 @@ HyperVec is not a future proposal. It is implemented, integrated, and verified i
 | `crates/prpl-query/src/{bidir_search,vector_geometry,gbdt_eval,debt,shard_federation}.rs` | Tier-0/Tier-2 Pohl MM search, centered Welford SQ8, Q16.16 GBDT, Newman-Girvan debt, and 64-shard federation. | Bit-exact Q16.16 inference, zero false-negative Bloom filter, and `<= 512 MiB` federated RSS. |
 | `crates/prpl-query/src/sqlite_store/{schema_v2,wal_sync,blob_vectors}.rs` | Schema v2 `INTEGER oid`, $O(|\Delta|)$ WAL CSR sync, and zero-copy `Blob::reopen` vector I/O. | Bit-exact CSR delta parity and zero per-vector SQL VDBE overhead. |
 | `crates/prpl-lsp/src/advisory.rs` | `SymbolFacets` early-cutoff `< 10 ms` LSP advisories (`ADV001–ADV004`). | Zero work on comment edits with cooldown-capped diagnostics. |
-| `crates/prpl-query/src/policy/` + `policies/*.toml` | Pluggable 5-evaluator policy engine (`hql`, `prpl`, `metric_ratchet`, `pattern`, `external_plugin`). | `11` default packs + `1` overlay (`89` unique rules, `180/180` bidirectional fixtures pass). |
+| `crates/prpl-query/src/policy/` + `policies/*.toml` | Pluggable 5-evaluator policy engine (`hql`, `prpl`, `metric_ratchet`, `pattern`, `external_plugin`). | `12` default packs + `1` overlay (`115` unique rules, `233/233` bidirectional fixtures pass). |
 
 ### 10.2 Explicit Non-Goals (Rejected by Formal Proof)
 
@@ -825,3 +827,4 @@ This log records every revision of `PAPER.md` from initial creation through the 
 | `2026-12-31` | `1.0.3` (`0077f020`) | Expanded §5.12 with 18-view `hql` coverage, four-layer SQL injection hardening, empirical regression case studies, and related-work citations. |
 | `2027-01-01` | `1.0.3` (`a2a78bc3`) | Separated `v1.0.0` baseline counts from `v1.0.3` receipt metrics in §7.1 and aligned repository-wide audit figures. |
 | `2027-01-01` | `1.0.3` (`alpha.8.9`) | Added SQL aggregation formulas and `perf_receipt.json` provenance in §7.1. Added `11+1` policy-pack (`89` rules, `180/180` fixtures), X29 Annex H results, and §12 Revision History. |
+| `2027-01-01` | `1.0.3` (`420dd51a`) | Reconstructed live §7.1 SQL metrics on `420dd51a` and synced `perf_receipt.json` (`5769a3c9`). Updated policy totals (`12+1` packs, `115` rules, `233/233` fixtures) and `verify_formal.sh` timing (`79.05 s`, Alethe `0.89 s`). |

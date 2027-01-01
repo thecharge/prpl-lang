@@ -8,10 +8,10 @@ use prpl_query::ota_safety::{
 };
 use prpl_query::unified_analyzer::{AnalysisConfig, AnalysisContext, AnalysisStrategy};
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// Default runtime OTA ABI version reported by host probing when `--host` is omitted.
+/// Fallback runtime OTA ABI version when no host ABI descriptor is configured.
 const HOST_OTA_ABI_VERSION: u32 = 1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,7 +47,207 @@ struct HostContext {
     state: OtaHostState,
     os: &'static str,
     arch: &'static str,
+    binary_path: String,
+    cpu_count: usize,
+    total_mem_kib: Option<u64>,
+    kernel_release: Option<String>,
+    slot_source: String,
+    abi_source: String,
+    caps_source: String,
     source: &'static str,
+}
+
+#[derive(Debug, Default)]
+struct HostProbeEnv {
+    exe_path: Option<PathBuf>,
+    slot_env: Option<String>,
+    abi_env: Option<String>,
+    caps_file_env: Option<PathBuf>,
+    proc_cmdline: Option<String>,
+    proc_meminfo: Option<String>,
+    kernel_release: Option<String>,
+    cpu_count: usize,
+    system_etc_dir: PathBuf,
+}
+
+impl HostProbeEnv {
+    fn collect_live() -> Self {
+        let exe_path = std::env::current_exe()
+            .ok()
+            .map(|p| std::fs::canonicalize(&p).unwrap_or(p));
+        let cpu_count = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
+        let kernel_release = std::fs::read_to_string("/proc/sys/kernel/osrelease")
+            .ok()
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty());
+        Self {
+            exe_path,
+            slot_env: std::env::var(prpl_constants::env::OTA_SLOT).ok(),
+            abi_env: std::env::var(prpl_constants::env::OTA_HOST_ABI).ok(),
+            caps_file_env: std::env::var_os(prpl_constants::env::OTA_CAPS_FILE).map(PathBuf::from),
+            proc_cmdline: std::fs::read_to_string("/proc/cmdline").ok(),
+            proc_meminfo: std::fs::read_to_string("/proc/meminfo").ok(),
+            kernel_release,
+            cpu_count,
+            system_etc_dir: PathBuf::from("/etc/prpl"),
+        }
+    }
+
+    fn exe_dir(&self) -> Option<&Path> {
+        self.exe_path.as_deref().and_then(Path::parent)
+    }
+}
+
+fn parse_slot_token(raw: &str) -> Option<OtaSlot> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "a" | "slot_a" | "slot-a" | "slota" | "_a" => Some(OtaSlot::SlotA),
+        "b" | "slot_b" | "slot-b" | "slotb" | "_b" => Some(OtaSlot::SlotB),
+        _ => None,
+    }
+}
+
+fn probe_slot_from_cmdline(cmdline: &str) -> Option<OtaSlot> {
+    const PREFIXES: [&str; 4] = [
+        "prpl.slot=",
+        "rauc.slot=",
+        "androidboot.slot_suffix=",
+        "slot=",
+    ];
+    for token in cmdline.split_whitespace() {
+        for prefix in PREFIXES {
+            if let Some(val) = token.strip_prefix(prefix)
+                && let Some(slot) = parse_slot_token(val)
+            {
+                return Some(slot);
+            }
+        }
+    }
+    None
+}
+
+fn read_slot_file(path: &Path) -> Option<OtaSlot> {
+    let raw = std::fs::read_to_string(path).ok()?;
+    parse_slot_token(&raw)
+}
+
+fn probe_slot_from_exe_path(exe_path: &Path) -> Option<OtaSlot> {
+    let lower = exe_path.to_string_lossy().to_ascii_lowercase();
+    if lower.contains("slot_b") || lower.contains("slot-b") {
+        return Some(OtaSlot::SlotB);
+    }
+    if lower.contains("slot_a") || lower.contains("slot-a") {
+        return Some(OtaSlot::SlotA);
+    }
+    None
+}
+
+fn probe_active_slot(env: &HostProbeEnv) -> (OtaSlot, String) {
+    if let Some(raw) = env.slot_env.as_deref()
+        && let Some(slot) = parse_slot_token(raw)
+    {
+        return (slot, "env:PRPL_OTA_SLOT".to_owned());
+    }
+    for dir in [env.exe_dir(), Some(env.system_etc_dir.as_path())]
+        .into_iter()
+        .flatten()
+    {
+        let candidate = dir.join("ota_slot");
+        if let Some(slot) = read_slot_file(&candidate) {
+            return (slot, format!("file:{}", candidate.display()));
+        }
+    }
+    if let Some(cmdline) = env.proc_cmdline.as_deref()
+        && let Some(slot) = probe_slot_from_cmdline(cmdline)
+    {
+        return (slot, "proc_cmdline".to_owned());
+    }
+    if let Some(exe) = env.exe_path.as_deref()
+        && let Some(slot) = probe_slot_from_exe_path(exe)
+    {
+        return (slot, "exe_path".to_owned());
+    }
+    (OtaSlot::SlotA, "default_unverified".to_owned())
+}
+
+fn parse_positive_abi(raw: &str) -> Option<u32> {
+    raw.trim().parse::<u32>().ok().filter(|v| *v > 0)
+}
+
+fn probe_host_abi(env: &HostProbeEnv) -> (u32, String) {
+    if let Some(raw) = env.abi_env.as_deref()
+        && let Some(abi) = parse_positive_abi(raw)
+    {
+        return (abi, "env:PRPL_OTA_HOST_ABI".to_owned());
+    }
+    for dir in [env.exe_dir(), Some(env.system_etc_dir.as_path())]
+        .into_iter()
+        .flatten()
+    {
+        let candidate = dir.join("ota_abi_version");
+        if let Ok(raw) = std::fs::read_to_string(&candidate)
+            && let Some(abi) = parse_positive_abi(&raw)
+        {
+            return (abi, format!("file:{}", candidate.display()));
+        }
+    }
+    (HOST_OTA_ABI_VERSION, "runtime_abi_default".to_owned())
+}
+
+fn parse_capabilities_json(raw: &str) -> Option<BTreeSet<String>> {
+    if let Ok(list) = serde_json::from_str::<Vec<String>>(raw) {
+        return Some(list.into_iter().filter(|s| !s.is_empty()).collect());
+    }
+    let val: serde_json::Value = serde_json::from_str(raw).ok()?;
+    let arr = val.get("granted_capabilities")?.as_array()?;
+    let mut caps = BTreeSet::new();
+    for item in arr {
+        if let Some(s) = item.as_str()
+            && !s.is_empty()
+        {
+            caps.insert(s.to_owned());
+        }
+    }
+    Some(caps)
+}
+
+fn probe_granted_capabilities(env: &HostProbeEnv) -> (BTreeSet<String>, String) {
+    let mut candidates = Vec::new();
+    if let Some(path) = &env.caps_file_env {
+        candidates.push(path.clone());
+    }
+    if let Some(dir) = env.exe_dir() {
+        candidates.push(dir.join("ota_capabilities.json"));
+    }
+    candidates.push(env.system_etc_dir.join("ota_capabilities.json"));
+    for candidate in candidates {
+        if let Ok(raw) = std::fs::read_to_string(&candidate)
+            && let Some(caps) = parse_capabilities_json(&raw)
+        {
+            return (caps, format!("file:{}", candidate.display()));
+        }
+    }
+    (BTreeSet::new(), "fail_closed_empty".to_owned())
+}
+
+fn probe_active_version(env: &HostProbeEnv) -> String {
+    if let Some(dir) = env.exe_dir()
+        && let Ok(raw) = std::fs::read_to_string(dir.join("VERSION"))
+    {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() {
+            return trimmed.to_owned();
+        }
+    }
+    env!("CARGO_PKG_VERSION").to_owned()
+}
+
+fn parse_mem_total_kib(meminfo: &str) -> Option<u64> {
+    for line in meminfo.lines() {
+        if let Some(rest) = line.strip_prefix("MemTotal:") {
+            return rest.split_whitespace().next()?.parse::<u64>().ok();
+        }
+    }
+    None
 }
 
 fn read_text_file(path: &Path, label: &str) -> Result<String, u8> {
@@ -86,28 +286,62 @@ fn load_host(path: &Path) -> Result<HostContext, u8> {
         );
         3u8
     })?;
+    let env = HostProbeEnv::collect_live();
+    let binary_path = env
+        .exe_path
+        .as_ref()
+        .map_or_else(String::new, |p| p.display().to_string());
+    let total_mem_kib = env.proc_meminfo.as_deref().and_then(parse_mem_total_kib);
     Ok(HostContext {
         state,
         os: std::env::consts::OS,
         arch: std::env::consts::ARCH,
+        binary_path,
+        cpu_count: env.cpu_count,
+        total_mem_kib,
+        kernel_release: env.kernel_release,
+        slot_source: "host_file".to_owned(),
+        abi_source: "host_file".to_owned(),
+        caps_source: "host_file".to_owned(),
         source: "host_file",
     })
 }
 
-/// Probe local host identity with a fail-closed, least-privilege default policy.
-/// Never mirrors an untrusted bundle's requested ABI version or capabilities.
-fn probe_host_state() -> HostContext {
+/// Probe local host identity from real OS/binary/slot/ABI/capability descriptors.
+/// Fail-closed: never mirrors an untrusted bundle's requested ABI version or capabilities.
+fn probe_host_state_from(env: &HostProbeEnv) -> HostContext {
+    let (active_slot, slot_source) = probe_active_slot(env);
+    let (host_abi_version, abi_source) = probe_host_abi(env);
+    let (granted_capabilities, caps_source) = probe_granted_capabilities(env);
+    let active_version = probe_active_version(env);
+    let binary_path = env
+        .exe_path
+        .as_ref()
+        .map_or_else(String::new, |p| p.display().to_string());
+    let total_mem_kib = env.proc_meminfo.as_deref().and_then(parse_mem_total_kib);
     HostContext {
         state: OtaHostState {
-            host_abi_version: HOST_OTA_ABI_VERSION,
-            granted_capabilities: BTreeSet::new(),
-            active_slot: OtaSlot::SlotA,
-            active_version: env!("CARGO_PKG_VERSION").to_owned(),
+            host_abi_version,
+            granted_capabilities,
+            active_slot,
+            active_version,
         },
         os: std::env::consts::OS,
         arch: std::env::consts::ARCH,
+        binary_path,
+        cpu_count: env.cpu_count,
+        total_mem_kib,
+        kernel_release: env.kernel_release.clone(),
+        slot_source,
+        abi_source,
+        caps_source,
         source: "host_probe",
     }
+}
+
+fn probe_host_state() -> HostContext {
+    let env = HostProbeEnv::collect_live();
+    probe_host_state_from(&env)
 }
 
 fn emit_update_err(msg: &str) {
@@ -315,9 +549,17 @@ fn emit_update_output(
             "host": {
                 "os": host_ctx.os,
                 "arch": host_ctx.arch,
+                "binary_path": host_ctx.binary_path,
+                "cpu_count": host_ctx.cpu_count,
+                "total_mem_kib": host_ctx.total_mem_kib,
+                "kernel_release": host_ctx.kernel_release,
                 "abi_version": host_ctx.state.host_abi_version,
+                "abi_source": host_ctx.abi_source,
                 "granted_capabilities": host_ctx.state.granted_capabilities,
+                "caps_source": host_ctx.caps_source,
                 "active_slot": host_ctx.state.active_slot,
+                "slot_source": host_ctx.slot_source,
+                "active_version": host_ctx.state.active_version,
                 "source": host_ctx.source,
             },
             "plan": plan,

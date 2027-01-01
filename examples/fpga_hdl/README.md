@@ -4,13 +4,20 @@ This package models a decorator-free hardware controller in pure PRPL.
 Pure functions describe combinational logic, and `controller_step` defines a four-state FSM.
 The `hw/` directory provides pluggable board, IP core, and Sky130 PDK manifests.
 
-## Run Simulation & Proofs
+## Run Simulation & Unbounded Proofs
 
 ```sh
 prpl check examples/fpga_hdl/main.prpl
 prpl prove examples/fpga_hdl/main.prpl
 prpl test examples/fpga_hdl/
 ```
+
+## Unbounded Inductive Proof & Faulty-Controller Negative Control (`formal/`)
+
+- `formal/controller_inductive.smt2`: Unbounded base-case + inductive-step QF_LIA proof (`z3 -smt2` returns `unsat`).
+- `formal/controller_faulty_neg.smt2`: Faulty-controller negative control (`z3 -smt2` returns `sat` counterexample).
+- `formal/faulty_controller_neg.prpl`: PRPL negative control (`prpl prove` fails closed with counterexample).
+- `formal/controller_prove.sby`: SymbiYosys `mode prove` k-induction task (`smtbmc z3`) for emitted `controller.sv`.
 
 ## Hardware Manifests
 

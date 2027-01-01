@@ -74,15 +74,78 @@ impl PrplPolicyRunner for VmPrplPolicyRunner {
     }
 }
 
-/// Run commit-stage off-codebase Policy Engine rules inside `prpl graph gates --strict`.
+/// Unified policy receipt embedded in `prpl graph gates --strict` output so
+/// `prpl graph gates --strict` and `prpl graph policy check` report identical
+/// success criteria and exit semantics.
+#[derive(Debug, Clone)]
+pub struct PolicyGateReceipt {
+    pub decision: String,
+    pub passed: bool,
+    pub stage: String,
+    pub packs: usize,
+    pub rules_evaluated: usize,
+    pub halted_by: Vec<String>,
+    pub warnings: Vec<String>,
+}
+
+impl PolicyGateReceipt {
+    fn to_json(&self) -> serde_json::Value {
+        serde_json::json!({
+            "decision": self.decision,
+            "passed": self.passed,
+            "stage": self.stage,
+            "packs": self.packs,
+            "rules_evaluated": self.rules_evaluated,
+            "halted_by": self.halted_by,
+            "warnings": self.warnings,
+        })
+    }
+}
+
+fn parse_gate_stage(raw: Option<&str>) -> Result<Option<PolicyStage>, String> {
+    match raw.map(str::trim) {
+        None | Some("" | "all") => Ok(None),
+        Some(other) => PolicyStage::from_str(other).map(Some),
+    }
+}
+
+fn stage_label(stage: Option<PolicyStage>) -> &'static str {
+    match stage {
+        None => "all",
+        Some(s) => s.as_str(),
+    }
+}
+
+/// Run off-codebase Policy Engine rules inside `prpl graph gates --strict` using
+/// the same stage scope (default: `all`) and halt semantics as `prpl graph policy check`.
 pub fn apply_policy_engine_gate(
     root: &Path,
     store: &SqliteHyperGraph,
+    stage_raw: Option<&str>,
     violations: &mut Vec<GateViolation>,
-) {
+) -> Option<PolicyGateReceipt> {
     if !root.join("policies").is_dir() && std::env::var_os(ENV_POLICY_DIR).is_none() {
-        return;
+        return None;
     }
+    let stage = match parse_gate_stage(stage_raw) {
+        Ok(s) => s,
+        Err(err) => {
+            violations.push(GateViolation {
+                rule: "policy_engine_stage".to_owned(),
+                subject: "policies/".to_owned(),
+                detail: err,
+            });
+            return Some(PolicyGateReceipt {
+                decision: "halt".to_owned(),
+                passed: false,
+                stage: stage_raw.unwrap_or("invalid").to_owned(),
+                packs: 0,
+                rules_evaluated: 0,
+                halted_by: vec!["policy_engine_stage".to_owned()],
+                warnings: Vec::new(),
+            });
+        }
+    };
     let cfg = PolicyDiscoveryConfig::from_env(root);
     let engine = match PolicyEngine::load_from_discovery(&cfg) {
         Ok(e) => e,
@@ -92,23 +155,100 @@ pub fn apply_policy_engine_gate(
                 subject: "policies/".to_owned(),
                 detail: err,
             });
-            return;
+            return Some(PolicyGateReceipt {
+                decision: "halt".to_owned(),
+                passed: false,
+                stage: stage_label(stage).to_owned(),
+                packs: 0,
+                rules_evaluated: 0,
+                halted_by: vec!["policy_engine_load".to_owned()],
+                warnings: Vec::new(),
+            });
         }
     };
     let vm_runner = VmPrplPolicyRunner;
     let mut ctx = PolicyContext::new(root);
     ctx.store = Some(store);
-    ctx.stage_filter = Some(PolicyStage::Commit);
+    ctx.stage_filter = stage;
     ctx.prpl_runner = Some(&vm_runner);
     let report = engine.evaluate(&ctx);
-    for outcome in report.rules {
+    for outcome in &report.rules {
         if outcome.decision == PolicyDecision::Halt {
             violations.push(GateViolation {
                 rule: format!("policy:{}", outcome.id),
-                subject: outcome.pack_id,
-                detail: outcome.summary,
+                subject: outcome.pack_id.clone(),
+                detail: outcome.summary.clone(),
             });
         }
+    }
+    Some(PolicyGateReceipt {
+        decision: report.decision.as_str().to_owned(),
+        passed: report.passed,
+        stage: stage_label(stage).to_owned(),
+        packs: report.packs.len(),
+        rules_evaluated: report.rules.len(),
+        halted_by: report.halted_by,
+        warnings: report.warnings,
+    })
+}
+
+/// Emit the unified JSON or text report for `prpl graph gates`.
+pub fn emit_gates_output(
+    report: &prpl_query::repo_index::QualityGateReport,
+    strict: bool,
+    json: bool,
+    unified_advisories: &[GateViolation],
+    policy_receipt: Option<&PolicyGateReceipt>,
+) {
+    let (level, label) = match (report.passed, strict) {
+        (false, _) => (prpl_query::evidence::EvidenceLevel::Failed, "FAILED"),
+        (true, true) => (prpl_query::evidence::EvidenceLevel::Bounded, "BOUNDED"),
+        (true, false) => (prpl_query::evidence::EvidenceLevel::Tested, "TESTED"),
+    };
+    if json {
+        let mut val = serde_json::to_value(report).unwrap_or_default();
+        if let Some(obj) = val.as_object_mut() {
+            obj.insert("evidence".into(), serde_json::Value::String(label.into()));
+            obj.insert(
+                "evidence_level".into(),
+                serde_json::to_value(level).unwrap_or_default(),
+            );
+            obj.insert("strict".into(), serde_json::Value::Bool(strict));
+            obj.insert(
+                "unified_advisories".into(),
+                serde_json::to_value(unified_advisories).unwrap_or_default(),
+            );
+            if let Some(receipt) = policy_receipt {
+                obj.insert("policy".into(), receipt.to_json());
+            }
+        }
+        println!("{}", serde_json::to_string_pretty(&val).unwrap_or_default());
+        return;
+    }
+    println!(
+        cli_message!(graph_gates_summary),
+        report.passed,
+        report.files_checked,
+        report.stride_controls,
+        report.formal_artifacts,
+        report.mutable_sites,
+        report.violations.len(),
+        report.elapsed_ms
+    );
+    if let Some(receipt) = policy_receipt {
+        println!(
+            "policy gate: decision={} passed={} stage={} packs={} rules={} halted={} warnings={}",
+            receipt.decision,
+            receipt.passed,
+            receipt.stage,
+            receipt.packs,
+            receipt.rules_evaluated,
+            receipt.halted_by.len(),
+            receipt.warnings.len()
+        );
+    }
+    for v in &report.violations {
+        eprintln!(cli_message!(graph_violation), v.rule, v.subject, v.detail);
     }
 }
 

@@ -16,7 +16,6 @@ use prpl_constants::graph::{
     EXIT_OK,
 };
 use prpl_diag::cli_message;
-use prpl_query::evidence::EvidenceLevel;
 use prpl_query::hypervec_analysis::{
     FuzzTraceRecord, compute_cut_impact, compute_temporal_drift, diff_symbol_facets,
     ingest_fuzz_trace, propagate_risk, rank_fuzz_targets, record_snapshot_with_options,
@@ -55,6 +54,7 @@ struct GraphOpts {
     force: bool,
     json: bool,
     strict: bool,
+    stage: Option<String>,
     include_dirs: Vec<String>,
     exclude_dirs: Vec<String>,
     positional: Vec<String>,
@@ -151,6 +151,7 @@ fn parse_opts(root: &Path, args: &[String]) -> Result<GraphOpts, String> {
         force: false,
         json: false,
         strict: false,
+        stage: None,
         include_dirs: Vec::new(),
         exclude_dirs: Vec::new(),
         positional: Vec::new(),
@@ -212,7 +213,8 @@ fn apply_scalar_opt(
             opts.alpha = parse_bounded_f32(flag, next, 0.0, 1.0)?;
             return Ok(Some(2));
         }
-        "--db" | "--base" | "--jobs" | "--min-score" | "--steps" | "--kind" | "--limit" => {
+        "--db" | "--base" | "--jobs" | "--min-score" | "--steps" | "--kind" | "--limit"
+        | "--stage" => {
             let v = require_flag_value(flag, next)?;
             apply_str_or_num_opt(opts, flag, v);
             return Ok(Some(2));
@@ -231,6 +233,7 @@ fn apply_str_or_num_opt(opts: &mut GraphOpts, flag: &str, v: &str) {
         "--steps" => opts.steps = v.parse().unwrap_or(opts.steps),
         "--kind" => opts.clone_kind = v.to_string(),
         "--limit" => opts.limit = v.parse().unwrap_or(opts.limit),
+        "--stage" => opts.stage = Some(v.to_string()),
         _ => {}
     }
 }
@@ -347,6 +350,7 @@ fn run_gates(root: &Path, opts: &GraphOpts) -> u8 {
         Err(err) => return fail_graph("gates", err),
     };
     let mut unified_advisories: Vec<GateViolation> = Vec::new();
+    let mut policy_receipt = None;
     if opts.strict {
         match evaluate_unified_gates(&store, root) {
             Ok(findings) => {
@@ -358,9 +362,10 @@ fn run_gates(root: &Path, opts: &GraphOpts) -> u8 {
                     }
                 }
                 prpl_query::gates::gate_anti_regression_invariants(root, &mut report.violations);
-                commands_graph_policy::apply_policy_engine_gate(
+                policy_receipt = commands_graph_policy::apply_policy_engine_gate(
                     root,
                     &store,
+                    opts.stage.as_deref(),
                     &mut report.violations,
                 );
                 report.passed = report.violations.is_empty();
@@ -368,41 +373,13 @@ fn run_gates(root: &Path, opts: &GraphOpts) -> u8 {
             Err(err) => return fail_graph("gates", err),
         }
     }
-    let (level, label) = match (report.passed, opts.strict) {
-        (false, _) => (EvidenceLevel::Failed, "FAILED"),
-        (true, true) => (EvidenceLevel::Bounded, "BOUNDED"),
-        (true, false) => (EvidenceLevel::Tested, "TESTED"),
-    };
-    if opts.json {
-        let mut val = serde_json::to_value(&report).unwrap_or_default();
-        if let Some(obj) = val.as_object_mut() {
-            obj.insert("evidence".into(), serde_json::Value::String(label.into()));
-            obj.insert(
-                "evidence_level".into(),
-                serde_json::to_value(level).unwrap_or_default(),
-            );
-            obj.insert("strict".into(), serde_json::Value::Bool(opts.strict));
-            obj.insert(
-                "unified_advisories".into(),
-                serde_json::to_value(&unified_advisories).unwrap_or_default(),
-            );
-        }
-        println!("{}", serde_json::to_string_pretty(&val).unwrap_or_default());
-    } else {
-        println!(
-            cli_message!(graph_gates_summary),
-            report.passed,
-            report.files_checked,
-            report.stride_controls,
-            report.formal_artifacts,
-            report.mutable_sites,
-            report.violations.len(),
-            report.elapsed_ms
-        );
-        for v in &report.violations {
-            eprintln!(cli_message!(graph_violation), v.rule, v.subject, v.detail);
-        }
-    }
+    commands_graph_policy::emit_gates_output(
+        &report,
+        opts.strict,
+        opts.json,
+        &unified_advisories,
+        policy_receipt.as_ref(),
+    );
     if report.passed { EXIT_OK } else { EXIT_FAIL }
 }
 

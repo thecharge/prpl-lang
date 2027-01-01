@@ -140,10 +140,22 @@ fn first_existing_file(paths: text[]): text {
     return ``
 }
 
+fn self_prpl_exe(): text {
+    let exe = fs.readlink(`/proc/self/exe`) or ``
+    if exe.len > 0 && (exe.ends_with(`/prpl`) || exe == `prpl`) && fs.is_file(exe) {
+        return exe
+    }
+    return ``
+}
+
 fn resolve_prpl_bin(): text {
     let custom = env(`PRPL_BIN`) or ``
     if custom.len > 0 && fs.is_file(custom) {
         return custom
+    }
+    let self_bin = self_prpl_exe()
+    if self_bin.len > 0 {
+        return self_bin
     }
     let cwd = os.cwd() or ``
     let cwd_candidates = cwd.len > 0?[
@@ -162,27 +174,10 @@ fn resolve_prpl_bin(): text {
     return found.len > 0? found: `prpl`
 }
 
-fn matches_prpl_bin(bin: text, cwd: text, rel: text): bool {
-    if bin == rel || bin == `./{rel}` {
-        return true
-    }
-    return cwd.len > 0 && bin == `{cwd}/{rel}`
-}
-
 fn run_prpl_bin(args: text[]): record {
-    let cwd = os.cwd() or ``
     let bin = resolve_prpl_bin()
-    if matches_prpl_bin(bin, cwd, `target/release/prpl`) {
-        return os.run(`./target/release/prpl`, args)
-    }
-    if matches_prpl_bin(bin, cwd, `../../target/release/prpl`) {
-        return os.run(`../../target/release/prpl`, args)
-    }
-    if matches_prpl_bin(bin, cwd, `target/debug/prpl`) {
-        return os.run(`./target/debug/prpl`, args)
-    }
-    if matches_prpl_bin(bin, cwd, `../../target/debug/prpl`) {
-        return os.run(`../../target/debug/prpl`, args)
+    if bin != `prpl` && fs.is_file(bin) {
+        return os.run(`env`, [bin, ...args])
     }
     return os.run(`prpl`, args)
 }
@@ -196,7 +191,13 @@ fn hypergraph_sources_digest(sources: text[], vars: any, dir: text): text {
         return ``
     }
     let res = run_prpl_bin([`graph`, `closure`, ...expanded.files])
-    return res.exit == 0? text.trim(res.stdout): ``
+    if res.exit == 0 {
+        let out = text.trim(res.stdout)
+        if out.len > 0 {
+            return out
+        }
+    }
+    return compute_sources_checksum(sources, vars, dir)
 }
 
 fn serialized_env(env_map: Board<text>): text {

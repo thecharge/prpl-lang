@@ -1,0 +1,44 @@
+// Negative control for X02: faulty FSM controller that drops the Fault latch
+// when `enable` is high without `clear`. `prpl prove` MUST fail closed here.
+
+fn faulty_controller_step_code(state: int, enable: bool, clear: bool, fault: bool): int {
+    if fault {
+        return 3
+    }
+    if state == 3 {
+        if clear {
+            return 0
+        }
+        // Injected hardware bug: enable illegally escapes Fault (3) -> Active (2) without clear.
+        if enable {
+            return 2
+        }
+        return 3
+    }
+    if state == 0 {
+        if enable {
+            return 1
+        }
+        return 0
+    }
+    if state == 1 {
+        if enable {
+            return 2
+        }
+        return 0
+    }
+    if clear {
+        return 0
+    }
+    return 2
+}
+
+prove `faulty_controller_must_fail_fault_latch` {
+    let enable: bool = any()
+    let clear: bool = any()
+    let fault: bool = any()
+    let nxt = faulty_controller_step_code(3, enable, clear, fault)
+    if !clear {
+        assert(nxt == 3, `fault must remain latched without clear`)
+    }
+}

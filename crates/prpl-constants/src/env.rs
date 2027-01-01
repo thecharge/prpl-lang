@@ -94,6 +94,12 @@ environment! {
     MUTANT_ID;
     /// Process setting read by the native runtime.
     NODE_ID;
+    /// Active OTA slot override (`a` or `b`) for `prpl update`.
+    OTA_SLOT;
+    /// Host ABI version override for `prpl update` compatibility checks.
+    OTA_HOST_ABI;
+    /// Path to the granted capabilities JSON file for `prpl update`.
+    OTA_CAPS_FILE;
     /// Process setting read by the native runtime.
     SNAP_FILE;
     /// Process setting read by the native runtime.
