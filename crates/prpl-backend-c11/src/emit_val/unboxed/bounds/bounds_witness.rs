@@ -1,6 +1,6 @@
 use super::*;
 use PirExpr::Int;
-use prpl_check::Ty;
+use prpl_types::Ty;
 
 fn known(name: &str) -> PirExpr {
     PirExpr::Var(name.to_owned(), Ty::Int)

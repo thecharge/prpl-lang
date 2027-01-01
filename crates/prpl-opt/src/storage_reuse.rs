@@ -8,10 +8,10 @@
 
 use crate::OptReport;
 use crate::pco::{OptEvidence, OptKind, PcoLedger};
-use prpl_check::Ty;
 use prpl_pir::visit::{Visitor, walk_expr, walk_stmt};
 use prpl_pir::{PirExpr, PirModule, PirStmt};
 use prpl_syntax::ast::{AssignOp, BinOp};
+use prpl_types::Ty;
 use std::collections::BTreeSet;
 
 /// Maximum element count for unrolled in-place list-literal storage reuse.

@@ -11,7 +11,7 @@ prpl-constants.workspace = true
 prpl-query.workspace = true
 prpl-backend.workspace = true
 prpl-backend-gpu.workspace = true
-prpl-check.workspace = true
+prpl-types.workspace = true
 prpl-diag.workspace = true
 prpl-opt.workspace = true
 prpl-pir.workspace = true
@@ -24,6 +24,7 @@ tempfile.workspace = true
 prpl-constants.workspace = true
 
 [dev-dependencies]
+prpl-check.workspace = true
 prpl-test.workspace = true
 prpl-test-support.workspace = true
 prpl-pkg.workspace = true

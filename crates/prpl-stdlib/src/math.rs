@@ -1,5 +1,6 @@
 //! Scalar operation signatures and their native and VM implementations.
-use crate::catalog::{StdMemberSpec, std_m};
+
+pub use prpl_stdlib_meta::math::{ALL_NAMES, MEMBERS, NAMES, WebMath};
 
 #[derive(Clone, Copy)]
 enum Kernel {
@@ -26,39 +27,6 @@ macro_rules! scalar_catalog {
             name:stringify!($name),symbols:[stringify!($wide),stringify!($single)],
             kernel:Kernel::$kind(libm::$wide,libm::$single)
         },)*];
-        /// All public scalar libm methods including explicit binary32 forms.
-        pub const NAMES:&[&str]=&[$(stringify!($name),concat!(stringify!($name),"_f32"),)*];
-        /// All public `std/math` methods including Wave B2 constants and utilities.
-        pub const ALL_NAMES:&[&str]=&[$(stringify!($name),concat!(stringify!($name),"_f32"),)*
-            "pi","tau","e","round","fract","sign","clamp","lerp","fmod",
-            "gcd","lcm","to_radians","to_degrees","is_nan","is_inf","is_finite",
-            "min","max","ln","powi",
-        ];
-        pub(crate) const MEMBERS:&[StdMemberSpec]=&[$(
-            std_m(stringify!($name),concat!("math.",stringify!($name),$sig),$doc),
-            std_m(concat!(stringify!($name),"_f32"),concat!("math.",stringify!($name),"_f32",$sig),concat!($doc," Round input and output to binary32.")),
-        )*
-            std_m("pi","math.pi(): float","Archimedes constant pi (3.141592653589793)."),
-            std_m("tau","math.tau(): float","Full circle constant tau = 2*pi (6.283185307179586)."),
-            std_m("e","math.e(): float","Euler number e (2.718281828459045)."),
-            std_m("round","math.round(x: float): float","Round half away from zero."),
-            std_m("fract","math.fract(x: float): float","Fractional part x - trunc(x)."),
-            std_m("sign","math.sign(x: float): float","Signum returning -1.0, 0.0, or 1.0 (NaN propagates)."),
-            std_m("clamp","math.clamp(x: float, lo: float, hi: float): float","Clamp x to the closed interval [lo, hi]."),
-            std_m("lerp","math.lerp(a: float, b: float, t: float): float","Linear interpolation a + (b - a) * t."),
-            std_m("fmod","math.fmod(x: float, y: float): float","IEEE 754 floating-point remainder."),
-            std_m("gcd","math.gcd(a: int, b: int): int","Greatest common divisor of two integers."),
-            std_m("lcm","math.lcm(a: int, b: int): int","Least common multiple of two integers."),
-            std_m("to_radians","math.to_radians(deg: float): float","Convert degrees to radians."),
-            std_m("to_degrees","math.to_degrees(rad: float): float","Convert radians to degrees."),
-            std_m("is_nan","math.is_nan(x: float): bool","Return true when x is IEEE 754 NaN."),
-            std_m("is_inf","math.is_inf(x: float): bool","Return true when x is positive or negative infinity."),
-            std_m("is_finite","math.is_finite(x: float): bool","Return true when x is neither NaN nor infinite."),
-            std_m("min","math.min(a: float, b: float): float","Return the smaller of two floats (propagating NaN)."),
-            std_m("max","math.max(a: float, b: float): float","Return the larger of two floats (propagating NaN)."),
-            std_m("ln","math.ln(x: float): float","Natural logarithm of x."),
-            std_m("powi","math.powi(base: float, exp: int): float","Raise base to an integer exponent via binary exponentiation."),
-        ];
     }
 }
 
@@ -112,27 +80,6 @@ pub fn lookup(name: &str) -> Option<(&'static Operation, bool)> {
         .map(|op| (op, base.is_some()))
 }
 
-/// Exact binary32 elementwise operations in the WebGPU code generator.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum WebMath {
-    /// Implements `abs_f32`.
-    Absolute,
-    /// Implements `copysign_f32`.
-    CopySign,
-    /// Implements `ceil_f32`.
-    Ceiling,
-    /// Implements `floor_f32`.
-    Floor,
-    /// Implements `trunc_f32`.
-    Truncate,
-    /// Implements `round_even_f32`.
-    RoundEven,
-    /// Implements `sqrt_f32`.
-    SquareRoot,
-    /// Implements `nextafter_f32`.
-    NextAfter,
-}
-
 impl Operation {
     /// Number of required operands, including any exponent.
     pub const fn arity(&self) -> usize {
@@ -145,20 +92,7 @@ impl Operation {
 
     /// Only explicitly single-precision calls can use these device kernels.
     pub fn web_math(&self, single: bool) -> Option<WebMath> {
-        if !single {
-            return None;
-        }
-        Some(match self.name {
-            "abs" => WebMath::Absolute,
-            "copysign" => WebMath::CopySign,
-            "ceil" => WebMath::Ceiling,
-            "floor" => WebMath::Floor,
-            "trunc" => WebMath::Truncate,
-            "round_even" => WebMath::RoundEven,
-            "sqrt" => WebMath::SquareRoot,
-            "nextafter" => WebMath::NextAfter,
-            _ => return None,
-        })
+        prpl_stdlib_meta::math::web_math_for(self.name, single)
     }
 
     /// Whether a device lowerer exists for this precision.

@@ -4,63 +4,8 @@
 //! native C11 and LLVM targets lower directly to SIMD/WCB/parallel C11 kernels.
 
 use crate::builtins::total_cmp_f64;
-use crate::catalog::{StdMemberSpec, std_m};
 
-/// Catalog member signatures for `std/sort`.
-pub(crate) const MEMBERS: &[StdMemberSpec] = &[
-    std_m(
-        "radix",
-        "sort.radix(xs: int[] | float[]): int[] | float[]",
-        "Sort numbers in linear time with auto-narrowing LSD radix sort.",
-    ),
-    std_m(
-        "radix_parallel",
-        "sort.radix_parallel(xs: int[] | float[]): int[] | float[]",
-        "Sort large numeric lists across multiple CPU cores with parallel radix sort.",
-    ),
-    std_m(
-        "unstable",
-        "sort.unstable(xs: int[] | float[] | text[]): int[] | float[] | text[]",
-        "Sort a list in ascending order using branchless introsort.",
-    ),
-    std_m(
-        "stable",
-        "sort.stable(xs: int[] | float[] | text[]): int[] | float[] | text[]",
-        "Sort a list stably while preserving equal element order.",
-    ),
-    std_m(
-        "argsort",
-        "sort.argsort(xs: int[] | float[] | text[]): int[]",
-        "Return the ascending index permutation with stable tie-breaking.",
-    ),
-    std_m(
-        "nth",
-        "sort.nth(xs: int[] | float[], k: int): int | float",
-        "Select the zero-indexed k-th smallest element in linear time.",
-    ),
-    std_m(
-        "topk",
-        "sort.topk(xs: int[] | float[], k: int): int[] | float[]",
-        "Return the k largest elements in descending order.",
-    ),
-    std_m(
-        "is_sorted",
-        "sort.is_sorted(xs: int[] | float[] | text[]): bool",
-        "Return true when a list is in non-decreasing order.",
-    ),
-];
-
-/// Exported method names for C11 codegen and catalog checks.
-pub const NAMES: &[&str] = &[
-    "radix",
-    "radix_parallel",
-    "unstable",
-    "stable",
-    "argsort",
-    "nth",
-    "topk",
-    "is_sorted",
-];
+pub use prpl_stdlib_meta::sort::*;
 
 /// LSD radix sort for signed 64-bit integers (sign-bit-flipped 8-bit passes).
 #[must_use]

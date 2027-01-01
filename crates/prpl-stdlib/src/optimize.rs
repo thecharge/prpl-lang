@@ -1,5 +1,4 @@
 //! Finite real solvers for scalar brackets and small vector models.
-use crate::catalog::{StdMemberSpec, std_m};
 
 mod bounds;
 mod bracket;
@@ -8,35 +7,7 @@ pub use bounds::{Minimum, minimize};
 pub use bracket::{Root, brentq};
 pub use trust::{Fit, least_squares};
 
-/// Methods registered for std/optimize.
-pub const NAMES: &[&str] = &["brentq", "minimize", "least_squares", "curve_fit", "root"];
-pub(crate) const MEMBERS: &[StdMemberSpec] = &[
-    std_m(
-        "brentq",
-        "optimize.brentq(f: fn(float): float, left: float, right: float, tolerance: float, limit: int): record",
-        "Bracket a zero with opposite signs at the endpoints. Read root, value, iterations and evaluations.",
-    ),
-    std_m(
-        "minimize",
-        "optimize.minimize(f: fn(float[]): float, gradient: fn(float[]): float[], start: float[], lower: float[], upper: float[], tolerance: float, limit: int): record",
-        "Minimize a function inside box bounds with L-BFGS-B. Read solution, value, gradient, optimality, iterations and evaluations.",
-    ),
-    std_m(
-        "least_squares",
-        "optimize.least_squares(f: fn(float[]): float[], start: float[], tolerance: float, limit: int): record",
-        "Minimize half the sum of squared residuals. Read solution, residuals, cost, optimality, iterations and evaluations.",
-    ),
-    std_m(
-        "curve_fit",
-        "optimize.curve_fit(model: fn(float, float[]): float, x: float[], y: float[], start: float[], tolerance: float, limit: int): record",
-        "Fit model(x, parameters) to paired samples. Read solution, residuals, cost, optimality, iterations and evaluations.",
-    ),
-    std_m(
-        "root",
-        "optimize.root(f: fn(float[]): float[], start: float[], tolerance: float, limit: int): record",
-        "Find a simultaneous zero for one residual per unknown. Read solution, residuals, cost, optimality, iterations and evaluations.",
-    ),
-];
+pub use prpl_stdlib_meta::optimize::*;
 
 /// Solver failures preserve callback control flow.
 #[derive(Debug)]

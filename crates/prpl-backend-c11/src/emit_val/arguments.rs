@@ -64,7 +64,7 @@ impl Visitor for Writes<'_, '_> {
     }
 }
 
-pub(super) fn needs_member_names(schema: &prpl_check::RecordSchema) -> bool {
+pub(super) fn needs_member_names(schema: &prpl_types::RecordSchema) -> bool {
     schema.fields.iter().any(|field| {
         let name = &field.name;
         !name.starts_with(|c: char| c == '_' || c.is_ascii_alphabetic())
@@ -129,7 +129,7 @@ pub(super) fn outer_self_push_item<'a>(name: &str, value: &'a PirExpr) -> Option
     else {
         return None;
     };
-    let PirExpr::Var(base, prpl_check::Ty::List(elem)) = receiver.as_ref() else {
+    let PirExpr::Var(base, prpl_types::Ty::List(elem)) = receiver.as_ref() else {
         return None;
     };
     let [item] = args.as_slice() else {
@@ -137,7 +137,7 @@ pub(super) fn outer_self_push_item<'a>(name: &str, value: &'a PirExpr) -> Option
     };
     let elem_is_scalar = matches!(
         elem.as_ref(),
-        prpl_check::Ty::Int | prpl_check::Ty::Float | prpl_check::Ty::Bool
+        prpl_types::Ty::Int | prpl_types::Ty::Float | prpl_types::Ty::Bool
     );
     let item_is_scalar = matches!(
         item,
@@ -146,7 +146,7 @@ pub(super) fn outer_self_push_item<'a>(name: &str, value: &'a PirExpr) -> Option
             | PirExpr::Bool(_)
             | PirExpr::Var(
                 _,
-                prpl_check::Ty::Int | prpl_check::Ty::Float | prpl_check::Ty::Bool
+                prpl_types::Ty::Int | prpl_types::Ty::Float | prpl_types::Ty::Bool
             )
     );
     if !elem_is_scalar && !item_is_scalar {
@@ -520,7 +520,7 @@ impl ValEmitter<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use prpl_check::Ty;
+    use prpl_types::Ty;
 
     fn mk_push(recv: PirExpr, method: &str, args: Vec<PirExpr>) -> PirExpr {
         PirExpr::MethodCall {
@@ -553,11 +553,11 @@ mod tests {
 
     #[test]
     fn needs_member_names_flags_keywords_and_non_c_identifiers() {
-        let mk_schema = |names: &[&str]| prpl_check::RecordSchema {
+        let mk_schema = |names: &[&str]| prpl_types::RecordSchema {
             name: "R".to_owned(),
             fields: names
                 .iter()
-                .map(|n| prpl_check::FieldInfo {
+                .map(|n| prpl_types::FieldInfo {
                     name: (*n).to_owned(),
                     ty: Ty::Int,
                     guard_scalar: None,

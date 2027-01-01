@@ -10,7 +10,7 @@ fn mk_fn(name: &str, params: Vec<(&str, Ty)>, ret: Ty, body: Vec<PirStmt>) -> Pi
         params: params.into_iter().map(|(s, t)| (s.to_owned(), t)).collect(),
         ret,
         body,
-        wait_kind: prpl_check::WaitKind::Sync,
+        wait_kind: prpl_types::WaitKind::Sync,
         is_generator: false,
         has_quantity_signature: false,
         arrays: prpl_pir::array::ArraySignature::default(),

@@ -56,7 +56,7 @@ BOOK_PAGES = (
 
 def parse_std_modules() -> list[str]:
     """Read all 66 std/* module names from effect_modules.rs."""
-    src = (ROOT / "crates" / "prpl-stdlib" / "src" / "effect_modules.rs").read_text(
+    src = (ROOT / "crates" / "prpl-stdlib-meta" / "src" / "modules.rs").read_text(
         encoding="utf-8"
     )
     match = re.search(

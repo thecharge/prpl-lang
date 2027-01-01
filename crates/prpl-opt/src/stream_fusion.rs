@@ -11,11 +11,11 @@ use crate::OptReport;
 use crate::facts::ModuleFacts;
 use crate::pco::{OptEvidence, OptKind, PcoLedger, expr_is_pure};
 use crate::stream_hygiene::{collect_used_names, hygienic_rename_expr};
-use prpl_check::Ty;
 use prpl_pir::{
     PirExpr, PirIndexItem, PirModule, PirOrAction, PirPrintPart, PirRecordField, PirStmt, PirWord,
 };
 use prpl_syntax::ast::BinOp;
+use prpl_types::Ty;
 use std::collections::BTreeSet;
 
 /// Run PCO-gated pure stream fusion over `module`, recording every decision in `ledger`.

@@ -1,7 +1,7 @@
 use super::*;
-use prpl_check::{Ty, WaitKind};
 use prpl_pir::{CompilerMarkers, PirBuildMeta, PirFn};
 use prpl_syntax::ast::{AssignOp, BinOp};
+use prpl_types::{Ty, WaitKind};
 use std::collections::BTreeSet;
 
 fn empty_module(functions: Vec<PirFn>, main_stmts: Vec<PirStmt>) -> PirModule {

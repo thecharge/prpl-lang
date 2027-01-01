@@ -2,7 +2,7 @@
 use prpl_check::{Ty, check_program};
 use prpl_pir::array::{MemorySpace, PirArray};
 use prpl_pir::{PirBound, PirExpr, PirModule, PirStmt, lower_program};
-use prpl_stdlib::array::DType;
+use prpl_stdlib_meta::array::DType;
 use prpl_syntax::{ast::ArrayDim, parse};
 
 fn lower(source: &str) -> PirModule {

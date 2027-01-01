@@ -5,8 +5,8 @@ use super::types::{
     SsaTerminator, TaintTag, ValueId,
 };
 use crate::{PirExpr, PirFn, PirModule, PirStmt};
-use prpl_check::{Ty, WaitKind};
 use prpl_syntax::ast::{AssignOp, BinOp};
+use prpl_types::{Ty, WaitKind};
 use std::collections::BTreeMap;
 
 /// Lower a structured [`PirModule`] into an arena-allocated typed [`SsaModule`].
@@ -62,7 +62,7 @@ pub fn lower_to_ssa(module: &PirModule) -> SsaModule {
 
 fn compute_layout_meta(
     name: &str,
-    schema: &prpl_check::RecordSchema,
+    schema: &prpl_types::RecordSchema,
     packed: bool,
 ) -> RecordLayoutMeta {
     let mut ordered: Vec<(&str, usize, usize)> = schema

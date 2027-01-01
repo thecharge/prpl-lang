@@ -2,9 +2,9 @@
 //! schemata mutation hooks, statements, defers, and expressions).
 
 use crate::{c_type, escape_c_str};
-use prpl_check::{FieldInfo, RecordSchema, Ty};
 use prpl_pir::{PirExpr, PirFn, PirPrintPart, PirStmt};
 use prpl_syntax::ast::{AssignOp, BinOp, UnaryOp};
+use prpl_types::{FieldInfo, RecordSchema, Ty};
 use std::fmt::Write as _;
 
 pub(crate) fn emit_record_struct(

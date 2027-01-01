@@ -2,8 +2,8 @@
 
 use crate::{GpuBinOp, GpuKernelKind, GpuKernelSpec};
 
-fn math_operation(op: prpl_stdlib::math::WebMath) -> &'static str {
-    use prpl_stdlib::math::WebMath;
+fn math_operation(op: prpl_stdlib_meta::math::WebMath) -> &'static str {
+    use prpl_stdlib_meta::math::WebMath;
     match op {
         WebMath::Absolute => "a & 0x7fffffffu",
         WebMath::CopySign => "(a & 0x7fffffffu) | (b & 0x80000000u)",

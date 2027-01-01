@@ -286,8 +286,8 @@ fn module_uses_float(module: &PirModule) -> bool {
     for f in &module.functions {
         if f.params
             .iter()
-            .any(|(_, ty)| matches!(ty, prpl_check::Ty::Float))
-            || matches!(f.ret, prpl_check::Ty::Float)
+            .any(|(_, ty)| matches!(ty, prpl_types::Ty::Float))
+            || matches!(f.ret, prpl_types::Ty::Float)
             || f.body
                 .iter()
                 .any(|s| prpl_pir::visit::walk_stmt(&mut finder, s).is_err())
@@ -976,10 +976,10 @@ mod tests {
         hosted_abs
             .main_stmts
             .push(PirStmt::Expr(PirExpr::MethodCall {
-                receiver: Box::new(PirExpr::Var("http".to_owned(), prpl_check::Ty::Unknown)),
+                receiver: Box::new(PirExpr::Var("http".to_owned(), prpl_types::Ty::Unknown)),
                 method: "abs".to_owned(),
                 args: vec![],
-                ret_ty: prpl_check::Ty::Unknown,
+                ret_ty: prpl_types::Ty::Unknown,
                 line: 1,
             }));
         assert!(check_embedded_subset(&hosted_abs).is_err());

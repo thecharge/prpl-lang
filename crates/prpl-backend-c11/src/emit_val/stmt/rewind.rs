@@ -7,7 +7,7 @@ use prpl_pir::visit::{self, Visitor};
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
-pub(in super::super) fn record_guard(schema: &prpl_check::RecordSchema, tmp: &str) -> String {
+pub(in super::super) fn record_guard(schema: &prpl_types::RecordSchema, tmp: &str) -> String {
     let mut tests = vec![format!("{tmp}.tag == PV_REC")];
     for field in &schema.fields {
         use prpl_syntax::ast::GuardScalar;

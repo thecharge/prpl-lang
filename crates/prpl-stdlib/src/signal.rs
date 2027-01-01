@@ -1,52 +1,7 @@
 //! Hosted real signal operations. Only the FFT variant pads its inputs.
-use crate::catalog::{StdMemberSpec, std_m};
 use crate::fft::{Complex, LIMIT, transform};
 
-/// Standard method names for native code generation.
-pub const NAMES: &[&str] = &[
-    "convolve",
-    "fftconvolve",
-    "correlate",
-    "sosfilt",
-    "find_peaks",
-];
-pub(crate) const MEMBERS: &[StdMemberSpec] = &[
-    std_m(
-        "convolve",
-        "signal.convolve(x: float[], kernel: float[], mode: text): float[]",
-        "Sum products directly. Choose full, same as the first input, or valid overlap.",
-    ),
-    std_m(
-        "fftconvolve",
-        "signal.fftconvolve(x: float[], kernel: float[], mode: text): float[]",
-        "Use zero-padded Fourier transforms for linear convolution in full, same or valid mode.",
-    ),
-    std_m(
-        "correlate",
-        "signal.correlate(x: float[], y: float[], mode: text): float[]",
-        "Reverse the second series before convolution. Full output starts at lag one minus its length.",
-    ),
-    std_m(
-        "sosfilt",
-        "signal.sosfilt(sos: float[][], x: float[], state: float[][]): record",
-        "Provide six coefficients with a0 equal to one and two delays per section. Carry state into the next call and read values.",
-    ),
-    std_m(
-        "find_peaks",
-        "signal.find_peaks(x: float[]): int[]",
-        "Locate interior maxima. Flat peaks use their middle index rounded down.",
-    ),
-];
-
-/// Exact call arity.
-#[must_use]
-pub fn arity(method: &str) -> Option<usize> {
-    match method {
-        "find_peaks" => Some(1),
-        "convolve" | "fftconvolve" | "correlate" | "sosfilt" => Some(3),
-        _ => None,
-    }
-}
+pub use prpl_stdlib_meta::signal::*;
 
 /// Maximum products or section updates per direct call.
 pub const WORK: usize = 1 << 26;

@@ -1,66 +1,10 @@
 //! Portable binary64 dense linear algebra on bounded private copies.
-use crate::catalog::{StdMemberSpec, std_m};
 use std::ops::{Index, IndexMut};
 
 mod spectral;
 pub use spectral::{Eigen, Fit, Svd};
 
-/// Entries handled by the hosted native runtime.
-pub const NAMES: &[&str] = &[
-    "solve", "det", "norm", "cholesky", "qr", "svd", "lstsq", "eigh",
-];
-pub(crate) const MEMBERS: &[StdMemberSpec] = &[
-    std_m(
-        "solve",
-        "linalg.solve(a: float[][], b: float[]): float[]",
-        "Solve a square system for one right-hand side with partial row pivoting.",
-    ),
-    std_m(
-        "det",
-        "linalg.det(a: float[][]): float",
-        "Compute a square determinant with pivot sign and a scaled diagonal product.",
-    ),
-    std_m(
-        "norm",
-        "linalg.norm(x: float[]): float",
-        "Find the Euclidean length without directly squaring the largest entries.",
-    ),
-    std_m(
-        "cholesky",
-        "linalg.cholesky(a: float[][]): float[][]",
-        "Factor a symmetric positive definite matrix into a lower triangle times its transpose.",
-    ),
-    std_m(
-        "qr",
-        "linalg.qr(a: float[][]): record",
-        "Return reduced factors q and r. The columns of q are orthonormal, including for rank-deficient inputs.",
-    ),
-    std_m(
-        "svd",
-        "linalg.svd(a: float[][]): record",
-        "Return reduced u, s and vt, numerical rank and sweeps. Values at or below max(rows, columns) times binary64 epsilon times the largest value become zero.",
-    ),
-    std_m(
-        "lstsq",
-        "linalg.lstsq(a: float[][], b: float[]): record",
-        "Fit one target vector. Return the minimum norm solution, Euclidean residual, numerical rank and sweeps using the same cutoff as svd.",
-    ),
-    std_m(
-        "eigh",
-        "linalg.eigh(a: float[][]): record",
-        "Return ascending values, orthonormal vectors in columns and sweeps for a real symmetric matrix.",
-    ),
-];
-
-/// Exact call arity.
-#[must_use]
-pub fn arity(method: &str) -> Option<usize> {
-    match method {
-        "solve" | "lstsq" => Some(2),
-        "det" | "norm" | "cholesky" | "qr" | "svd" | "eigh" => Some(1),
-        _ => None,
-    }
-}
+pub use prpl_stdlib_meta::linalg::*;
 
 impl Matrix {
     fn reflect(&mut self, vector: &[f64], tau: f64, k: usize, first: usize) -> Result<(), Error> {

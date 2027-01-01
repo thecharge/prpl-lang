@@ -10,9 +10,9 @@ use control::{emit_for_range, emit_loop, emit_print, emit_remainder};
 
 use encoder::{FuncBody, ValType, push_name, push_section, push_sleb128_i64, push_uleb128};
 use prpl_backend::{BackendAdapter, TargetCap, TargetCapabilities};
-use prpl_check::Ty;
 use prpl_pir::{PirExpr, PirFn, PirModule, PirStmt, pir_verify};
 use prpl_syntax::ast::{AssignOp, BinOp, UnaryOp};
+use prpl_types::Ty;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 

@@ -4,9 +4,9 @@
 //! Reorder only exclusive, constant-size loops with independent row-major destinations.
 //! Leave unsupported shapes and expressions in source order.
 
-use prpl_check::Ty;
 use prpl_pir::{PirExpr, PirFn, PirStmt};
 use prpl_syntax::ast::BinOp;
+use prpl_types::Ty;
 
 /// Default L1-cache tile size (32 × 32 f32/f64 tiles fit inside 32–48 KB L1D).
 pub const L1_TILE_SIZE: i64 = 32;

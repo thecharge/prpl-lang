@@ -5,8 +5,8 @@ use super::{
     type_expr_name, type_expr_to_ty,
 };
 use crate::{PirExpr, PirExternFn, PirFieldCheck, PirFn, PirProve, PirStmt, PirTest, PirTypeCheck};
-use prpl_check::{Ty, WaitKind};
 use prpl_syntax::ast::{Expr, ExternDecl, FnDecl, Pattern, ProveDecl, TypeExpr};
+use prpl_types::{Ty, WaitKind};
 use std::collections::{BTreeMap, BTreeSet};
 
 impl LowerCtx<'_> {
@@ -19,7 +19,7 @@ impl LowerCtx<'_> {
             .map(|f| PirFieldCheck {
                 exact_optional: f.optional && f.projected.is_some(),
                 literal: literal(&f.ty),
-                info: prpl_check::FieldInfo::from_decl(f, type_expr_to_ty(&f.ty), None, None),
+                info: prpl_types::FieldInfo::from_decl(f, type_expr_to_ty(&f.ty), None, None),
                 base: self.cast_name(&f.ty),
                 limits: extract_type_limits(&f.ty),
             })

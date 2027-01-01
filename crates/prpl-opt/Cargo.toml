@@ -7,7 +7,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-prpl-check = { workspace = true }
+prpl-types.workspace = true
 prpl-pir = { workspace = true }
 prpl-syntax = { workspace = true }
 
@@ -15,6 +15,7 @@ prpl-syntax = { workspace = true }
 prpl-query = { workspace = true }
 
 [dev-dependencies]
+prpl-check = { workspace = true }
 prpl-backend-c11 = { workspace = true }
 prpl-vm = { workspace = true }
 tempfile = "3"

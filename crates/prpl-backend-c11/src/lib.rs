@@ -44,8 +44,8 @@ use emit_sync::{
     emit_record_struct,
 };
 use prpl_backend::{BackendAdapter, TargetCap, TargetCapabilities};
-use prpl_check::{Ty, WaitKind};
 use prpl_pir::{PirBuildMeta, PirExternFn, PirModule, PirTest, pir_verify};
+use prpl_types::{Ty, WaitKind};
 use std::fmt::Write as _;
 use std::path::Path;
 

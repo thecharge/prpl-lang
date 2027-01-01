@@ -3,42 +3,7 @@ use std::f64::consts::{PI, TAU};
 
 /// Maximum number of complex time samples per call.
 pub const LIMIT: usize = 1 << 20;
-/// Public hosted transform operations.
-pub const NAMES: &[&str] = &["fft", "ifft", "rfft", "irfft"];
-use crate::catalog::{StdMemberSpec, std_m};
-pub(crate) const MEMBERS: &[StdMemberSpec] = &[
-    std_m(
-        "fft",
-        "fft.fft(real: float[], imag: float[]): record",
-        "Transform equal-length real and imaginary channels. Read real and imag in ascending bin order.",
-    ),
-    std_m(
-        "ifft",
-        "fft.ifft(real: float[], imag: float[]): record",
-        "Invert a full spectrum. Divide both result channels by the number of bins.",
-    ),
-    std_m(
-        "rfft",
-        "fft.rfft(values: float[]): record",
-        "Transform real samples. Return real and imag from DC through the last nonnegative frequency.",
-    ),
-    std_m(
-        "irfft",
-        "fft.irfft(real: float[], imag: float[], n: int): float[]",
-        "Recover n real samples. Use the original length to distinguish an odd final pair from Nyquist.",
-    ),
-];
-
-/// Exact call arity for both compiler and VM checks.
-#[must_use]
-pub fn arity(method: &str) -> Option<usize> {
-    match method {
-        "rfft" => Some(1),
-        "fft" | "ifft" => Some(2),
-        "irfft" => Some(3),
-        _ => None,
-    }
-}
+pub use prpl_stdlib_meta::fft::*;
 
 /// One frequency bin or complex sample.
 #[derive(Clone, Copy, Default, Debug)]

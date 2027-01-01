@@ -256,7 +256,7 @@ def extract_compiler_decorators():
 
 
 def _verify_live_surface_coverage(checkout, combined):
-    catalog_src = (ROOT / "crates/prpl-stdlib/src/catalog.rs").read_text(encoding="utf-8")
+    catalog_src = (ROOT / "crates/prpl-stdlib-meta/src/catalog.rs").read_text(encoding="utf-8")
     mod_names = re.findall(r'^\s+\("([a-z0-9_]+)",\s+[A-Z0-9_a-z:]+\),$', catalog_src, re.MULTILINE)
     stdlib_skill = (checkout / SKILLS / "prpl-stdlib/SKILL.md").read_text(encoding="utf-8")
     llms_txt = (checkout / "docs/llms.txt").read_text(encoding="utf-8")

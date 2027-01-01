@@ -5,13 +5,7 @@
 pub mod array;
 pub mod bpe;
 pub mod builtins;
-pub mod catalog;
-mod catalog_decorators;
-pub mod catalog_sys;
-mod catalog_time;
-mod catalog_types;
-pub mod catalog_wave_b2;
-pub mod catalog_wave_c3;
+pub use prpl_stdlib_meta::{catalog, catalog_sys, catalog_wave_b2, catalog_wave_c3};
 pub mod crypto;
 pub mod data;
 pub mod decimal;
@@ -52,17 +46,15 @@ pub use builtins::{
     canonicalize_nan, checked_div_i64, checked_float_to_i64, floor_f64, lookup_builtin, matmul_f64,
     round_f64, sort_f64, total_cmp_f64, tree_sum_f64, unicode_scalar_len, utf8_byte_len,
 };
-pub use catalog::{
-    CANONICAL_DECORATORS, DecoratorSpec, StdMemberSpec, TypeMemberSpec, core_type_members,
-    std_module_has_member, std_module_members,
-};
-pub use catalog_types::GRAPH_NAMES;
-pub use effect_modules::{
-    MemBoundary, MvccBoard, ProbeCounter, STD_MODULES, StdModuleSpec, check_module_target_support,
-    lookup_std_module, parse_mem_size_str, parse_mem_unit_multiplier, safe_path,
+pub use effect_modules::{MemBoundary, MvccBoard, ProbeCounter, safe_path};
+pub use prpl_stdlib_meta::{
+    CANONICAL_DECORATORS, DecoratorSpec, GRAPH_NAMES, PRPL_ABOUT, PRPL_AUTHOR, PRPL_LICENSE,
+    PRPL_VERSION, PRPL_WEBSITE, STD_MODULES, StdMemberSpec, StdModuleSpec, TypeMemberSpec,
+    check_module_target_support, core_type_members, lookup_std_module, parse_mem_size_str,
+    parse_mem_unit_multiplier, std_module_has_member, std_module_members,
 };
 pub use pure_modules::{
-    Buf, BuildMeta, ByteBuf, OnceCell, OrderedMap, OrderedSet, PRPL_ABOUT, PRPL_AUTHOR,
-    PRPL_LICENSE, PRPL_VERSION, PRPL_WEBSITE, RingBuf, bits, csv, html, json, kv_row, stats, text,
+    Buf, BuildMeta, ByteBuf, OnceCell, OrderedMap, OrderedSet, RingBuf, bits, csv, html, json,
+    kv_row, stats, text,
 };
 pub use regex_engine::{Regex, contains_bytes};

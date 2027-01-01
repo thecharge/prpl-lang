@@ -27,8 +27,8 @@ pub use validator::{
     count_required_fields, lower_stream_validator, validate_csv_streaming_zero_alloc,
 };
 
-use prpl_check::{RecordSchema, Ty, WaitKind};
 use prpl_syntax::ast::{AssignOp, BinOp, UnaryOp};
+use prpl_types::{RecordSchema, Ty, WaitKind};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -140,7 +140,7 @@ pub struct PirFieldCheck {
     /// Exact value for a directly declared literal field.
     pub literal: Option<prpl_syntax::ast::LiteralType>,
     /// Checked name, optionality and default value, even inside anonymous records.
-    pub info: prpl_check::FieldInfo,
+    pub info: prpl_types::FieldInfo,
     /// Field base type or the key of a nested validation schema.
     pub base: String,
     /// Optional `(lo, hi, custom_message)` limit bounds.

@@ -890,7 +890,7 @@ pub(super) fn has_packed_int_dot(stmts: &[PirStmt]) -> bool {
                 inner,
                 PirStmt::Assign {
                     op: AssignOp::Add,
-                    ty: prpl_check::Ty::Int,
+                    ty: prpl_types::Ty::Int,
                     value: PirExpr::Binary {
                         op: BinOp::Mul,
                         left,

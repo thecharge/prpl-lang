@@ -56,9 +56,9 @@ pub(super) fn rename_expr(expr: &PirExpr, from: &str, to: &str) -> Result<PirExp
 }
 
 fn rename_lambda(
-    params: &[(String, prpl_check::Ty)],
+    params: &[(String, prpl_types::Ty)],
     body: &[PirStmt],
-    ret_ty: &prpl_check::Ty,
+    ret_ty: &prpl_types::Ty,
     from: &str,
     to: &str,
 ) -> Result<PirExpr, HygieneError> {

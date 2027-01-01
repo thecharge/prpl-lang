@@ -40,7 +40,7 @@ impl HygieneError {
 /// Collect every identifier referenced or bound anywhere in `stmts` and `params`.
 #[must_use]
 pub(crate) fn collect_used_names(
-    params: &[(String, prpl_check::Ty)],
+    params: &[(String, prpl_types::Ty)],
     stmts: &[PirStmt],
 ) -> BTreeSet<String> {
     let mut names: BTreeSet<String> = params.iter().map(|(n, _)| n.clone()).collect();

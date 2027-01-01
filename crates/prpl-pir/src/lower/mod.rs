@@ -11,9 +11,9 @@ mod slots;
 mod stmt;
 
 use crate::{PirBound, PirBuildMeta, PirLimits, PirModule};
-use prpl_check::{CheckResult, Ty};
 use prpl_syntax::ast::{Expr, Item, LimitBound, Pattern, Program, StrPart, TypeArg, TypeExpr};
 use prpl_syntax::bindings::{Bindings, collect_pattern_names};
+use prpl_types::{CheckResult, Ty};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Lower a checked AST [`Program`] into a complete typed [`PirModule`].
@@ -151,7 +151,7 @@ impl<'a> LowerCtx<'a> {
 
 pub(super) fn scale_int_unit(value: i64, unit: Option<&str>) -> i64 {
     if let Some(u) = unit
-        && let Some(mult) = prpl_stdlib::parse_mem_unit_multiplier(u)
+        && let Some(mult) = prpl_stdlib_meta::parse_mem_unit_multiplier(u)
         && let Ok(m_i64) = i64::try_from(mult)
     {
         return value.saturating_mul(m_i64);

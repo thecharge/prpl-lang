@@ -1,8 +1,8 @@
 //! Core arena-allocated SSA IR types and data structures.
 
 use crate::PirIsTarget;
-use prpl_check::{Ty, WaitKind};
 use prpl_syntax::ast::{BinOp, UnaryOp};
+use prpl_types::{Ty, WaitKind};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 

@@ -12,85 +12,12 @@
 )]
 
 use crate::builtins::total_cmp_f64;
-use crate::catalog::{StdMemberSpec, std_m};
 use std::cmp::Ordering;
 
 /// Keys per cache-line node in the static 8-way B-tree (`8 * 8 = 64` bytes).
 pub const BTREE_FANOUT: usize = 8;
 
-/// Catalog member signatures for `std/search`.
-pub(crate) const MEMBERS: &[StdMemberSpec] = &[
-    std_m(
-        "binary",
-        "search.binary(xs: int[] | float[] | text[], target: int | float | text): int",
-        "Run branchless binary search on a sorted list and return index or -1.",
-    ),
-    std_m(
-        "lower_bound",
-        "search.lower_bound(xs: int[] | float[] | text[], target: int | float | text): int",
-        "Return the first index where an element is at least target.",
-    ),
-    std_m(
-        "upper_bound",
-        "search.upper_bound(xs: int[] | float[] | text[], target: int | float | text): int",
-        "Return the first index where an element is greater than target.",
-    ),
-    std_m(
-        "interp",
-        "search.interp(xs: int[] | float[], target: int | float): int",
-        "Run guarded interpolation search with binary fallback and return index or -1.",
-    ),
-    std_m(
-        "eytzinger_build",
-        "search.eytzinger_build(xs: int[]): int[]",
-        "Rearrange a sorted int list into a prefetched Eytzinger BFS search tree.",
-    ),
-    std_m(
-        "eytzinger",
-        "search.eytzinger(tree: int[], target: int): int",
-        "Search an Eytzinger tree with software prefetching and return slot index or -1.",
-    ),
-    std_m(
-        "btree_build",
-        "search.btree_build(xs: int[]): int[]",
-        "Pack a sorted int list into a 64-byte cache-line 8-way static B-tree.",
-    ),
-    std_m(
-        "btree",
-        "search.btree(tree: int[], target: int): int",
-        "Search an 8-way static B-tree using SIMD block compares and return slot index or -1.",
-    ),
-    std_m(
-        "min_heap_push",
-        "search.min_heap_push(heap: int[], val: int): int[]",
-        "Push an integer onto a binary min-heap and return the updated heap.",
-    ),
-    std_m(
-        "min_heap_pop",
-        "search.min_heap_pop(heap: int[]): { value: int, heap: int[] }",
-        "Pop the minimum integer from a binary min-heap (returns value 0 and empty heap if empty).",
-    ),
-    std_m(
-        "topk",
-        "search.topk(xs: int[], k: int): int[]",
-        "Return the k largest integers in descending order using a bounded min-heap.",
-    ),
-];
-
-/// Exported method names for C11 codegen and catalog checks.
-pub const NAMES: &[&str] = &[
-    "binary",
-    "lower_bound",
-    "upper_bound",
-    "interp",
-    "eytzinger_build",
-    "eytzinger",
-    "btree_build",
-    "btree",
-    "min_heap_push",
-    "min_heap_pop",
-    "topk",
-];
+pub use prpl_stdlib_meta::search::*;
 
 /// Branchless lower bound on sorted `int[]`.
 #[must_use]

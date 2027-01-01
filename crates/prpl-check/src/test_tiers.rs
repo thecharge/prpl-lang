@@ -7,8 +7,7 @@ use prpl_syntax::ast::{Expr, Program, StrPart};
 use prpl_syntax::visitor::rewrite::{AstVisitorMut, walk_expr, walk_program};
 use std::collections::BTreeMap;
 
-/// Internal guard inserted only in checked unit test bodies and their helpers.
-pub const IO_GUARD: &str = "$unit_io";
+pub use prpl_types::IO_GUARD;
 
 /// The side effect denied by a test tier.
 #[derive(Clone, Copy, PartialEq, Eq)]

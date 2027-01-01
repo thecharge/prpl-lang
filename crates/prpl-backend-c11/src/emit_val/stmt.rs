@@ -15,11 +15,11 @@ mod window;
 use super::helpers::body_retains_loop_alloc;
 use super::{Cleanup, ValEmitter};
 use crate::escape_c_str;
-use prpl_check::Ty;
 use prpl_pir::{
     PirExpr, PirIsTarget, PirListPatItem, PirPattern, PirPrintPart, PirRecPatField, PirStmt,
 };
 use prpl_syntax::ast::AssignOp;
+use prpl_types::Ty;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 

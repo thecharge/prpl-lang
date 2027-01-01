@@ -4,9 +4,9 @@ use super::ValEmitter;
 use super::helpers::{is_known_c11_builtin, native_module_methods};
 use crate::emit_val_ext::{emit_as_validate, emit_bound, emit_gpu_run};
 use crate::escape_c_str;
-use prpl_check::Ty;
 use prpl_pir::{PirExpr, PirIndexItem, PirIsTarget, PirOrAction, PirRecordField, PirStmt};
 use prpl_syntax::ast::{BinOp, UnaryOp};
+use prpl_types::Ty;
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
@@ -594,7 +594,7 @@ impl ValEmitter<'_> {
     }
 
     fn emit_intrinsic(&self, callee: &str, args: &[PirExpr], line: usize) -> Option<String> {
-        if callee == prpl_check::test_tiers::IO_GUARD
+        if callee == prpl_types::IO_GUARD
             && let [PirExpr::Text(message)] = args
         {
             return Some(format!(

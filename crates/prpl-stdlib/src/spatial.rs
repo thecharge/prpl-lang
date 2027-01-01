@@ -1,21 +1,7 @@
 //! Exact Euclidean operations on ordered rows of points.
-use crate::catalog::{StdMemberSpec, std_m};
 use crate::grid::{CELLS, Grid, WORK};
 
-/// Public distance operations.
-pub const NAMES: &[&str] = &["cdist", "kdtree"];
-pub(crate) const MEMBERS: &[StdMemberSpec] = &[
-    std_m(
-        "cdist",
-        "spatial.cdist(left: float[][], right: float[][]): float[][]",
-        "Measure Euclidean distance from each left row to each right row. Use matching dimensions from 1 to 256.",
-    ),
-    std_m(
-        "kdtree",
-        "spatial.kdtree(points: float[][], queries: float[][]): record",
-        "Find the closest point to each query. Read indices and distances in query order. Ties choose the first input row.",
-    ),
-];
+pub use prpl_stdlib_meta::spatial::*;
 
 /// Reject mismatches and unrepresentable distances separately.
 #[derive(Debug)]

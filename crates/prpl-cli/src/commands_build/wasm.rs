@@ -25,9 +25,9 @@ pub(super) fn check_wasm_cli_gate(
             ..
         } = item
             && mod_path.starts_with("std/")
-            && let Err(d) = prpl_stdlib::check_module_target_support(
+            && let Err(d) = prpl_stdlib_meta::check_module_target_support(
                 mod_path,
-                prpl_stdlib::TargetProfile::Wasm,
+                prpl_stdlib_meta::TargetProfile::Wasm,
                 &file_str,
                 *line,
             )

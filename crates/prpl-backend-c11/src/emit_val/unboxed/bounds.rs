@@ -360,7 +360,7 @@ pub(super) fn leave_pco_range(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use prpl_check::Ty;
+    use prpl_types::Ty;
 
     fn int_var(n: &str) -> PirExpr {
         PirExpr::Var(n.to_owned(), Ty::Int)

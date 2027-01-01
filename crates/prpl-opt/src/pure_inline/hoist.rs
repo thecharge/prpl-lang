@@ -5,10 +5,10 @@ use super::{INLINE_TEMP_PREFIX, subst_expr};
 use crate::OptReport;
 use crate::facts::ModuleFacts;
 use crate::passes::expr_is_pure_and_reuse_safe;
-use prpl_check::Ty;
 use prpl_pir::visit::{Visitor, walk_expr, walk_stmt};
 use prpl_pir::{PirExpr, PirStmt};
 use prpl_syntax::ast::BinOp;
+use prpl_types::Ty;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) fn fold_inline_temps(stmts: &mut Vec<PirStmt>) {

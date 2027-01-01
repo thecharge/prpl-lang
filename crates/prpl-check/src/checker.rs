@@ -22,51 +22,6 @@ fn is_extern_list_type(te: &TypeExpr) -> bool {
     }
 }
 
-impl FieldInfo {
-    /// Resolve scalar defaults and optionality for named and inline record validators.
-    pub fn from_decl(
-        f: &prpl_syntax::ast::RecordFieldDecl,
-        ty: Ty,
-        min_bound: Option<i64>,
-        max_bound: Option<i64>,
-    ) -> Self {
-        let default_text = match &f.default {
-            Some(Expr::Str { parts, .. }) => Some(
-                parts
-                    .iter()
-                    .filter_map(|p| match p {
-                        StrPart::Literal(s) => Some(s.as_str()),
-                        StrPart::Interp(_) => None,
-                    })
-                    .collect::<String>(),
-            ),
-            _ => None,
-        };
-        let default_int = match &f.default {
-            Some(Expr::Int { value, .. }) => Some(*value),
-            _ => None,
-        };
-        Self {
-            guard_scalar: f.guard_scalar(),
-            optional: f.optional,
-            name: f.name.clone(),
-            ty,
-            min_bound,
-            max_bound,
-            default_text,
-            default_int,
-            default_bool: match &f.default {
-                Some(Expr::Bool { value, .. }) => Some(*value),
-                _ => None,
-            },
-            default_float_bits: match &f.default {
-                Some(Expr::Float { value, .. }) => Some(value.to_bits()),
-                _ => None,
-            },
-        }
-    }
-}
-
 #[derive(Debug, Clone)]
 pub(crate) struct Binding {
     pub(crate) ty: Ty,

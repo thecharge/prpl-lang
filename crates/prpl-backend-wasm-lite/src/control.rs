@@ -3,8 +3,8 @@ use super::{
     CompileCtx, IMP_PRINT_I64, IMP_PRINT_NL, IMP_PRINT_STR, emit_consume_fuel, emit_expr_i32_bool,
     emit_expr_i64, emit_stmts,
 };
-use prpl_check::Ty;
 use prpl_pir::{PirExpr, PirPrintPart, PirStmt};
+use prpl_types::Ty;
 
 fn begin_loop(ctx: &mut CompileCtx<'_>) {
     ctx.body.block_void();

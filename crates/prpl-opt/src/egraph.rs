@@ -9,9 +9,9 @@
 //! and strength-reduction rewrite rules simultaneously in a hash-consed e-graph
 //! and extracting the minimum hardware-cycle expression.
 
-use prpl_check::Ty;
 use prpl_pir::PirExpr;
 use prpl_syntax::ast::{BinOp, UnaryOp};
+use prpl_types::Ty;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Compact 32-bit e-class identifier.

@@ -1,20 +1,6 @@
 //! Finite piecewise interpolation over strictly increasing knots.
-use crate::catalog::{StdMemberSpec, std_m};
 
-/// Operations in the native and VM dispatch tables.
-pub const NAMES: &[&str] = &["linear", "pchip"];
-pub(crate) const MEMBERS: &[StdMemberSpec] = &[
-    std_m(
-        "linear",
-        "interpolate.linear(x: float[], y: float[], q: float | float[]): float | float[]",
-        "Interpolate between neighboring knots in increasing x order. Pass one position or a list of positions within the data range.",
-    ),
-    std_m(
-        "pchip",
-        "interpolate.pchip(x: float[], y: float[], q: float | float[]): float | float[]",
-        "Use a shape-preserving cubic through the knots. Queries must lie between the first and last x.",
-    ),
-];
+pub use prpl_stdlib_meta::interpolate::*;
 
 /// Failures are reported at the call site.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

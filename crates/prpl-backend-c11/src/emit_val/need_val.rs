@@ -1,9 +1,9 @@
 //! Exhaustive PIR analysis deciding whether a function requires the boxed `prpl_val_t` emitter.
 
 use super::helpers;
-use prpl_check::Ty;
 use prpl_pir::{PirExpr, PirPrintPart, PirStmt};
 use prpl_syntax::ast::BinOp;
+use prpl_types::Ty;
 
 struct NeedsValueEmitter;
 
@@ -125,10 +125,7 @@ pub(super) fn expr_needs_val(expr: &PirExpr) -> bool {
         PirExpr::Call { callee, args, .. } => {
             matches!(
                 callee.as_str(),
-                "sizeof"
-                    | "offsetof"
-                    | prpl_check::test_tiers::IO_GUARD
-                    | prpl_syntax::coverage::HIT
+                "sizeof" | "offsetof" | prpl_types::IO_GUARD | prpl_syntax::coverage::HIT
             ) || (helpers::is_known_c11_builtin(callee)
                 && !matches!(callee.as_str(), "abs" | "div"))
                 || args.iter().any(expr_needs_val)

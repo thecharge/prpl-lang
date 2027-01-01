@@ -9,13 +9,14 @@ rust-version.workspace = true
 [dependencies]
 prpl-diag.workspace = true
 prpl-backend = { workspace = true }
-prpl-check = { workspace = true }
+prpl-types.workspace = true
 prpl-pir = { workspace = true }
 prpl-syntax = { workspace = true }
-prpl-stdlib.workspace = true
+prpl-stdlib-meta.workspace = true
 rspirv = "0.12"
 
 [dev-dependencies]
+prpl-check = { workspace = true }
 prpl-pkg = { workspace = true }
 prpl-vm = { workspace = true }
 tempfile = "3"

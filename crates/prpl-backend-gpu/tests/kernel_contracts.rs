@@ -58,7 +58,7 @@ fn binary_kernels_keep_the_operator_and_operand_order() {
 #[test]
 fn web_math_is_explicit_and_target_specific() {
     let mut matched = 0;
-    for operation in prpl_stdlib::math::OPERATIONS {
+    for operation in prpl_stdlib_meta::math::OPERATIONS {
         assert!(operation.web_math(false).is_none());
         let Some(op) = operation.web_math(true) else {
             continue;

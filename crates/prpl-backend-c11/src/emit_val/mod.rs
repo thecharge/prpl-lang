@@ -42,8 +42,8 @@ use helpers::{
     emit_fn_wrapper, emit_stage_server_dispatch, fn_c_signature_linked, fn_needs_wrapper,
     fn_raw_c_signature, scalar_c_type,
 };
-use prpl_check::{RecordSchema, Ty};
 use prpl_pir::{PirExpr, PirFn, PirModule, PirPrintPart, PirStmt, PirTest};
+use prpl_types::{RecordSchema, Ty};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
@@ -120,7 +120,7 @@ fn function_needs_values(f: &PirFn) -> bool {
         || if f.is_generator {
             !crate::statemachine::can_use_frame(f)
         } else {
-            f.wait_kind == prpl_check::WaitKind::MayWait || stmts_need_val(&f.body)
+            f.wait_kind == prpl_types::WaitKind::MayWait || stmts_need_val(&f.body)
         }
 }
 

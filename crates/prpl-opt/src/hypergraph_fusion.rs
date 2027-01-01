@@ -11,10 +11,10 @@
 use crate::facts::{ExternalSummaries, ModuleFacts};
 use crate::pco::{OptEvidence, OptKind, PcoLedger, expr_is_pure};
 use crate::stream_hygiene::hygienic_rename_expr;
-use prpl_check::Ty;
 use prpl_pir::visit::{Visitor, walk_expr, walk_stmt};
 use prpl_pir::{PirExpr, PirFn, PirModule, PirStmt, pir_verify};
 use prpl_syntax::ast::BinOp;
+use prpl_types::Ty;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Symbolic length provenance for a local array binding.

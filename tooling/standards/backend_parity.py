@@ -6,12 +6,15 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 STDLIB_SRC = ROOT / "crates/prpl-stdlib/src"
+STDLIB_META_SRC = ROOT / "crates/prpl-stdlib-meta/src"
 
 FORBID_UNSAFE_CRATES = (
     "prpl-constants",
     "prpl-config",
     "prpl-diag",
     "prpl-syntax",
+    "prpl-types",
+    "prpl-stdlib-meta",
     "prpl-pkg",
     "prpl-check",
     "prpl-expand",
@@ -47,18 +50,30 @@ def check_forbid_unsafe():
 
 def _read_stdlib_file(mod_path: str) -> str:
     if not mod_path:
-        return (STDLIB_SRC / "catalog.rs").read_text(encoding="utf-8")
-    p1 = STDLIB_SRC / f"{mod_path}.rs"
-    p2 = STDLIB_SRC / mod_path / "mod.rs"
-    target = p1 if p1.is_file() else p2
-    return target.read_text(encoding="utf-8")
+        return (STDLIB_META_SRC / "catalog.rs").read_text(encoding="utf-8")
+    p1 = STDLIB_META_SRC / f"{mod_path}.rs"
+    p2 = STDLIB_META_SRC / mod_path / "mod.rs"
+    if p1.is_file():
+        return p1.read_text(encoding="utf-8")
+    if p2.is_file():
+        return p2.read_text(encoding="utf-8")
+    for sci in ("sci_a.rs", "sci_b.rs", "sci_c.rs"):
+        text = (STDLIB_META_SRC / sci).read_text(encoding="utf-8")
+        m = re.search(rf"pub mod {re.escape(mod_path)} \{{(.*?)\n\}}", text, re.S)
+        if m:
+            return m.group(1)
+    p3 = STDLIB_SRC / f"{mod_path}.rs"
+    p4 = STDLIB_SRC / mod_path / "mod.rs"
+    if p3.is_file():
+        return p3.read_text(encoding="utf-8")
+    return p4.read_text(encoding="utf-8")
 
 
 def _extract_macro_methods(text: str) -> list[str]:
-    block = re.search(r"(?:methods|members)!\s*\{(.*?)\n\}", text, re.S)
+    block = re.search(r"(?:methods|members)!\s*\{(.*?)\n[ \t]*\}", text, re.S)
     if block:
         return re.findall(r"\(\s*([A-Za-z0-9_]+)\s*,", block.group(1))
-    sc = re.search(r"scalar_catalog!\s*\{(.*?)\n\}", text, re.S)
+    sc = re.search(r"scalar_catalog!\s*\{(.*?)\n[ \t]*\}", text, re.S)
     if sc:
         names = []
         for name in re.findall(r"\(\s*([A-Za-z0-9_]+)\s*,", sc.group(1)):
@@ -68,7 +83,7 @@ def _extract_macro_methods(text: str) -> list[str]:
 
 
 def catalog_module_methods() -> dict[str, list[str]]:
-    cat_path = STDLIB_SRC / "catalog.rs"
+    cat_path = STDLIB_META_SRC / "catalog.rs"
     if not cat_path.is_file():
         return {}
     catalog = cat_path.read_text(encoding="utf-8")
@@ -96,17 +111,20 @@ def catalog_module_methods() -> dict[str, list[str]]:
 
 
 def _resolve_const_str_slice(ref: str) -> set[str]:
-    parts = ref.replace("prpl_stdlib::", "").split("::")
+    parts = ref.replace("prpl_stdlib_meta::", "").replace("prpl_stdlib::", "").split("::")
     cname = parts[-1]
     mod_path = "/".join(parts[:-1])
     if mod_path:
         text = _read_stdlib_file(mod_path)
     else:
         text = ""
-        for path in sorted(STDLIB_SRC.rglob("*.rs")):
-            candidate = path.read_text(encoding="utf-8")
-            if f"const {cname}" in candidate:
-                text = candidate
+        for root_dir in (STDLIB_META_SRC, STDLIB_SRC):
+            for path in sorted(root_dir.rglob("*.rs")):
+                candidate = path.read_text(encoding="utf-8")
+                if f"const {cname}" in candidate:
+                    text = candidate
+                    break
+            if text:
                 break
     cm = re.search(rf"const\s+{cname}\s*:\s*&\[&str\]\s*=\s*&\[(.*?)\];", text, re.S)
     if cm:

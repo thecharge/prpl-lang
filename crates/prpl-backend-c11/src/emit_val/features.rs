@@ -1,9 +1,9 @@
 //! Runtime feature detection for selective C11 stdlib emission.
 
 use crate::c_runtime_std::StdRuntimeFeatures;
-use prpl_check::Ty;
 use prpl_pir::visit::{Visitor, walk_expr, walk_stmt};
 use prpl_pir::{PirExpr, PirModule, PirPrintPart, PirStmt};
+use prpl_types::Ty;
 
 pub(super) fn module_uses_unicode_case(module: &PirModule) -> bool {
     uses_method(module, &["upper", "lower", "to_upper", "to_lower"])

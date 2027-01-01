@@ -44,7 +44,7 @@ prpl-pir.workspace = true
 prpl-pkg.workspace = true
 prpl-query.workspace = true
 prpl-spell.workspace = true
-prpl-stdlib.workspace = true
+prpl-stdlib-meta.workspace = true
 prpl-syntax.workspace = true
 prpl-test.workspace = true
 prpl-vm.workspace = true
@@ -58,6 +58,7 @@ prpl-constants.workspace = true
 
 [dev-dependencies]
 prpl-opt.workspace = true
+prpl-stdlib.workspace = true
 prpl-test-support.workspace = true
 
 [lints]

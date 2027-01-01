@@ -2,9 +2,9 @@
 //! occurs once, so a count expression with side effects cannot run twice.
 use super::LowerCtx;
 use crate::PirExpr;
-use prpl_check::Ty;
 use prpl_syntax::ast::{BinOp, Expr, Item, Program, TypeExpr};
 use prpl_syntax::bitwise::{BitOp, IntFormat};
+use prpl_types::Ty;
 use std::collections::BTreeMap;
 
 pub(super) fn results(program: &Program) -> BTreeMap<&str, Option<IntFormat>> {

@@ -1,77 +1,9 @@
 //! Deterministic Q16.16 fixed-point arithmetic and `relu_norm_q16` (`std/fixed`).
 
-use crate::catalog::{StdMemberSpec, std_m};
-
 /// Q16.16 scale factor (`1 << 16 = 65536`).
 pub const Q16_ONE: i64 = 65_536;
 
-/// Exported method names for C11 codegen and catalog checks.
-pub const NAMES: &[&str] = &[
-    "from_int",
-    "from_float",
-    "to_int",
-    "to_float",
-    "add",
-    "sub",
-    "mul",
-    "div",
-    "clamp",
-    "relu_norm_q16",
-];
-
-/// Canonical catalog entries for `std/fixed`.
-pub(crate) const MEMBERS: &[StdMemberSpec] = &[
-    std_m(
-        "from_int",
-        "fixed.from_int(n: int): int",
-        "Convert an integer to Q16.16 fixed-point (saturating).",
-    ),
-    std_m(
-        "from_float",
-        "fixed.from_float(x: float): int",
-        "Convert a finite float to Q16.16 fixed-point (round half away from zero).",
-    ),
-    std_m(
-        "to_int",
-        "fixed.to_int(q: int): int",
-        "Convert Q16.16 fixed-point to integer via floor division by 65536.",
-    ),
-    std_m(
-        "to_float",
-        "fixed.to_float(q: int): float",
-        "Convert Q16.16 fixed-point to IEEE-754 float.",
-    ),
-    std_m(
-        "add",
-        "fixed.add(a: int, b: int): int",
-        "Saturating Q16.16 fixed-point addition.",
-    ),
-    std_m(
-        "sub",
-        "fixed.sub(a: int, b: int): int",
-        "Saturating Q16.16 fixed-point subtraction.",
-    ),
-    std_m(
-        "mul",
-        "fixed.mul(a: int, b: int): int",
-        "Exact wide Q16.16 fixed-point multiplication `(a * b) >> 16` (saturating).",
-    ),
-    std_m(
-        "div",
-        "fixed.div(a: int, b: int): int",
-        "Exact wide Q16.16 fixed-point division `(a << 16) / b` (returns 0 on b == 0).",
-    ),
-    std_m(
-        "clamp",
-        "fixed.clamp(q: int, lo: int, hi: int): int",
-        "Clamp Q16.16 value to closed interval [lo, hi].",
-    ),
-    std_m(
-        "relu_norm_q16",
-        "fixed.relu_norm_q16(xs: int[]): int[]",
-        "Deterministic Q16.16 ReLU-Norm: clamp negatives to 0 and normalize sum to 65536.",
-    ),
-];
+pub use prpl_stdlib_meta::fixed::*;
 
 /// Convert integer to Q16.16 (saturating).
 #[must_use]

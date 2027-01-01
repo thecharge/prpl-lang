@@ -3,9 +3,9 @@
 //! Single source of truth for loop arena/scope rewind planning across C11 loop emission,
 //! coroutine lowering, and the `SQLite` hypergraph loop-leak gate.
 
-use prpl_check::Ty;
 use prpl_pir::visit::{Visitor, walk_expr, walk_stmt};
 use prpl_pir::{PirExpr, PirModule, PirStmt};
+use prpl_types::Ty;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Memory reclamation strategy chosen for a loop body.

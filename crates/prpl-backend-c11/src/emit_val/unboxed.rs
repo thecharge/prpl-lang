@@ -16,10 +16,10 @@ pub(super) use lists::emit_boxed_bridge;
 pub(super) mod mutable;
 use crate::escape_c_str;
 use consts::ModuleConst;
-use prpl_check::Ty;
 use prpl_pir::visit::{Visitor, walk_expr};
 use prpl_pir::{PirExpr, PirFn, PirModule, PirStmt};
 use prpl_syntax::ast::{AssignOp, BinOp, UnaryOp};
+use prpl_types::Ty;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 

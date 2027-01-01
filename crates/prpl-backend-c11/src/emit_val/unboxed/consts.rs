@@ -6,11 +6,11 @@
 //! `.rodata` arrays directly without boxed `prpl_val_t` fallback.
 
 use super::{UTy, UnboxedSig};
-use prpl_check::Ty;
 use prpl_pir::visit::{Visitor, walk_expr, walk_stmt};
 use prpl_pir::{PirExpr, PirFn, PirModule, PirStmt};
 use prpl_syntax::ast::{BinOp, UnaryOp};
 use prpl_syntax::bitwise::BitOp;
+use prpl_types::Ty;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 

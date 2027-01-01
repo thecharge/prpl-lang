@@ -1,10 +1,10 @@
 //! Pure unit tests for module-level named constant collection, evaluation, and emission.
 
 use super::*;
-use prpl_check::Ty;
 use prpl_pir::{PirExpr, PirFn, PirModule, PirStmt};
 use prpl_syntax::ast::{AssignOp, BinOp, UnaryOp};
 use prpl_syntax::bitwise::BitOp;
+use prpl_types::Ty;
 
 fn let_stmt(name: &str, value: PirExpr) -> PirStmt {
     PirStmt::Let {
@@ -47,7 +47,7 @@ fn simple_fn(
         params: params.into_iter().map(|(s, t)| (s.to_owned(), t)).collect(),
         ret: Ty::Int,
         body,
-        wait_kind: prpl_check::WaitKind::Sync,
+        wait_kind: prpl_types::WaitKind::Sync,
         is_generator: false,
         has_quantity_signature: false,
         arrays: prpl_pir::array::ArraySignature::default(),

@@ -1,22 +1,8 @@
 //! Bounded adaptive integration for finite intervals and scalar ODEs.
-use crate::catalog::{StdMemberSpec, std_m};
 pub mod weights;
 use weights::{ERRORS, GAUSS, KRONROD, NODES, STAGES, TIMES};
 
-/// Hosted integration functions.
-pub const NAMES: &[&str] = &["quad", "solve_ivp"];
-pub(crate) const MEMBERS: &[StdMemberSpec] = &[
-    std_m(
-        "quad",
-        "integrate.quad(f: fn(float): float, a: float, b: float, tolerance: float, limit: int): record",
-        "Integrate f between a and b. Limit subintervals to 1 through 4096. Read value, error, intervals and evaluations.",
-    ),
-    std_m(
-        "solve_ivp",
-        "integrate.solve_ivp(f: fn(float, float): float, start: float, end: float, initial: float, tolerance: float, limit: int): record",
-        "Solve y' = f(t,y) with adaptive RK45. Limit attempts to 1 through 4096. Read times, values, steps, attempts and evaluations.",
-    ),
-];
+pub use prpl_stdlib_meta::integrate::*;
 
 /// Preserve callback exceptions across the numerical kernel.
 #[derive(Debug)]

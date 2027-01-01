@@ -10,7 +10,7 @@ rust-version.workspace = true
 prpl-diag.workspace = true
 prpl-backend = { workspace = true }
 prpl-backend-c11 = { workspace = true }
-prpl-check = { workspace = true }
+prpl-types.workspace = true
 prpl-opt = { workspace = true }
 prpl-pir = { workspace = true }
 prpl-syntax = { workspace = true }
@@ -21,6 +21,7 @@ wasi-preview1-component-adapter-provider = "=29.0.1"
 wit-component = "0.221"
 
 [dev-dependencies]
+prpl-check = { workspace = true }
 prpl-constants.workspace = true
 prpl-test-support.workspace = true
 criterion = { version = "0.5", default-features = false }

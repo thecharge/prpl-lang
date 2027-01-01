@@ -5,8 +5,8 @@
 use crate::emit_val::ValEmitter;
 use crate::emit_val::record_schema;
 use crate::escape_c_str;
-use prpl_check::Ty;
 use prpl_pir::{PirBound, PirExpr, PirFn, PirLimits, PirTypeCheck};
+use prpl_types::Ty;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
@@ -323,7 +323,7 @@ fn emit_record_type_check(
     let _ = writeln!(out, "{pad}}}");
 }
 
-pub(crate) fn field_default(field: &prpl_check::FieldInfo) -> Option<String> {
+pub(crate) fn field_default(field: &prpl_types::FieldInfo) -> Option<String> {
     if let Some(n) = field.default_int {
         return Some(format!("pv_int({})", integer_literal(n)));
     }

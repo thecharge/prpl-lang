@@ -355,7 +355,7 @@ fn compute_scc_effect(
         };
         // Preserve async suspension, distributed @stage, @isolate, and @checkpoint boundaries.
         if f.is_generator
-            || f.wait_kind == prpl_check::WaitKind::MayWait
+            || f.wait_kind == prpl_types::WaitKind::MayWait
             || f.stage_name.is_some()
             || f.is_isolated
             || f.is_checkpoint

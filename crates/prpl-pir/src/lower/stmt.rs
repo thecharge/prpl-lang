@@ -4,12 +4,12 @@ use super::{
     LowerCtx, collect_pattern_names, extract_plain_str, extract_type_limits, type_expr_to_ty,
 };
 use crate::{PirExpr, PirListPatItem, PirPattern, PirPrintPart, PirRecPatField, PirStmt};
-use prpl_check::Ty;
 use prpl_syntax::ast::{
     AssignOp, Block, CapSpec, ElseBranch, Expr, ForKind, IndexItem, IsTarget, LambdaBody,
     ListPatItem, OrAction, Pattern, RecPatField, Stmt, StrPart, TypeExpr,
 };
 use prpl_syntax::range_guard::{Guard, Scalar};
+use prpl_types::Ty;
 
 impl LowerCtx<'_> {
     pub(super) fn lower_block(&mut self, block: &Block) -> Vec<PirStmt> {
@@ -575,13 +575,13 @@ impl LowerCtx<'_> {
                 let base = u64::try_from(*value).unwrap_or(prpl_constants::memory::DEFAULT_BUDGET);
                 let mult = unit
                     .as_deref()
-                    .and_then(prpl_stdlib::parse_mem_unit_multiplier)
+                    .and_then(prpl_stdlib_meta::parse_mem_unit_multiplier)
                     .unwrap_or(1);
                 base.saturating_mul(mult)
             }
             Some((_, Expr::Str { parts, .. })) => {
                 if let [StrPart::Literal(s)] = parts.as_slice() {
-                    prpl_stdlib::parse_mem_size_str(s)
+                    prpl_stdlib_meta::parse_mem_size_str(s)
                         .unwrap_or(prpl_constants::memory::DEFAULT_BUDGET)
                 } else {
                     return PirStmt::Expr(self.lower_expr(call).0);

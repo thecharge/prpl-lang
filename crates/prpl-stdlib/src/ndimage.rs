@@ -1,21 +1,7 @@
 //! Separable Gaussian filters and connected components on rectangular images.
-use crate::catalog::{StdMemberSpec, std_m};
 use crate::grid::{Grid, WORK};
 
-/// Public image operations.
-pub const NAMES: &[&str] = &["gaussian_filter", "label"];
-pub(crate) const MEMBERS: &[StdMemberSpec] = &[
-    std_m(
-        "gaussian_filter",
-        "ndimage.gaussian_filter(image: float[][], sigma: float, mode: text): float[][]",
-        "Smooth rows and columns. Use reflect, mirror, nearest, wrap or constant zero edges. Sigma ranges from 0 to 64.",
-    ),
-    std_m(
-        "label",
-        "ndimage.label(image: float[][], connectivity: int): record",
-        "Group nonzero pixels by four or eight neighbors. Read labels and count. Background pixels have label zero.",
-    ),
-];
+pub use prpl_stdlib_meta::ndimage::*;
 
 /// Image operation diagnostics.
 #[derive(Debug)]

@@ -15,7 +15,7 @@ MATRIX_PATH = ROOT / "docs" / "compliance" / "language-matrix.md"
 DECISION_PATH = ROOT / "docs" / "guides" / "stdlib-decision-matrix.md"
 DIAG_MANUAL_PATH = ROOT / "docs" / "manual" / "diagnostics.md"
 GBNF_PATH = ROOT / "tests" / "grammar" / "prpl.gbnf"
-STD_MODS_PATH = ROOT / "crates" / "prpl-stdlib" / "src" / "effect_modules.rs"
+STD_MODS_PATH = ROOT / "crates" / "prpl-stdlib-meta" / "src" / "modules.rs"
 PARITY_TOML_PATH = ROOT / "tooling" / "standards" / "parity_matrix.toml"
 
 REQUIRED_BACKENDS = (

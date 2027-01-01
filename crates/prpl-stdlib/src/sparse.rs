@@ -1,40 +1,9 @@
 //! Canonical compressed row storage and diagonally preconditioned CG.
-use crate::catalog::{StdMemberSpec, std_m};
 
-/// Operations in the native and VM dispatch tables.
-pub const NAMES: &[&str] = &["csr", "matvec", "cg"];
-pub(crate) const MEMBERS: &[StdMemberSpec] = &[
-    std_m(
-        "csr",
-        "sparse.csr(rows: int, cols: int, row: int[], col: int[], data: float[]): record",
-        "Group zero-based coordinates by row. Add duplicate entries in input order. Return rows, cols, indptr, indices and data.",
-    ),
-    std_m(
-        "matvec",
-        "sparse.matvec(matrix: record, vector: float[]): float[]",
-        "Multiply compressed rows by a vector with one value per column. Empty rows give zero.",
-    ),
-    std_m(
-        "cg",
-        "sparse.cg(matrix: record, b: float[], rtol: float, maxiter: int): record",
-        "Solve a symmetric positive definite system with a diagonal preconditioner. Return solution, iterations and residual.",
-    ),
-];
+pub use prpl_stdlib_meta::sparse::*;
 
 /// Maximum row count, column count or number of stored entries.
 pub const LIMIT: usize = 1 << 20;
-
-/// Exact positional call arity.
-#[must_use]
-pub fn arity(method: &str) -> Option<usize> {
-    match method {
-        "csr" => Some(5),
-        "matvec" => Some(2),
-        "cg" => Some(4),
-        _ => None,
-    }
-}
-
 /// Errors visible to the caller.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {

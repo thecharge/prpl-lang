@@ -70,7 +70,7 @@ pub enum GpuBinOp {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GpuKernelKind {
     /// Explicit binary32 WebGPU map from x[i] and optionally y[i] to y[i].
-    WebMath(prpl_stdlib::math::WebMath),
+    WebMath(prpl_stdlib_meta::math::WebMath),
     /// Elementwise affine integer kernel (`out[i] = in[i] * scale + bias`).
     AffineI64 {
         /// Multiplicative factor.
@@ -239,8 +239,8 @@ pub fn extract_gpu_kernels(module: &PirModule) -> Result<Vec<GpuKernelSpec>, Str
     Ok(out)
 }
 
-fn lane_u32_guard(stmt: &PirStmt, first_param: Option<&(String, prpl_check::Ty)>) -> bool {
-    let Some((lane, prpl_check::Ty::Int)) = first_param else {
+fn lane_u32_guard(stmt: &PirStmt, first_param: Option<&(String, prpl_types::Ty)>) -> bool {
+    let Some((lane, prpl_types::Ty::Int)) = first_param else {
         return false;
     };
     if let PirStmt::Expr(inner) = stmt {
@@ -294,7 +294,7 @@ fn lane_u32_guard(stmt: &PirStmt, first_param: Option<&(String, prpl_check::Ty)>
 }
 
 fn match_gpu_fn_kind(f: &PirFn) -> Option<GpuKernelKind> {
-    use prpl_check::Ty;
+    use prpl_types::Ty;
     if f.has_quantity_signature || f.has_rest_param || f.is_generator {
         return None;
     }
@@ -341,7 +341,7 @@ fn match_array_kernel(
     op: AssignOp,
     value: &PirExpr,
 ) -> Option<GpuKernelKind> {
-    use prpl_check::Ty;
+    use prpl_types::Ty;
     let [
         (lane, Ty::Int),
         scalars @ ..,
@@ -388,7 +388,7 @@ fn match_web_math(expr: &PirExpr, lane: &str, x: &str, y: &str) -> Option<GpuKer
     if !matches!(receiver.as_ref(), PirExpr::Var(name,_) if name=="math" || name=="std/math") {
         return None;
     }
-    let (op, single) = prpl_stdlib::math::lookup(method)?;
+    let (op, single) = prpl_stdlib_meta::math::lookup(method)?;
     if args.len() != op.arity()
         || !args.iter().zip([x, y]).all(|(arg, array)| {
             match_var_index(arg).is_some_and(|(base, index)| base == array && index == lane)

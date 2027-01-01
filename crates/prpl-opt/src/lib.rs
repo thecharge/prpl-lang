@@ -52,12 +52,12 @@ pub use value_facts::{
     compute_value_facts,
 };
 
-use prpl_check::WaitKind;
 use prpl_pir::{
     PirExpr, PirFn, PirIndexItem, PirModule, PirOrAction, PirPrintPart, PirRecordField, PirStmt,
     PirWord, pir_verify,
 };
 use prpl_syntax::ast::{BinOp, UnaryOp};
+use prpl_types::WaitKind;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Summary metrics produced by [`optimize_pir`].
@@ -275,7 +275,7 @@ fn supports_scalar_inlining(f: &PirFn) -> bool {
         && !f.mut_params.iter().any(|mutable| *mutable)
 }
 
-fn scalar_body(expr: &PirExpr, params: &[(String, prpl_check::Ty)]) -> bool {
+fn scalar_body(expr: &PirExpr, params: &[(String, prpl_types::Ty)]) -> bool {
     match expr {
         PirExpr::Int(_) | PirExpr::Float(_) | PirExpr::Bool(_) | PirExpr::Null => true,
         PirExpr::Var(name, _) => params.iter().any(|(param, _)| param == name),
@@ -973,8 +973,8 @@ fn inlining_substitutes_arguments_inside_nested_calls() {
     let call = PirExpr::Call {
         line: 7,
         callee: "next".into(),
-        args: vec![PirExpr::Var("x".into(), prpl_check::Ty::Int)],
-        ret_ty: prpl_check::Ty::Int,
+        args: vec![PirExpr::Var("x".into(), prpl_types::Ty::Int)],
+        ret_ty: prpl_types::Ty::Int,
     };
     let bindings = BTreeMap::from([("x".to_owned(), PirExpr::Int(17))]);
     let PirExpr::Call {

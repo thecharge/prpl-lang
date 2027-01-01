@@ -4,7 +4,7 @@
 //! and validates CSV, JSON objects, or line records in a single streaming pass
 //! with field-path `ValidationError` reporting and zero intermediate heap copies.
 
-use prpl_check::{FieldInfo, RecordSchema, Ty};
+use prpl_types::{FieldInfo, RecordSchema, Ty};
 use serde::{Deserialize, Serialize};
 
 /// Input wire format handled by the streaming `as` validator.

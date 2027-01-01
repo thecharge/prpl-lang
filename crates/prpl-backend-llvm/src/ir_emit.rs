@@ -5,13 +5,13 @@
 //! from both explicit markers (`@pure`, `@hot`, `@cold`, `@noalias`, `@align`) and
 //! compiler-inferred whole-program facts (`PirFn::markers`).
 
-use prpl_check::Ty;
 use prpl_opt::{
     OptEvidence, OptKind, PcoLedger, certify_loop_rewind, certify_module,
     certify_range_bounds_target, proved_unique_buffers,
 };
 use prpl_pir::{PirExpr, PirFn, PirModule, PirPrintPart, PirStmt};
 use prpl_syntax::ast::{AssignOp, BinOp, UnaryOp};
+use prpl_types::Ty;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 

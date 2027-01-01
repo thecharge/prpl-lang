@@ -13,9 +13,9 @@ use crate::OptReport;
 use crate::facts::ModuleFacts;
 use crate::pco::expr_is_pure;
 use crate::stream_hygiene::collect_used_names;
-use prpl_check::{Ty, WaitKind};
 use prpl_pir::{PirExpr, PirFn, PirModule, PirStmt};
 use prpl_syntax::ast::BinOp;
+use prpl_types::{Ty, WaitKind};
 use std::collections::{BTreeMap, BTreeSet};
 
 const MAX_WRAPPER_STMTS: usize = 8;

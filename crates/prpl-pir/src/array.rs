@@ -1,5 +1,5 @@
 //! Preserve explicit shape information on the binding that owns it.
-use prpl_stdlib::array::DType;
+use prpl_stdlib_meta::array::DType;
 use prpl_syntax::ast::{ArrayDim, FnDecl, TypeExpr};
 
 /// Shape metadata at an invocation boundary. Keep ordinary signatures empty.

@@ -372,7 +372,7 @@ impl GenCtx<'_, '_> {
                     body,
                 } => {
                     let ty =
-                        prpl_check::Ty::List(Box::new(prpl_check::Ty::Record(record_name.clone())));
+                        prpl_types::Ty::List(Box::new(prpl_types::Ty::Record(record_name.clone())));
                     let input = PirExpr::Var(list_var.clone(), ty);
                     self.emit_for_each(std::slice::from_ref(var), &input, body);
                 }

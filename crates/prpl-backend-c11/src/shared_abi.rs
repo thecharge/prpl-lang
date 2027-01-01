@@ -1,7 +1,7 @@
 //! Shared library (`.so` / `.dylib`) C ABI wrapper & `.h` header generator (`prpl build --shared`).
 
-use prpl_check::Ty;
 use prpl_pir::{PirFn, PirModule};
+use prpl_types::Ty;
 use std::fmt::Write as _;
 use std::path::Path;
 use std::process::Command;

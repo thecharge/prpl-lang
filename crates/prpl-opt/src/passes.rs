@@ -6,9 +6,9 @@
 
 use crate::egraph::saturate_int_expr;
 use crate::facts::ModuleFacts;
-use prpl_check::Ty;
 use prpl_pir::visit::{Visitor, walk_expr, walk_stmt};
 use prpl_pir::{PirExpr, PirStmt};
+use prpl_types::Ty;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Counters for real transformations applied by `passes`.

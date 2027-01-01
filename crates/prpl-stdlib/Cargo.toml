@@ -8,6 +8,7 @@ rust-version.workspace = true
 
 [dependencies]
 prpl-constants.workspace = true
+prpl-stdlib-meta.workspace = true
 csv = "1.4"
 getrandom = { version = "0.4.4", features = ["wasm_js"] }
 libm = "0.2.16"

@@ -1291,6 +1291,7 @@ dependencies = [
  "prpl-syntax",
  "prpl-test",
  "prpl-test-support",
+ "prpl-types",
  "prpl-vm",
  "sha2",
  "tempfile",
@@ -1311,7 +1312,7 @@ dependencies = [
  "prpl-diag",
  "prpl-pir",
  "prpl-pkg",
- "prpl-stdlib",
+ "prpl-stdlib-meta",
  "prpl-syntax",
  "prpl-test-support",
  "prpl-vm",
@@ -1327,8 +1328,9 @@ dependencies = [
  "prpl-diag",
  "prpl-pir",
  "prpl-pkg",
- "prpl-stdlib",
+ "prpl-stdlib-meta",
  "prpl-syntax",
+ "prpl-types",
  "prpl-vm",
  "rspirv",
  "tempfile",
@@ -1360,6 +1362,7 @@ dependencies = [
  "prpl-pkg",
  "prpl-syntax",
  "prpl-test-support",
+ "prpl-types",
  "prpl-vm",
  "sha2",
  "tempfile",
@@ -1394,6 +1397,7 @@ dependencies = [
  "prpl-diag",
  "prpl-pir",
  "prpl-syntax",
+ "prpl-types",
  "prpl-vm",
  "tempfile",
 ]
@@ -1408,6 +1412,7 @@ dependencies = [
  "prpl-pkg",
  "prpl-stdlib",
  "prpl-syntax",
+ "prpl-types",
  "rstest",
  "serde",
  "serde_json",
@@ -1441,6 +1446,7 @@ dependencies = [
  "prpl-query",
  "prpl-spell",
  "prpl-stdlib",
+ "prpl-stdlib-meta",
  "prpl-syntax",
  "prpl-test",
  "prpl-test-support",
@@ -1561,6 +1567,7 @@ dependencies = [
  "prpl-pir",
  "prpl-query",
  "prpl-syntax",
+ "prpl-types",
  "prpl-vm",
  "tempfile",
  "z3",
@@ -1575,8 +1582,9 @@ dependencies = [
  "prpl-constants",
  "prpl-diag",
  "prpl-expand",
- "prpl-stdlib",
+ "prpl-stdlib-meta",
  "prpl-syntax",
+ "prpl-types",
  "serde",
  "serde_json",
 ]
@@ -1608,6 +1616,7 @@ dependencies = [
  "prpl-constants",
  "prpl-diag",
  "prpl-stdlib",
+ "prpl-stdlib-meta",
  "prpl-syntax",
  "prpl-test-support",
  "rusqlite",
@@ -1638,11 +1647,21 @@ dependencies = [
  "proptest",
  "prpl-constants",
  "prpl-diag",
+ "prpl-stdlib-meta",
  "rstest",
  "serde",
  "serde_json",
  "serde_yaml_ng",
  "sha2",
+]
+
+[[package]]
+name = "prpl-stdlib-meta"
+version = "1.0.0-alpha.8.9"
+dependencies = [
+ "prpl-constants",
+ "prpl-diag",
+ "serde",
 ]
 
 [[package]]
@@ -1684,6 +1703,15 @@ dependencies = [
  "prpl-constants",
  "tempfile",
  "toml",
+]
+
+[[package]]
+name = "prpl-types"
+version = "1.0.0-alpha.8.9"
+dependencies = [
+ "prpl-diag",
+ "prpl-syntax",
+ "serde",
 ]
 
 [[package]]

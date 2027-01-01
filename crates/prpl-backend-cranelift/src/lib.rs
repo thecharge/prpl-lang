@@ -496,7 +496,7 @@ fn apply_assign(op: AssignOp, cur: i64, rhs: i64) -> Result<i64, String> {
         AssignOp::Mul => cur
             .checked_mul(rhs)
             .ok_or_else(|| prpl_diag::error_text!(integer_overflow).to_owned()),
-        AssignOp::Div => prpl_stdlib::builtins::checked_div_i64(cur, rhs)
+        AssignOp::Div => prpl_stdlib_meta::builtins::checked_div_i64(cur, rhs)
             .map_err(prpl_diag::runtime::division_error),
     }
 }
@@ -530,7 +530,7 @@ fn eval_bin(op: BinOp, l: i64, r: i64) -> Result<i64, String> {
         BinOp::Pow => {
             let exp = u64::try_from(r)
                 .map_err(|_| prpl_diag::error_text!(negative_exponent).to_owned())?;
-            prpl_stdlib::builtins::checked_pow_i64(l, exp)
+            prpl_stdlib_meta::builtins::checked_pow_i64(l, exp)
                 .ok_or_else(|| prpl_diag::error_text!(integer_overflow).to_owned())
         }
     }

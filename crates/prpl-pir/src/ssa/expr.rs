@@ -3,7 +3,7 @@
 use super::builder::SsaBuilder;
 use super::types::{BoundsFact, SsaInst, TaintTag, ValueId};
 use crate::{PirExpr, PirIndexItem, PirOrAction, PirPrintPart, PirRecordField, PirWord};
-use prpl_check::{Ty, WaitKind};
+use prpl_types::{Ty, WaitKind};
 
 impl SsaBuilder {
     pub(super) fn lower_expr(&mut self, expr: &PirExpr) -> ValueId {

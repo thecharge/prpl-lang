@@ -12,8 +12,8 @@ use crate::egraph::saturate_int_expr_with_ranges;
 use crate::facts::{EffectClass, ExternalCalleeFact, ExternalSummaries, ModuleFacts};
 use crate::value_facts::IntRange;
 use crate::{OptReport, optimize_pir_with_external};
-use prpl_check::{Ty, WaitKind};
 use prpl_pir::{PirExpr, PirFn, PirModule, PirPrintPart, PirStmt};
+use prpl_types::{Ty, WaitKind};
 use std::collections::BTreeMap;
 
 /// Cross-module summary for a single external callee function (`HG-1`).

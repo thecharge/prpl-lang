@@ -9,17 +9,8 @@ use prpl_syntax::ast::{
     Block, ElseBranch, Expr, FnDecl, ForKind, Item, Pattern, Program, Stmt, TypeArg, TypeExpr,
 };
 use prpl_syntax::visitor::{self, AstVisitor};
-use serde::{Deserialize, Serialize};
+pub use prpl_types::WaitKind;
 use std::collections::{BTreeMap, BTreeSet};
-
-/// Suspension coloring inferred by the `S-EXE-3` fixpoint pass.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum WaitKind {
-    /// Never suspends; compiles to native machine stack with zero overhead.
-    Sync,
-    /// May suspend on I/O, `cap`, `yield`, `board`, `sleep`, or `@stage`; compiles to a state machine.
-    MayWait,
-}
 
 /// Result of static memory-boundary and wait-effect analysis.
 #[derive(Debug, Clone, Default)]

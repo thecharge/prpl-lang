@@ -242,7 +242,7 @@ fn empty_range_cannot_prove_an_index_in_bounds() {
 
 #[test]
 fn check_method_call_returns_none_when_argument_cannot_unbox() {
-    let recv = PirExpr::Var("text".to_owned(), prpl_check::Ty::Unknown);
+    let recv = PirExpr::Var("text".to_owned(), prpl_types::Ty::Unknown);
     let mut allocs = false;
     assert_eq!(
         algo::check_method_call(

@@ -1,6 +1,6 @@
 use super::*;
-use prpl_check::Ty;
 use prpl_syntax::ast::AssignOp;
+use prpl_types::Ty;
 
 #[test]
 fn body_writes_index_and_passes_mut_detect_target_mutations() {

@@ -7,13 +7,13 @@ use super::{
 use crate::{
     PirExpr, PirIndexItem, PirIsTarget, PirOrAction, PirPrintPart, PirRecordField, PirStmt,
 };
-use prpl_check::Ty;
 use prpl_syntax::ast::{
     BinOp, Expr, IndexItem, IsTarget, LambdaBody, OrAction, Pattern, RecordFieldInit, StrPart,
     TypeExpr, UnaryOp,
 };
 use prpl_syntax::primary::Primary;
 use prpl_syntax::range_guard::Guard;
+use prpl_types::Ty;
 
 impl LowerCtx<'_> {
     pub(super) fn lower_expr(&mut self, expr: &Expr) -> (PirExpr, Ty) {

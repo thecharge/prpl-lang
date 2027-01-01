@@ -29,9 +29,9 @@ pub(crate) fn can_use_frame(func: &PirFn) -> bool {
 fn frame_body<'a>(stmts: &'a [PirStmt], names: &mut BTreeSet<&'a str>) -> bool {
     stmts.iter().all(|stmt| match stmt {
         PirStmt::Yield(PirExpr::Int(_)) => true,
-        PirStmt::Yield(PirExpr::Var(name, prpl_check::Ty::Int)) => names.contains(name.as_str()),
+        PirStmt::Yield(PirExpr::Var(name, prpl_types::Ty::Int)) => names.contains(name.as_str()),
         PirStmt::If { cond, then_body, else_body } => (
-            matches!(cond, PirExpr::Bool(_)) || matches!(cond, PirExpr::Var(name, prpl_check::Ty::Bool) if names.contains(name.as_str()))
+            matches!(cond, PirExpr::Bool(_)) || matches!(cond, PirExpr::Var(name, prpl_types::Ty::Bool) if names.contains(name.as_str()))
          ) && frame_body(then_body, names) && frame_body(else_body, names),
         PirStmt::ForRange { var, start: PirExpr::Int(_), end: PirExpr::Int(_), inclusive: false, body } =>
             names.insert(var) && frame_body(body, names),

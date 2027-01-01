@@ -2,10 +2,10 @@
 
 use crate::emit_val_ext::c_fn_ident;
 use crate::escape_c_str;
-use prpl_check::Ty;
 #[cfg(test)]
 use prpl_pir::PirExpr;
 use prpl_pir::{PirFn, PirModule, PirStmt};
+use prpl_types::Ty;
 use std::fmt::Write as _;
 
 pub(super) use super::arguments::needs_member_names;

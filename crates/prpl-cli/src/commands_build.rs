@@ -521,9 +521,9 @@ fn check_embedded_cli_gate(prog: &prpl_syntax::ast::Program, path: &Path) -> Res
             ..
         } = item
             && mod_path.starts_with("std/")
-            && let Err(d) = prpl_stdlib::check_module_target_support(
+            && let Err(d) = prpl_stdlib_meta::check_module_target_support(
                 mod_path,
-                prpl_stdlib::TargetProfile::Embedded,
+                prpl_stdlib_meta::TargetProfile::Embedded,
                 &file_str,
                 *line,
             )

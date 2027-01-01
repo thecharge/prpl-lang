@@ -1,8 +1,8 @@
 //! Loop and function arena-rewind analysis for `ValEmitter`.
 
-use prpl_check::Ty;
 use prpl_pir::visit::{self, Visitor};
 use prpl_pir::{PirExpr, PirFn, PirModule, PirStmt};
+use prpl_types::Ty;
 use std::collections::{BTreeMap, BTreeSet};
 
 fn is_queue_transfer(receiver: &PirExpr, method: &str) -> bool {

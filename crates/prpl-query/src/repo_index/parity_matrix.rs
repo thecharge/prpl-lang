@@ -1,6 +1,6 @@
 //! Multi-backend semantic parity matrix indexer and Gate #4 (`gate_backend_parity_matrix`).
 //!
-//! Indexes `tooling/standards/parity_matrix.toml` and `crates/prpl-stdlib/src/catalog.rs`
+//! Indexes `tooling/standards/parity_matrix.toml` and `crates/prpl-stdlib-meta/src/catalog.rs`
 //! into `idx:feature` edges, records `run:parity` (`output_sha`) edges across all 8 canonical
 //! backends (`vm-tree`, `vm-slab`, `c11-o0`, `c11-o3`, `llvm`, `cranelift`, `wasm`,
 //! `embedded-rv32`), and fails closed on `COUNT(DISTINCT output_sha) > 1` or missing coverage.
@@ -117,12 +117,12 @@ fn index_stdlib_catalog_features(
     seen: &BTreeSet<String>,
     batch: &mut HyperGraph,
 ) {
-    let rel = "crates/prpl-stdlib/src/catalog.rs";
+    let rel = "crates/prpl-stdlib-meta/src/catalog.rs";
     if !root.join(rel).is_file() {
         return;
     }
     let file_node = format!("file:{rel}");
-    for module in prpl_stdlib::STD_MODULES {
+    for module in prpl_stdlib_meta::STD_MODULES {
         let short = module.path.strip_prefix("std/").unwrap_or(module.path);
         let fid = format!("std.{short}");
         if seen.contains(&fid) || short == "gpu" {
