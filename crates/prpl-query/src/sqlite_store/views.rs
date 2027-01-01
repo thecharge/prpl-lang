@@ -43,18 +43,19 @@ const FORBIDDEN_SQL_KEYWORDS: &[&str] = &[
 /// DDL creating all 18 read-only hypergraph policy views (`CREATE VIEW IF NOT EXISTS`).
 pub const SQL_CREATE_POLICY_VIEWS: &str = r#"
 CREATE VIEW IF NOT EXISTS v_files AS
+WITH parse_fails AS MATERIALIZED (
+    SELECT ip1.node_id AS file_node_id
+    FROM nodes np0
+    CROSS JOIN incidence ip0 ON ip0.node_id = np0.id AND ip0.position = 0
+    CROSS JOIN incidence ip1 ON ip1.edge_id = ip0.edge_id AND ip1.position = 1
+    WHERE np0.key = X'6964783a70617273655f6661696c'
+)
 SELECT
     i1.node_id AS node_id,
     CASE WHEN substr(CAST(n1.key AS TEXT), 1, 5) = 'file:' THEN substr(CAST(n1.key AS TEXT), 6) ELSE CAST(n1.key AS TEXT) END AS path,
     CASE WHEN substr(CAST(n2.key AS TEXT), 1, 5) = 'lang:' THEN substr(CAST(n2.key AS TEXT), 6) ELSE CAST(n2.key AS TEXT) END AS language,
     e.samples AS lines,
-    CASE WHEN EXISTS (
-        SELECT 1
-        FROM nodes np0
-        CROSS JOIN incidence ip0 ON ip0.node_id = np0.id AND ip0.position = 0
-        CROSS JOIN incidence ip1 ON ip1.edge_id = ip0.edge_id AND ip1.position = 1
-        WHERE np0.key = X'6964783a70617273655f6661696c' AND ip1.node_id = i1.node_id
-    ) THEN 1 ELSE 0 END AS parse_failed
+    CASE WHEN EXISTS (SELECT 1 FROM parse_fails pf WHERE pf.file_node_id = i1.node_id) THEN 1 ELSE 0 END AS parse_failed
 FROM nodes n0
 CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
 CROSS JOIN edges e ON e.id = i0.edge_id
@@ -65,20 +66,22 @@ CROSS JOIN nodes n2 ON n2.id = i2.node_id
 WHERE n0.key = X'6964783a66696c65';
 
 CREATE VIEW IF NOT EXISTS v_functions AS
+WITH file_langs AS MATERIALIZED (
+    SELECT
+        if1.node_id AS file_node_id,
+        CASE WHEN substr(CAST(nl.key AS TEXT), 1, 5) = 'lang:' THEN substr(CAST(nl.key AS TEXT), 6) ELSE CAST(nl.key AS TEXT) END AS language
+    FROM nodes nf0
+    CROSS JOIN incidence if0 ON if0.node_id = nf0.id AND if0.position = 0
+    CROSS JOIN incidence if1 ON if1.edge_id = if0.edge_id AND if1.position = 1
+    CROSS JOIN incidence if2 ON if2.edge_id = if0.edge_id AND if2.position = 2
+    CROSS JOIN nodes nl ON nl.id = if2.node_id
+    WHERE nf0.key = X'6964783a66696c65'
+)
 SELECT
     i2.node_id AS node_id,
     CASE WHEN substr(CAST(n1.key AS TEXT), 1, 5) = 'file:' THEN substr(CAST(n1.key AS TEXT), 6) ELSE CAST(n1.key AS TEXT) END AS file,
     CASE WHEN substr(CAST(n2.key AS TEXT), 1, 3) = 'fn:' THEN substr(CAST(n2.key AS TEXT), 4) ELSE CAST(n2.key AS TEXT) END AS name,
-    COALESCE((
-        SELECT CASE WHEN substr(CAST(nl.key AS TEXT), 1, 5) = 'lang:' THEN substr(CAST(nl.key AS TEXT), 6) ELSE CAST(nl.key AS TEXT) END
-        FROM nodes nf0
-        CROSS JOIN incidence if0 ON if0.node_id = nf0.id AND if0.position = 0
-        CROSS JOIN incidence if1 ON if1.edge_id = if0.edge_id AND if1.position = 1 AND if1.node_id = i1.node_id
-        CROSS JOIN incidence if2 ON if2.edge_id = if0.edge_id AND if2.position = 2
-        CROSS JOIN nodes nl ON nl.id = if2.node_id
-        WHERE nf0.key = X'6964783a66696c65'
-        LIMIT 1
-    ), 'unknown') AS language,
+    COALESCE((SELECT fl.language FROM file_langs fl WHERE fl.file_node_id = i1.node_id LIMIT 1), 'unknown') AS language,
     0 AS line_start,
     e.total_ns AS line_end,
     e.total_ns AS lines,
@@ -200,47 +203,63 @@ CROSS JOIN nodes n4 ON n4.id = i4.node_id
 WHERE n0.key = X'72756e3a67617465';
 
 CREATE VIEW IF NOT EXISTS v_mutants AS
-WITH crates AS (
-    SELECT substr(CAST(key AS TEXT), 7) AS crate_name
-    FROM nodes
-    WHERE key >= X'63726174653a' AND key < X'63726174653b'
-),
-latest_gate AS (
-    SELECT
-        substr(subject, 12) AS crate_name,
-        digest AS closure_digest,
-        status,
-        recorded_at
-    FROM v_receipts
-    WHERE subject LIKE 'mut_bundle:%'
-),
-counts AS (
-    SELECT
-        c.crate_name,
-        COALESCE((SELECT lg.closure_digest FROM latest_gate lg WHERE lg.crate_name = c.crate_name ORDER BY lg.recorded_at DESC LIMIT 1), '') AS closure_digest,
-        COALESCE((SELECT lg.status FROM latest_gate lg WHERE lg.crate_name = c.crate_name ORDER BY lg.recorded_at DESC LIMIT 1), 'stale') AS status,
-        (
-            SELECT COUNT(*)
-            FROM nodes n0
-            CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
-            CROSS JOIN incidence i4 ON i4.edge_id = i0.edge_id AND i4.position = 4
-            CROSS JOIN nodes n4 ON n4.id = i4.node_id AND n4.key = X'7374617475733a6b696c6c6564'
-            CROSS JOIN incidence i6 ON i6.edge_id = i0.edge_id AND i6.position = 6
-            CROSS JOIN nodes n6 ON n6.id = i6.node_id AND n6.key = CAST('unit:' || c.crate_name AS BLOB)
-            WHERE n0.key = X'72756e3a6d7574616e74'
-        ) AS killed,
-        (
-            SELECT COUNT(*)
-            FROM nodes n0
-            CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
-            CROSS JOIN incidence i4 ON i4.edge_id = i0.edge_id AND i4.position = 4
-            CROSS JOIN nodes n4 ON n4.id = i4.node_id AND n4.key = X'7374617475733a7375727669766564'
-            CROSS JOIN incidence i6 ON i6.edge_id = i0.edge_id AND i6.position = 6
-            CROSS JOIN nodes n6 ON n6.id = i6.node_id AND n6.key = CAST('unit:' || c.crate_name AS BLOB)
-            WHERE n0.key = X'72756e3a6d7574616e74'
-        ) AS survived
-    FROM crates c
-)
+WITH
+    gate_kind AS MATERIALIZED (
+        SELECT id FROM nodes WHERE key = X'72756e3a67617465'
+    ),
+    mut_kind AS MATERIALIZED (
+        SELECT id FROM nodes WHERE key = X'72756e3a6d7574616e74'
+    ),
+    latest_gate_edge AS MATERIALIZED (
+        SELECT
+            substr(CAST(n1.key AS TEXT), 17) AS crate_name,
+            MAX(i1.edge_id) AS edge_id
+        FROM nodes n1
+        CROSS JOIN incidence i1 ON i1.node_id = n1.id AND i1.position = 1
+        CROSS JOIN incidence i0 ON i0.edge_id = i1.edge_id AND i0.position = 0
+        CROSS JOIN gate_kind gk ON gk.id = i0.node_id
+        CROSS JOIN incidence i2 ON i2.edge_id = i1.edge_id AND i2.position = 2
+        CROSS JOIN incidence i4 ON i4.edge_id = i1.edge_id AND i4.position = 4
+        WHERE n1.key >= X'676174653a6d75745f62756e646c653a'
+          AND n1.key < X'676174653a6d75745f62756e646c653b'
+        GROUP BY n1.key
+    ),
+    latest_gate AS MATERIALIZED (
+        SELECT
+            lge.crate_name,
+            CASE WHEN substr(CAST(n2.key AS TEXT), 1, 6) = 'input:' THEN substr(CAST(n2.key AS TEXT), 7) ELSE CAST(n2.key AS TEXT) END AS closure_digest,
+            CASE WHEN substr(CAST(n4.key AS TEXT), 1, 7) = 'status:' THEN substr(CAST(n4.key AS TEXT), 8) ELSE CAST(n4.key AS TEXT) END AS status
+        FROM latest_gate_edge lge
+        CROSS JOIN incidence i2 ON i2.edge_id = lge.edge_id AND i2.position = 2
+        CROSS JOIN nodes n2 ON n2.id = i2.node_id
+        CROSS JOIN incidence i4 ON i4.edge_id = lge.edge_id AND i4.position = 4
+        CROSS JOIN nodes n4 ON n4.id = i4.node_id
+    ),
+    mutant_counts AS MATERIALIZED (
+        SELECT
+            substr(CAST(n6.key AS TEXT), 6) AS crate_name,
+            SUM(CASE WHEN i4.node_id = (SELECT id FROM nodes WHERE key = X'7374617475733a6b696c6c6564') THEN 1 ELSE 0 END) AS killed,
+            SUM(CASE WHEN i4.node_id = (SELECT id FROM nodes WHERE key = X'7374617475733a7375727669766564') THEN 1 ELSE 0 END) AS survived
+        FROM nodes n6
+        CROSS JOIN incidence i6 ON i6.node_id = n6.id AND i6.position = 6
+        CROSS JOIN incidence i0 ON i0.edge_id = i6.edge_id AND i0.position = 0
+        CROSS JOIN mut_kind mk ON mk.id = i0.node_id
+        CROSS JOIN incidence i4 ON i4.edge_id = i6.edge_id AND i4.position = 4
+        WHERE n6.key >= X'756e69743a' AND n6.key < X'756e69743b'
+        GROUP BY n6.key
+    ),
+    joined AS (
+        SELECT
+            substr(CAST(c.key AS TEXT), 7) AS crate_name,
+            COALESCE(lg.closure_digest, '') AS closure_digest,
+            COALESCE(lg.status, 'stale') AS status,
+            COALESCE(mc.killed, 0) AS killed,
+            COALESCE(mc.survived, 0) AS survived
+        FROM nodes c
+        LEFT JOIN latest_gate lg ON lg.crate_name = substr(CAST(c.key AS TEXT), 7)
+        LEFT JOIN mutant_counts mc ON mc.crate_name = substr(CAST(c.key AS TEXT), 7)
+        WHERE c.key >= X'63726174653a' AND c.key < X'63726174653b'
+    )
 SELECT
     crate_name,
     closure_digest,
@@ -253,29 +272,46 @@ SELECT
         ELSE 0
     END AS kill_pct,
     CASE WHEN status = 'ok' THEN 1 ELSE 0 END AS is_fresh
-FROM counts;
+FROM joined;
 
 CREATE VIEW IF NOT EXISTS v_unit_tests AS
-WITH crates AS (
-    SELECT substr(CAST(key AS TEXT), 7) AS crate_name
-    FROM nodes
-    WHERE key >= X'63726174653a' AND key < X'63726174653b'
-),
-latest_gate AS (
-    SELECT
-        substr(subject, 11) AS crate_name,
-        digest AS closure_digest,
-        status,
-        recorded_at
-    FROM v_receipts
-    WHERE subject LIKE 'unit_test:%'
-)
+WITH
+    gate_kind AS MATERIALIZED (
+        SELECT id FROM nodes WHERE key = X'72756e3a67617465'
+    ),
+    latest_gate_edge AS MATERIALIZED (
+        SELECT
+            substr(CAST(n1.key AS TEXT), 16) AS crate_name,
+            MAX(i1.edge_id) AS edge_id
+        FROM nodes n1
+        CROSS JOIN incidence i1 ON i1.node_id = n1.id AND i1.position = 1
+        CROSS JOIN incidence i0 ON i0.edge_id = i1.edge_id AND i0.position = 0
+        CROSS JOIN gate_kind gk ON gk.id = i0.node_id
+        CROSS JOIN incidence i2 ON i2.edge_id = i1.edge_id AND i2.position = 2
+        CROSS JOIN incidence i4 ON i4.edge_id = i1.edge_id AND i4.position = 4
+        WHERE n1.key >= X'676174653a756e69745f746573743a'
+          AND n1.key < X'676174653a756e69745f746573743b'
+        GROUP BY n1.key
+    ),
+    latest_gate AS MATERIALIZED (
+        SELECT
+            lge.crate_name,
+            CASE WHEN substr(CAST(n2.key AS TEXT), 1, 6) = 'input:' THEN substr(CAST(n2.key AS TEXT), 7) ELSE CAST(n2.key AS TEXT) END AS closure_digest,
+            CASE WHEN substr(CAST(n4.key AS TEXT), 1, 7) = 'status:' THEN substr(CAST(n4.key AS TEXT), 8) ELSE CAST(n4.key AS TEXT) END AS status
+        FROM latest_gate_edge lge
+        CROSS JOIN incidence i2 ON i2.edge_id = lge.edge_id AND i2.position = 2
+        CROSS JOIN nodes n2 ON n2.id = i2.node_id
+        CROSS JOIN incidence i4 ON i4.edge_id = lge.edge_id AND i4.position = 4
+        CROSS JOIN nodes n4 ON n4.id = i4.node_id
+    )
 SELECT
-    c.crate_name,
-    COALESCE((SELECT lg.closure_digest FROM latest_gate lg WHERE lg.crate_name = c.crate_name ORDER BY lg.recorded_at DESC LIMIT 1), '') AS closure_digest,
-    COALESCE((SELECT lg.status FROM latest_gate lg WHERE lg.crate_name = c.crate_name ORDER BY lg.recorded_at DESC LIMIT 1), 'stale') AS status,
-    CASE WHEN COALESCE((SELECT lg.status FROM latest_gate lg WHERE lg.crate_name = c.crate_name ORDER BY lg.recorded_at DESC LIMIT 1), 'stale') = 'ok' THEN 1 ELSE 0 END AS is_fresh
-FROM crates c;
+    substr(CAST(c.key AS TEXT), 7) AS crate_name,
+    COALESCE(lg.closure_digest, '') AS closure_digest,
+    COALESCE(lg.status, 'stale') AS status,
+    CASE WHEN COALESCE(lg.status, 'stale') = 'ok' THEN 1 ELSE 0 END AS is_fresh
+FROM nodes c
+LEFT JOIN latest_gate lg ON lg.crate_name = substr(CAST(c.key AS TEXT), 7)
+WHERE c.key >= X'63726174653a' AND c.key < X'63726174653b';
 
 CREATE VIEW IF NOT EXISTS v_stride AS
 SELECT
@@ -340,26 +376,53 @@ FROM node_vectors nv;
 
 CREATE VIEW IF NOT EXISTS v_opt_candidates AS
 WITH
-    fan_in_by_name AS (
-        SELECT callee_name AS fn_name, COUNT(*) AS cnt
-        FROM v_calls
-        GROUP BY callee_name
+    call_raw AS MATERIALIZED (
+        SELECT i2.node_id AS caller_id, i3.node_id AS callee_id, 1 AS is_fn_call
+        FROM nodes n0
+        CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+        CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
+        CROSS JOIN incidence i3 ON i3.edge_id = i0.edge_id AND i3.position = 3
+        WHERE n0.key = X'6964783a666e5f63616c6c'
+        UNION ALL
+        SELECT i1.node_id AS caller_id, i2.node_id AS callee_id, 0 AS is_fn_call
+        FROM nodes n0
+        CROSS JOIN incidence i0 ON i0.node_id = n0.id AND i0.position = 0
+        CROSS JOIN incidence i1 ON i1.edge_id = i0.edge_id AND i1.position = 1
+        CROSS JOIN incidence i2 ON i2.edge_id = i0.edge_id AND i2.position = 2
+        WHERE n0.key = X'6964783a63616c6c'
     ),
-    fan_out_by_id AS (
+    fan_in_raw AS (
+        SELECT callee_id, is_fn_call, COUNT(*) AS cnt
+        FROM call_raw
+        GROUP BY callee_id, is_fn_call
+    ),
+    fan_in_by_name AS MATERIALIZED (
+        SELECT
+            CASE
+                WHEN r.is_fn_call = 1 AND substr(CAST(n.key AS TEXT), 1, 7) = 'fn_sym:' THEN substr(CAST(n.key AS TEXT), 8)
+                WHEN r.is_fn_call = 0 AND substr(CAST(n.key AS TEXT), 1, 7) = 'callee:' THEN substr(CAST(n.key AS TEXT), 8)
+                ELSE CAST(n.key AS TEXT)
+            END AS fn_name,
+            SUM(r.cnt) AS cnt
+        FROM fan_in_raw r
+        CROSS JOIN nodes n ON n.id = r.callee_id
+        GROUP BY fn_name
+    ),
+    fan_out_by_id AS MATERIALIZED (
         SELECT caller_id AS node_id, COUNT(*) AS cnt
-        FROM v_calls
+        FROM call_raw
         GROUP BY caller_id
     ),
-    vec_by_node AS (
-        SELECT node_id, MIN(tier2_hash) AS tier2_hash
-        FROM v_vectors
+    vec_by_node AS MATERIALIZED (
+        SELECT node_id, MIN(body_t2_hash) AS tier2_hash
+        FROM node_vectors
         GROUP BY node_id
     ),
-    t2_clusters AS (
-        SELECT tier2_hash, COUNT(*) AS cluster_size
-        FROM v_vectors
-        WHERE tier2_hash != ''
-        GROUP BY tier2_hash
+    t2_clusters AS MATERIALIZED (
+        SELECT body_t2_hash AS tier2_hash, COUNT(*) AS cluster_size
+        FROM node_vectors
+        WHERE body_t2_hash != ''
+        GROUP BY body_t2_hash
     )
 SELECT
     f.node_id AS node_id,
@@ -444,9 +507,64 @@ LEFT JOIN nodes n4 ON n4.id = i4.node_id
 WHERE n0.key = X'6964783a666e5f616c6c6f63';
 "#;
 
-/// Ensure all 18 read-only policy views exist on `conn`.
+/// Ensure all 18 read-only policy views exist and match the current optimized DDL.
+///
+/// Compares stored `sqlite_master` view SQL first so up-to-date or read-only
+/// connections take zero write locks; only missing or stale views are recreated.
 pub(super) fn ensure_policy_views(conn: &Connection) -> rusqlite::Result<()> {
-    conn.execute_batch(SQL_CREATE_POLICY_VIEWS)
+    let existing = load_existing_view_sql(conn)?;
+    let stale = collect_stale_view_ddl(&existing);
+    if stale.is_empty() || is_connection_readonly(conn) {
+        return Ok(());
+    }
+    let mut batch = String::new();
+    for (name, create_sql) in stale {
+        batch.push_str("DROP VIEW IF EXISTS ");
+        batch.push_str(name);
+        batch.push_str(";\n");
+        batch.push_str(&create_sql);
+        batch.push_str(";\n");
+    }
+    conn.execute_batch(&batch)
+}
+
+fn load_existing_view_sql(conn: &Connection) -> rusqlite::Result<BTreeMap<String, String>> {
+    let mut stmt = conn
+        .prepare("SELECT name, sql FROM sqlite_master WHERE type = 'view' AND sql IS NOT NULL")?;
+    let rows = stmt.query_map([], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+    })?;
+    let mut map = BTreeMap::new();
+    for row in rows {
+        let (name, sql) = row?;
+        map.insert(name, sql);
+    }
+    Ok(map)
+}
+
+fn collect_stale_view_ddl(existing: &BTreeMap<String, String>) -> Vec<(&'static str, String)> {
+    const PREFIX: &str = "CREATE VIEW IF NOT EXISTS ";
+    let mut stale = Vec::new();
+    for chunk in SQL_CREATE_POLICY_VIEWS.split(PREFIX).skip(1) {
+        let trimmed = chunk.trim().trim_end_matches(';').trim();
+        let Some(name) = trimmed.split_whitespace().next() else {
+            continue;
+        };
+        let expected = format!("CREATE VIEW {trimmed}");
+        if existing.get(name).map(|s| s.trim()) != Some(expected.as_str()) {
+            stale.push((name, expected));
+        }
+    }
+    stale
+}
+
+fn is_connection_readonly(conn: &Connection) -> bool {
+    if conn.is_readonly(rusqlite::MAIN_DB).unwrap_or(false) {
+        return true;
+    }
+    conn.query_row("PRAGMA query_only", [], |r| r.get::<_, i64>(0))
+        .unwrap_or(0)
+        != 0
 }
 
 /// Validate that `sql` is a single read-only `SELECT` or `WITH` query.

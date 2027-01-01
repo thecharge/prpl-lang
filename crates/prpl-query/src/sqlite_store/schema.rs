@@ -123,6 +123,13 @@ pub const SQL_DROP_LEGACY_INCIDENCE_INDEX: &str = "DROP INDEX IF EXISTS incidenc
 pub const SQL_CREATE_IDX_NV_KIND_T2: &str =
     "CREATE INDEX IF NOT EXISTS idx_nv_kind_t2 ON node_vectors(vec_kind, body_t2_hash, node_id);";
 
+/// Covering partial index for Type-2 clone aggregation (`v_clones`, `v_opt_candidates`).
+pub const SQL_CREATE_IDX_NV_T2_NODE: &str = "CREATE INDEX IF NOT EXISTS idx_nv_t2_node ON node_vectors(body_t2_hash, node_id) WHERE body_t2_hash != '';";
+
+/// Covering index for per-node vector hash lookup (`v_opt_candidates`) without reading `qvec` BLOBs.
+pub const SQL_CREATE_IDX_NV_NODE_T2: &str =
+    "CREATE INDEX IF NOT EXISTS idx_nv_node_t2 ON node_vectors(node_id, body_t2_hash);";
+
 /// Ensure hot-path covering indexes exist and legacy redundant indexes are dropped.
 pub(super) fn ensure_hot_indexes(conn: &Connection) -> rusqlite::Result<()> {
     let has_vectors: i64 = conn.query_row(
@@ -130,12 +137,29 @@ pub(super) fn ensure_hot_indexes(conn: &Connection) -> rusqlite::Result<()> {
         [],
         |r| r.get(0),
     )?;
-    if has_vectors > 0 {
-        conn.execute_batch(&format!(
-            "{SQL_DROP_LEGACY_INCIDENCE_INDEX}\n{SQL_CREATE_IDX_NV_KIND_T2}"
-        ))?;
+    if has_vectors == 0 {
+        return Ok(());
     }
-    Ok(())
+    let needs_legacy_drop: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'incidence_by_node'",
+        [],
+        |r| r.get(0),
+    )?;
+    let present_hot: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' \
+         AND name IN ('idx_nv_kind_t2', 'idx_nv_t2_node', 'idx_nv_node_t2')",
+        [],
+        |r| r.get(0),
+    )?;
+    if needs_legacy_drop == 0 && present_hot == 3 {
+        return Ok(());
+    }
+    conn.execute_batch(&format!(
+        "{SQL_DROP_LEGACY_INCIDENCE_INDEX}\n\
+         {SQL_CREATE_IDX_NV_KIND_T2}\n\
+         {SQL_CREATE_IDX_NV_T2_NODE}\n\
+         {SQL_CREATE_IDX_NV_NODE_T2}"
+    ))
 }
 
 impl super::SqliteHyperGraph {

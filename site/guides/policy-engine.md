@@ -90,6 +90,8 @@ PRPL ships eight off-codebase packs under `policies/`:
 ## 4. Read-Only Hypergraph SQL Views
 
 Every `hql` and `prpl` rule queries eighteen read-only SQL views.
+You can run interactive queries against these same views with `prpl graph query` and custom `--views` files.
+See [How the PRPL Hypergraph Works](hypergraph-architecture.md) and `adapters/README.md` for CLI flags, external views, and language adapters.
 The engine enforces `PRAGMA query_only = ON` and a strict VM step budget.
 Write keywords (`INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, `ATTACH`, `PRAGMA`) fail closed.
 

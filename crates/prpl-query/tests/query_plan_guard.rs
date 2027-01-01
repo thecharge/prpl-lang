@@ -380,6 +380,196 @@ fn hot_indexes_present_and_legacy_incidence_index_dropped() {
     assert_eq!(count_idx("incidence_by_node_pos"), 1);
     assert_eq!(count_idx("idx_node_vectors_kind_node"), 1);
     assert_eq!(count_idx("idx_nv_kind_t2"), 1);
+    assert_eq!(count_idx("idx_nv_t2_node"), 1);
+    assert_eq!(count_idx("idx_nv_node_t2"), 1);
+}
+
+fn assert_plan_forbids(name: &str, plan: &[String], forbidden: &[&str]) {
+    for line in plan {
+        for bad in forbidden {
+            assert!(
+                !line.contains(bad),
+                "view `{name}` violated query_plan_guard ({bad}):\n{}",
+                plan.join("\n")
+            );
+        }
+    }
+}
+
+fn seed_policy_view_fixture(store: &mut SqliteHyperGraph) {
+    seed_store(store);
+    let old_edges: Vec<(&[&str], u64, u64)> = vec![
+        (
+            &[
+                "idx:fn_call",
+                "file:crates/a/src/lib.rs",
+                "fn:crates/a/src/lib.rs::f",
+                "fn_sym:crates/a/src/lib.rs::f",
+            ],
+            1,
+            0,
+        ),
+        (
+            &[
+                EDGE_RUN_GATE,
+                "gate:mut_bundle:a",
+                "input:digest_old",
+                "compiler:c1",
+                "status:error",
+            ],
+            1,
+            1_000_000,
+        ),
+    ];
+    store.record_edges_batch(&old_edges).expect("seed old");
+    std::thread::sleep(std::time::Duration::from_millis(2));
+    let extra_edges: Vec<(&[&str], u64, u64)> = vec![
+        (
+            &[
+                EDGE_RUN_GATE,
+                "gate:mut_bundle:a",
+                "input:digest_new",
+                "compiler:c1",
+                "status:ok",
+            ],
+            1,
+            2_000_000,
+        ),
+        (
+            &[
+                EDGE_RUN_MUTANT,
+                "mut_id:m2",
+                "closure:cl1",
+                "compiler:c1",
+                "status:survived",
+                "killer:none",
+                "unit:a",
+            ],
+            1,
+            2_000_000,
+        ),
+        (
+            &[
+                EDGE_RUN_GATE,
+                "gate:unit_test:a",
+                "input:ut_digest",
+                "compiler:c1",
+                "status:ok",
+            ],
+            1,
+            1_000_000,
+        ),
+    ];
+    store.record_edges_batch(&extra_edges).expect("seed views");
+}
+
+fn assert_policy_view_plans(store: &SqliteHyperGraph) {
+    for view in ["v_mutants", "v_unit_tests", "v_files", "v_functions"] {
+        let plan = explain_plan(store, &format!("SELECT * FROM {view}"), &[]);
+        assert_hot_plan_clean(view, &plan);
+    }
+    let mutants_plan = explain_plan(store, "SELECT * FROM v_mutants", &[]);
+    assert_plan_forbids("v_mutants", &mutants_plan, &["CORRELATED SCALAR SUBQUERY"]);
+
+    let opt_plan = explain_plan(store, "SELECT * FROM v_opt_candidates", &[]);
+    assert_plan_forbids(
+        "v_opt_candidates",
+        &opt_plan,
+        &[
+            "SCAN incidence",
+            "SCAN nodes",
+            "SCAN edges",
+            "USE TEMP B-TREE FOR ORDER BY",
+        ],
+    );
+
+    let clones_plan = explain_plan(store, "SELECT * FROM v_clones", &[]);
+    assert_plan_forbids(
+        "v_clones",
+        &clones_plan,
+        &["SCAN incidence", "SCAN nodes", "TEMP B-TREE"],
+    );
+    assert!(
+        clones_plan.iter().any(|l| l.contains("COVERING INDEX")),
+        "v_clones must use covering index:\n{}",
+        clones_plan.join("\n")
+    );
+}
+
+fn assert_policy_view_parity(store: &SqliteHyperGraph) {
+    let mut_rows = store
+        .execute_readonly_hql("SELECT * FROM v_mutants WHERE crate_name = 'a'", 10, 50_000)
+        .expect("query v_mutants");
+    assert_eq!(mut_rows.len(), 1);
+    assert_eq!(mut_rows[0]["closure_digest"], "digest_new");
+    assert_eq!(mut_rows[0]["status"], "ok");
+    assert_eq!(mut_rows[0]["killed"], 1);
+    assert_eq!(mut_rows[0]["survived"], 1);
+    assert_eq!(mut_rows[0]["kill_pct"], 50);
+    assert_eq!(mut_rows[0]["is_fresh"], 1);
+
+    let opt_rows = store
+        .execute_readonly_hql(
+            "SELECT * FROM v_opt_candidates WHERE name = 'crates/a/src/lib.rs::f'",
+            10,
+            50_000,
+        )
+        .expect("query v_opt_candidates");
+    assert_eq!(opt_rows.len(), 1);
+    assert_eq!(opt_rows[0]["language"], "rust");
+    assert_eq!(opt_rows[0]["fan_in"], 1);
+    assert_eq!(opt_rows[0]["fan_out"], 1);
+    assert_eq!(opt_rows[0]["has_vector"], 1);
+    assert_eq!(opt_rows[0]["clone_cluster_size"], 2);
+    assert_eq!(opt_rows[0]["opt_score"], 3 * 2 + 25 + 10);
+}
+
+#[test]
+fn policy_views_query_plans_and_semantic_parity() {
+    let guard = TempDbGuard::new("policy_views");
+    let mut store = SqliteHyperGraph::open(&guard.0).expect("open store");
+    seed_policy_view_fixture(&mut store);
+    assert_policy_view_plans(&store);
+    assert_policy_view_parity(&store);
+}
+
+#[test]
+fn stale_policy_views_auto_refresh_on_open_and_skip_writes_when_readonly() {
+    let guard = TempDbGuard::new("view_refresh");
+    let store = SqliteHyperGraph::open(&guard.0).expect("open store");
+    store
+        .conn()
+        .execute_batch(
+            "DROP VIEW IF EXISTS v_mutants; CREATE VIEW v_mutants AS SELECT 'stale' AS crate_name;",
+        )
+        .expect("inject stale view");
+
+    store
+        .conn()
+        .execute_batch("PRAGMA query_only = ON;")
+        .expect("enable query_only");
+    store
+        .ensure_policy_views()
+        .expect("readonly ensure_policy_views must not fail or write");
+    store
+        .conn()
+        .execute_batch("PRAGMA query_only = OFF;")
+        .expect("disable query_only");
+    drop(store);
+
+    let reopened = SqliteHyperGraph::open(&guard.0).expect("reopen store");
+    let sql: String = reopened
+        .conn()
+        .query_row(
+            "SELECT sql FROM sqlite_master WHERE type = 'view' AND name = 'v_mutants'",
+            [],
+            |r| r.get(0),
+        )
+        .expect("read refreshed view sql");
+    assert!(
+        sql.contains("latest_gate_edge AS MATERIALIZED"),
+        "reopening store must refresh stale view DDL, got: {sql}"
+    );
 }
 
 #[test]

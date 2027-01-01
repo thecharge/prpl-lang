@@ -141,6 +141,7 @@ impl SqliteHyperGraph {
             &mut store.conn,
             &migrations::MigrationRegistry::default_registry(),
         )?;
+        schema::ensure_hot_indexes(&store.conn).map_err(sqlite_to_io)?;
         views::ensure_policy_views(&store.conn).map_err(sqlite_to_io)?;
         Ok(store)
     }
@@ -169,11 +170,12 @@ impl SqliteHyperGraph {
             &mut store.conn,
             &migrations::MigrationRegistry::default_registry(),
         )?;
+        schema::ensure_hot_indexes(&store.conn).map_err(sqlite_to_io)?;
         views::ensure_policy_views(&store.conn).map_err(sqlite_to_io)?;
         Ok(store)
     }
 
-    /// Ensure all 12 read-only hypergraph policy views (`v_*`) exist on this store.
+    /// Ensure all 18 read-only hypergraph policy views (`v_*`) exist on this store.
     pub fn ensure_policy_views(&self) -> rusqlite::Result<()> {
         views::ensure_policy_views(&self.conn)
     }

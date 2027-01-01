@@ -1,7 +1,7 @@
 page,status,instruction,sha256
 DESIGN.html,checked,Reviewed published page DESIGN.html.,96ff58d28c0c95607b5c516afc178d1d1e490c6faec574b3d3e36ecca79110ef
 PRPL-Syntax.html,checked,Checked 22 bookmarks and 206 destinations. Replayed all programs from both views.,7b583995ccd535630f7bd78226dd869cb90825ad22ad5d34752cabeb8c3d1e75
-README.html,checked,Run the starter and its native build. Check the backtick repair.,3f3ede4301addd314b2f667bd8fa4c3ddd6cf011fc371c7c8ca458e2b52e029f
+README.html,checked,Run the starter and its native build. Check the backtick repair.,4bd3603fd14c6fe92dad94668e7b6a26ebfc5df0d58ac9fa5be3015f64cd54ae
 benchmarks.html,checked,Check the optimized labels and compare the task figures with the measured medians.,3e8380402f6c5ef41244a55844a84fa00987e221c8394c8c3ad34893673a32cf
 benchmarks/lang-bench-360/VISUALIZATIONS/report.html,checked,Check paired bars and headings at five widths. Verify every build and keep W4 unranked.,f395ed7b125ea18d36cc4420a5556f947e21fa88b2a252d150e9f1906415726a
 bloody-good.html,checked,Play the assembly in reverse and compare the WebGPU and CPU renderers.,21b8eb89c6d1c6198156c4a25248bf58a9cd2a15de5757c67e845714830f6ce3
@@ -41,7 +41,7 @@ guides/ffi-and-interop.html,checked,Ran the training and replacement lesson agai
 guides/gpu-and-embedded.html,fixed,Checked eight processor examples and the link to the emulated reset.,e06cd5cd945aa184183f57b490279d5ee9cca07e3d5ae2b7272e6f8982b69a14
 guides/gpu-programming.html,checked,Reviewed published page guides/gpu-programming.html.,da68492b29e513a36ffcad76abfa54861d8020678f0150601362f8388f36f9c2
 guides/http-services.html,checked,Compared the form with 400 and 200 responses from both PRPL listeners.,20a2d98777bc4a9683eeb324cd834357ccbf3ad6207235f4ab852ead581149a3
-guides/hypergraph-architecture.html,checked,Reviewed published page guides/hypergraph-architecture.html.,664e4b35aec8d6a2a1a77b7aa46ba12647f0ecb74b6c755aefa0fedbd8594874
+guides/hypergraph-architecture.html,checked,Reviewed published page guides/hypergraph-architecture.html.,1f569a6000c704444a666079f260ce93d13674ec1a636111f9585b1854d4a823
 guides/incremental-native-builds.html,checked,Change the risk score and inspect object reuse.,a1fc0be9c50c744de01069e42c47e0de1df0c0cbf663916eace20132a0bcde17
 guides/language-comparison.html,checked,Check that an old bookmark opens the CSV lesson without a search result.,a1af434061f17c61e253853c2a96588cc6e32a9ac8afef084eb6348121c7728c
 guides/logging-and-observability.html,checked,Match the accepted page size and its trace to the handler.,3bc2d53601c9f3e01a109dff228464f46c5dd51f05552724ce27391da3958e7c
@@ -60,7 +60,7 @@ guides/opencode-server.html,checked,Reviewed 1:1 OpenCode server monorepo guide 
 guides/package-spelling.html,checked,Match the dictionary and warning with the replayed fixture.,a0c69c0fb800cbf43fc5bf01e4a33c892c850f85ab4b2594aa07a053e25bcfa4
 guides/packages-and-deps.html,checked,Explain secret handling and link the working workspace example.,a036362e41c5dca84d8d496108d9df7c6ea2e2ce23ea17fb6f48d69ec84aff36
 guides/packaging-install.html,checked,Compare four installed binaries and run the first standalone build.,594002415605452623f62a98746dddc41addf371814fc73f847daec12894e99c
-guides/policy-engine.html,checked,Reviewed published page guides/policy-engine.html.,39fe20218644b5ec2ed6c515d6a33980658da0d4c7c74f39216c3247db9f8324
+guides/policy-engine.html,checked,Reviewed published page guides/policy-engine.html.,42e8af751382161f56ac85fe24f0cda8f5d9bf168dd255d6ec336ead83231b78
 guides/pqc-and-cnsa2.html,checked,Reviewed published page guides/pqc-and-cnsa2.html.,19350779d416bfb428fd89ccd4174cc68eb2d92e9f8229f8017cd298f87ea451
 guides/production-readiness.html,checked,"Reviewed production readiness, resilience, idempotence, and continuity guide for STE compliance and accurate release boundaries.",27230fa7072c6c5584f13674a3db381544add5222ea688287201d5f4e3734c4a
 guides/release-pipeline.html,checked,Reviewed published page guides/release-pipeline.html.,fcdd9d63bccd7f4ba42bf5372e8d2e782aba221de5854fecd660e1de9c259728
