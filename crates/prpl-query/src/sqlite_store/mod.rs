@@ -141,6 +141,7 @@ impl SqliteHyperGraph {
             &mut store.conn,
             &migrations::MigrationRegistry::default_registry(),
         )?;
+        schema::validate_core_schema(&store.conn).map_err(sqlite_to_io)?;
         schema::ensure_hot_indexes(&store.conn).map_err(sqlite_to_io)?;
         views::ensure_policy_views(&store.conn).map_err(sqlite_to_io)?;
         Ok(store)
@@ -170,6 +171,7 @@ impl SqliteHyperGraph {
             &mut store.conn,
             &migrations::MigrationRegistry::default_registry(),
         )?;
+        schema::validate_core_schema(&store.conn).map_err(sqlite_to_io)?;
         schema::ensure_hot_indexes(&store.conn).map_err(sqlite_to_io)?;
         views::ensure_policy_views(&store.conn).map_err(sqlite_to_io)?;
         Ok(store)

@@ -130,6 +130,22 @@ pub const SQL_CREATE_IDX_NV_T2_NODE: &str = "CREATE INDEX IF NOT EXISTS idx_nv_t
 pub const SQL_CREATE_IDX_NV_NODE_T2: &str =
     "CREATE INDEX IF NOT EXISTS idx_nv_node_t2 ON node_vectors(node_id, body_t2_hash);";
 
+/// Validate core 3-table hypergraph columns before mutating indexes or views.
+///
+/// Fails closed without modifying the database file if an existing database has
+/// an incompatible or altered schema (e.g., renamed or missing columns).
+pub(super) fn validate_core_schema(conn: &Connection) -> rusqlite::Result<()> {
+    const CHECKS: [&str; 3] = [
+        "SELECT id, key FROM nodes LIMIT 0",
+        "SELECT id, samples, total_ns FROM edges LIMIT 0",
+        "SELECT edge_id, node_id, position FROM incidence LIMIT 0",
+    ];
+    for sql in CHECKS {
+        conn.prepare_cached(sql)?;
+    }
+    Ok(())
+}
+
 /// Ensure hot-path covering indexes exist and legacy redundant indexes are dropped.
 pub(super) fn ensure_hot_indexes(conn: &Connection) -> rusqlite::Result<()> {
     let has_vectors: i64 = conn.query_row(
