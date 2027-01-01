@@ -12,17 +12,33 @@ impl SoundnessCtx<'_> {
         }
         let float = Ty::Float(crate::units::UnitDim::default());
         let vector = Ty::List(Box::new(float.clone()));
-        let expected = if field == "normal_cdf" {
-            &float
-        } else {
-            &vector
+        let int_vector = Ty::List(Box::new(Ty::Int(None, None)));
+        let expected = match field {
+            "normal_cdf" => &float,
+            "centered_cos_i8" => &int_vector,
+            _ => &vector,
         };
         for arg in args {
             self.check_argument_type(&call, line, arg, expected, false);
         }
         let names: &[&str] = match field {
-            "normal_cdf" => return float,
+            "normal_cdf" | "mahalanobis_diag" | "centered_cos_i8" => return float,
             "zscore" => return vector,
+            "welford" => {
+                let fields = [
+                    ("count".to_owned(), Ty::Int(None, None)),
+                    ("mean".to_owned(), float.clone()),
+                    ("variance".to_owned(), float.clone()),
+                    ("stddev".to_owned(), float),
+                ]
+                .into_iter()
+                .collect();
+                return Ty::Record {
+                    name: Some(call),
+                    nominal: false,
+                    fields,
+                };
+            }
             "ttest_ind" => &["statistic", "pvalue", "df"],
             "pearsonr" => &["statistic", "pvalue"],
             _ => &[

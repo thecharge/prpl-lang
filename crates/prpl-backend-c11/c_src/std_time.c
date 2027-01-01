@@ -1,6 +1,10 @@
 /* Pure-MIT ISO C11 std/time runtime: O(1) Hinnant civil calendar, RFC 3339 / ISO 8601,
  * duration arithmetic, and separated monotonic vs UTC wall-clock accessors. */
 
+#if defined(__wasi__) && !defined(PRPL_EMBEDDED_NO_STD)
+#include <wasi/api.h>
+#endif
+
 #define PV_MS_PER_SEC 1000LL
 #define PV_MS_PER_MIN (60LL * PV_MS_PER_SEC)
 #define PV_MS_PER_HOUR (60LL * PV_MS_PER_MIN)
@@ -168,6 +172,11 @@ static int64_t pv_utc_now_ns(void) {
     FILETIME ft;
     GetSystemTimeAsFileTime(&ft);
     return pv_filetime_ns(ft.dwHighDateTime, ft.dwLowDateTime);
+#elif defined(__wasi__) && !defined(PRPL_EMBEDDED_NO_STD)
+    __wasi_timestamp_t ts = 0u;
+    if (__wasi_clock_time_get(__WASI_CLOCKID_REALTIME, 1u, &ts) == __WASI_ERRNO_SUCCESS)
+        return (int64_t)ts;
+    return 0;
 #elif defined(PRPL_EMBEDDED_NO_STD) || defined(__wasm__)
     return 0;
 #else

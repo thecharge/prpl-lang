@@ -744,7 +744,7 @@ impl ValEmitter<'_> {
                 return emit_gpu_run(self, out, pad, args, method == "dispatch", line);
             }
             if let Some(methods) = native_module_methods(mname) {
-                if !methods.contains(&method) {
+                if !super::helpers::is_supported_native_method(mname, method, methods) {
                     self.errors
                         .push(format!("unsupported native C11 call '{mname}.{method}'"));
                     return "pv_null()".to_owned();

@@ -348,7 +348,7 @@ PY
         done
         cd \"\$(mktemp -d)\"
         PRPL_INSTALL_PREFIX=\"\$PWD/prpl-clean\" /dist/install.sh --archive /dist/${ARCHIVE_NAME}
-        ./prpl-clean/bin/prpl --version | grep -qx \"prpl ${VERSION}\"
+        ./prpl-clean/bin/prpl --version | grep -qE \"^prpl ${VERSION}( \\([0-9a-f]{8}\\))?$\"
         ./prpl-clean/bin/prpl about | grep -q \"Radoslav Sandov\"
         ./prpl-clean/bin/prpl-jq -V | grep -q \"prpl-jq ${VERSION}\"
         ./prpl-clean/bin/prpl-grep -V | grep -q \"prpl-grep ${VERSION}\"

@@ -1,4 +1,7 @@
 // SHA-256, RFC 6234 sections 4–6. State and padding are local to the reader.
+#if !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasi__)
+#include <stdatomic.h>
+#endif
 static uint32_t pv_rotr32(uint32_t x, unsigned shift) { return (x >> shift) | (x << (32 - shift)); }
 
 static const uint32_t pv_digest_k[64] = {

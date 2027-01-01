@@ -440,3 +440,59 @@ pub(super) fn emit_leaf_expr(
         _ => None,
     }
 }
+
+/// Match a `for _ in 0..end { yield <const> }` comprehension lowering to a fill.
+pub(super) fn match_const_for_yield(expr: &PirExpr) -> Option<(&PirExpr, &PirExpr)> {
+    let PirExpr::ForExpr(inner, _) = expr else {
+        return None;
+    };
+    let prpl_pir::PirStmt::ForRange {
+        start: PirExpr::Int(0),
+        end,
+        inclusive: false,
+        body,
+        ..
+    } = inner.as_ref()
+    else {
+        return None;
+    };
+    let [prpl_pir::PirStmt::Yield(val)] = body.as_slice() else {
+        return None;
+    };
+    matches!(val, PirExpr::Int(_) | PirExpr::Float(_)).then_some((end, val))
+}
+
+pub(super) fn check_for_yield(
+    expr: &PirExpr,
+    env: &BTreeMap<String, UTy>,
+    sigs: &BTreeMap<String, UnboxedSig>,
+    consts: &BTreeMap<String, ModuleConst>,
+    allocs: &mut bool,
+) -> Option<UTy> {
+    let (end, val) = match_const_for_yield(expr)?;
+    if check_expr(end, env, sigs, consts, allocs) != Some(UTy::Int) {
+        return None;
+    }
+    *allocs = true;
+    match val {
+        PirExpr::Int(_) => Some(UTy::IntList),
+        PirExpr::Float(_) => Some(UTy::FloatList),
+        _ => None,
+    }
+}
+
+pub(super) fn emit_for_yield(
+    ctx: &mut UEmitCtx<'_>,
+    expr: &PirExpr,
+    env: &BTreeMap<String, UTy>,
+) -> (String, UTy) {
+    let Some((end, val)) = match_const_for_yield(expr) else {
+        return ("INT64_C(0)".to_owned(), UTy::Int);
+    };
+    let (ec, _) = ctx.emit_expr(end, env);
+    let (vc, vt) = ctx.emit_expr(val, env);
+    match vt {
+        UTy::Float => (format!("prpl_uvec_f64_fill({ec}, {vc})"), UTy::FloatList),
+        _ => (format!("prpl_uvec_i64_fill({ec}, {vc})"), UTy::IntList),
+    }
+}

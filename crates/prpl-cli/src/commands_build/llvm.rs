@@ -21,11 +21,30 @@ pub(super) fn ensure_zig_available(context: &str) -> Result<(), String> {
     Err(format!(prpl_diag::error_text!(invoke_zig), detail))
 }
 
+/// Return `true` when the module can attempt direct LLVM IR (`.ll`) linking against
+/// `libprpl_rt_<engine>.a` instead of the C11 text round-trip (`Task 5.8`).
+fn can_use_direct_ll(
+    pir: &prpl_pir::PirModule,
+    work_dir: &Path,
+    args: &[String],
+    opts: &LlvmOptConfig,
+) -> bool {
+    opts.simd_isa == SimdIsa::Auto
+        && opts.pgo_generate.is_none()
+        && opts.pgo_profile.is_none()
+        && !opts.spill_forbid
+        && pir.build_meta.memory.is_none()
+        && !args.iter().any(|a| a.starts_with("--profile-graph"))
+        && !super::policy::has_c11_only_hardening(work_dir, args)
+        && super::policy::resolve_rt_engine(work_dir, args).is_some()
+}
+
 /// Apply package policy before hashing the native source, just as the C11 driver does.
 ///
-/// Expects `pir` to have already been optimized by the caller (`commands_build.rs`),
-/// avoiding a redundant second `prpl_opt::optimize_pir()` pass, and emits sharded
-/// `NativeUnits` (`entry` + cached `runtime` + `functions`) for parallel `ThinLTO` builds.
+/// Attempts direct LLVM IR (`.ll`) compilation linked against precompiled
+/// `libprpl_rt_<engine>.a` first when eligible, falling back cleanly and transparently
+/// to C11 `NativeUnits` (`entry` + cached `runtime` + `functions`) whenever direct `.ll`
+/// does not support a construct.
 pub(super) fn compile_package(
     pir: &prpl_pir::PirModule,
     bin: &Path,
@@ -34,6 +53,13 @@ pub(super) fn compile_package(
     opts: &LlvmOptConfig,
 ) -> Result<prpl_backend_llvm::NativeOptReport, String> {
     ensure_zig_available("--backend llvm")?;
+    if can_use_direct_ll(pir, work_dir, args, opts)
+        && let Ok(rt_archive) = super::policy::resolve_precompiled_rt_archive(work_dir, args)
+        && let Ok(report) =
+            prpl_backend_llvm::compile_direct_ll_to_binary(pir, &rt_archive, bin, opts)
+    {
+        return Ok(report);
+    }
     let mut units = prpl_backend_c11::emit_native_units(pir)?;
     units.entry = super::apply_manifest_c11_hardening(units.entry, work_dir, args, true);
     prpl_backend_llvm::compile_native_units(&units, bin, opts)

@@ -138,6 +138,11 @@ static bool prpl_http_options(prpl_http_limits *limits, prpl_val_t options) {
 
 static size_t prpl_http_remaining(void) {
     uint64_t remaining = prpl_credit ? (uint64_t)atomic_load(prpl_credit) : SIZE_MAX;
+#if (defined(__unix__) || defined(__APPLE__)) && !defined(__wasm__) &&                             \
+    !defined(PRPL_EMBEDDED_NO_STD)
+    if (prpl_credit && prpl_reserve > 0 && remaining <= SIZE_MAX - (uint64_t)prpl_reserve)
+        remaining += (uint64_t)prpl_reserve;
+#endif
     if (g_prpl_global_budget >= 0) {
         uint64_t global = g_prpl_global_budget > g_prpl_live_bytes
                               ? (uint64_t)(g_prpl_global_budget - g_prpl_live_bytes)
@@ -299,6 +304,8 @@ static void prpl_http_read_parent(prpl_http_input *in, const char *p, const char
 #define PRPL_MAX_HTTP_HEADERS 100u
 
 static uint32_t prpl_http_singleton_bit(const char *p, size_t n) {
+    if (n < 4u || n > 19u || n == 9u || n == 10u || n == 11u || n == 15u || n == 18u)
+        return 0u;
     static const struct {
         const char *name;
         uint8_t len;
@@ -473,17 +480,20 @@ static int prpl_http_head_step(int fd, prpl_http_input *in, const prpl_http_limi
     for (;;) {
         if (in->deadline && pv_monotonic_now_ns() >= in->deadline)
             return 408;
-        int status = prpl_http_buffered(in, limits);
-        if (status != -2)
-            return status;
+        if (in->size) {
+            int status = prpl_http_buffered(in, limits);
+            if (status != -2)
+                return status;
+        }
         ssize_t got =
             prpl_http_recv(fd, in->bytes + in->size, PRPL_HTTP_HEAD - in->size, MSG_DONTWAIT);
-        if (got < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
+        if (got < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+            if (in->size && !in->deadline)
+                in->deadline = pv_monotonic_now_ns() + PRPL_HTTP_IDLE * INT64_C(1000000000);
             return -2;
+        }
         if (got <= 0)
             return in->size ? 400 : -1;
-        if (!in->deadline)
-            in->deadline = pv_monotonic_now_ns() + PRPL_HTTP_IDLE * INT64_C(1000000000);
         in->size += (size_t)got;
     }
 }

@@ -107,7 +107,7 @@ if total < 0 {
     );
 
     let c = emit_c11(&opt_pir, None).expect("emit_c11");
-    assert!(c.contains("__attribute__((section(\".text.hot\")))"));
+    assert!(c.contains("__attribute__((section(\".text.hot.c"));
     assert!(c.contains("__attribute__((section(\".text.cold\")))"));
 
     let dir = tempdir().unwrap();

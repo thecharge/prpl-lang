@@ -1,0 +1,8 @@
+use `std/stats`
+let d: float = stats.mahalanobis_diag([2.0, 4.0], [1.0, 2.0], [1.0, 4.0])
+let w = stats.welford([2.0, 4.0, 4.0, 4.0])
+let n: int = w.count
+let m: float = w.mean
+print(d > 0.0)
+print(n)
+print(m)

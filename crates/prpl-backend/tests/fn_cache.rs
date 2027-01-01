@@ -80,6 +80,7 @@ fn single_function_edit_hits_cache_on_all_untouched_functions() {
     assert_eq!(inc_stats.hits, 5);
     assert_eq!(inc_stats.misses, 1);
     assert_eq!(inc_stats.recompiled_fns, vec!["f0"]);
+    assert_eq!(inc_stats.cached_fns, vec!["f1", "f2", "f3", "f4", "f5"]);
     assert_eq!(compiled, vec!["f0"]);
     for untouched in ["f1", "f2", "f3", "f4", "f5"] {
         assert_eq!(
@@ -146,6 +147,66 @@ fn target_triple_change_isolates_cached_object_artifacts() {
         .expect("arm");
     assert_eq!(s2.misses, 6);
     assert_ne!(a1["f0"].cache_key, a2["f0"].cache_key);
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn codegen_key_matches_exact_sha256_vector_and_ignores_self_callee() {
+    let facets = FnFacetDigest::from_symbol_facets("a", "b", "c", "d", "e", "debug_ignored");
+    let callees = std::collections::BTreeMap::from([("g".to_owned(), "abi_g".to_owned())]);
+    assert_eq!(
+        facets.codegen_key(&callees, "x86_64-linux"),
+        "62a9da82aae90c073880f79e2d078a63c5c54c1d3c0223054adcb67fc7224afb"
+    );
+
+    // Self-recursive callee must not alter the codegen key.
+    let dir = make_temp_dir("self_callee");
+    let mut cache = FnArtifactCache::open(&dir, "x86_64-linux").unwrap();
+    let u_self = make_unit("rec", "v1", "v1", "d1", &["rec"]);
+    let u_plain = make_unit("rec", "v1", "v1", "d1", &[]);
+    let (a_self, _) = cache
+        .compile_units_incremental(&[u_self], |u| Ok(mock_compile(u)))
+        .unwrap();
+    let (a_plain, stats_plain) = cache
+        .compile_units_incremental(&[u_plain], |u| Ok(mock_compile(u)))
+        .unwrap();
+    assert_eq!(a_self["rec"].cache_key, a_plain["rec"].cache_key);
+    assert_eq!(stats_plain.hits, 1);
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn in_memory_cache_hits_even_after_disk_files_removed_and_errors_propagate() {
+    let dir = make_temp_dir("mem_and_err");
+    let mut cache = FnArtifactCache::open(&dir, "x86_64-linux").unwrap();
+    let units = vec![make_unit("f0", "v1", "v1", "d1", &[])];
+    let (arts, _) = cache
+        .compile_units_incremental(&units, |u| Ok(mock_compile(u)))
+        .unwrap();
+
+    // Remove on-disk files; the same cache instance must still serve from memory.
+    let key = &arts["f0"].cache_key;
+    fs::remove_file(dir.join(format!("{key}.pir"))).unwrap();
+    fs::remove_file(dir.join(format!("{key}.o"))).unwrap();
+    let (mem_arts, mem_stats) = cache
+        .compile_units_incremental(&units, |_| Err("must not recompile".to_owned()))
+        .unwrap();
+    assert_eq!(mem_stats.hits, 1);
+    assert_eq!(mem_arts["f0"].pir_bytes, arts["f0"].pir_bytes);
+
+    // Compile error must propagate rather than panic.
+    let err_units = vec![make_unit("f_err", "v1", "v1", "d1", &[])];
+    let err = cache
+        .compile_units_incremental(&err_units, |_| Err("compile boom".to_owned()))
+        .unwrap_err();
+    assert_eq!(err, "compile boom");
+
+    // Opening a cache rooted at an existing regular file must fail with Err.
+    let blocker = dir.join("not_a_dir");
+    fs::write(&blocker, b"file").unwrap();
+    assert!(FnArtifactCache::open(&blocker, "x86_64-linux").is_err());
 
     let _ = fs::remove_dir_all(&dir);
 }

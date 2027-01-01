@@ -14,8 +14,11 @@ fn lower(src: &str) -> PirModule {
 fn unicode_case_and_suspending_io_detection() {
     for imp in ["std/text", "std/http", "std/grep", "std/regex"] {
         let m = lower(&format!("use `{imp}`\nlet x = 1\n"));
-        assert!(module_uses_unicode_case(&m), "{imp}");
+        assert!(!module_uses_unicode_case(&m), "{imp} without case call");
     }
+    assert!(module_uses_unicode_case(&lower(
+        "use `std/text`\nlet s = text.upper(`a`)\n"
+    )));
     assert!(module_uses_unicode_case(&lower("let s = `a`.upper()\n")));
     assert!(module_uses_unicode_case(&lower(
         "fn f(): text { return `a`.lower() }\n"
@@ -45,8 +48,10 @@ fn data_runtime_and_std_feature_flags_matrix() {
     assert!(!module_needs_data_runtime(&lower(
         "fn f(x: int): int { return x + 1 }\n"
     )));
+    assert!(!module_needs_data_runtime(&lower(
+        "for i in 0..2 {\nlet _ = i\n}\n"
+    )));
     for src in [
-        "for i in 0..2 {\nlet _ = i\n}\n",
         "fn f() {\ndefer print(1)\n}\n",
         "let x = 1 as float\n",
         "fn f(xs: int[]) {\nfor x in xs {\nlet _ = x\n}\n}\n",
@@ -101,7 +106,24 @@ fn std_feature_edge_cases_and_suspending_io() {
             .has(StdRuntimeFeatures::STAGE_RPC)
     );
     assert!(std_runtime_features(&lower("type R = { x: int }\n")).has(StdRuntimeFeatures::DATA));
-    assert!(std_runtime_features(&lower("let x = 1\n")).has(StdRuntimeFeatures::DATA));
+    assert!(!std_runtime_features(&lower("let x = 1\n")).has(StdRuntimeFeatures::DATA));
+    assert!(
+        !std_runtime_features(&lower("use `std/bits`\nuse `std/text`\nlet x = 1\n"))
+            .has(StdRuntimeFeatures::DATA)
+    );
+    assert!(
+        std_runtime_features(&lower("use `std/bits`\nlet x = 1\n")).has(StdRuntimeFeatures::BITS)
+    );
+    assert!(
+        !std_runtime_features(&lower("use `std/data`\nlet _ = data.parse(`1`, `json`)\n"))
+            .has(StdRuntimeFeatures::YAML)
+    );
+    assert!(
+        std_runtime_features(&lower(
+            "use `std/data`\nlet _ = data.parse(`a: 1`, `yaml`)\n"
+        ))
+        .has(StdRuntimeFeatures::YAML)
+    );
     assert!(
         std_runtime_features(&lower("use `std/regex`\n"))
             .has(StdRuntimeFeatures::GREP | StdRuntimeFeatures::REGEX_FS)

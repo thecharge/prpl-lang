@@ -6,7 +6,6 @@ typedef struct {
     prpl_owner *owners;
     int64_t owned;
 } prpl_arena_mark_t;
-
 static uint64_t g_prpl_arena_resets = 0;
 static prpl_arena_mark_t prpl_arena_save(void) {
     return (prpl_arena_mark_t){NULL, prpl_slab_offset, g_prpl_live_bytes, prpl_owners,
@@ -47,14 +46,12 @@ static void *prpl_rt_alloc(size_t n) {
     !defined(PRPL_MEM_ENGINE_HEAP) && !defined(PRPL_MEM_ENGINE_TREE)
 #define PRPL_MEM_ENGINE_TREE 1
 #endif
-
 #if !defined(PRPL_WASM_NO_FS) && !defined(__wasm__) && (defined(__unix__) || defined(__APPLE__))
 #include <unistd.h>
 typedef struct prpl_temp_dir {
     struct prpl_temp_dir *next;
     char path[];
 } prpl_temp_dir_t;
-
 static PRPL_TLS prpl_temp_dir_t *prpl_temp_dirs;
 
 static void prpl_cleanup_temp_dirs(void) {
@@ -879,24 +876,29 @@ static bool pv_charge_list_allocation(int64_t count, size_t item_size) {
 static void pv_mem_release(int64_t bytes) {
     if (bytes <= 0)
         return;
+#if (defined(__unix__) || defined(__APPLE__)) && !defined(__wasm__) &&                             \
+    !defined(PRPL_EMBEDDED_NO_STD)
+    if (prpl_credit && prpl_reserve >= 0) {
+        int64_t room = (int64_t)PRPL_TREE_PAGE_BYTES - prpl_reserve;
+        int64_t keep = room > 0 ? (bytes <= room ? bytes : room) : 0;
+        prpl_reserve += keep;
+        if (bytes > keep)
+            prpl_refund(bytes - keep);
+    } else
+        prpl_refund(bytes);
+#else
     prpl_refund(bytes);
+#endif
     g_prpl_live_bytes = (g_prpl_live_bytes > bytes) ? (g_prpl_live_bytes - bytes) : 0;
-    for (prpl_mem_budget_t *b = g_prpl_mem; b != NULL; b = b->prev) {
+    for (prpl_mem_budget_t *b = g_prpl_mem; b != NULL; b = b->prev)
         b->used = (b->used > bytes) ? (b->used - bytes) : 0;
-    }
 }
-
-// Preserve the distinction between a document, its string tokens and plain text
-// until an explicit text conversion. This fits in the existing tag word.
 typedef enum { PRPL_PLAIN_TEXT, PRPL_JSON_SOURCE, PRPL_JSON_STRING } prpl_text_origin;
-
 struct prpl_val {
     prpl_tag_t tag : 16;
     prpl_text_origin origin : 16;
     union {
-        /* A zero-length list cannot reveal the rank of the declared array. */
         uint32_t array_rank;
-        /* Nonzero for text with a known byte count, including embedded zeros. */
         uint32_t text_bytes;
     };
     union {
@@ -927,13 +929,10 @@ struct prpl_val {
         } cl;
     } as;
 };
-
 typedef struct {
-    int64_t len;
-    int64_t capacity;
+    int64_t len, capacity;
     int64_t values[];
 } prpl_int_buffer;
-
 #ifndef PRPL_PACK_ENUM_DEFINED
 #define PRPL_PACK_ENUM_DEFINED
 enum {
@@ -953,7 +952,6 @@ typedef atomic_bool prpl_shared_flag;
 #else
 typedef bool prpl_shared_flag;
 #endif
-
 struct prpl_vlist {
     prpl_marks *marks;
     double *numbers;

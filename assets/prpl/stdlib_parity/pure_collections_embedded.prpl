@@ -1,0 +1,137 @@
+use `std/text`
+use `std/bytes`
+use `std/buf`
+use `std/map`
+use `std/set`
+use `std/graph`
+use `std/queue`
+use `std/pool`
+use `std/once`
+use `std/path`
+use `std/meta`
+use `std/html`
+
+// --- std/text (17) ---
+let t1 = text.upper(`hi`)
+let t2 = text.lower(`HI`)
+let t3 = text.trim(`  ok  `)
+let t4 = text.split(`a,b,c`, `,`)
+let t5 = text.byte_at(`ABC`, 1)
+let t6 = text.sha256(`abc`)
+let t7 = text.byte_len(`hello`)
+let t8 = text.replace(`foo bar foo`, `foo`, `baz`)
+let t9 = text.contains(`hello world`, `world`)
+let t10 = text.starts_with(`hello`, `he`)
+let t11 = text.ends_with(`hello`, `lo`)
+let t12 = text.slice(`abcdef`, 1, 4)
+let t13 = text.join([`x`, `y`], `-`)
+let t14 = text.fmt(42, `04d`)
+let t15 = text.url_encode(`a b+c`)
+let t16 = text.shell_escape(`a b`)
+let t17 = text.regex_escape(`a.b*`)
+print(`text:{t1}|{t2}|{t3}|{len(t4)}|{t5}|{len(t6)}|{t7}|{t8}|{t9}|{t10}|{t11}|{t12}|{t13}|{t14}|{t15}|{len(t16) > 0}|{t17}`)
+
+// --- std/bytes (11) ---
+let bs = bytes.from_text(`hello`)
+let bt = bytes.to_text(bs)
+let bh = bytes.to_hex(bs)
+let bfh = bytes.from_hex(bh) or []
+let bl = bytes.len(bs)
+let bsl = bytes.slice(bs, 1, 4)
+let bcat = bytes.concat([1, 2], [3, 4])
+let beq = bytes.eq(bs, bfh)
+let bcrc = bytes.crc32(bs)
+let bcc = bytes.char_code(`A`)
+let bfcc = bytes.from_char_code(65)
+print(`bytes:{bt}|{bh}|{bl}|{len(bsl)}|{bcat}|{beq}|{bcrc}|{bcc}|{bfcc}`)
+
+// --- std/buf (9) ---
+let bf0 = buf.new()
+let bf1 = buf.push(bf0, 10)
+let bf2 = buf.extend(bf1, [20, 30])
+let bfl = buf.len(bf2)
+let bfe = buf.is_empty(bf0)
+let bff = buf.freeze(bf2)
+let tb0 = buf.text_new()
+let tb1 = buf.text_push(tb0, `ab`)
+let tb2 = buf.text_push(tb1, `cd`)
+let tbf = buf.text_finish(tb2)
+print(`buf:{bfl}|{bfe}|{bff}|{tbf}`)
+
+// --- std/map (9) ---
+let m0 = map.new()
+let m1 = map.set(m0, `a`, 1)
+let m2 = map.set(m1, `b`, 2)
+let m3 = map.remove(m2, `a`)
+let m4 = map.merge(m3, map.set(map.new(), `c`, 3))
+print(`map:{map.get(m2, `a`)}|{map.has(m2, `b`)}|{map.len(m4)}|{map.keys(m4)}|{map.values(m4)}`)
+
+// --- std/set (9) ---
+let s0 = set.new()
+let s1 = set.add(s0, `a`)
+let s2 = set.from_list([`a`, `b`, `b`])
+let s3 = set.remove(s2, `a`)
+let su = set.union(s1, s3)
+let si = set.intersection(s2, s3)
+let sd = set.difference(s2, s3)
+print(`set:{set.has(s2, `b`)}|{set.len(su)}|{si}|{sd}`)
+
+// --- std/graph (9) ---
+let g0 = graph.new()
+let g1 = graph.add_node(g0, `a`)
+let g2 = graph.add_node(g1, `b`)
+let g3 = graph.add_node(g2, `c`)
+let g4 = graph.add_edge(g3, [`a`, `b`], 1)
+let g5 = graph.add_edge(g4, [`b`, `c`], 1)
+let gn = graph.neighbors(g5, `a`)
+let ga = graph.affected(g5, [`a`])
+let gp = graph.pack(g5)
+let gscc = graph.scc(g5)
+let gsp = graph.bidir_shortest_path(g5, `a`, `c`)
+print(`graph:{graph.len(g5)}|{len(gn)}|{len(ga)}|{gp != null}|{len(gscc)}|{gsp}`)
+
+// --- std/queue (5) ---
+let mut q: Ring<int> = queue.ring(4)
+queue.push(q, 10)
+queue.push(q, 20)
+let qlen = queue.len(q)
+let qitems = queue.items(q)
+let qpop = queue.pop(q)
+print(`queue:{qlen}|{qitems}|{qpop}`)
+
+// --- std/pool (5) ---
+let p0 = pool.new(4)
+let p1 = pool.release(p0, `item1`)
+let plen = pool.len(p1)
+let pcap = pool.capacity(p1)
+let pacq = pool.acquire(p1)
+print(`pool:{plen}|{pcap}|{pacq != null}`)
+
+// --- std/once (5) ---
+let o0 = once.new()
+let ois0 = once.is_set(o0)
+let ogo0 = once.get_or(o0, 99)
+let o1 = once.set(o0, 42)
+let ois1 = once.is_set(o1)
+let oget = once.get(o1)
+print(`once:{ois0}|{ogo0}|{ois1}|{oget}`)
+
+// --- std/path (11) ---
+let pj = path.join(`a/b`, `c.txt`)
+let pd = path.dirname(pj)
+let pb = path.basename(pj)
+let pe = path.ext(pj)
+let ps = path.stem(pj)
+let pn = path.normalize(`a/./b/../c.txt`)
+let pia = path.is_abs(`/tmp/x`)
+let prel = path.relative(`/a/b`, `/a/b/c/d.txt`)
+let psp = path.split(`a/b/c`)
+let pwe = path.with_ext(`a/b.txt`, `md`)
+let psep = path.sep()
+print(`path:{pj}|{pd}|{pb}|{pe}|{ps}|{pn}|{pia}|{prel}|{len(psp)}|{pwe}|{len(psep)}`)
+
+// --- std/meta (6) ---
+print(`meta:{len(meta.version()) >= 0}|{len(meta.author()) >= 0}|{len(meta.about()) >= 0}|{len(meta.license()) >= 0}|{len(meta.git_rev()) >= 0}|{len(meta.lock_sha256()) >= 0}`)
+
+// --- std/html (1) ---
+print(`html:{html.escape(`<b>a & b</b>`)}`)

@@ -412,8 +412,9 @@ impl LlvmOptConfig {
 
     /// Compiler flags tuned for single-TU (`multi_tu == false`) or sharded multi-TU builds.
     ///
-    /// When `self.lto` is enabled, single-TU builds pass `-flto` and multi-TU builds pass
-    /// parallel `-flto=thin` for cross-TU inlining without monolithic LTO latency.
+    /// When `self.lto` is enabled, single-TU builds skip monolithic `-flto` (all code is already
+    /// in one translation unit) and multi-TU builds pass parallel `-flto=thin` for cross-TU
+    /// inlining without monolithic LTO latency (`Task 5.3`).
     #[must_use]
     pub fn native_flags_for_units(&self, multi_tu: bool) -> Vec<String> {
         let mut flags = vec![
@@ -483,6 +484,7 @@ pub fn compile_direct_ll_to_binary(
     let mut compile_flags = vec![
         "-c".to_owned(),
         opt_flag.to_owned(),
+        "-fno-math-errno".to_owned(),
         "-Wno-override-module".to_owned(),
         "-fPIC".to_owned(),
     ];

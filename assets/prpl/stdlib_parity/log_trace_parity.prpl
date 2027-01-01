@@ -1,0 +1,4 @@
+use `std/log`
+
+log.set_level(`info`)
+let _ = log.info(`hello`, { k: 7 })

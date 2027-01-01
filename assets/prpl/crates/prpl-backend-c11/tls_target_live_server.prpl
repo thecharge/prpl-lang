@@ -1,0 +1,11 @@
+use `std/http`
+
+fn handle(req: record): record {
+    return http.json(200, { ok: true, path: req.path })
+}
+
+fn main() {
+    let r = http.serve_tls(`127.0.0.1:__PORT__`, { cert_path: `__CERT__`, key_path: `__KEY__` }, handle, 1)
+    if r is HttpError { exit r.message }
+    print(r)
+}

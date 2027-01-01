@@ -22,13 +22,15 @@ fn emit_src(src: &str) -> String {
 #[test]
 fn alpha86_unboxed_emit_and_data_runtime_kill_mutants() {
     let bare = emit_src("fn main() {\n  let xs = [1, 2]\n  print(xs)\n}\n");
-    let with_loop =
+    let with_range =
         emit_src("fn main() {\n  let xs = [1, 2]\n  for i in 0..2 { print(xs, i) }\n}\n");
+    let with_loop = emit_src("fn main() {\n  let xs = [1, 2]\n  for x in xs { print(x) }\n}\n");
     let with_as =
         emit_src("fn main() {\n  let xs = [1, 2]\n  let s = 1 as text\n  print(xs, s)\n}\n");
     let with_sort = emit_src("use `std/sort`\nfn main() { print(sort.radix([2, 1])) }\n");
     let with_search = emit_src("use `std/search`\nfn main() { print(search.binary([1, 2], 2)) }\n");
     assert!(!bare.contains("prpl_board_") && !bare.contains("prpl_sort_radix"));
+    assert!(!with_range.contains("prpl_board_"));
     assert!(with_loop.contains("prpl_board_") && with_as.contains("prpl_board_"));
     assert!(with_search.contains("static inline int64_t prpl_usearch_lower_bound_i64("));
     assert!(with_sort.contains("prpl_sort_radix") && with_search.contains("prpl_sort_radix"));

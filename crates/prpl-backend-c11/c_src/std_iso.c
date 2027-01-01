@@ -8,6 +8,9 @@
 #if defined(__linux__) && !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__)
 #include <sys/syscall.h>
 #endif
+#if defined(__wasi__) && !defined(PRPL_EMBEDDED_NO_STD)
+#include <wasi/api.h>
+#endif
 #if defined(_WIN32) && !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__)
 #include <bcrypt.h>
 #include <windows.h>
@@ -189,6 +192,8 @@ static bool pv_iso_fill_rand(uint8_t *buf, size_t n) {
         out_off += take;
     }
     return true;
+#elif defined(__wasi__) && !defined(PRPL_EMBEDDED_NO_STD)
+    return __wasi_random_get(buf, n) == __WASI_ERRNO_SUCCESS;
 #elif defined(_WIN32) && !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__)
     size_t out_off = 0u;
     while (out_off < n) {

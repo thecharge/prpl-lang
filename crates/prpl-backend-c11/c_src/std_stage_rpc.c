@@ -556,8 +556,16 @@ static int prpl_log_parse_level(const char *raw) {
     return parsed >= 0 ? parsed : 30;
 }
 
+#if defined(__wasi__) && !defined(PRPL_EMBEDDED_NO_STD)
+#include <wasi/api.h>
+#endif
 static int64_t prpl_log_unix_ms(void) {
-#if !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__) &&                                        \
+#if defined(__wasi__) && !defined(PRPL_EMBEDDED_NO_STD)
+    __wasi_timestamp_t ts = 0u;
+    if (__wasi_clock_time_get(__WASI_CLOCKID_REALTIME, 1000000u, &ts) == __WASI_ERRNO_SUCCESS) {
+        return (int64_t)(ts / UINT64_C(1000000));
+    }
+#elif !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__) &&                                      \
     (defined(__unix__) || defined(__APPLE__))
     struct timespec ts;
     if (clock_gettime(CLOCK_REALTIME, &ts) == 0) {

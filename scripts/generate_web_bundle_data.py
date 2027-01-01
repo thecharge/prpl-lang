@@ -129,7 +129,7 @@ def build_projects() -> list[dict]:
             "id": "greeting",
             "name": "Your first program",
             "default_file": "main.prpl",
-            "default_level": 1,
+            "default_level": 2,
             "files": {"main.prpl": greeting},
         },
         {

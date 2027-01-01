@@ -881,9 +881,32 @@ static prpl_val_t pv_pqc_slh_call(const char *method, const char *a0, const char
                           a1, a2);
 }
 
+static bool pv_pqc_is_valid_hex(const char *raw) {
+    while (*raw == ' ' || *raw == '\t' || *raw == '\r' || *raw == '\n') {
+        raw++;
+    }
+    size_t n = strlen(raw);
+    while (n > 0u && (raw[n - 1u] == ' ' || raw[n - 1u] == '\t' || raw[n - 1u] == '\r' ||
+                      raw[n - 1u] == '\n')) {
+        n--;
+    }
+    if ((n & 1u) != 0u) {
+        return false;
+    }
+    for (size_t i = 0u; i < n; i++) {
+        if (pv_hex_nibble(raw[i]) < 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static prpl_val_t pv_std_pqc(const char *method, int argc, const prpl_val_t *argv) {
     const char *a0 = argc > 0 ? pv_to_str(argv[0]) : "", *a1 = argc > 1 ? pv_to_str(argv[1]) : "";
     const char *a2 = argc > 2 ? pv_to_str(argv[2]) : "";
+    if (!pv_pqc_is_valid_hex(a0)) {
+        return pv_err("ValidationError", PRPL_MSG_PROTO_INVALID_HEX);
+    }
     prpl_val_t r = pv_pqc_hash_call(method, a0, argc, argv);
     if (r.tag != PV_NULL) {
         return r;

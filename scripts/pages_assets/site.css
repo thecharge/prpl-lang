@@ -1198,9 +1198,11 @@ main img, main canvas, main svg { max-width: 100%; }
 
 
 .guide-figure { margin: 1.5rem 0; overflow-wrap: anywhere; }
-.guide-figure figcaption { font-weight: 600; }
+.guide-figure img { width: 100%; height: auto; border-radius: var(--radius-sm); border: 1px solid var(--c-line); display: block; }
+.guide-figure figcaption { font-weight: 600; margin-top: 0.45rem; color: var(--c-muted); font-size: 0.88rem; }
 .guide-figure details { font-size: .9rem; }
 .guide-figure code { white-space: normal; overflow-wrap: anywhere; }
+.platform-media-card img { width: 100%; height: auto; border-radius: var(--radius-sm); border: 1px solid var(--c-line); margin-bottom: 0.35rem; display: block; }
 
 /* Shared controls and climate views */
 .ds-stack, .ds-grid { display: grid; align-content: start; gap: var(--ds-space-medium); min-width: 0; }

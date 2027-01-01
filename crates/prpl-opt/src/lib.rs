@@ -180,6 +180,8 @@ pub fn optimize_pir_with_external(
         &mut pco_ledger,
         &mut report,
     );
+    report.streams_fused +=
+        hypergraph_fusion::fuse_eager_pipelines_in_module(&mut out, &facts, &mut pco_ledger);
     pure_inline::optimize_pure_hot_wrappers(&mut out, &facts, &mut report);
     storage_reuse::lower_storage_reuse(&mut out, &mut pco_ledger, &mut report);
 

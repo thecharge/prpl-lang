@@ -139,7 +139,7 @@ fn dependencies(emitter: &ValEmitter<'_>) -> BTreeMap<String, BTreeSet<String>> 
     }
 }
 
-const MIN_SHARD_FUNCTIONS: usize = 64;
+const MIN_SHARD_FUNCTIONS: usize = 4;
 
 pub(super) fn finalize_boxed_shards(
     emitter: &mut ValEmitter<'_>,
@@ -267,7 +267,7 @@ pub(crate) fn emit_units(module: &PirModule) -> Result<NativeUnits, String> {
             crate::c_runtime::PRPL_VAL_RUNTIME_UNICODE_CASE_UNIT.to_owned(),
         ));
     }
-    if emitter.uses_data {
+    if emitter.uses_data && emitter.uses_yaml {
         runtime.push(("libyaml".to_owned(), super::data::libyaml_unit_source()));
     }
     Ok(NativeUnits {

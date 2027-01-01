@@ -6,8 +6,14 @@ use prpl_constants::graph::{EDGE_IDX_DEP, EDGE_IDX_FILE};
 use prpl_query::packed_csr::PackedCsrGraph;
 use prpl_query::sqlite_store::{SqliteHyperGraph, WalCsrSync};
 use prpl_query::uuid_v7;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
+
+fn db_total_bytes(path: &Path) -> u64 {
+    let main = std::fs::metadata(path).map_or(0, |m| m.len());
+    let wal = std::fs::metadata(format!("{}-wal", path.display())).map_or(0, |m| m.len());
+    main.saturating_add(wal)
+}
 
 struct TempDbGuard(PathBuf);
 
@@ -146,9 +152,21 @@ fn wal_sync_warm_query_affected_sub_millisecond() {
         .query_affected_warm(&store, &mut csr, &changed)
         .expect("warm query");
     let elapsed_ms = start.elapsed().as_secs_f64() * 1000.0;
+    let db_bytes = db_total_bytes(&guard.0);
+    #[cfg(not(debug_assertions))]
+    let (profile, budget_ms) = ("release", 0.5_f64);
+    #[cfg(debug_assertions)]
+    let (profile, budget_ms) = ("debug", 2.0_f64);
+
+    println!(
+        "[wal_sync_warm_query_affected_sub_millisecond] profile={profile} edges={} affected={} db_bytes={db_bytes} elapsed_ms={elapsed_ms:.3} budget_ms={budget_ms:.3}",
+        batch_edges.len(),
+        res.len()
+    );
+
     assert_eq!(res.len(), 64);
     assert!(
-        elapsed_ms < 5.0,
-        "warm query_affected took {elapsed_ms:.3} ms"
+        elapsed_ms < budget_ms,
+        "warm query_affected ({profile}) took {elapsed_ms:.3} ms (budget {budget_ms:.3} ms, db_bytes={db_bytes})"
     );
 }

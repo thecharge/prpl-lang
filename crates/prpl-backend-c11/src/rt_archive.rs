@@ -242,20 +242,19 @@ pub fn link_cranelift_object(
         })?;
     }
     let (label, mut cmd) = select_fast_linker()?;
-    cmd.arg(obj_path)
-        .arg(rt_archive)
-        .arg("-o")
-        .arg(out_bin)
-        .arg("-Wl,--gc-sections");
+    cmd.arg(obj_path).arg(rt_archive).arg("-o").arg(out_bin);
     if cfg!(target_os = "linux") {
         cmd.args([
+            "-Wl,--gc-sections",
             "-pie",
             "-Wl,-z,relro,-z,now",
             "-Wl,-z,noexecstack",
             "-Wl,--build-id=none",
+            "-lm",
         ]);
+    } else if cfg!(target_os = "macos") {
+        cmd.args(["-Wl,-dead_strip", "-lm"]);
     }
-    cmd.arg("-lm");
     let output = cmd
         .output()
         .map_err(|e| format!(prpl_diag::error_text!(rt_invoke_linker), label, e))?;
@@ -275,8 +274,8 @@ pub fn link_cranelift_object(
 }
 
 fn select_fast_linker() -> Result<(String, Command), String> {
-    let has_lld = toolchain::command("ld.lld").is_ok();
-    let has_mold = toolchain::command("mold").is_ok();
+    let has_lld = cfg!(target_os = "linux") && toolchain::command("ld.lld").is_ok();
+    let has_mold = cfg!(target_os = "linux") && toolchain::command("mold").is_ok();
     for driver in ["clang", "cc", "gcc"] {
         if let Ok(mut cmd) = toolchain::command(driver) {
             if has_lld {

@@ -1,0 +1,80 @@
+use `std/fixed`
+use `std/bits`
+use `std/sort`
+use `std/search`
+use `std/stats`
+
+// --- std/fixed (10) ---
+let f2 = fixed.from_int(2)
+let f3 = fixed.from_float(3.5)
+let fsum = fixed.add(f2, f3)
+let fdiff = fixed.sub(fsum, fixed.from_int(1))
+let fprod = fixed.mul(fixed.from_int(3), fixed.from_int(4))
+let fquot = fixed.div(fprod, fixed.from_int(2))
+let fclamped = fixed.clamp(fquot, fixed.from_int(0), fixed.from_int(5))
+let fnorm = fixed.relu_norm_q16([fixed.from_int(-1), fixed.from_int(1), fixed.from_int(3)])
+print(`fixed:{fixed.to_int(fdiff)}|{fixed.to_float(fsum)}|{fixed.to_int(fclamped)}|{len(fnorm)}`)
+
+// --- std/bits (16) ---
+let ba = bits.and(15, 6)
+let bo = bits.or(8, 3)
+let bx = bits.xor(12, 5)
+let bn = bits.and(bits.not(0), 255)
+let bshl = bits.shl(1, 5)
+let bshr = bits.shr(64, 2)
+let brotl = bits.rotl(1, 4)
+let brotr = bits.rotr(16, 4)
+let bpop = bits.popcount(255)
+let bclz = bits.clz(1)
+let bctz = bits.ctz(16)
+let bac = bits.add_carry(10, 20, 1)
+let bsb = bits.sub_borrow(5, 10)
+let bwa = bits.wrap_add(100, 23)
+let bws = bits.wrap_sub(50, 8)
+let bwm = bits.wrap_mul(6, 7)
+print(`bits:{ba}|{bo}|{bx}|{bn}|{bshl}|{bshr}|{brotl}|{brotr}|{bpop}|{bclz}|{bctz}|{bac.carry}|{bsb.borrow}|{bwa}|{bws}|{bwm}`)
+
+// --- std/sort (8) ---
+let xs = [5, 2, 9, 1, 5, 6]
+let sr = sort.radix(xs)
+let srp = sort.radix_parallel(xs)
+let su = sort.unstable(xs)
+let ss = sort.stable(xs)
+let sa = sort.argsort([30, 10, 20])
+let sn = sort.nth(xs, 2)
+let st = sort.topk(xs, 3)
+let sis = sort.is_sorted(sr)
+print(`sort:{sr}|{srp == sr}|{su == sr}|{ss == sr}|{sa}|{sn}|{st}|{sis}`)
+
+// --- std/search (11) ---
+let sorted = [10, 20, 30, 40, 50]
+let sb = search.binary(sorted, 30)
+let slb = search.lower_bound([10, 20, 20, 30], 20)
+let sub = search.upper_bound([10, 20, 20, 30], 20)
+let si = search.interp(sorted, 40)
+let eytz = search.eytzinger_build(sorted)
+let sey = search.eytzinger(eytz, 30)
+let bt = search.btree_build(sorted)
+let sbt = search.btree(bt, 40)
+let h1 = search.min_heap_push([], 30)
+let h2 = search.min_heap_push(h1, 10)
+let h3 = search.min_heap_push(h2, 20)
+let popped = search.min_heap_pop(h3)
+let stk = search.topk([5, 1, 9, 3, 7], 2)
+print(`search:{sb}|{slb}|{sub}|{si}|{sey >= 0}|{sbt >= 0}|{popped.value}|{stk}`)
+
+// --- std/stats (12) ---
+let vals = [2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0]
+let sm = stats.mean(vals)
+let smed = stats.median(vals)
+let svar = stats.variance(vals)
+let sstd = stats.stddev(vals)
+let scdf = stats.normal_cdf(0.0)
+let sz = stats.zscore([1.0, 2.0, 3.0])
+let sp = stats.pearsonr([1.0, 2.0, 3.0, 4.0], [2.0, 4.0, 6.0, 8.0])
+let stt = stats.ttest_ind([1.0, 2.0, 3.0], [4.0, 5.0, 6.0])
+let slr = stats.linregress([1.0, 2.0, 3.0], [3.0, 5.0, 7.0])
+let sw = stats.welford(vals)
+let smah = stats.mahalanobis_diag([2.0, 4.0], [1.0, 2.0], [1.0, 4.0])
+let scos = stats.centered_cos_i8([10, 20, 30], [10, 20, 30], [5, 10, 15])
+print(`stats:{sm}|{smed}|{svar > 0.0}|{sstd > 0.0}|{scdf == 0.5}|{len(sz)}|{sp != null}|{stt != null}|{slr.slope > 1.99}|{sw != null}|{smah}|{scos == 1.0}`)

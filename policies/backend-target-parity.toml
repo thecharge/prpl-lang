@@ -1,0 +1,243 @@
+# Off-codebase backend and target parity policy pack.
+# Closes audit findings R06, R12, X01, X02, X03, X04, X26 and stdlib backend parity.
+
+[pack]
+pack_id = "prpl.backend.target_parity"
+version = "1.0.0"
+schema_version = 1
+languages = ["rust", "prpl", "c11", "sv", "*"]
+description = "Enforces fail-closed parity matrix checks, mobile target routing, board schema compliance, HDL signedness and formal hygiene, static-musl TLS coverage, LLVM debug path determinism, and stdlib backend parity."
+
+[[policy]]
+id = "PARITY-001"
+domain = "parity"
+threat_ids = ["R-01", "R-02"]
+languages = ["rust"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates/prpl-query/src/repo_index/parity_matrix.rs"], require_exists = true, ignore_comments = true, require_all = ["load_required_feature_backends", "backend_parity_missing_coverage"] }
+
+[[policy]]
+id = "PARITY-MAT-001"
+domain = "parity"
+threat_ids = ["R-01"]
+languages = ["*"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["tooling/standards/parity_matrix.toml"], require_exists = true, ignore_comments = true, require_all = ["\"vm-tree\"", "\"vm-slab\"", "\"c11-o0\"", "\"c11-o3\"", "\"llvm\"", "\"cranelift\"", "\"wasm\"", "\"embedded-rv32\""] }
+
+[[policy]]
+id = "PARITY-MOB-001"
+domain = "parity"
+threat_ids = ["R-02"]
+languages = ["rust"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates/prpl-cli/src/commands_build.rs"], require_exists = true, ignore_comments = true, require_all = ["MobileTarget::parse", "build_mobile_target"] }
+
+[[policy]]
+id = "PARITY-BOARD-001"
+domain = "parity"
+threat_ids = ["T-01"]
+languages = ["rust", "*"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["boards"], extensions = ["toml"], require_exists = true, ignore_comments = true, require_all = ["[board]"] }
+
+[[policy]]
+id = "PARITY-BOARD-002"
+domain = "parity"
+threat_ids = ["T-01"]
+languages = ["rust"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates/prpl-config/src/board.rs"], require_exists = true, ignore_comments = true, require_all = ["pub struct BoardMemory", "flash_origin", "ram_origin"] }
+
+[[policy]]
+id = "PARITY-HDL-001"
+domain = "parity"
+threat_ids = ["T-01", "T-02"]
+languages = ["rust", "sv"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates/prpl-backend-hdl/src/emit_sv.rs"], require_exists = true, ignore_comments = true, require_all = ["signed_kw", "\"signed \"", "`ifdef FORMAL"] }
+
+[[policy]]
+id = "PARITY-TLS-001"
+domain = "parity"
+threat_ids = ["S-01", "I-01"]
+languages = ["rust"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates/prpl-backend-c11/tests/tls_target.rs"], require_exists = true, ignore_comments = true, require_all = ["validate_tls_target", "StaticOpenSsl", "StaticMbedTls", "tls_target_static_musl_live_handshake_succeeds_under_empty_path"] }
+
+[[policy]]
+id = "PARITY-LLVM-001"
+domain = "parity"
+threat_ids = ["R-03", "T-03"]
+languages = ["rust"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates/prpl-backend-llvm/src/lib.rs"], require_exists = true, ignore_comments = true, require_all = ["-fdebug-prefix-map={}=/prpl-build"] }
+
+[[policy]]
+id = "PARITY-STDLIB-001"
+domain = "parity"
+threat_ids = ["R-01", "R-02"]
+languages = ["rust"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates/prpl-cli/tests/stdlib_exhaustive_backend_parity.rs"], require_exists = true }
+
+[[test]]
+name = "parity001_halts_when_missing_coverage_check_removed"
+policy_id = "PARITY-001"
+fixture_files = { "crates/prpl-query/src/repo_index/parity_matrix.rs" = "fn check() -> Vec<String> { vec![] }\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "parity001_passes_when_required_features_checked"
+policy_id = "PARITY-001"
+fixture_files = { "crates/prpl-query/src/repo_index/parity_matrix.rs" = "fn gate() { let _ = load_required_feature_backends(); let _ = \"backend_parity_missing_coverage\"; }\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "parity_mat001_halts_when_backend_omitted"
+policy_id = "PARITY-MAT-001"
+fixture_files = { "tooling/standards/parity_matrix.toml" = "[parity]\nrequired_backends = [\"vm-tree\", \"c11-o0\"]\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "parity_mat001_passes_with_all_eight_backends"
+policy_id = "PARITY-MAT-001"
+fixture_files = { "tooling/standards/parity_matrix.toml" = "[parity]\nrequired_backends = [\"vm-tree\", \"vm-slab\", \"c11-o0\", \"c11-o3\", \"llvm\", \"cranelift\", \"wasm\", \"embedded-rv32\"]\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "parity_mob001_halts_when_mobile_dispatch_missing"
+policy_id = "PARITY-MOB-001"
+fixture_files = { "crates/prpl-cli/src/commands_build.rs" = "fn build_target() { wasm::build_wasm_target(); }\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "parity_mob001_passes_when_mobile_dispatch_present"
+policy_id = "PARITY-MOB-001"
+fixture_files = { "crates/prpl-cli/src/commands_build.rs" = "if let Some(t) = MobileTarget::parse(triple) { build_mobile_target(t); }\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "parity_board001_halts_on_board_without_header"
+policy_id = "PARITY-BOARD-001"
+fixture_files = { "boards/st/bad.toml" = "flash_kb = 512\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "parity_board001_passes_valid_board_manifest"
+policy_id = "PARITY-BOARD-001"
+fixture_files = { "boards/st/stm32f4.toml" = "[board]\nname = \"stm32f4\"\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "parity_board002_halts_when_board_memory_schema_removed"
+policy_id = "PARITY-BOARD-002"
+fixture_files = { "crates/prpl-config/src/board.rs" = "pub struct BoardDefinition {}\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "parity_board002_passes_with_board_memory_schema"
+policy_id = "PARITY-BOARD-002"
+fixture_files = { "crates/prpl-config/src/board.rs" = "pub struct BoardMemory { pub flash_origin: u64, pub ram_origin: u64 }\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "parity_hdl001_halts_when_signedness_or_formal_missing"
+policy_id = "PARITY-HDL-001"
+fixture_files = { "crates/prpl-backend-hdl/src/emit_sv.rs" = "fn emit() -> String { \"logic [31:0] x;\".to_owned() }\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "parity_hdl001_passes_with_signed_and_formal_guards"
+policy_id = "PARITY-HDL-001"
+fixture_files = { "crates/prpl-backend-hdl/src/emit_sv.rs" = "let signed_kw = \"signed \"; let hdr = \"`ifdef FORMAL\";\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "parity_tls001_halts_when_static_musl_checks_removed"
+policy_id = "PARITY-TLS-001"
+fixture_files = { "crates/prpl-backend-c11/tests/tls_target.rs" = "fn dummy() {}\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "parity_tls001_passes_with_static_musl_and_handshake_tests"
+policy_id = "PARITY-TLS-001"
+fixture_files = { "crates/prpl-backend-c11/tests/tls_target.rs" = "fn tls_target_static_musl_live_handshake_succeeds_under_empty_path() { let _ = (validate_tls_target, StaticOpenSsl, StaticMbedTls); }\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "parity_llvm001_halts_when_debug_prefix_map_removed"
+policy_id = "PARITY-LLVM-001"
+fixture_files = { "crates/prpl-backend-llvm/src/lib.rs" = "fn compile() { cmd.arg(\"-O3\"); }\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "parity_llvm001_passes_with_deterministic_debug_prefix_map"
+policy_id = "PARITY-LLVM-001"
+fixture_files = { "crates/prpl-backend-llvm/src/lib.rs" = "let f = format!(\"-fdebug-prefix-map={}=/prpl-build\", dir);\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "parity_stdlib001_halts_when_exhaustive_parity_suite_missing"
+policy_id = "PARITY-STDLIB-001"
+fixture_files = {}
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "parity_stdlib001_passes_when_exhaustive_parity_suite_present"
+policy_id = "PARITY-STDLIB-001"
+fixture_files = { "crates/prpl-cli/tests/stdlib_exhaustive_backend_parity.rs" = "#[test] fn parity() {}\n" }
+expect_verdict = "pass"
+expect_decision = "allow"

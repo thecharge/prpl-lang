@@ -34,9 +34,7 @@ pub(crate) use units::emit_units;
 mod unboxed;
 
 use crate::c_runtime::push_c_runtime_with_external_unicode;
-#[cfg(test)]
-use crate::c_runtime_std::StdRuntimeFeatures;
-use crate::c_runtime_std::push_c_runtime_std_for;
+use crate::c_runtime_std::{StdRuntimeFeatures, push_c_runtime_std_for};
 use crate::emit_val_ext::{c_fn_ident, emit_overload_dispatchers};
 use crate::{STATE_MACHINE_RUNTIME, emit_build_meta, escape_c_str, push_preamble};
 use helpers::needs_member_names;
@@ -46,7 +44,6 @@ use helpers::{
 };
 use prpl_check::{RecordSchema, Ty};
 use prpl_pir::{PirExpr, PirFn, PirModule, PirPrintPart, PirStmt, PirTest};
-use prpl_syntax::ast::BinOp;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
@@ -127,132 +124,10 @@ fn function_needs_values(f: &PirFn) -> bool {
         }
 }
 
-struct NeedsValueEmitter;
-
-impl prpl_pir::visit::Visitor for NeedsValueEmitter {
-    type Break = ();
-
-    fn stmt(&mut self, stmt: &PirStmt) -> Result<(), ()> {
-        match stmt {
-            // Even a literal defer needs an unwind frame when a later operation faults.
-            PirStmt::Defer(_)
-            | PirStmt::LetPattern { .. }
-            | PirStmt::AssignTarget { .. }
-            | PirStmt::ForEach { .. }
-            | PirStmt::CapFor { .. }
-            | PirStmt::MemLimit { .. }
-            | PirStmt::Let {
-                ty: Ty::Unknown | Ty::List(_) | Ty::Data,
-                ..
-            } => return Err(()),
-            PirStmt::Exit(Some(expr)) if !matches!(expr, PirExpr::Text(_)) => return Err(()),
-            PirStmt::Assert { message, .. } if !matches!(message, PirExpr::Text(_)) => {
-                return Err(());
-            }
-            PirStmt::Assign { op, value, ty, .. }
-                if op.binary().is_some()
-                    && (value.is_text() || matches!(ty, Ty::Text | Ty::Decimal | Ty::List(_))) =>
-            {
-                return Err(());
-            }
-            PirStmt::Print(parts)
-                if parts.iter().any(|part| {
-                    matches!(
-                        part,
-                        PirPrintPart::Expr(_, Ty::Unknown | Ty::List(_) | Ty::Float)
-                    ) || matches!(part, PirPrintPart::Lit(s) if s.contains('\0'))
-                }) =>
-            {
-                return Err(());
-            }
-            _ => {}
-        }
-        prpl_pir::visit::walk_stmt(self, stmt)
-    }
-
-    fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
-        if expr_needs_val(expr) {
-            Err(())
-        } else {
-            Ok(())
-        }
-    }
-}
-
-fn stmts_need_val(stmts: &[PirStmt]) -> bool {
-    use prpl_pir::visit::Visitor;
-    // The scalar emitter has no fault unwinder. It can replay literal cleanup
-    // only when the rest of the outer scope is guaranteed to fall through.
-    let first = stmts
-        .iter()
-        .position(|stmt| matches!(stmt, PirStmt::Defer(_)))
-        .unwrap_or(stmts.len());
-    let (body, tail) = stmts.split_at(first);
-    NeedsValueEmitter.block(body).is_err()
-        || tail.iter().any(|stmt| match stmt {
-            PirStmt::Defer(expr) => !literal_cleanup(expr),
-            PirStmt::Print(parts) => !parts.iter().all(|part| match part {
-                PirPrintPart::Lit(s) => !s.contains('\0'),
-                PirPrintPart::Expr(expr, _) => matches!(expr, PirExpr::Int(_) | PirExpr::Bool(_)),
-            }),
-            _ => true,
-        })
-}
-
-pub(crate) fn literal_cleanup(expr: &PirExpr) -> bool {
-    matches!(expr, PirExpr::Call { callee, args, .. }
-        if callee == "print" && matches!(args.as_slice(), [PirExpr::Text(s)] if !s.contains('\0')))
-}
-
-fn expr_needs_val(expr: &PirExpr) -> bool {
-    match expr {
-        PirExpr::Text(s) => s.contains('\0'),
-        PirExpr::Null
-        | PirExpr::Format(_)
-        | PirExpr::List { .. }
-        | PirExpr::RecordLit { .. }
-        | PirExpr::Range { .. }
-        | PirExpr::FieldExpr { .. }
-        | PirExpr::MethodCall { .. }
-        | PirExpr::IndirectCall { .. }
-        | PirExpr::Slice { .. }
-        | PirExpr::As { .. }
-        | PirExpr::Decimal(_)
-        | PirExpr::Quantity { .. }
-        | PirExpr::CheckContract { .. }
-        | PirExpr::CheckRecord { .. }
-        | PirExpr::CheckRange { .. }
-        | PirExpr::Word { .. }
-        | PirExpr::Is { .. }
-        | PirExpr::OrElse { .. }
-        | PirExpr::Lambda { .. }
-        | PirExpr::Spread(_)
-        | PirExpr::ForExpr(..)
-        | PirExpr::Index { .. } => true,
-        PirExpr::Call { callee, args, .. } => {
-            matches!(
-                callee.as_str(),
-                "sizeof"
-                    | "offsetof"
-                    | prpl_check::test_tiers::IO_GUARD
-                    | prpl_syntax::coverage::HIT
-            ) || (helpers::is_known_c11_builtin(callee)
-                && !matches!(callee.as_str(), "abs" | "div"))
-                || args.iter().any(expr_needs_val)
-        }
-        PirExpr::Unary { expr: inner, .. } => expr_needs_val(inner),
-        PirExpr::Binary {
-            op, left, right, ..
-        } => {
-            *op == BinOp::Pow
-                || left.is_text()
-                || right.is_text()
-                || expr_needs_val(left)
-                || expr_needs_val(right)
-        }
-        _ => false,
-    }
-}
+mod need_val;
+#[cfg(test)]
+use need_val::expr_needs_val;
+pub(crate) use need_val::{literal_cleanup, stmts_need_val};
 
 fn text_literal(text: &str) -> String {
     let escaped = escape_c_str(text);
@@ -325,7 +200,8 @@ pub(crate) struct ValEmitter<'a> {
     hoisted_lambdas: String,
     cap_width: usize,
     auto_cap: bool,
-    uses_data: bool,
+    pub(super) uses_data: bool,
+    pub(super) uses_yaml: bool,
     range_guards: Vec<prpl_syntax::range_guard::Guard>,
     pub(crate) schema_functions: BTreeMap<(String, bool), String>,
     pub(crate) type_guards: BTreeMap<(String, Vec<String>), usize>,
@@ -399,6 +275,7 @@ impl<'a> ValEmitter<'a> {
             cap_width: 1,
             auto_cap: false,
             uses_data: false,
+            uses_yaml: features::module_uses_yaml(module),
             range_guards: Vec::new(),
             schema_functions: BTreeMap::new(),
             type_guards: BTreeMap::new(),
@@ -505,17 +382,10 @@ impl<'a> ValEmitter<'a> {
         headers: &str,
         library_mode: bool,
     ) -> Result<String, String> {
-        let mut head = self.emit_preamble_and_decls(headers);
-        if test_index.is_some() {
-            head.insert_str(0, "#define PRPL_TEST_RUNNER 1\n");
-        }
         let captured = module_bindings::captured(self.module);
-        let cap_storage = if self.shard_boxed_fns { "" } else { "static " };
-        for name in &captured {
-            let _ = writeln!(head, "{cap_storage}prpl_val_t prpl_v_{name};");
-        }
 
-        // Emit user function definitions + overload dispatchers
+        // Emit user function definitions + overload dispatchers first so we know exact
+        // runtime feature dependencies (e.g. boxed scopes, `pv_std_text`, `cap_pool`, `data`).
         let mut fns_buf = String::new();
         for f in &self.module.functions {
             self.emit_fn_or_shard(&mut fns_buf, f);
@@ -524,61 +394,63 @@ impl<'a> ValEmitter<'a> {
 
         // Emit main() or shared library initializer
         let mut main_buf = String::new();
-        let entry_sig = if library_mode {
-            "static int prpl_lib_main_init(int _c_argc, char **_c_argv) {\n    (void)_c_argc; (void)_c_argv;\n    g_prpl_fault_hook = prpl_unwind_raise;\n    pv_init_global_budget();\n    prpl_otel_rt_init();\n"
-        } else {
-            "int main(int _c_argc, char **_c_argv) {\n    (void)_c_argc; (void)_c_argv;\n    g_prpl_fault_hook = prpl_unwind_raise;\n    pv_init_global_budget();\n    prpl_otel_rt_init();\n"
-        };
-        main_buf.push_str(entry_sig);
-        let startup = main_buf.len();
+        let startup = data::push_entry_prolog(&mut main_buf, library_mode);
         emit_stage_server_dispatch(&mut main_buf, self.module);
         main_buf.push_str("    prpl_otel_span_t _root_span = prpl_otel_span_enter(\"program\");\n");
         let app_router = captured.contains("__prpl_http_router");
+        let captured_for_decls = captured.clone();
         self.local_vars = vec![captured];
         self.mut_ref_vars.clear();
         self.active_defers.clear();
         main_buf.push_str("    int _main_rc = 0;\n");
         if let Some(idx) = test_index {
             self.emit_test(&mut main_buf, idx)?;
+            data::push_entry_epilog(&mut main_buf, false);
         } else {
             self.emit_block(&mut main_buf, &self.module.main_stmts, 1, false);
-            if self.fn_names.contains("main") {
-                main_buf.push_str(
-                    "    prpl_val_t _cli_args = pv_list_new();\n    for (int _ai = 1; _ai < _c_argc; ++_ai) pv_list_push_mut(_cli_args.as.list, pv_text(_c_argv[_ai]));\n    prpl_val_t _margv[1] = { _cli_args };\n    prpl_val_t _mret = prpl_fn_main(NULL, 1, _margv);\n    if (_mret.tag == PV_INT) _main_rc = (int)_mret.as.i;\n",
-                );
-            }
+            data::push_entry_epilog(&mut main_buf, self.fn_names.contains("main"));
         }
-        main_buf.push_str(
-            "    prpl_otel_span_exit(&_root_span);\n    prpl_otel_rt_flush();\n    return _main_rc;\n}\n",
-        );
 
         let (schema_decls, schemas) = crate::emit_val_ext::emit_nested_schemas(self);
         let (tguard_decls, tguards) = self.emit_type_guards();
         if !self.errors.is_empty() {
             return Err(self.errors.join("; "));
         }
-        let mut out = head;
-        if self.uses_data {
-            if self.runtime_layout == RuntimeLayout::Separate {
-                data::append_codecs_decl(&mut out);
-            } else {
-                data::append_codecs(&mut out);
-            }
+        let force_data = self.uses_data
+            || self.cap_width > 1
+            || self.auto_cap
+            || !self.range_guards.is_empty()
+            || test_index.is_some();
+        let extra_bits = features::extra_body_feature_bits(
+            force_data,
+            [fns_buf.as_str(), main_buf.as_str(), &self.hoisted_lambdas]
+                .into_iter()
+                .chain(self.sharded_fns.iter().map(|(_, b)| b.as_str())),
+        );
+        let mut out = self.emit_preamble_and_decls(headers, extra_bits);
+        if test_index.is_some() {
+            out.insert_str(0, "#define PRPL_TEST_RUNNER 1\n");
         }
+        let cap_storage = if self.shard_boxed_fns { "" } else { "static " };
+        for name in &captured_for_decls {
+            let _ = writeln!(out, "{cap_storage}prpl_val_t prpl_v_{name};");
+        }
+        data::emit_codecs(
+            &mut out,
+            self.uses_data,
+            self.uses_yaml,
+            self.runtime_layout == RuntimeLayout::Separate,
+        );
         self.emit_guards(&mut out);
         out.push_str(&schema_decls);
         out.push_str(&tguard_decls);
-        if self.cap_width > 1 || self.auto_cap {
-            out.push_str(include_str!("../../c_src/cap_topology.c"));
-            out.push_str(include_str!("../../c_src/cap_pool.c"));
-            let width = self.cap_width;
-            let auto = if self.auto_cap {
-                "long cpus = sysconf(_SC_NPROCESSORS_ONLN); if (cpus > workers) workers = cpus;"
-            } else {
-                ""
-            };
-            main_buf.insert_str(startup, &format!("#if (defined(__unix__) || defined(__APPLE__)) && !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)\n    int64_t workers = {width}; {auto} prpl_cap_start(workers);\n#endif\n"));
-        }
+        data::emit_cap_runtime(
+            &mut out,
+            &mut main_buf,
+            startup,
+            self.cap_width,
+            self.auto_cap,
+        );
         self.emit_routes(&mut out, app_router);
         units::finalize_boxed_shards(self, &mut out, &mut fns_buf);
         out.push_str(&self.hoisted_lambdas);
@@ -603,7 +475,7 @@ impl<'a> ValEmitter<'a> {
         features::std_runtime_features(module)
     }
 
-    fn emit_preamble_and_decls(&self, headers: &str) -> String {
+    fn emit_preamble_and_decls(&self, headers: &str, extra_feature_bits: u32) -> String {
         let mut head = String::with_capacity(8192);
         push_preamble(&mut head, headers);
         emit_build_meta(&mut head, &self.module.build_meta);
@@ -627,7 +499,13 @@ impl<'a> ValEmitter<'a> {
             features::module_uses_unicode_case(self.module),
             self.runtime_layout == RuntimeLayout::Separate,
         );
-        push_c_runtime_std_for(&mut head, features::std_runtime_features(self.module));
+        let base_feats = features::std_runtime_features(self.module);
+        let feats = if extra_feature_bits == 0 {
+            base_feats
+        } else {
+            base_feats.union(StdRuntimeFeatures::from_bits(extra_feature_bits))
+        };
+        push_c_runtime_std_for(&mut head, feats);
         for ex in &self.module.externs {
             crate::emit_extern_proto(&mut head, ex);
         }

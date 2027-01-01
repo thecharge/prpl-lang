@@ -46,7 +46,7 @@ pub(super) fn collect_mutated_vars(stmts: &[PirStmt], out: &mut BTreeSet<String>
     }
 }
 
-/// Extract the constant length `N > 0` if `expr` is `fill(N, _)`.
+/// Extract the constant length `N > 0` if `expr` is `fill(N, _)` or `for _ in 0..N { yield c }`.
 pub(super) fn fill_const_len(expr: &PirExpr) -> Option<i64> {
     if let PirExpr::Call { callee, args, .. } = expr
         && callee == "fill"
@@ -56,16 +56,24 @@ pub(super) fn fill_const_len(expr: &PirExpr) -> Option<i64> {
     {
         return Some(n);
     }
+    if let Some((PirExpr::Int(n), _)) = super::algo::match_const_for_yield(expr)
+        && *n > 0
+    {
+        return Some(*n);
+    }
     None
 }
 
-/// Extract the symbolic length variable `v` if `expr` is `fill(v, _)`.
+/// Extract the symbolic length variable `v` if `expr` is `fill(v, _)` or `for _ in 0..v { yield c }`.
 pub(super) fn fill_sym_len(expr: &PirExpr) -> Option<String> {
     if let PirExpr::Call { callee, args, .. } = expr
         && callee == "fill"
         && args.len() == 2
         && let PirExpr::Var(v, _) = &args[0]
     {
+        return Some(v.clone());
+    }
+    if let Some((PirExpr::Var(v, _), _)) = super::algo::match_const_for_yield(expr) {
         return Some(v.clone());
     }
     None

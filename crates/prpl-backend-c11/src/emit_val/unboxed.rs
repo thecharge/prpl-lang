@@ -417,6 +417,7 @@ pub(super) fn check_expr(
             indexed_item(base_ty, index, env, sigs, consts, allocs)
         }
         PirExpr::List { items, .. } => lists::check_int_list(items, env, sigs, consts, allocs),
+        PirExpr::ForExpr(_, _) => algo::check_for_yield(expr, env, sigs, consts, allocs),
         PirExpr::Call { callee, args, .. } => check_call(callee, args, env, sigs, consts, allocs),
         PirExpr::MethodCall {
             receiver,
@@ -939,6 +940,7 @@ impl UEmitCtx<'_> {
                 base, index, line, ..
             } => lists::emit_index_expr(self, base, index, *line, env),
             PirExpr::List { items, .. } => lists::emit_int_list(self, items, env),
+            PirExpr::ForExpr(_, _) => algo::emit_for_yield(self, expr, env),
             PirExpr::Call {
                 callee, args, line, ..
             } => self.emit_call_expr(callee, args, env, *line),

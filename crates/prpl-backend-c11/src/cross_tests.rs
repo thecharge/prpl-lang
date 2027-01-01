@@ -3,13 +3,13 @@ use super::*;
 #[test]
 fn inline_threshold_and_fast_linker_flag_matrix() {
     let cases = [
-        ("zig", 3, false, false, true),
-        ("zig", 2, false, false, false),
-        ("zig", 3, true, false, false),
-        ("zig", 3, false, true, false),
-        ("cc", 3, false, false, false),
+        ("zig", 3, false, false),
+        ("zig", 2, false, false),
+        ("zig", 3, true, false),
+        ("zig", 3, false, true),
+        ("cc", 3, false, false),
     ];
-    for (program, opt_level, any_san, small, expect_inline) in cases {
+    for (program, opt_level, any_san, small) in cases {
         let opts = BuildOptions {
             opt_level,
             small,
@@ -19,9 +19,9 @@ fn inline_threshold_and_fast_linker_flag_matrix() {
         let mut args = Vec::new();
         push_opt_and_small_flags(program, &mut args, &opts, any_san);
         let has_inline = args.iter().any(|a| a == "-inline-threshold=15");
-        assert_eq!(
-            has_inline, expect_inline,
-            "{program} O{opt_level} san={any_san} small={small}"
+        assert!(
+            !has_inline,
+            "{program} O{opt_level} san={any_san} small={small} should not cap inline threshold"
         );
     }
 
@@ -38,8 +38,9 @@ fn inline_threshold_and_fast_linker_flag_matrix() {
     if cfg!(target_os = "linux")
         && (has_tool("mold", &["--version"]) || has_tool("ld.lld", &["--version"]))
     {
-        assert_eq!(cc_args.len(), 1);
+        assert_eq!(cc_args.len(), 2);
         assert!(cc_args[0].starts_with("-fuse-ld="));
+        assert_eq!(cc_args[1], "-Wl,-z,keep-text-section-prefix");
     }
 }
 

@@ -1,0 +1,243 @@
+# Off-codebase test, benchmark, and evidence integrity policy pack.
+# Closes audit findings R10, R11, R18, R22, R23, R24, R25, R27, X18, X27, X31, X32.
+
+[pack]
+pack_id = "prpl.testing.evidence_integrity"
+version = "1.0.0"
+schema_version = 1
+languages = ["rust", "python", "prpl", "c11", "*"]
+description = "Prevents hardcoded developer paths, gitignored fuzz seeds, error-swallowing waits, stale test filters, provider-only GPU parity, and misleading coverage or benchmark receipts."
+
+[[policy]]
+id = "TEST-PATH-001"
+domain = "testing"
+threat_ids = ["I-01", "R-02"]
+languages = ["*"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates", "tests", "benchmarks", "scripts"], extensions = ["rs", "py", "sh", "prpl", "toml", "mjs", "js", "c", "h"], ignore_comments = false, forbid_any = ["/home/thecharge/", "/Users/"] }
+
+[[policy]]
+id = "TEST-SEED-001"
+domain = "testing"
+threat_ids = ["R-02", "T-03"]
+languages = ["*"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = [".gitignore"], require_exists = true, ignore_comments = true, require_all = ["!/fuzz/corpus/seed_*.prpl"], forbid_any = ["/fuzz/corpus/\n"] }
+
+[[policy]]
+id = "TEST-FUZZ-001"
+domain = "testing"
+threat_ids = ["R-02", "D-02"]
+languages = ["*"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["scripts/verify_fuzz_smoke.sh"], require_exists = true, ignore_comments = true, require_all = ["prpl_smith_differential_parity_across_backends", "fuzz_corpus_regression_seeds_match_across_backends", "--no-tests=fail"], forbid_any = ["wait \"$p1\" \"$p2\""] }
+
+[[policy]]
+id = "TEST-QEMU-001"
+domain = "testing"
+threat_ids = ["R-02"]
+languages = ["python"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["tests/hooks/test_cross_targets.py"], require_exists = true, ignore_comments = true, require_all = ["PRPL_REQUIRE_QEMU", "qemu_executed", "qemu_absent"] }
+
+[[policy]]
+id = "TEST-GPU-001"
+domain = "testing"
+threat_ids = ["R-01", "R-02"]
+languages = ["python"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["scripts/verify_gpu_hardware.py"], require_exists = true, ignore_comments = true, require_all = ["run_vm_reference", "vm_output_sha256", "gpu_output_sha256", "validate_receipt"] }
+
+[[policy]]
+id = "TEST-BENCH-001"
+domain = "testing"
+threat_ids = ["R-02", "R-03"]
+languages = ["*"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["benchmarks/run_gauntlet.sh"], require_exists = true, ignore_comments = true, require_all = ["--run-dir", "--run-id", "--compiler-sha256"] }
+
+[[policy]]
+id = "TEST-FFI-001"
+domain = "testing"
+threat_ids = ["R-02"]
+languages = ["python"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["benchmarks/systems_primitives_ffi/run.py"], require_exists = true, ignore_comments = true, require_all = ["make_interface_record", "measure_python_numpy_interface", "measure_wasm_interface"] }
+
+[[policy]]
+id = "TEST-REPRO-001"
+domain = "testing"
+threat_ids = ["R-02"]
+languages = ["python"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["benchmarks/regression_repros/run.py"], require_exists = true, ignore_comments = true, require_all = ["\"passed\": fixed", "\"known_repro\": known_repro", "\"unexpected_fail\": unexpected_fail"] }
+
+[[policy]]
+id = "TEST-COV-001"
+domain = "testing"
+threat_ids = ["R-02"]
+languages = ["rust"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["crates/prpl-test/src/runner.rs"], require_exists = true, ignore_comments = true, require_all = ["checked_div(total_lines)", "no_coverage"] }
+
+[[test]]
+name = "test_path001_halts_on_developer_home_path"
+policy_id = "TEST-PATH-001"
+fixture_files = { "tests/sample.py" = "BIN = '/home/thecharge/bin/prpl'\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "test_path001_passes_clean_portable_paths"
+policy_id = "TEST-PATH-001"
+fixture_files = { "tests/sample.py" = "BIN = os.environ.get('PRPL_BIN', 'target/debug/prpl')\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "test_seed001_halts_when_fuzz_seeds_untracked"
+policy_id = "TEST-SEED-001"
+fixture_files = { ".gitignore" = "/fuzz/corpus/*\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "test_seed001_passes_when_regression_seeds_unignored"
+policy_id = "TEST-SEED-001"
+fixture_files = { ".gitignore" = "/fuzz/corpus/*\n!/fuzz/corpus/seed_*.prpl\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "test_fuzz001_halts_on_multi_pid_wait_and_stale_filter"
+policy_id = "TEST-FUZZ-001"
+fixture_files = { "scripts/verify_fuzz_smoke.sh" = "wait \"$p1\" \"$p2\" \"$p3\"\ncargo test old_filter\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "test_fuzz001_passes_with_per_pid_wait_and_exact_filters"
+policy_id = "TEST-FUZZ-001"
+fixture_files = { "scripts/verify_fuzz_smoke.sh" = "for pid in \"$p1\" \"$p2\"; do wait \"$pid\" || rc=1; done\ncargo nextest run --no-tests=fail -E 'test(=prpl_smith_differential_parity_across_backends) | test(=fuzz_corpus_regression_seeds_match_across_backends)'\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "test_qemu001_halts_when_qualification_gate_missing"
+policy_id = "TEST-QEMU-001"
+fixture_files = { "tests/hooks/test_cross_targets.py" = "def test_cross():\n  return True\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "test_qemu001_passes_with_explicit_qemu_tracking"
+policy_id = "TEST-QEMU-001"
+fixture_files = { "tests/hooks/test_cross_targets.py" = "req = os.environ.get('PRPL_REQUIRE_QEMU')\nqemu_executed = []\nqemu_absent = []\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "test_gpu001_halts_when_vm_reference_comparison_missing"
+policy_id = "TEST-GPU-001"
+fixture_files = { "scripts/verify_gpu_hardware.py" = "def verify(): return {'parity_verified': True}\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "test_gpu001_passes_when_vm_reference_and_digest_validation_present"
+policy_id = "TEST-GPU-001"
+fixture_files = { "scripts/verify_gpu_hardware.py" = "def run_vm_reference(): pass\ndef validate_receipt(r): return r['vm_output_sha256'] == r['gpu_output_sha256']\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "test_bench001_halts_when_per_run_isolation_missing"
+policy_id = "TEST-BENCH-001"
+fixture_files = { "benchmarks/run_gauntlet.sh" = "python3 -c 'print(1)'\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "test_bench001_passes_with_isolated_run_dir_and_compiler_sha"
+policy_id = "TEST-BENCH-001"
+fixture_files = { "benchmarks/run_gauntlet.sh" = "case \"$1\" in --run-dir) ;; --run-id) ;; --compiler-sha256) ;; esac\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "test_ffi001_halts_when_wasm_or_python_interface_missing"
+policy_id = "TEST-FFI-001"
+fixture_files = { "benchmarks/systems_primitives_ffi/run.py" = "def run_c_only(): pass\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "test_ffi001_passes_with_all_interface_measurements"
+policy_id = "TEST-FFI-001"
+fixture_files = { "benchmarks/systems_primitives_ffi/run.py" = "def make_interface_record(): pass\ndef measure_python_numpy_interface(): pass\ndef measure_wasm_interface(): pass\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "test_repro001_halts_when_known_repro_conflated_with_passed"
+policy_id = "TEST-REPRO-001"
+fixture_files = { "benchmarks/regression_repros/run.py" = "return {'passed': True}\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "test_repro001_passes_with_split_fixed_known_unexpected"
+policy_id = "TEST-REPRO-001"
+fixture_files = { "benchmarks/regression_repros/run.py" = "return {\"passed\": fixed, \"known_repro\": known_repro, \"unexpected_fail\": unexpected_fail}\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "test_cov001_halts_when_zero_lines_reports_100_percent"
+policy_id = "TEST-COV-001"
+fixture_files = { "crates/prpl-test/src/runner.rs" = "let pct = if total_lines == 0 { 100 } else { covered * 100 / total_lines };\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "test_cov001_passes_with_checked_div_and_no_coverage"
+policy_id = "TEST-COV-001"
+fixture_files = { "crates/prpl-test/src/runner.rs" = "let pct = (covered * 100).checked_div(total_lines); let _ = no_coverage;\n" }
+expect_verdict = "pass"
+expect_decision = "allow"

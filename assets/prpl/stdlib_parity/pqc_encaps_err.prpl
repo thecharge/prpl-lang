@@ -1,0 +1,3 @@
+use `std/pqc`
+
+let _ = pqc.mlkem768_encaps(`zz`, `00`) or exit

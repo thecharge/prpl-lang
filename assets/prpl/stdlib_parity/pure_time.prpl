@@ -1,0 +1,45 @@
+use `std/time`
+
+// All 41 callable methods of std/time
+let inst = time.instant(1700000000000, `ms`) or exit
+let dur = time.duration(5, `s`) or exit
+let pd = time.plain_date(`2026-03-15`) or exit
+let pt = time.plain_time(`12:34:56`) or exit
+let pdt = time.plain_datetime(`2026-03-15T12:34:56`) or exit
+let ms = time.parse_rfc3339(`2026-03-15T12:34:56Z`) or 0
+let zd = time.zoned(ms, `UTC`) or exit
+let res = time.resolve(ms, `UTC`, `compatible`) or 0
+let acd = time.add_calendar_days(ms, 2, `UTC`, `compatible`) or 0
+let fmt = time.format(ms, `UTC`, `%Y-%m-%d`) or ``
+let prs = time.parse(`2026-03-15`, `UTC`, `%Y-%m-%d`, `compatible`) or 0
+let pdate = time.parse_date(`2026-03-15`) or 0
+let frfc = time.format_rfc3339(ms)
+let fdate = time.format_date(ms)
+print(`t1:{inst != null}|{dur != null}|{pd != null}|{pt != null}|{pdt != null}|{zd != null}|{res == ms}|{acd > ms}|{fmt}|{prs == pdate}|{frfc}|{fdate}`)
+
+let smp = time.sample()
+let now_ms = time.utc_now_ms()
+let now_ns = time.utc_now_ns()
+let mono = time.monotonic_ns()
+time.sleep_ms(1)
+print(`t2:{smp != null}|{now_ms > 1700000000000}|{now_ns > 1700000000000000000}|{mono >= 0}`)
+
+let u1 = time.from_ms(500) + time.from_secs(2) + time.from_mins(1) + time.from_hours(1) + time.from_days(1)
+let added = time.add_ms(ms, 1000)
+let diff = time.diff_ms(added, ms)
+let ux = time.from_unix_secs(1700000000)
+let tux = time.to_unix_secs(ux)
+let y = time.year(ms)
+let mo = time.month(ms)
+let dy = time.day(ms)
+let hr = time.hour(ms)
+let mn = time.minute(ms)
+let sc = time.second(ms)
+let wd = time.weekday(ms)
+let doy = time.day_of_year(ms)
+let leap = time.is_leap_year(2024)
+let dim = time.days_in_month(2024, 2)
+let ad = time.add_days(ms, 5) or 0
+let am = time.add_months(ms, 1) or 0
+let ay = time.add_years(ms, 1) or 0
+print(`t3:{u1}|{diff}|{tux}|{y}-{mo}-{dy} {hr}:{mn}:{sc}|{wd}|{doy}|{leap}|{dim}|{ad > ms}|{am > ms}|{ay > ms}`)

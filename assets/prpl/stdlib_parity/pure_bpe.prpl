@@ -1,0 +1,18 @@
+use `std/bpe`
+
+// --- std/bpe (13) ---
+// Exercise all 13 bpe methods (missing vocab path produces deterministic error/handle behavior)
+let ld1 = bpe.load(`nonexistent_bpe.json`)
+let ld2 = bpe.load_handle(`nonexistent_bpe.json`)
+let vs = bpe.vocab_size()
+let e1 = bpe.encode(`hello`)
+let e2 = bpe.encode_with(0, `hello`)
+let e3 = bpe.encode_flat(`a|b`, `|`)
+let e4 = bpe.encode_pair(0, `a`, `b`)
+let e5 = bpe.encode_literal(0, `hello`)
+let off = bpe.offsets(0, `hello`, true)
+let d1 = bpe.decode([])
+let d2 = bpe.decode_with(0, [])
+let cl = bpe.close(0)
+let le = bpe.last_error()
+print(`bpe:{ld1 <= 0}|{ld2 <= 0}|{vs >= 0}|{len(e1) >= 0}|{len(e2) >= 0}|{len(e3) >= 0}|{e4 != null}|{len(e5) >= 0}|{len(off) >= 0}|{len(d1) >= 0}|{len(d2) >= 0}|{cl == false}|{len(le) >= 0}`)

@@ -1,9 +1,10 @@
 //! Resolve package-owned settings before native code generation and caching.
 use crate::commands_core::{find_flag_value, load_dir_cluster_and_compliance};
 use prpl_backend_c11::linux_sandbox_constructor_c;
+use prpl_backend_c11::rt_precompile::{RtEngine, host_triple, precompile_rt_sysroot};
 use prpl_pkg::manifest::load_runtime_settings;
 use std::fmt::Write as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub(super) fn resolve_mem_engine(work_dir: &Path, args: &[String]) -> String {
     if let Some(cli) = find_flag_value(args, "--mem-engine") {
@@ -19,6 +20,62 @@ pub(super) fn resolve_mem_engine(work_dir: &Path, args: &[String]) -> String {
             .unwrap_or_else(|| prpl_constants::memory::TREE.to_owned());
     }
     assigned.to_owned()
+}
+
+/// Map the resolved memory engine name to a precompiled `libprpl_rt_<engine>.a` variant.
+pub(super) fn resolve_rt_engine(work_dir: &Path, args: &[String]) -> Option<RtEngine> {
+    match resolve_mem_engine(work_dir, args).as_str() {
+        "tree" => Some(RtEngine::Tree),
+        "slab" => Some(RtEngine::Slab),
+        "heap" => Some(RtEngine::Heap),
+        _ => None,
+    }
+}
+
+/// Return `true` when CLI flags, `pkg.toml`, or cluster policy require C11-only hardening.
+pub(super) fn has_c11_only_hardening(work_dir: &Path, args: &[String]) -> bool {
+    if args.iter().any(|a| {
+        matches!(
+            a.as_str(),
+            "--sandbox"
+                | "--allow-net"
+                | "--allow-fs-write"
+                | "--fips"
+                | "--slots"
+                | "--sanitize"
+                | "--shared"
+                | "--emit-c"
+                | "--container"
+                | "--tls"
+                | "--mcu"
+                | "--profile"
+        )
+    }) {
+        return true;
+    }
+    if work_dir.join("pkg.toml").is_file() {
+        return true;
+    }
+    if let Ok(m) = load_runtime_settings(work_dir)
+        && (m.ntp.is_some() || m.memory.spill_policy == "forbid")
+    {
+        return true;
+    }
+    let (cluster, _) = load_dir_cluster_and_compliance(work_dir, &mut Vec::new());
+    cluster.memory.budget.is_some() || cluster.otel.mode != "off" || cluster.otel.file.is_some()
+}
+
+/// Resolve or build the cached precompiled `libprpl_rt_<engine>.a` archive for the host.
+pub(super) fn resolve_precompiled_rt_archive(
+    work_dir: &Path,
+    args: &[String],
+) -> Result<PathBuf, String> {
+    if let Some(engine) = resolve_rt_engine(work_dir, args)
+        && let Ok(sysroot) = precompile_rt_sysroot(None, &host_triple(), engine)
+    {
+        return Ok(sysroot.archive_path);
+    }
+    prpl_backend_c11::rt_archive::ensure_rt_archive()
 }
 
 pub(crate) fn check_engine_flag(args: &[String], dir: &Path, vm: bool) -> Result<(), u8> {

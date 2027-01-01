@@ -1,0 +1,70 @@
+use `std/linalg`
+use `std/fft`
+use `std/signal`
+use `std/interpolate`
+use `std/sparse`
+use `std/spatial`
+use `std/ndimage`
+use `std/integrate`
+use `std/optimize`
+
+// --- std/linalg (8) ---
+let mat = [[4.0, 1.0], [1.0, 3.0]]
+let sol = linalg.solve(mat, [1.0, 2.0])
+let d = linalg.det(mat)
+let nrm = linalg.norm([3.0, 4.0])
+let chol = linalg.cholesky(mat)
+let qrr = linalg.qr(mat)
+let svdr = linalg.svd(mat)
+let lsq = linalg.lstsq(mat, [1.0, 2.0])
+let eig = linalg.eigh(mat)
+print(`linalg:{len(sol)}|{d > 10.9 && d < 11.1}|{nrm == 5.0}|{len(chol)}|{qrr != null}|{svdr != null}|{lsq != null}|{eig != null}`)
+
+// --- std/fft (4) ---
+let f1 = fft.fft([1.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0])
+let f2 = fft.ifft(f1.real, f1.imag)
+let rf = fft.rfft([1.0, 2.0, 3.0, 4.0])
+let irf = fft.irfft(rf.real, rf.imag, 4)
+print(`fft:{len(f1.real)}|{len(f2.real)}|{len(rf.real)}|{len(irf)}`)
+
+// --- std/signal (5) ---
+let cv = signal.convolve([1.0, 2.0, 3.0], [0.5, 0.5], `full`)
+let fcv = signal.fftconvolve([1.0, 2.0, 3.0], [0.5, 0.5], `full`)
+let corr = signal.correlate([1.0, 2.0, 3.0], [1.0, 0.5], `full`)
+let sos = signal.sosfilt([[1.0, 0.0, 0.0, 1.0, 0.0, 0.0]], [1.0, 2.0, 3.0], [[0.0, 0.0]])
+let pks = signal.find_peaks([0.0, 2.0, 0.0, 3.0, 0.0])
+print(`signal:{len(cv)}|{len(fcv)}|{len(corr)}|{sos != null}|{pks}`)
+
+// --- std/interpolate (2) ---
+let il = interpolate.linear([0.0, 1.0, 2.0], [0.0, 2.0, 4.0], 0.5)
+let ip = interpolate.pchip([0.0, 1.0, 2.0], [0.0, 1.0, 4.0], 1.5)
+print(`interp:{il == 1.0}|{ip > 2.0 && ip < 3.0}`)
+
+// --- std/sparse (3) ---
+let spm = sparse.csr(2, 2, [0, 1], [0, 1], [2.0, 4.0])
+let spv = sparse.matvec(spm, [3.0, 5.0])
+let spcg = sparse.cg(spm, [6.0, 20.0], 0.0001, 20)
+print(`sparse:{spv}|{spcg != null}`)
+
+// --- std/spatial (2) ---
+let cd = spatial.cdist([[0.0, 0.0], [3.0, 4.0]], [[0.0, 0.0]])
+let kd = spatial.kdtree([[0.0, 0.0], [5.0, 5.0]], [[0.1, 0.1]])
+print(`spatial:{len(cd)}|{kd != null}`)
+
+// --- std/ndimage (2) ---
+let gf = ndimage.gaussian_filter([[0.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 0.0]], 1.0, `nearest`)
+let lb = ndimage.label([[1.0, 0.0], [0.0, 1.0]], 4)
+print(`ndimage:{len(gf)}|{lb != null}`)
+
+// --- std/integrate (2) ---
+let iq = integrate.quad(x => x * x, 0.0, 1.0, 0.0001, 50)
+let ivp = integrate.solve_ivp((t, y) => y, 0.0, 1.0, 1.0, 0.001, 100)
+print(`integrate:{iq != null}|{ivp != null}`)
+
+// --- std/optimize (5) ---
+let br = optimize.brentq(x => x * x - 4.0, 0.0, 3.0, 0.0001, 50)
+let mn = optimize.minimize(v => (v[0] - 2.0) * (v[0] - 2.0), v => [2.0 * (v[0] - 2.0)], [0.0], [-10.0], [10.0], 0.001, 50)
+let ls = optimize.least_squares(v => [v[0] - 3.0], [0.0], 0.001, 50)
+let cf = optimize.curve_fit((x, p) => p[0] * x + p[1], [0.0, 1.0, 2.0], [1.0, 3.0, 5.0], [1.0, 0.0], 0.001, 50)
+let rt = optimize.root(v => [v[0] - 5.0], [0.0], 0.001, 50)
+print(`optimize:{br != null}|{mn != null}|{ls != null}|{cf != null}|{rt != null}`)

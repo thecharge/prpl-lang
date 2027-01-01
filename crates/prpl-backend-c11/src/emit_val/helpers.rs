@@ -541,6 +541,10 @@ pub(super) fn native_module_methods(module: &str) -> Option<&'static [&'static s
         .map(|(_, methods)| *methods)
 }
 
+pub(super) fn is_supported_native_method(module: &str, method: &str, methods: &[&str]) -> bool {
+    methods.contains(&method) || (module == "http" && matches!(method, "app" | "openapi"))
+}
+
 #[cfg(test)]
 mod helpers_tests {
     use super::*;

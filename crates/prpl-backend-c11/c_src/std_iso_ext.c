@@ -1,6 +1,6 @@
 /* Pure C11 extended ISO & RFC standards (std/iso, Task 18.10). */
 #if !defined(PRPL_EMBEDDED_NO_STD)
-#if !defined(__wasm__)
+#if !defined(__wasm__) || defined(__wasi__)
 #include <ctype.h>
 #else
 static inline int prpl_iso_isspace(int c) {
@@ -20,7 +20,11 @@ static inline int prpl_iso_tolower(int c) { return (c >= 'A' && c <= 'Z') ? (c +
 #define toupper prpl_iso_toupper
 #define tolower prpl_iso_tolower
 #endif
-#if (defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__)) && !defined(__wasm__)
+#if defined(__wasi__) && !defined(PRPL_EMBEDDED_NO_STD)
+#include <wasi/api.h>
+#endif
+#if ((defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__)) && !defined(__wasm__)) ||  \
+    defined(__wasi__)
 #include <arpa/inet.h>
 #endif
 
@@ -271,7 +275,9 @@ static bool prpl_iso_subdivision(const char *raw, char *out, size_t cap) {
 }
 
 /* RFC 5952 IP canonicalization & CIDR membership. */
-#if !(defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__)) || defined(__wasm__)
+#if !(                                                                                             \
+    ((defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__)) && !defined(__wasm__)) ||  \
+    defined(__wasi__))
 static bool prpl_iso_parse_ipv4_raw(const char *s, uint8_t out[4]) {
     const char *p = s;
     for (int part = 0; part < 4; ++part) {
@@ -301,7 +307,8 @@ static bool prpl_iso_parse_ipv4_raw(const char *s, uint8_t out[4]) {
 
 static bool prpl_iso_ip_canonical(const char *raw, char *out, size_t cap) {
     uint8_t buf[16];
-#if (defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__)) && !defined(__wasm__)
+#if ((defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__)) && !defined(__wasm__)) ||  \
+    defined(__wasi__)
     if (inet_pton(AF_INET, raw, buf) == 1) {
         return inet_ntop(AF_INET, buf, out, (socklen_t)cap) != NULL;
     }
@@ -332,7 +339,8 @@ static bool prpl_prefix_match(const uint8_t *a, const uint8_t *b, int nbytes, in
 
 static bool prpl_iso_cidr_match(const char *net_s, const char *ip, int prefix) {
     uint8_t na[16], ta[16];
-#if (defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__)) && !defined(__wasm__)
+#if ((defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__)) && !defined(__wasm__)) ||  \
+    defined(__wasi__)
     if (inet_pton(AF_INET, net_s, na) == 1 && inet_pton(AF_INET, ip, ta) == 1) {
         return prefix >= 0 && prefix <= 32 && prpl_prefix_match(na, ta, 4, prefix);
     }
@@ -673,7 +681,13 @@ static prpl_val_t pv_iso_dur_to_rec(const prpl_iso_duration *d) {
 
 static prpl_val_t pv_iso_ulid_new(void) {
     uint8_t ent[10] = {0};
-#if defined(__wasm__)
+#if defined(__wasi__) && !defined(PRPL_EMBEDDED_NO_STD)
+    __wasi_timestamp_t ts = 0u;
+    uint64_t ms =
+        (__wasi_clock_time_get(__WASI_CLOCKID_REALTIME, 1000000u, &ts) == __WASI_ERRNO_SUCCESS)
+            ? (uint64_t)(ts / UINT64_C(1000000))
+            : 0u;
+#elif defined(__wasm__)
     uint64_t ms = 0;
 #elif defined(_WIN32)
     struct timespec ts = {0, 0};

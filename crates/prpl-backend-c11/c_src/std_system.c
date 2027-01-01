@@ -60,6 +60,8 @@ static prpl_val_t pv_std_http_builder(const char *method, int argc, const prpl_v
                                         argc >= 2 ? pv_to_str(argv[1]) : "");
     if (strcmp(method, "with_params") == 0)
         return prpl_http_with_params(argc, argv);
+    if (strcmp(method, "app") == 0 || strcmp(method, "openapi") == 0)
+        return pv_null();
     *handled = false;
     return pv_null();
 }
@@ -433,11 +435,12 @@ static void prpl_test_snapshot(int argc, const prpl_val_t *argv, int line) {
             return;
         }
     }
+    prpl_fault(PRPL_CODE_F001, PRPL_MSG_SNAPSHOT_IO, line);
 #else
     (void)argc;
     (void)argv;
+    (void)line;
 #endif
-    prpl_fault(PRPL_CODE_F001, PRPL_MSG_SNAPSHOT_IO, line);
 }
 
 static prpl_val_t pv_std_testing(const char *method, int argc, const prpl_val_t *argv, int line) {
@@ -747,10 +750,32 @@ static bool prpl_otel_open_file(void) {
     g_prpl_otel_mode = PRPL_OTEL_RT_OFF;
     return false;
 }
+static void prpl_otel_init_trace_id(void) {
+    uint64_t seed = prpl_otel_wall_unix_ns() ^ ((uint64_t)(uintptr_t)&g_prpl_otel_mode << 12u);
+#ifndef _WIN32
+    seed ^= (uint64_t)getpid();
+#endif
+    g_prpl_otel_trace_hi = prpl_otel_mix64(seed);
+    g_prpl_otel_trace_lo = prpl_otel_mix64(seed ^ UINT64_C(0x9e3779b97f4a7c15));
+    if (g_prpl_otel_trace_hi == 0u && g_prpl_otel_trace_lo == 0u)
+        g_prpl_otel_trace_lo = UINT64_C(1);
+    g_prpl_otel_node_salt = prpl_otel_mix64(seed ^ UINT64_C(0x243f6a8885a308d3));
+    g_prpl_otel_root_parent = 0u;
+    const char *tp = getenv(PRPL_ENV_HOST_TRACEPARENT);
+    if (!tp || !tp[0])
+        tp = getenv(PRPL_ENV_TRACEPARENT);
+    prpl_trace_context initial = prpl_otel_parse_parent(tp);
+    if (initial.parent) {
+        g_prpl_otel_trace_hi = initial.hi;
+        g_prpl_otel_trace_lo = initial.lo;
+        g_prpl_otel_root_parent = initial.parent;
+    }
+}
 #endif
 
 static void prpl_otel_rt_init(void) {
 #if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
+    prpl_otel_init_trace_id();
     const char *mode = getenv(PRPL_ENV_OTEL_MODE);
 #ifdef PRPL_DEFAULT_OTEL_MODE
     if (!mode || mode[0] == '\0')
@@ -769,23 +794,6 @@ static void prpl_otel_rt_init(void) {
         return;
     g_prpl_otel_node_id = prpl_otel_setting(PRPL_ENV_NODE_ID, g_prpl_otel_node_id);
     g_prpl_otel_transport = prpl_otel_setting(PRPL_ENV_TRANSPORT, g_prpl_otel_transport);
-    uint64_t seed = prpl_otel_wall_unix_ns() ^ ((uint64_t)(uintptr_t)&g_prpl_otel_mode << 12u);
-#ifndef _WIN32
-    seed ^= (uint64_t)getpid();
-#endif
-    g_prpl_otel_trace_hi = prpl_otel_mix64(seed);
-    g_prpl_otel_trace_lo = prpl_otel_mix64(seed ^ UINT64_C(0x9e3779b97f4a7c15));
-    g_prpl_otel_node_salt = prpl_otel_mix64(seed ^ UINT64_C(0x243f6a8885a308d3));
-    g_prpl_otel_root_parent = 0u;
-    const char *tp = getenv(PRPL_ENV_HOST_TRACEPARENT);
-    if (!tp || !tp[0])
-        tp = getenv(PRPL_ENV_TRACEPARENT);
-    prpl_trace_context initial = prpl_otel_parse_parent(tp);
-    if (initial.parent) {
-        g_prpl_otel_trace_hi = initial.hi;
-        g_prpl_otel_trace_lo = initial.lo;
-        g_prpl_otel_root_parent = initial.parent;
-    }
     g_prpl_otel_buf = (char *)malloc(PRPL_OTEL_FLUSH_BUF_BYTES);
     g_prpl_otel_buf_len = 0u;
     atexit(prpl_otel_rt_shutdown);

@@ -238,10 +238,8 @@ impl Visitor for EmbeddedSubset {
             receiver, method, ..
         } = expr
             && let PirExpr::Var(module, _) = receiver.as_ref()
-            && ((HOSTED_MODULES.contains(&module.as_str())
-                && !(module == "math"
-                    && matches!(method.as_str(), "abs" | "round" | "sqrt" | "exp")))
-                || (module == "stats" && prpl_stdlib::inference::arity(method).is_some()))
+            && HOSTED_MODULES.contains(&module.as_str())
+            && module != "math"
         {
             self.errors
                 .push(prpl_diag::native::embedded_hosted_module(module, method));
@@ -965,11 +963,11 @@ mod tests {
         assert_eq!(rc, 0, "stderr={stderr}");
         assert_eq!(stdout, "3.5\n3.0\n-3.0\n3.0\n2718.0\n");
 
-        let disallowed = lower_embedded_src(
+        let allowed_sin = lower_embedded_src(
             "use `std/math`\nfn main() { print(math.sin(1.0)) }\n",
             "chip_math_sin.prpl",
         );
-        assert!(check_embedded_subset(&disallowed).is_err());
+        assert!(check_embedded_subset(&allowed_sin).is_ok());
 
         let mut hosted_abs = lower_embedded_src("fn main() {}\n", "hosted_abs.prpl");
         hosted_abs

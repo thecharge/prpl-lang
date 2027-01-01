@@ -1,0 +1,53 @@
+use `std/iso`
+
+// All 45 callable methods of std/iso
+let lt = iso.language_tag(`en-US`) or ``
+let ul = iso.ulid(`01ARZ3NDEKTSV4RRFFQ69G5FAV`) or ``
+let ci = iso.cidr(`192.168.1.0/24`) or ``
+let mc = iso.mac_addr(`00:1A:2B:3C:4D:5E`) or ``
+let hn = iso.hostname(`example.com`) or ``
+let mm = iso.mime_type(`application/json`) or ``
+let ph = iso.phone(`+14155552671`) or exit
+let ibi = iso.iban_info(`DE89370400440532013000`) or exit
+let bc = iso.bic(`DEUTDEFF`) or ``
+let bci = iso.bic_info(`DEUTDEFF`) or exit
+let emi = iso.email_info(`ada@example.com`) or exit
+let uui = iso.uuid_info(`550e8400-e29b-41d4-a716-446655440000`) or exit
+let uri = iso.url_info(`https://example.com/a?x=1`) or exit
+let ipi = iso.ip_info(`127.0.0.1`) or exit
+let svi = iso.semver_info(`1.2.3`) or exit
+let svc = iso.semver_compare(`1.2.3`, `1.2.4`) or 0
+print(`iso1:{lt}|{ul}|{ci}|{mc}|{hn}|{mm}|{ph != null}|{ibi != null}|{bc}|{bci != null}|{emi != null}|{uui != null}|{uri != null}|{ipi != null}|{svi != null}|{svc}`)
+
+let em = iso.email(`ada@example.com`) or ``
+let e164 = iso.e164(`+14155552671`) or ``
+let cc = iso.country_code(`US`) or ``
+let cur = iso.currency(`USD`) or ``
+let ctrs = iso.countries()
+let ctr = iso.country(`US`) or exit
+let curs = iso.currencies()
+let curi = iso.currency_info(`USD`) or exit
+let ccur = iso.country_currencies(`US`) or []
+let ib = iso.iban(`DE89370400440532013000`) or ``
+let uu = iso.uuid(`550e8400-e29b-41d4-a716-446655440000`) or ``
+let u7 = iso.uuid_v7()
+let u4 = iso.uuid_v4()
+let u5 = iso.uuid_v5(`6ba7b810-9dad-11d1-80b4-00c04fd430c8`, `example.com`) or ``
+let unew = iso.ulid_new() or ``
+print(`iso2:{em}|{e164}|{cc}|{cur}|{len(ctrs) > 200}|{ctr != null}|{len(curs) > 100}|{curi != null}|{len(ccur) > 0}|{ib}|{uu}|{len(u7)}|{len(u4)}|{u5}|{len(unew)}`)
+
+let url = iso.url(`https://example.com`) or ``
+let ipa = iso.ip_addr(`2001:db8::1`) or ``
+let sv = iso.semver(`1.2.3`) or ``
+let dp = iso.iso8601_duration_parse(`P1Y2M3DT4H5M6S`) or {}
+let df = iso.iso8601_duration_format(dp)
+let wd = iso.iso8601_week_date(2026, 3, 15) or ``
+let od = iso.iso8601_ordinal_date(2026, 3, 15) or ``
+let sub = iso.subdivision(`US-CA`) or ``
+let lang = iso.language(`en`) or {}
+let m97 = iso.mod97_compute(`DE89370400440532013000`) or -1
+let m97c = iso.mod97_check(`DE89370400440532013000`)
+let ipc = iso.ip_canonical(`2001:0db8:0000:0000:0000:0000:0000:0001`) or ``
+let cidr_has = iso.cidr_contains(`10.0.0.0/8`, `10.1.2.3`) or false
+let sv_sat = iso.semver_satisfies(`1.5.0`, `^1.2.0`) or false
+print(`iso3:{url}|{ipa}|{sv}|{df}|{wd}|{od}|{sub}|{lang != null}|{m97}|{m97c}|{ipc}|{cidr_has}|{sv_sat}`)

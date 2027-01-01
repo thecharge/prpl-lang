@@ -38,7 +38,7 @@ static const char *prpl_http_status_reason(int64_t code) {
 #if !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__) && !defined(_WIN32)
 static bool prpl_http_send_all(int fd, const char *buf, size_t len) {
     size_t sent = 0;
-    int64_t deadline = pv_monotonic_now_ns() + PRPL_HTTP_IDLE * INT64_C(1000000000);
+    int64_t deadline = 0;
     while (sent < len) {
 #ifdef MSG_NOSIGNAL
         ssize_t n = send(fd, buf + sent, len - sent, MSG_NOSIGNAL);
@@ -49,7 +49,10 @@ static bool prpl_http_send_all(int fd, const char *buf, size_t len) {
             if (errno == EINTR)
                 continue;
             if (errno == EAGAIN || errno == EWOULDBLOCK) {
-                int64_t left = deadline - pv_monotonic_now_ns();
+                int64_t now = pv_monotonic_now_ns();
+                if (!deadline)
+                    deadline = now + PRPL_HTTP_IDLE * INT64_C(1000000000);
+                int64_t left = deadline - now;
                 if (left <= 0)
                     return false;
                 int ms = (int)((left + 999999) / 1000000);
@@ -132,13 +135,13 @@ static prpl_val_t prpl_http_headers(const char *fl_end, const char *end) {
         const char *cur = fl_end + 2u;
         const char *hend = end;
         while (cur < hend) {
-            const char *eol = strstr(cur, "\r\n");
-            if (!eol || eol > hend)
+            const char *eol = memchr(cur, '\r', (size_t)(hend - cur));
+            if (!eol || eol + 1u >= hend || eol[1] != '\n')
                 eol = hend;
             const char *col = memchr(cur, ':', (size_t)(eol - cur));
             if (col && col > cur) {
                 size_t klen = (size_t)(col - cur);
-                char *kbuf = (char *)prpl_rt_alloc(klen + 1u);
+                char *kbuf = (char *)prpl_rt_alloc_raw(klen + 1u);
                 for (size_t i = 0; i < klen; ++i) {
                     char ch = cur[i];
                     kbuf[i] = (ch >= 'A' && ch <= 'Z') ? (char)(ch + 32) : ch;
@@ -146,7 +149,7 @@ static prpl_val_t prpl_http_headers(const char *fl_end, const char *end) {
                 kbuf[klen] = '\0';
                 const char *vs = prpl_http_value(col + 1u, eol);
                 size_t vlen = (size_t)(eol - vs);
-                char *vbuf = (char *)prpl_rt_alloc(vlen + 1u);
+                char *vbuf = (char *)prpl_rt_alloc_raw(vlen + 1u);
                 memcpy(vbuf, vs, vlen);
                 vbuf[vlen] = '\0';
                 pv_rec_set_mut(hdrs.as.rec, kbuf, pv_text(vbuf));
@@ -209,51 +212,68 @@ static bool prpl_http_query_params(const char *cur, prpl_val_t req) {
     return true;
 }
 
-static PRPL_TLS char g_prpl_http_target[PRPL_HTTP_TARGET + 1u];
+static const char *prpl_http_method_intern(const char *buf, size_t mlen) {
+    if (mlen == 3u && !memcmp(buf, "GET", 3u))
+        return "GET";
+    if (mlen == 4u && !memcmp(buf, "POST", 4u))
+        return "POST";
+    char *copy = (char *)prpl_rt_alloc_raw(mlen + 1u);
+    memcpy(copy, buf, mlen);
+    copy[mlen] = '\0';
+    return copy;
+}
+
+static char *prpl_http_copy_slice(const char *src, size_t len) {
+    char *copy = (char *)prpl_rt_alloc_raw(len + 1u);
+    memcpy(copy, src, len);
+    copy[len] = '\0';
+    return copy;
+}
+
+static bool prpl_http_parse_req_line(const char *buf, size_t hdr_end, const char **fl_end_out,
+                                     size_t *mlen_out, const char **start_out, size_t *tlen_out) {
+    const char *fl_end = memchr(buf, '\r', hdr_end);
+    if (!fl_end || fl_end + 1u >= buf + hdr_end || fl_end[1] != '\n')
+        return false;
+    const char *space = memchr(buf, ' ', (size_t)(fl_end - buf));
+    if (!space || space == buf || (size_t)(space - buf) > PRPL_HTTP_METHOD)
+        return false;
+    const char *start = space + 1;
+    const char *space2 = memchr(start, ' ', (size_t)(fl_end - start));
+    if (!space2 || space2 == start || (size_t)(space2 - start) > PRPL_HTTP_TARGET)
+        return false;
+    *fl_end_out = fl_end;
+    *mlen_out = (size_t)(space - buf);
+    *start_out = start;
+    *tlen_out = (size_t)(space2 - start);
+    return true;
+}
 
 static prpl_val_t prpl_http_request(const prpl_http_input *input, prpl_val_t body) {
     if (!input || input->header < 4u || input->header > PRPL_HTTP_HEAD)
         return pv_null();
     const char *buf = input->bytes;
-    size_t hdr_end = input->header;
-    const char *fl_end = strstr(buf, "\r\n");
-    if (!fl_end || fl_end >= buf + hdr_end)
+    const char *fl_end = NULL;
+    const char *start = NULL;
+    size_t mlen = 0;
+    size_t tlen = 0;
+    if (!prpl_http_parse_req_line(buf, input->header, &fl_end, &mlen, &start, &tlen))
         return pv_null();
-    const char *space = memchr(buf, ' ', (size_t)(fl_end - buf));
-    if (!space || space == buf || (size_t)(space - buf) > PRPL_HTTP_METHOD)
-        return pv_null();
-    const char *start = space + 1;
-    const char *space2 = memchr(start, ' ', (size_t)(fl_end - start));
-    if (!space2 || space2 == start || (size_t)(space2 - start) > PRPL_HTTP_TARGET)
-        return pv_null();
-    size_t mlen = (size_t)(space - buf);
-    size_t tlen = (size_t)(space2 - start);
-    char method[PRPL_HTTP_METHOD + 1u];
-    memcpy(method, buf, mlen);
-    method[mlen] = '\0';
-    memcpy(g_prpl_http_target, start, tlen);
-    g_prpl_http_target[tlen] = '\0';
-    char *qmark = strchr(g_prpl_http_target, '?');
-    const char *path_str = g_prpl_http_target;
-    const char *query_str = "";
-    if (qmark) {
-        *qmark = '\0';
-        query_str = qmark + 1;
-    }
-
-    prpl_val_t hdrs = prpl_http_headers(fl_end, buf + hdr_end - 4u);
-
-    prpl_val_t req = pv_rec_new();
-    pv_rec_set_mut(req.as.rec, "method", pv_text(prpl_rt_strdup(method)));
-    pv_rec_set_mut(req.as.rec, "path", pv_text(prpl_rt_strdup(path_str)));
-    pv_rec_set_mut(req.as.rec, "query", pv_text(prpl_rt_strdup(query_str)));
+    const char *qmark = memchr(start, '?', tlen);
+    size_t plen = qmark ? (size_t)(qmark - start) : tlen;
+    const char *path_str = prpl_http_copy_slice(start, plen);
+    const char *query_str = qmark ? prpl_http_copy_slice(qmark + 1, tlen - plen - 1u) : "";
+    prpl_val_t hdrs = prpl_http_headers(fl_end, buf + input->header - 4u);
+    prpl_val_t req = {.tag = PV_REC, .as.rec = pv_rec_alloc(8)};
+    pv_rec_set_mut(req.as.rec, "method", pv_text(prpl_http_method_intern(buf, mlen)));
+    pv_rec_set_mut(req.as.rec, "path", pv_text(path_str));
+    pv_rec_set_mut(req.as.rec, "query", pv_text(query_str));
     if (!prpl_http_query_params(query_str, req))
         return pv_null();
     if (input->upload[0])
         pv_rec_set_mut(req.as.rec, "upload", pv_text(prpl_rt_strdup(input->upload)));
     pv_rec_set_mut(req.as.rec, "body", body);
     pv_rec_set_mut(req.as.rec, "headers", hdrs);
-
     return req;
 }
 
@@ -381,6 +401,28 @@ static bool prpl_http_headers_valid(prpl_val_t hv) {
     return true;
 }
 
+static size_t prpl_http_append_bytes(char *buf, size_t cap, size_t pos, const char *s, size_t n) {
+    if (pos + n < cap) {
+        memcpy(buf + pos, s, n);
+        return pos + n;
+    }
+    return pos;
+}
+
+static size_t prpl_http_append_u64(char *buf, size_t cap, size_t pos, uint64_t v) {
+    char tmp[24];
+    size_t n = 0;
+    do {
+        tmp[n++] = (char)('0' + (v % 10u));
+        v /= 10u;
+    } while (v);
+    if (pos + n >= cap)
+        return pos;
+    for (size_t i = 0; i < n; ++i)
+        buf[pos + i] = tmp[n - 1u - i];
+    return pos + n;
+}
+
 static size_t prpl_http_append_headers(char *buf, size_t cap, size_t pos, prpl_val_t hv) {
     if (hv.tag != PV_REC || !hv.as.rec)
         return pos;
@@ -389,9 +431,18 @@ static size_t prpl_http_append_headers(char *buf, size_t cap, size_t pos, prpl_v
         const char *v = pv_to_str(hv.as.rec->entries[i].val);
         if (!k || !k[0] || !v || prpl_http_reserved_header(k))
             continue;
-        int n = snprintf(buf + pos, cap - pos, "%s: %s\r\n", k, v);
-        if (n > 0 && (size_t)n < cap - pos)
-            pos += (size_t)n;
+        size_t klen = strlen(k);
+        size_t vlen = strlen(v);
+        if (pos + klen + 2u + vlen + 2u < cap) {
+            memcpy(buf + pos, k, klen);
+            pos += klen;
+            buf[pos++] = ':';
+            buf[pos++] = ' ';
+            memcpy(buf + pos, v, vlen);
+            pos += vlen;
+            buf[pos++] = '\r';
+            buf[pos++] = '\n';
+        }
     }
     return pos;
 }
@@ -475,13 +526,22 @@ static void prpl_http_prepare(prpl_http_output *out, prpl_val_t resp, bool reuse
         out->body = pv_to_str(resp);
         out->size = strlen(out->body);
     }
-    int head_n = snprintf(out->head, sizeof(out->head),
-                          "HTTP/1.1 %" PRId64
-                          " %s\r\nContent-Type: %s\r\nContent-Length: %zu\r\nConnection: %s\r\n",
-                          status, prpl_http_status_reason(status), ctype, out->size,
-                          reuse ? PRPL_HTTP_REUSE : "close");
-    size_t pos = (head_n > 0 && (size_t)head_n < sizeof(out->head)) ? (size_t)head_n : 0;
-    pos = prpl_http_append_headers(out->head, sizeof(out->head) - 2, pos, hv);
+    const char *reason = prpl_http_status_reason(status);
+    const char *conn = reuse ? PRPL_HTTP_REUSE : "close";
+    size_t cap = sizeof(out->head) - 2u;
+    size_t pos = 0;
+    pos = prpl_http_append_bytes(out->head, cap, pos, "HTTP/1.1 ", 9u);
+    pos = prpl_http_append_u64(out->head, cap, pos, (uint64_t)status);
+    pos = prpl_http_append_bytes(out->head, cap, pos, " ", 1u);
+    pos = prpl_http_append_bytes(out->head, cap, pos, reason, strlen(reason));
+    pos = prpl_http_append_bytes(out->head, cap, pos, "\r\nContent-Type: ", 16u);
+    pos = prpl_http_append_bytes(out->head, cap, pos, ctype, strlen(ctype));
+    pos = prpl_http_append_bytes(out->head, cap, pos, "\r\nContent-Length: ", 18u);
+    pos = prpl_http_append_u64(out->head, cap, pos, (uint64_t)out->size);
+    pos = prpl_http_append_bytes(out->head, cap, pos, "\r\nConnection: ", 14u);
+    pos = prpl_http_append_bytes(out->head, cap, pos, conn, strlen(conn));
+    pos = prpl_http_append_bytes(out->head, cap, pos, "\r\n", 2u);
+    pos = prpl_http_append_headers(out->head, cap, pos, hv);
     out->head[pos++] = '\r';
     out->head[pos++] = '\n';
     out->head[pos] = '\0';

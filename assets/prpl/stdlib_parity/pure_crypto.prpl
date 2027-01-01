@@ -1,0 +1,48 @@
+use `std/crypto`
+
+// All 29 callable methods of std/crypto
+let s256 = crypto.sha256(`hello`)
+let s512 = crypto.sha512(`hello`)
+let b3 = crypto.blake3(`hello`)
+let h256 = crypto.hmac_sha256(`key`, `msg`)
+let h512 = crypto.hmac_sha512(`key`, `msg`)
+let hkdf = crypto.hkdf_sha256(`ikm`, `salt`, `info`, 32) or ``
+let pbk = crypto.pbkdf2_sha256(`pass`, `salt`, 1000, 32) or ``
+let cteq = crypto.constant_time_eq(s256, s256)
+let ctne = crypto.constant_time_eq(s256, `bad`)
+let rhex = crypto.random_hex(16) or ``
+let rbyt = crypto.random_bytes(16) or ``
+print(`c1:{len(s256)}|{len(s512)}|{len(b3)}|{len(h256)}|{len(h512)}|{len(hkdf)}|{len(pbk)}|{cteq}|{ctne}|{len(rhex)}|{len(rbyt)}`)
+
+let k32 = `000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f`
+let n12 = `000102030405060708090a0b`
+let enc = crypto.encrypt(k32, n12, `secret`, `aad`) or ``
+let dec = crypto.decrypt(k32, n12, enc, `aad`) or ``
+let aenc = crypto.aes256_gcm_encrypt(k32, n12, `aes-msg`, `aad`) or ``
+let adec = crypto.aes256_gcm_decrypt(k32, n12, aenc, `aad`) or ``
+print(`c2:{dec}|{adec}`)
+
+let ed = crypto.ed25519_keygen() or exit
+let sig = crypto.ed25519_sign(ed.private_hex, `hello-ed`) or ``
+let ver = crypto.ed25519_verify(ed.public_hex, `hello-ed`, sig) or false
+let x1 = crypto.x25519_keygen() or exit
+let x2 = crypto.x25519_keygen() or exit
+let ss1 = crypto.x25519_shared_secret(x1.private_hex, x2.public_hex) or ``
+let ss2 = crypto.x25519_shared_secret(x2.private_hex, x1.public_hex) or ``
+print(`c3:{ver}|{ss1 == ss2 && len(ss1) == 64}`)
+
+let payload = `\{"sub":"ada"\}`
+let hs = crypto.jwt_sign_hs256(payload, `secret-key`) or ``
+let hsv = crypto.jwt_verify_hs256(hs, `secret-key`) or ``
+let edjwt = crypto.jwt_eddsa_sign(payload, ed.private_hex) or ``
+let edjwtv = crypto.jwt_eddsa_verify(edjwt, ed.public_hex) or ``
+let jwks = crypto.jwks_export_ed25519(`k1`, ed.public_hex) or ``
+let jwkv = crypto.jwks_verify_jwt(jwks, `k1`, edjwt) or ``
+print(`c4:{len(hsv) > 0}|{len(edjwtv) > 0}|{len(jwks) > 0}|{len(jwkv) > 0}`)
+
+let ppub = crypto.paseto_v4_public_sign(ed.private_hex, `paseto-pub`, `ftr`, `imp`) or ``
+let ppubv = crypto.paseto_v4_public_verify(ed.public_hex, ppub, `imp`) or exit
+let n32 = `000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f`
+let ploc = crypto.paseto_v4_local_encrypt(k32, n32, `paseto-loc`, `ftr`, `imp`) or ``
+let plocd = crypto.paseto_v4_local_decrypt(k32, ploc, `imp`) or exit
+print(`c5:{ppubv != null}|{plocd != null}`)

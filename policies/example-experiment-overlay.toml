@@ -58,8 +58,22 @@ expect_verdict = "fail"
 expect_decision = "allow"
 
 [[test]]
+name = "exp_hql_001_passes_file_within_1000_lines"
+policy_id = "EXP-HQL-001"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('n0', X'6964783a66696c65'), ('n1', CAST('file:src/small.rs' AS BLOB)), ('n2', CAST('lang:rust' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 120, 0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','n0',0),('e1','n1',1),('e1','n2',2);"
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
 name = "exp_prpl_001_passes_clean_rows"
 policy_id = "EXP-PRPL-001"
 fixture_sql = "INSERT INTO nodes(id, key) VALUES('n0', X'6964783a66696c65'), ('n1', CAST('file:src/ok.prpl' AS BLOB)), ('n2', CAST('lang:prpl' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 42, 0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','n0',0),('e1','n1',1),('e1','n2',2);"
 expect_verdict = "pass"
 expect_decision = "allow"
+
+[[test]]
+name = "exp_prpl_001_flags_forbid_token_in_rows"
+policy_id = "EXP-PRPL-001"
+fixture_sql = "INSERT INTO nodes(id, key) VALUES('n0', X'6964783a66696c65'), ('n1', CAST('file:src/FORBID_TOKEN.prpl' AS BLOB)), ('n2', CAST('lang:prpl' AS BLOB)); INSERT INTO edges(id, samples, total_ns) VALUES('e1', 42, 0); INSERT INTO incidence(edge_id, node_id, position) VALUES('e1','n0',0),('e1','n1',1),('e1','n2',2);"
+expect_verdict = "fail"
+expect_decision = "warn"

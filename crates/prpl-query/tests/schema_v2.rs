@@ -12,8 +12,14 @@ use prpl_query::sqlite_store::{
 };
 use prpl_query::uuid_v7;
 use prpl_query::vector_embed::NodeVectorRecord;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
+
+fn db_total_bytes(path: &Path) -> u64 {
+    let main = std::fs::metadata(path).map_or(0, |m| m.len());
+    let wal = std::fs::metadata(format!("{}-wal", path.display())).map_or(0, |m| m.len());
+    main.saturating_add(wal)
+}
 
 struct TempDbGuard(PathBuf);
 
@@ -137,12 +143,22 @@ fn schema_v2_batch_writer_1k_edges_fast() {
     }
     let stats = writer.flush().expect("flush 1k edges");
     let elapsed_ms = start.elapsed().as_secs_f64() * 1000.0;
+    let db_bytes = db_total_bytes(&guard.0);
+    #[cfg(not(debug_assertions))]
+    let (profile, target_ms, budget_ms) = ("release", 15.0_f64, 50.0_f64);
+    #[cfg(debug_assertions)]
+    let (profile, target_ms, budget_ms) = ("debug", 15.0_f64, 150.0_f64);
+
+    println!(
+        "[schema_v2_batch_writer_1k_edges_fast] profile={profile} edges={} incidences={} db_bytes={db_bytes} elapsed_ms={elapsed_ms:.3} target_ms={target_ms:.3} budget_ms={budget_ms:.3}",
+        stats.edges_written, stats.incidences_written
+    );
 
     assert_eq!(stats.edges_written, 1000);
     assert_eq!(stats.incidences_written, 6000);
     assert!(
-        elapsed_ms < 500.0,
-        "1k-edge Schema v2 batch took {elapsed_ms:.2} ms"
+        elapsed_ms < budget_ms,
+        "1k-edge Schema v2 batch ({profile}) took {elapsed_ms:.3} ms (budget {budget_ms:.3} ms, db_bytes={db_bytes})"
     );
     assert!(read_rev_seq(store.conn()).expect("rev_seq") >= 1);
 }

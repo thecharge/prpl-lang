@@ -1,0 +1,165 @@
+# Off-codebase release, docs, web bundle, and credential hygiene policy pack.
+# Closes audit findings R01, R02, R03, R15, R17, R29, X19, X20.
+
+[pack]
+pack_id = "prpl.release.docs_hygiene"
+version = "1.0.0"
+schema_version = 1
+languages = ["python", "prpl", "*"]
+description = "Bans release pipeline safeguard bypass flags, enforces strict gate consistency, web/pages drift checks, docs standards inventory, and cleartext/fallback credential hygiene."
+
+[[policy]]
+id = "REL-GATE-001"
+domain = "release"
+threat_ids = ["T-03", "R-02", "E-01"]
+languages = ["python"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["scripts/release_pipeline.py"], require_exists = true, ignore_comments = true, require_all = ["MANDATORY_GATE_POLICY", "graph\", \"receipt\", \"verify"], forbid_any = ["--no-verify"] }
+
+[[policy]]
+id = "REL-STRICT-001"
+domain = "release"
+threat_ids = ["R-02"]
+languages = ["*"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["Taskfile.yml"], require_exists = true, ignore_comments = true, require_all = ["prpl graph gates --strict"] }
+
+[[policy]]
+id = "REL-WEB-001"
+domain = "release"
+threat_ids = ["R-03", "T-03"]
+languages = ["python"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["scripts/generate_web_bundle_data.py", "scripts/build_pages.py"], require_exists = true, require_scope = "any_file", ignore_comments = true, require_all = ["\"--check\"", "\"--check-drift\"", "\"--check-links\"", "workspace_version"] }
+
+[[policy]]
+id = "REL-DOCS-001"
+domain = "release"
+threat_ids = ["R-01"]
+languages = ["python"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["scripts/check_docs_standards.py"], require_exists = true, ignore_comments = true, require_all = ["reviewed_pages", "INVENTORY", "review_errors"] }
+
+[[policy]]
+id = "REL-CRED-001"
+domain = "release"
+threat_ids = ["I-01", "I-02", "S-01"]
+languages = ["prpl"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["examples/titan_cli/wire.prpl"], require_exists = true, ignore_comments = true, require_all = ["refusing to send credentials over cleartext HTTP"] }
+
+[[policy]]
+id = "REL-CRED-002"
+domain = "release"
+threat_ids = ["S-01", "I-01"]
+languages = ["prpl"]
+evaluator = "pattern"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+params = { paths = ["examples/tasks_api/server.prpl"], require_exists = true, ignore_comments = true, require_all = ["TASKS_API_TOKEN must be set"] }
+
+[[test]]
+name = "rel_gate001_halts_on_git_push_no_verify"
+policy_id = "REL-GATE-001"
+fixture_files = { "scripts/release_pipeline.py" = "MANDATORY_GATE_POLICY = {}\ncmd = ['git', 'push', '--no-verify']\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "rel_gate001_passes_when_gates_and_receipt_verify_enforced"
+policy_id = "REL-GATE-001"
+fixture_files = { "scripts/release_pipeline.py" = "MANDATORY_GATE_POLICY = {'a': 'tested'}\ncmd = [cli, \"graph\", \"receipt\", \"verify\", p, c]\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "rel_strict001_halts_when_strict_graph_gate_missing"
+policy_id = "REL-STRICT-001"
+fixture_files = { "Taskfile.yml" = "tasks:\n  gate:\n    cmds:\n      - target/debug/prpl graph gates\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "rel_strict001_passes_when_strict_graph_gate_present"
+policy_id = "REL-STRICT-001"
+fixture_files = { "Taskfile.yml" = "tasks:\n  gate:\n    cmds:\n      - target/debug/prpl graph gates --strict\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "rel_web001_halts_when_bundle_or_pages_checks_missing"
+policy_id = "REL-WEB-001"
+fixture_files = { "scripts/generate_web_bundle_data.py" = "def main(): pass\n", "scripts/build_pages.py" = "def main(): pass\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "rel_web001_passes_when_drift_and_version_checks_present"
+policy_id = "REL-WEB-001"
+fixture_files = { "scripts/generate_web_bundle_data.py" = "parser.add_argument(\"--check\")\n", "scripts/build_pages.py" = "from site_sources import workspace_version\nparser.add_argument(\"--check-drift\")\nparser.add_argument(\"--check-links\")\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "rel_docs001_halts_when_reviewed_pages_check_missing"
+policy_id = "REL-DOCS-001"
+fixture_files = { "scripts/check_docs_standards.py" = "def main(): return 0\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "rel_docs001_passes_when_reviewed_pages_inventory_checked"
+policy_id = "REL-DOCS-001"
+fixture_files = { "scripts/check_docs_standards.py" = "from reviewed_pages import INVENTORY, review_errors\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "rel_cred001_halts_when_cleartext_http_guard_missing"
+policy_id = "REL-CRED-001"
+fixture_files = { "examples/titan_cli/wire.prpl" = "fn send(url, api_key) { return http_post(url, api_key) }\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "rel_cred001_passes_when_cleartext_http_credentials_rejected"
+policy_id = "REL-CRED-001"
+fixture_files = { "examples/titan_cli/wire.prpl" = "return redact_wire_error(`Security error: refusing to send credentials over cleartext HTTP`)\n" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "rel_cred002_halts_when_silent_default_token_used"
+policy_id = "REL-CRED-002"
+fixture_files = { "examples/tasks_api/server.prpl" = "let token = env(`TASKS_API_TOKEN`) or `dev-secret`\n" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "rel_cred002_passes_when_explicit_token_required"
+policy_id = "REL-CRED-002"
+fixture_files = { "examples/tasks_api/server.prpl" = "if token == `` { exit `TASKS_API_TOKEN must be set` }\n" }
+expect_verdict = "pass"
+expect_decision = "allow"

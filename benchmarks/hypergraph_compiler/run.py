@@ -6,6 +6,7 @@ import ctypes as C
 from datetime import datetime, timezone
 import hashlib
 import json
+import math
 import os
 import pathlib
 import random
@@ -32,9 +33,25 @@ FULL_CASES = {
     "graph_csr": (8192, 256, 6),
 }
 
+PRPL_BUILD_FLAGS = ["build", "--shared", "--level", "3", "--optimize"]
+
 
 def compiler_sha256(prpl_bin: pathlib.Path) -> str:
     return hashlib.sha256(prpl_bin.read_bytes()).hexdigest()
+
+
+def percentile(values: list[float], pct: float) -> float:
+    if not values:
+        raise ValueError("percentile requires at least one sample")
+    ordered = sorted(values)
+    if len(ordered) == 1:
+        return ordered[0]
+    rank = (pct / 100.0) * (len(ordered) - 1)
+    low = math.floor(rank)
+    high = math.ceil(rank)
+    if low == high:
+        return ordered[low]
+    return ordered[low] + (ordered[high] - ordered[low]) * (rank - low)
 
 
 def oracle(kind: str, n: int, seed: int, q: int) -> int:
@@ -50,14 +67,16 @@ def oracle(kind: str, n: int, seed: int, q: int) -> int:
     return total
 
 
-def build_artifacts(build_dir: pathlib.Path, prpl_bin: pathlib.Path) -> tuple[pathlib.Path, dict[str, pathlib.Path]]:
+def build_artifacts(
+    build_dir: pathlib.Path, prpl_bin: pathlib.Path
+) -> tuple[pathlib.Path, dict[str, pathlib.Path], dict[str, list[str]]]:
     driver = build_dir / "driver"
-    subprocess.run(
-        ["gcc", "-O3", str(BENCH_DIR / "driver.c"), "-ldl", "-o", str(driver)],
-        check=True,
-        capture_output=True,
-    )
+    driver_cmd = ["gcc", "-O3", str(BENCH_DIR / "driver.c"), "-ldl", "-o", str(driver)]
+    subprocess.run(driver_cmd, check=True, capture_output=True)
+
     variants: dict[str, pathlib.Path] = {}
+    variant_flags: dict[str, list[str]] = {"driver": ["gcc", "-O3", "-ldl"]}
+
     c_lib = build_dir / "libc_bench.so"
     subprocess.run(
         ["gcc", "-O3", "-shared", "-fPIC", str(BENCH_DIR / "kernels.c"), "-o", str(c_lib)],
@@ -65,6 +84,7 @@ def build_artifacts(build_dir: pathlib.Path, prpl_bin: pathlib.Path) -> tuple[pa
         capture_output=True,
     )
     variants["C O3"] = c_lib
+    variant_flags["C O3"] = ["gcc", "-O3", "-shared", "-fPIC"]
 
     if shutil.which("rustc"):
         rs_lib = build_dir / "librust_bench.so"
@@ -74,6 +94,7 @@ def build_artifacts(build_dir: pathlib.Path, prpl_bin: pathlib.Path) -> tuple[pa
             capture_output=True,
         )
         variants["Rust checked"] = rs_lib
+        variant_flags["Rust checked"] = ["rustc", "-O", "--crate-type", "cdylib"]
 
     if shutil.which("zig"):
         zig_lib = build_dir / "libzig_safe.so"
@@ -85,22 +106,25 @@ def build_artifacts(build_dir: pathlib.Path, prpl_bin: pathlib.Path) -> tuple[pa
             capture_output=True,
         )
         variants["Zig ReleaseSafe"] = zig_lib
+        variant_flags["Zig ReleaseSafe"] = ["zig", "build-lib", "-dynamic", "-lc", "-OReleaseSafe"]
 
     prpl_lib = build_dir / "libprpl.so"
     env = dict(os.environ, TMPDIR=str(build_dir))
     subprocess.run(
-        [str(prpl_bin), "build", "--shared", "--level", "3", "--optimize",
-         str(BENCH_DIR / "prpl" / "kernels.prpl"), "-o", str(prpl_lib)],
+        [str(prpl_bin), *PRPL_BUILD_FLAGS, str(BENCH_DIR / "prpl" / "kernels.prpl"), "-o", str(prpl_lib)],
         cwd=BENCH_DIR / "prpl",
         env=env,
         check=True,
         capture_output=True,
     )
     variants["PRPL C11 PCO"] = prpl_lib
-    return driver, variants
+    variant_flags["PRPL C11 PCO"] = ["prpl", *PRPL_BUILD_FLAGS]
+    return driver, variants, variant_flags
 
 
-def check_parity(variants: dict[str, pathlib.Path], cases: dict[str, tuple[int, int, int]], smoke: bool) -> dict[str, object]:
+def check_parity(
+    variants: dict[str, pathlib.Path], cases: dict[str, tuple[int, int, int]], smoke: bool
+) -> dict[str, object]:
     rng = random.Random(31022026)
     samples = [
         (1, 0, 1), (2, 0, 1), (31, 31, 9), (32, 5, 33),
@@ -166,28 +190,44 @@ def run_rounds(
     return samples
 
 
-def summarize(samples: list[dict[str, object]], variants: dict[str, pathlib.Path], cases: dict[str, tuple[int, int, int]]) -> dict[str, object]:
-    summary = []
+def summarize(
+    samples: list[dict[str, object]],
+    variants: dict[str, pathlib.Path],
+    cases: dict[str, tuple[int, int, int]],
+) -> dict[str, object]:
+    summary: list[dict[str, object]] = []
     latency_ms: dict[str, dict[str, float]] = {}
+    dispersion_ms: dict[str, dict[str, dict[str, object]]] = {}
     vmhwm_kib: dict[str, dict[str, float]] = {}
     for fn in cases:
         latency_ms[fn] = {}
+        dispersion_ms[fn] = {}
         vmhwm_kib[fn] = {}
         for variant in variants:
             rows = [r for r in samples if r["variant"] == variant and r["kernel"] == fn]
             times = [float(r["ns_per_call"]) / 1e6 for r in rows]
             med_ms = round(statistics.median(times), 4)
+            p95_ms = round(percentile(times, 95.0), 4)
+            min_ms = round(min(times), 4)
+            max_ms = round(max(times), 4)
+            rounded_samples = [round(t, 4) for t in times]
             med_hwm = round(statistics.median(float(r["vmhwm_kib"]) for r in rows), 1)
             latency_ms[fn][variant] = med_ms
             vmhwm_kib[fn][variant] = med_hwm
+            dispersion = {
+                "samples": len(rows),
+                "samples_ms": rounded_samples,
+                "median_ms": med_ms,
+                "p95_ms": p95_ms,
+                "min_ms": min_ms,
+                "max_ms": max_ms,
+            }
+            dispersion_ms[fn][variant] = dispersion
             summary.append({
                 "kernel": fn,
                 "variant": variant,
-                "median_ms": med_ms,
-                "min_ms": round(min(times), 4),
-                "max_ms": round(max(times), 4),
+                **dispersion,
                 "median_vmhwm_kib": med_hwm,
-                "samples": len(rows),
             })
     prpl_key = "PRPL C11 PCO"
     stream_speedup = round(
@@ -196,33 +236,54 @@ def summarize(samples: list[dict[str, object]], variants: dict[str, pathlib.Path
     graph_speedup = round(
         latency_ms["graph_scan"][prpl_key] / max(latency_ms["graph_csr"][prpl_key], 1e-6), 2
     )
+    prpl_vs_c = {
+        fn: round(latency_ms[fn][prpl_key] / max(latency_ms[fn]["C O3"], 1e-6), 2)
+        for fn in cases
+    }
     return {
         "summary": summary,
         "latency_ms": latency_ms,
+        "dispersion_ms": dispersion_ms,
         "VmHWM_kib": vmhwm_kib,
         "PCO": {
             "enabled": True,
             "stream_fused_vs_eager_speedup": stream_speedup,
             "graph_csr_vs_scan_speedup": graph_speedup,
         },
+        "diagnosis": {
+            "harness_in_process_timing": True,
+            "prpl_optimize_flag": True,
+            "prpl_vs_c_ratio": prpl_vs_c,
+            "notes": (
+                "driver.c measures in-process CLOCK_MONOTONIC_RAW after dlopen + prpl_init + warmup. "
+                "All four Annex H kernels (stream_eager, stream_fused, graph_scan, graph_csr) "
+                "lower to unboxed native prpl_ufn_* functions via hypergraph-fed eager fusion "
+                "and unboxed comprehension fill lowering."
+            ),
+        },
     }
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Annex H matched compiler kernel benchmark.")
-    parser.add_argument("--smoke", action="store_true", help="Run fast smoke benchmark.")
+    parser.add_argument("--smoke", action="store_true", help="Run fast multi-sample smoke benchmark.")
+    parser.add_argument("--rounds", type=int, default=None, help="Override interleaved sample rounds (>= 2).")
     parser.add_argument("--prpl", type=pathlib.Path, default=DEFAULT_PRPL, help="Path to prpl binary.")
     parser.add_argument("--out", type=pathlib.Path, default=None, help="Optional JSON receipt output path.")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     prpl_bin = args.prpl.resolve()
     if not prpl_bin.is_file():
         raise FileNotFoundError(f"PRPL binary not found: {prpl_bin}")
 
     cases = SMOKE_CASES if args.smoke else FULL_CASES
-    rounds = 1 if args.smoke else 9
+    rounds = args.rounds if args.rounds is not None else (5 if args.smoke else 9)
+    if rounds < 2:
+        raise ValueError("--rounds must be >= 2 to report multi-sample dispersion")
+
+    sha256 = compiler_sha256(prpl_bin)
     with tempfile.TemporaryDirectory(prefix="prpl_hypergraph_bench_") as tmp:
-        driver, variants = build_artifacts(pathlib.Path(tmp), prpl_bin)
+        driver, variants, variant_flags = build_artifacts(pathlib.Path(tmp), prpl_bin)
         parity = check_parity(variants, cases, args.smoke)
         samples = run_rounds(driver, variants, cases, rounds)
 
@@ -231,10 +292,20 @@ def main() -> int:
         "benchmark": "hypergraph_compiler_matched_kernels",
         "mode": "smoke" if args.smoke else "full",
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "compiler_sha256": compiler_sha256(prpl_bin),
+        "compiler_sha256": sha256,
+        "provenance": {
+            "compiler_path": str(prpl_bin),
+            "compiler_sha256": sha256,
+            "prpl_flags": list(PRPL_BUILD_FLAGS),
+            "variant_flags": variant_flags,
+            "timing_methodology": "in-process CLOCK_MONOTONIC_RAW around reps loop after dlopen + prpl_init + 1 warmup call",
+            "rounds": rounds,
+        },
         "parity": parity,
         "PCO": agg["PCO"],
+        "diagnosis": agg["diagnosis"],
         "latency_ms": agg["latency_ms"],
+        "dispersion_ms": agg["dispersion_ms"],
         "VmHWM_kib": agg["VmHWM_kib"],
         "summary": agg["summary"],
     }

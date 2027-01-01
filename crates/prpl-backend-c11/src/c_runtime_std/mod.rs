@@ -80,6 +80,10 @@ impl StdRuntimeFeatures {
         (self.0 & bit) != 0
     }
 
+    pub(crate) const fn union(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
     #[cfg(test)]
     pub(crate) const fn bits(self) -> u32 {
         self.0
@@ -105,9 +109,86 @@ pub fn push_c_runtime_std(out: &mut String) {
     out.push_str(PRPL_VAL_RUNTIME_PART4D);
 }
 
-/// Append only the standard-library C11 runtime sections required by `features`.
-pub fn push_c_runtime_std_for(out: &mut String, features: StdRuntimeFeatures) {
-    out.push_str(PRPL_VAL_RUNTIME_OTEL_TYPES);
+const PRPL_OTEL_STUBS: &str = "#ifndef PRPL_OTEL_STUBS_DEFINED\n\
+#define PRPL_OTEL_STUBS_DEFINED 1\n\
+typedef struct { bool active; } prpl_otel_span_t;\n\
+static inline void prpl_otel_rt_init(void) {\n\
+#if (defined(__unix__) || defined(__APPLE__)) && !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)\n\
+    (void)prpl_dispatch_depth;\n\
+    (void)prpl_request_readers;\n\
+    (void)prpl_in_maintenance;\n\
+#endif\n\
+}\n\
+static inline void prpl_otel_rt_flush(void) {}\n\
+static inline prpl_otel_span_t prpl_otel_span_enter(const char *name) {\n\
+    (void)name;\n\
+    prpl_otel_span_t sp = {false};\n\
+    return sp;\n\
+}\n\
+static inline void prpl_otel_span_exit(prpl_otel_span_t *sp) { (void)sp; }\n\
+static inline void prpl_otel_unwind_to(int target_depth, bool is_error) {\n\
+    (void)target_depth;\n\
+    (void)is_error;\n\
+}\n\
+static inline void prpl_otel_json_esc(const char *src, char *dst, size_t cap) {\n\
+    size_t i = 0;\n\
+    if (src && cap > 0u) {\n\
+        while (src[i] && i + 1u < cap) { dst[i] = src[i]; ++i; }\n\
+    }\n\
+    if (cap > 0u) dst[i] = '\\0';\n\
+}\n\
+static inline void prpl_val_rt_reset_all(void) {\n\
+#ifdef PRPL_EMBEDDED_NO_STD\n\
+    prpl_owners = NULL;\n\
+    prpl_owned_bytes = 0;\n\
+#ifdef PRPL_HAS_ARENA_SCOPE\n\
+    prpl_current_scope = NULL;\n\
+    prpl_depth = prpl_read_depth = 0;\n\
+    prpl_read_conflict = false;\n\
+    prpl_isolated_board = NULL;\n\
+#endif\n\
+    g_prpl_live_bytes = 0;\n\
+#endif\n\
+}\n\
+#endif\n";
+
+const PRPL_STORAGE_TRACE_STUBS: &str = "#ifndef PRPL_EMBEDDED_NO_STD\n\
+static bool prpl_trace_storage;\n\
+static _Atomic uint64_t prpl_cow_writes, prpl_intern_writes, prpl_intern_hits;\n\
+#endif\n";
+
+const SYSTEM_IMPLIED_MASK: u32 = StdRuntimeFeatures::SYSTEM
+    | StdRuntimeFeatures::REACTOR
+    | StdRuntimeFeatures::HTTP
+    | StdRuntimeFeatures::DB
+    | StdRuntimeFeatures::STAGE_RPC
+    | StdRuntimeFeatures::PROTOCOLS;
+
+const DATA_IMPLIED_MASK: u32 = StdRuntimeFeatures::DATA
+    | StdRuntimeFeatures::FRAME
+    | StdRuntimeFeatures::PLOT
+    | StdRuntimeFeatures::BPE
+    | StdRuntimeFeatures::INTEGRATE
+    | StdRuntimeFeatures::OPTIMIZE
+    | StdRuntimeFeatures::CRYPTO
+    | StdRuntimeFeatures::PQC
+    | StdRuntimeFeatures::COMPRESS
+    | StdRuntimeFeatures::UI
+    | StdRuntimeFeatures::SCI
+    | StdRuntimeFeatures::GPU
+    | StdRuntimeFeatures::TIME
+    | StdRuntimeFeatures::ZONES
+    | StdRuntimeFeatures::REGISTRY;
+
+fn needs_system_runtime(features: StdRuntimeFeatures) -> bool {
+    (features.0 & SYSTEM_IMPLIED_MASK) != 0
+}
+
+fn needs_data_runtime(features: StdRuntimeFeatures, need_system: bool, need_reactor: bool) -> bool {
+    (features.0 & DATA_IMPLIED_MASK) != 0 || need_system || need_reactor
+}
+
+fn emit_optional_data_modules(out: &mut String, features: StdRuntimeFeatures) {
     if features.has(StdRuntimeFeatures::REGISTRY) {
         registry::emit(out);
     }
@@ -135,25 +216,85 @@ pub fn push_c_runtime_std_for(out: &mut String, features: StdRuntimeFeatures) {
     if features.has(StdRuntimeFeatures::BPE) {
         bpe::emit(out);
     }
-    out.push_str(PRPL_VAL_RUNTIME_PATH);
-    out.push_str(PRPL_VAL_RUNTIME_REACTOR);
-    if features.has(StdRuntimeFeatures::HTTP) {
-        out.push_str(PRPL_VAL_RUNTIME_PART4B_HTTP);
+}
+
+fn emit_system_and_io_modules(out: &mut String, features: StdRuntimeFeatures) {
+    let chunks = [
+        (
+            features.has(StdRuntimeFeatures::PATH),
+            PRPL_VAL_RUNTIME_PATH,
+        ),
+        (
+            features.has(StdRuntimeFeatures::REACTOR),
+            PRPL_VAL_RUNTIME_REACTOR,
+        ),
+        (
+            features.has(StdRuntimeFeatures::HTTP),
+            PRPL_VAL_RUNTIME_PART4B_HTTP,
+        ),
+        (features.has(StdRuntimeFeatures::DB), PRPL_VAL_RUNTIME_DB),
+        (
+            features.has(StdRuntimeFeatures::SYSTEM),
+            PRPL_VAL_RUNTIME_PART4B_CORE,
+        ),
+        (
+            features.has(StdRuntimeFeatures::STAGE_RPC),
+            PRPL_VAL_RUNTIME_STAGE_RPC,
+        ),
+        (
+            features.has(StdRuntimeFeatures::FILE_DIGEST),
+            PRPL_VAL_RUNTIME_FILE_DIGEST,
+        ),
+        (
+            features.has(StdRuntimeFeatures::REGEX_FS),
+            PRPL_VAL_RUNTIME_REGEX_FS,
+        ),
+        (
+            features.has(StdRuntimeFeatures::GREP),
+            PRPL_VAL_RUNTIME_PART4D,
+        ),
+    ];
+    for (enabled, chunk) in chunks {
+        if enabled {
+            out.push_str(chunk);
+        }
     }
-    if features.has(StdRuntimeFeatures::DB) {
-        out.push_str(PRPL_VAL_RUNTIME_DB);
+}
+
+/// Append only the standard-library C11 runtime sections required by `features`.
+pub fn push_c_runtime_std_for(out: &mut String, features: StdRuntimeFeatures) {
+    let need_system = needs_system_runtime(features);
+    let need_reactor = features.has(StdRuntimeFeatures::REACTOR) || need_system;
+    let need_path =
+        features.has(StdRuntimeFeatures::PATH) || features.has(StdRuntimeFeatures::HTTP);
+    let need_data = needs_data_runtime(features, need_system, need_reactor);
+    let need_file_digest = features.has(StdRuntimeFeatures::FILE_DIGEST)
+        || need_data
+        || features.has(StdRuntimeFeatures::REGEX_FS);
+    let mut bits = features.0;
+    for (enabled, flag) in [
+        (need_system, StdRuntimeFeatures::SYSTEM),
+        (need_reactor, StdRuntimeFeatures::REACTOR),
+        (need_path, StdRuntimeFeatures::PATH),
+        (need_data, StdRuntimeFeatures::DATA),
+        (need_file_digest, StdRuntimeFeatures::FILE_DIGEST),
+    ] {
+        if enabled {
+            bits |= flag;
+        }
     }
-    out.push_str(PRPL_VAL_RUNTIME_PART4B_CORE);
-    if features.has(StdRuntimeFeatures::STAGE_RPC) {
-        out.push_str(PRPL_VAL_RUNTIME_STAGE_RPC);
+    let effective_features = StdRuntimeFeatures::from_bits(bits);
+
+    if need_system || need_reactor {
+        out.push_str(PRPL_VAL_RUNTIME_OTEL_TYPES);
+    } else {
+        out.push_str(PRPL_OTEL_STUBS);
+        if need_data {
+            out.push_str(PRPL_STORAGE_TRACE_STUBS);
+        }
     }
-    out.push_str(PRPL_VAL_RUNTIME_FILE_DIGEST);
-    if features.has(StdRuntimeFeatures::REGEX_FS) {
-        out.push_str(PRPL_VAL_RUNTIME_REGEX_FS);
-    }
-    if features.has(StdRuntimeFeatures::GREP) {
-        out.push_str(PRPL_VAL_RUNTIME_PART4D);
-    }
+    emit_optional_data_modules(out, effective_features);
+    emit_system_and_io_modules(out, effective_features);
 }
 
 #[cfg(test)]

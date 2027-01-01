@@ -1,0 +1,29 @@
+use `std/bits`
+use `std/text`
+use `std/math`
+
+// All 23 Cranelift-supported stdlib methods
+let b1: int = bits.and(15, 6)
+let b2: int = bits.or(8, 3)
+let b3: int = bits.xor(12, 5)
+let b4: int = bits.and(bits.not(0), 255)
+let b5: int = bits.shl(1, 5)
+let b6: int = bits.shr(64, 2)
+let b7: int = bits.rotl(1, 4)
+let b8: int = bits.rotr(16, 4)
+let b9: int = bits.popcount(255)
+let b10: int = bits.clz(1)
+let b11: int = bits.ctz(16)
+let b12: int = bits.wrap_add(100, 23)
+let b13: int = bits.wrap_sub(50, 8)
+let b14: int = bits.wrap_mul(6, 7)
+print(b1 + b2 + b3 + b4 + b5 + b6 + b7 + b8 + b9 + b10 + b11 + b12 + b13 + b14)
+
+let t1: int = text.byte_len(`hello`)
+let t2: int = text.byte_at(`ABC`, 1)
+let t3: text = text.slice(`abcdef`, 1, 4)
+print(t1 + t2)
+print(t3)
+
+let m1: float = math.sqrt(9.0) + math.abs(-3.5) + math.floor(2.7) + math.ceil(2.1) + math.sin(0.0) + math.cos(0.0)
+print(m1)

@@ -1,0 +1,49 @@
+use `std/pqc`
+
+// All 27 callable methods of std/pqc
+let h3_256 = pqc.sha3_256(`616263`) or ``
+let h3_512 = pqc.sha3_512(`616263`) or ``
+let sk128 = pqc.shake128(`616263`, 32) or ``
+let sk256 = pqc.shake256(`616263`, 32) or ``
+print(`pqc1:{len(h3_256)}|{len(h3_512)}|{len(sk128)}|{len(sk256)}`)
+
+let seed32a = `000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f`
+let seed32b = `202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f`
+let seed32c = `404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f`
+
+let k768 = pqc.mlkem768_keygen(seed32a, seed32b) or exit
+let e768 = pqc.mlkem768_encaps(k768.ek, seed32c) or exit
+let d768 = pqc.mlkem768_decaps(k768.dk, e768.ct) or ``
+
+let k1024 = pqc.mlkem1024_keygen(seed32a, seed32b) or exit
+let e1024 = pqc.mlkem1024_encaps(k1024.ek, seed32c) or exit
+let d1024 = pqc.mlkem1024_decaps(k1024.dk, e1024.ct) or ``
+print(`pqc2:{d768 == e768.ss}|{d1024 == e1024.ss}`)
+
+let d65 = pqc.mldsa65_keygen(seed32a) or exit
+let s65 = pqc.mldsa65_sign(d65.sk, `hello-pqc`, `ctx`) or ``
+let v65 = pqc.mldsa65_verify(d65.pk, `hello-pqc`, s65, `ctx`) or false
+
+let d87 = pqc.mldsa87_keygen(seed32a) or exit
+let s87 = pqc.mldsa87_sign(d87.sk, `hello-pqc`, `ctx`) or ``
+let v87 = pqc.mldsa87_verify(d87.pk, `hello-pqc`, s87, `ctx`) or false
+print(`pqc3:{v65}|{v87}`)
+
+let s16a = `000102030405060708090a0b0c0d0e0f`
+let s16b = `101112131415161718191a1b1c1d1e1f`
+let s16c = `202122232425262728292a2b2c2d2e2f`
+let slh128 = pqc.slh_dsa_keygen(s16a, s16b, s16c) or exit
+let slh128s = pqc.slh_dsa_sign(slh128.sk, `msg`) or ``
+let slh128v = pqc.slh_dsa_verify(slh128.pk, `msg`, slh128s) or false
+
+let slh256 = pqc.slh_dsa_256f_keygen(seed32a, seed32b, seed32c) or exit
+let slh256s = pqc.slh_dsa_256f_sign(slh256.sk, `msg`) or ``
+let slh256v = pqc.slh_dsa_256f_verify(slh256.pk, `msg`, slh256s) or false
+print(`pqc4:{slh128v}|{slh256v}`)
+
+let lms_bad = pqc.lms_sha256_192_verify(`00`, `msg`, `00`) or false
+let hyb_k = pqc.x25519_mlkem768_keygen(seed32a, seed32b, seed32c) or exit
+let hyb_e = pqc.x25519_mlkem768_encaps(hyb_k.ek, seed32a, seed32b) or exit
+let hyb_d = pqc.x25519_mlkem768_decaps(hyb_k.dk, hyb_e.ct) or ``
+let p384c = pqc.p384_mlkem1024_combine(seed32a, seed32b, seed32c, seed32a, seed32b) or ``
+print(`pqc5:{lms_bad}|{hyb_d == hyb_e.ss}|{len(p384c) > 0}`)

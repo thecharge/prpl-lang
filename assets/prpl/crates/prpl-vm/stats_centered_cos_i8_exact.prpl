@@ -1,0 +1,8 @@
+use `std/stats`
+let same: float = stats.centered_cos_i8([10, 20, 30], [10, 20, 30], [5, 10, 15])
+let opp: float = stats.centered_cos_i8([10, 0], [0, 10], [5, 5])
+let zero: float = stats.centered_cos_i8([5, 5], [10, 0], [5, 5])
+print(same == 1.0)
+print(same)
+print(opp == -1.0)
+print(zero == 0.0)

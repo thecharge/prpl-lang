@@ -1,0 +1,52 @@
+use `std/encoding`
+use `std/csv`
+use `std/json`
+use `std/decimal`
+use `std/compress`
+
+// --- std/encoding (9) ---
+let b64e = encoding.base64_encode(`hello`)
+let b64d = encoding.base64_decode(b64e) or ``
+let b64ue = encoding.base64url_encode(`hello?world`)
+let b64ud = encoding.base64url_decode(b64ue) or ``
+let b32e = encoding.base32_encode(`hello`)
+let b32d = encoding.base32_decode(b32e) or ``
+let he = encoding.hex_encode(`abc`)
+let hd = encoding.hex_decode(he) or ``
+let ba = encoding.basic_auth(`user`, `pass`)
+print(`enc:{b64e}|{b64d}|{b64ue}|{b64ud}|{b32e}|{b32d}|{he}|{hd}|{ba}`)
+
+// --- std/csv (2) ---
+let rows = csv.parse(`name,age
+ada,36
+bob,42`)
+let written = csv.write(rows)
+print(`csv:{len(rows)}|{len(written) > 0}`)
+
+// --- std/json (3) ---
+let jf = json.format([1, 2, 3])
+let jp = json.parse(jf) or exit
+let jd = json.decode(`[1,2,3]`) or []
+print(`json:{jp != null}|{len(jd)}|{jf}`)
+
+// --- std/decimal (9) ---
+let dp = decimal.parse(`12.34`) or `0`
+let da = decimal.add(`1.25`, `2.75`) or `0`
+let ds = decimal.sub(`5.50`, `1.25`) or `0`
+let dm = decimal.mul(`1.5`, `2.0`) or `0`
+let dd = decimal.div(`10`, `4`, 2) or `0`
+let dr = decimal.round(`3.14159`, 2) or `0`
+let dc = decimal.cmp(`1.2`, `1.20`) or -9
+let dfi = decimal.from_int(42)
+let dtf = decimal.to_float(`1.5`) or 0.0
+print(`dec:{dp}|{da}|{ds}|{dm}|{dd}|{dr}|{dc}|{dfi}|{dtf}`)
+
+// --- std/compress (6) ---
+let sample = `PRPL deterministic compression payload PRPL deterministic compression payload`
+let defl = compress.deflate(sample)
+let infl = compress.inflate(defl) or ``
+let gz = compress.gzip(sample)
+let gzu = compress.gunzip(gz) or ``
+let zs = compress.zstd_compress(sample)
+let zsu = compress.zstd_decompress(zs) or ``
+print(`cmp:{infl == sample}|{gzu == sample}|{zsu == sample}`)

@@ -24,6 +24,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "bumpalo"
+version = "3.20.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
+
+[[package]]
 name = "cc"
 version = "1.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -185,8 +191,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5f75376cdd048a779756122d303fbc591883b726d51683b0d6f681990d188f3f"
 dependencies = [
  "cfg-if",
+ "js-sys",
  "libc",
  "r-efi",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -225,6 +233,16 @@ checksum = "a1cd2b3c7d559deea925c21c9ec750b70fccb124d77d9d66bdaad54796a61be2"
 dependencies = [
  "getrandom",
  "libc",
+]
+
+[[package]]
+name = "js-sys"
+version = "0.3.107"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8dc09d2154098bbf4ef54eab6b117a3c24cbbffe94046b16ee6d6d4510584d3a"
+dependencies = [
+ "cfg-if",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -360,7 +378,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-check"
-version = "1.0.0-alpha.8.8"
+version = "1.0.0-alpha.8.9"
 dependencies = [
  "prpl-config",
  "prpl-constants",
@@ -375,7 +393,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-config"
-version = "1.0.0-alpha.8.8"
+version = "1.0.0-alpha.8.9"
 dependencies = [
  "prpl-constants",
  "prpl-diag",
@@ -386,11 +404,11 @@ dependencies = [
 
 [[package]]
 name = "prpl-constants"
-version = "1.0.0-alpha.8.8"
+version = "1.0.0-alpha.8.9"
 
 [[package]]
 name = "prpl-diag"
-version = "1.0.0-alpha.8.8"
+version = "1.0.0-alpha.8.9"
 dependencies = [
  "serde",
  "serde_json",
@@ -398,7 +416,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-expand"
-version = "1.0.0-alpha.8.8"
+version = "1.0.0-alpha.8.9"
 dependencies = [
  "prpl-config",
  "prpl-diag",
@@ -422,7 +440,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-pir"
-version = "1.0.0-alpha.8.8"
+version = "1.0.0-alpha.8.9"
 dependencies = [
  "prpl-check",
  "prpl-constants",
@@ -436,7 +454,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-pkg"
-version = "1.0.0-alpha.8.8"
+version = "1.0.0-alpha.8.9"
 dependencies = [
  "prpl-config",
  "prpl-constants",
@@ -454,9 +472,10 @@ dependencies = [
 
 [[package]]
 name = "prpl-stdlib"
-version = "1.0.0-alpha.8.8"
+version = "1.0.0-alpha.8.9"
 dependencies = [
  "csv",
+ "getrandom",
  "libm",
  "prpl-constants",
  "prpl-diag",
@@ -467,7 +486,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-syntax"
-version = "1.0.0-alpha.8.8"
+version = "1.0.0-alpha.8.9"
 dependencies = [
  "prpl-constants",
  "prpl-diag",
@@ -477,7 +496,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-test-support"
-version = "1.0.0-alpha.8.8"
+version = "1.0.0-alpha.8.9"
 dependencies = [
  "prpl-constants",
  "tempfile",
@@ -486,7 +505,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-vm"
-version = "1.0.0-alpha.8.8"
+version = "1.0.0-alpha.8.9"
 dependencies = [
  "ethnum",
  "indexmap",
@@ -553,6 +572,12 @@ dependencies = [
  "linux-raw-sys",
  "windows-sys 0.101.0",
 ]
+
+[[package]]
+name = "rustversion"
+version = "1.0.23"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "ryu"
@@ -798,6 +823,50 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
+
+[[package]]
+name = "wasm-bindgen"
+version = "0.2.130"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a0181c14ddd6c7b8b0b0132a5f1ea2f32be0d893cd3ea97b6e3b28886b8a3d1c"
+dependencies = [
+ "cfg-if",
+ "rustversion",
+ "wasm-bindgen-macro",
+ "wasm-bindgen-shared",
+]
+
+[[package]]
+name = "wasm-bindgen-macro"
+version = "0.2.130"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6e931a02a39abdbf66966fc35902b5ed58344750a70885bed4ebb3d8eaf28ed9"
+dependencies = [
+ "quote",
+ "wasm-bindgen-macro-support",
+]
+
+[[package]]
+name = "wasm-bindgen-macro-support"
+version = "0.2.130"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2ca4b54280e455bd831e33a6b8e734baf432fe63fbc35c42ac14ce67a043a53a"
+dependencies = [
+ "bumpalo",
+ "proc-macro2",
+ "quote",
+ "syn",
+ "wasm-bindgen-shared",
+]
+
+[[package]]
+name = "wasm-bindgen-shared"
+version = "0.2.130"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3b1f9c3798725016c6ee5f2f57869ec0831e8bbc0ab0310a86e787e97f41389e"
+dependencies = [
+ "unicode-ident",
+]
 
 [[package]]
 name = "windows-link"

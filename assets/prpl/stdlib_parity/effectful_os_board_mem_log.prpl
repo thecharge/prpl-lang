@@ -1,0 +1,68 @@
+use `std/os`
+use `std/board`
+use `std/mem`
+use `std/probe`
+use `std/log`
+use `std/testing`
+
+// --- std/os (19 non-blocking/non-exit) ---
+os.set_env(`PRPL_PARITY_TEST_KEY`, `parity_val`)
+let ev = os.env(`PRPL_PARITY_TEST_KEY`)
+let eall = os.env_all()
+os.unset_env(`PRPL_PARITY_TEST_KEY`)
+let ev2 = os.env(`PRPL_PARITY_TEST_KEY`)
+let args = os.args()
+let cwd1 = os.cwd() or ``
+os.chdir(cwd1) or exit
+let r1 = os.run(`true`, [])
+let r2 = os.run_opts(`true`, [], {})
+let pid = os.pid()
+let ppid = os.ppid()
+let uid = os.uid()
+let gid = os.gid()
+let host = os.hostname()
+let plat = os.platform()
+let arch = os.arch()
+let cpus = os.cpu_count()
+os.stdout_write(``)
+os.stderr_write(``)
+print(`os:{ev}|{ev2 == null}|{eall != null}|{len(args) >= 0}|{len(cwd1) > 0}|{r1.exit}|{r2.exit}|{pid > 0}|{ppid > 0}|{uid >= 0}|{gid >= 0}|{len(host) > 0}|{len(plat) > 0}|{len(arch) > 0}|{cpus > 0}`)
+
+// --- std/board (7) ---
+let mut b: Board<int> = board.open()
+board.put(b, `k1`, 10)
+let bg = board.get(b, `k1`)
+let bgm = board.get_or_make(b, `k2`, () => 20)
+let bkeys = board.keys(b)
+let blen = board.len(b)
+let bdel = board.delete(b, `k1`)
+print(`board:{bg}|{bgm}|{len(bkeys)}|{blen}|{bdel}|{board.len(b)}`)
+
+// --- std/mem (4) ---
+let mlim = mem.limit(1048576, () => 42) or -1
+let mused = mem.used()
+let mpeak = mem.peak()
+let mrss = mem.rss_bytes()
+print(`mem:{mlim}|{mused >= 0}|{mpeak >= 0}|{mrss >= 0}`)
+
+// --- std/probe (2) ---
+let ps = probe.steps()
+let pb = probe.bytes()
+print(`probe:{ps >= 0}|{pb >= 0}`)
+
+// --- std/log (6) ---
+// Set level to "off" so wall-clock JSON lines are suppressed while still executing all 6 methods
+log.set_level(`off`)
+let ld = log.debug(`d`, { k: 1 })
+let li = log.info(`i`, { k: 2 })
+let lw = log.warn(`w`, { k: 3 })
+let le = log.error(`e`, { k: 4 })
+let lc = log.child({ svc: `parity` })
+print(`log:{len(ld) >= 0}|{len(li) >= 0}|{len(lw) >= 0}|{len(le) >= 0}|{lc != null}`)
+
+// --- std/testing (4 top-level; testing.run requires @e2e test block) ---
+let td = testing.tempdir()
+testing.mock(`https://example.invalid/parity`, `ok`, 200)
+testing.mock_down(`https://example.invalid/down`)
+testing.snapshot(42, `parity_snap`)
+print(`testing:{len(td) > 0}`)

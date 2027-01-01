@@ -2,6 +2,10 @@
  * RFC 5869 HKDF-SHA256, RFC 8439 ChaCha20-Poly1305 AEAD, constant-time eq, CSPRNG.
  * Freestanding-safe (zero libc heap leaks, zero 128-bit integer requirement). */
 
+#if defined(__wasi__) && !defined(PRPL_EMBEDDED_NO_STD)
+#include <wasi/api.h>
+#endif
+
 static bool pv_enc_valid_utf8_no_nul(const uint8_t *b, size_t n);
 
 static void pv_crypto_zeroize(void *p, size_t n) {
@@ -456,6 +460,15 @@ static prpl_val_t pv_crypto_random_hex(int64_t n) {
     size_t got = fread(buf, 1u, (size_t)n, f);
     fclose(f);
     if (got != (size_t)n) {
+        pv_crypto_zeroize(buf, sizeof(buf));
+        return pv_err("ValidationError", PRPL_MSG_INVALID_CRYPTO_LEN);
+    }
+    prpl_val_t res = pv_crypto_to_hex(buf, (size_t)n);
+    pv_crypto_zeroize(buf, sizeof(buf));
+    return res;
+#elif defined(__wasi__) && !defined(PRPL_EMBEDDED_NO_STD)
+    uint8_t buf[1024];
+    if (__wasi_random_get(buf, (size_t)n) != __WASI_ERRNO_SUCCESS) {
         pv_crypto_zeroize(buf, sizeof(buf));
         return pv_err("ValidationError", PRPL_MSG_INVALID_CRYPTO_LEN);
     }

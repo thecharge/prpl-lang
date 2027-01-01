@@ -41,9 +41,9 @@
     "id": "greeting",
     "name": "Your first program",
     "default_file": "main.prpl",
-    "default_level": 1,
+    "default_level": 2,
     "files": {
-      "main.prpl": "fn greet(name: text): text {\n    return `Hello, {name}!`\n}\n\nfn clamp_non_negative(n: int): int {\n    if n < 0 { return 0 }\n    return n\n}\n\nprint(greet(`PRPL`))\n\nprove `clamp_non_negative is never negative` {\n    let n: int = any()\n    assert(clamp_non_negative(n) >= 0, `clamped value is non-negative`)\n}\n\n@unit\ntest `greet returns greeting` {\n    assert(greet(`PRPL`) == `Hello, PRPL!`, `greets caller`)\n}\n"
+      "main.prpl": "fn greet(name: text): text {\n    return `Hello, {name}!`\n}\n\nprint(greet(`PRPL`))\n\nfn clamp_non_negative(n: int): int {\n    if n < 0 { return 0 }\n    return n\n}\n\nprove `clamp_non_negative is never negative` {\n    let n: int = any()\n    assert(clamp_non_negative(n) >= 0, `clamped value is non-negative`)\n}\n\n@unit\ntest `greet returns greeting` {\n    assert(greet(`PRPL`) == `Hello, PRPL!`, `greets caller`)\n}\n"
     }
   },
   {

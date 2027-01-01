@@ -329,7 +329,7 @@ fn emit_units_src(code: &str, name: &str) -> prpl_backend_c11::NativeUnits {
 
 #[test]
 fn data_codec_inline_vs_separate_units() {
-    let data_src = "use `std/data`\nprint(data.format(42, `json`) or `err`)\n";
+    let data_src = "use `std/data`\nprint(data.format(42, `yaml`) or `err`)\n";
     let single = emit_src(data_src, "data_inline.prpl");
     assert!(single.contains("/* libyaml 0.2.5"));
     assert!(single.contains("pv_std_data"));
@@ -418,7 +418,7 @@ fn sharded_units_exact_threshold_and_bridges() {
         .iter()
         .filter(|(n, _)| n.starts_with("shard_"))
         .collect();
-    assert_eq!(shards.len(), 2, "64 fns must produce 2 shards");
+    assert_eq!(shards.len(), 8, "64 fns must produce 8 shards");
     for marker in [
         "\nprpl_val_t prpl_v_shared;\n",
         "\nprpl_val_t prpl_fn_ov(prpl_vrec_t *_env",
@@ -447,17 +447,17 @@ fn sharded_units_exact_threshold_and_bridges() {
 fn sharded_units_non_shardable_drain_and_lambdas() {
     let mut drained =
         String::from("fn gen0(): yield int { yield 1 }\nfn gen1(): yield int { yield 2 }\n");
-    for i in 0..63 {
+    for i in 0..3 {
         let _ = writeln!(drained, "fn d_{i}(x: text): text {{ return x + `!` }}");
     }
     drained.push_str("print(d_0(`a`))\n");
-    let u_drained = emit_units_src(&drained, "drained_63.prpl");
+    let u_drained = emit_units_src(&drained, "drained_3.prpl");
     assert!(
         !u_drained
             .functions
             .iter()
             .any(|(n, _)| n.starts_with("shard_")),
-        "63 shardable fns (< 64) must drain back into entry"
+        "3 shardable fns (< 4) must drain back into entry"
     );
     assert!(u_drained.entry.contains("prpl_fn_d_0"));
 
@@ -475,7 +475,7 @@ fn sharded_units_non_shardable_drain_and_lambdas() {
         .iter()
         .filter(|(n, _)| n.starts_with("shard_"))
         .collect();
-    assert_eq!(lam_shards.len(), 2);
+    assert_eq!(lam_shards.len(), 8);
     assert!(lam_shards.iter().any(|(_, b)| b.contains("prpl_lam_")));
 }
 

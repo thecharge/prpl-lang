@@ -18,12 +18,25 @@ impl StdRuntimeFeatures {
     pub const UI: u32 = 1 << 21;
     /// Include `std/ble`, `std/wifi`, `std/mqtt`, `std/coap`, `std/quic`, `std/grpc`, and `std/rpc`.
     pub const PROTOCOLS: u32 = 1 << 22;
+    /// Include `libyaml` YAML codec for `std/data` YAML parsing.
+    pub const YAML: u32 = 1 << 23;
+    /// Include `std/bits` bitwise/carry/count runtime helpers (`std_bits.c`).
+    pub const BITS: u32 = 1 << 24;
+    /// Include `std/path` path normalization/join runtime helpers (`std_path.c`).
+    pub const PATH: u32 = 1 << 25;
+    /// Include async fiber reactor (`async_reactor.c`).
+    pub const REACTOR: u32 = 1 << 26;
+    /// Include `OTel` runtime types and Part 4B core (`std/os`, `std/net`, `std/probe`, `std/fixed`, `std/system`).
+    pub const SYSTEM: u32 = 1 << 27;
+    /// Include SHA-256 file/text digest helpers (`file_digest.c`).
+    pub const FILE_DIGEST: u32 = 1 << 28;
 }
 
 // Keep a single copy of the complete public runtime while allowing unused sections to be skipped.
 macro_rules! data_runtime {
     (
         $core:expr,
+        $bits:expr,
         $sci:expr,
         $frames:expr,
         $gpu:expr,
@@ -43,6 +56,7 @@ macro_rules! data_runtime {
         /// Full data runtime, including frame operations and their dependencies.
         pub const PRPL_VAL_RUNTIME_PART4A: &str = concat!(
             $core,
+            $bits,
             $sci,
             $frames,
             $gpu,
@@ -61,6 +75,7 @@ macro_rules! data_runtime {
         );
 
         const CORE_DATA: &str = $core;
+        const BITS_DATA: &str = $bits;
         const SCI_DATA: &str = $sci;
         const GPU_DATA: &str = $gpu;
         const TIME_DATA: &str = $time;
@@ -92,8 +107,8 @@ data_runtime!(
         include_str!("../../c_src/simd_scan.c"),
         "\n",
         include_str!("../../c_src/std_data.c"),
-        include_str!("../../c_src/std_bits.c"),
     ),
+    include_str!("../../c_src/std_bits.c"),
     concat!(
         include_str!("../../c_src/std_math.c"),
         include_str!("../../c_src/std_math_ext.c"),
@@ -203,7 +218,9 @@ fn emit_tail_sections(out: &mut String, features: StdRuntimeFeatures) {
         || features.has(StdRuntimeFeatures::PQC)
         || features.has(StdRuntimeFeatures::DB)
         || features.has(StdRuntimeFeatures::STAGE_RPC)
-        || features.has(StdRuntimeFeatures::HTTP);
+        || features.has(StdRuntimeFeatures::HTTP)
+        || features.has(StdRuntimeFeatures::PROTOCOLS)
+        || features.has(StdRuntimeFeatures::COMPRESS);
     let need_compress = features.has(StdRuntimeFeatures::COMPRESS)
         || features.has(StdRuntimeFeatures::PROTOCOLS)
         || features.has(StdRuntimeFeatures::HTTP);
@@ -237,9 +254,13 @@ pub(super) fn emit(out: &mut String, features: StdRuntimeFeatures) {
         return;
     }
     if !features.has(StdRuntimeFeatures::DATA) {
+        if features.has(StdRuntimeFeatures::BITS) {
+            out.push_str(BITS_DATA);
+        }
         return;
     }
     out.push_str(CORE_DATA);
+    out.push_str(BITS_DATA);
     if features.has(StdRuntimeFeatures::SCI)
         || features.has(StdRuntimeFeatures::INTEGRATE)
         || features.has(StdRuntimeFeatures::OPTIMIZE)

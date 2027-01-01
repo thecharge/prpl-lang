@@ -61,14 +61,7 @@ pub fn optimize_with_hypergraph_fusion(
     let mut out = module.clone();
     let facts = ModuleFacts::analyze_with_external(&out, external);
     let mut ledger = PcoLedger::new();
-    let mut eager_pipelines_fused = 0usize;
-
-    for func in &mut out.functions {
-        eager_pipelines_fused +=
-            fuse_eager_pipeline_in_stmts(&mut func.body, &func.name, &facts, &mut ledger);
-    }
-    eager_pipelines_fused +=
-        fuse_eager_pipeline_in_stmts(&mut out.main_stmts, "<main>", &facts, &mut ledger);
+    let eager_pipelines_fused = fuse_eager_pipelines_in_module(&mut out, &facts, &mut ledger);
 
     let csr_fns = collect_csr_offset_fns(&out);
     let mut bounds_sites_total = 0usize;
@@ -109,6 +102,19 @@ fn collect_csr_offset_fns(module: &PirModule) -> BTreeMap<String, usize> {
     out
 }
 
+/// Fuse pure eager `for/yield -> filter -> map -> for` pipelines across `module`.
+pub(crate) fn fuse_eager_pipelines_in_module(
+    module: &mut PirModule,
+    facts: &ModuleFacts,
+    ledger: &mut PcoLedger,
+) -> usize {
+    let mut fused = 0usize;
+    for func in &mut module.functions {
+        fused += fuse_eager_pipeline_in_stmts(&mut func.body, &func.name, facts, ledger);
+    }
+    fused + fuse_eager_pipeline_in_stmts(&mut module.main_stmts, "<main>", facts, ledger)
+}
+
 /// Fuse eager 4-stage `let input = for .. yield; let sel = input.filter(..);
 /// let map = sel.map(..); let mut acc = init; for v in map { acc += v }` into
 /// an unboxed single-pass `ForRange` loop.
@@ -121,7 +127,10 @@ fn fuse_eager_pipeline_in_stmts(
     let mut fused_count = 0usize;
     let mut idx = 0usize;
     while idx + 4 < stmts.len() {
-        if let Some(replacement) = try_fuse_five_stmt_pipeline(&stmts[idx..idx + 5], facts) {
+        if let Some((replacement, intermediates)) =
+            try_fuse_five_stmt_pipeline(&stmts[idx..idx + 5], facts)
+            && !stmts_reference_any(&stmts[idx + 5..], &intermediates)
+        {
             let ok = ledger.select_if_proved(
                 OptKind::PureStreamFusion,
                 fn_name,
@@ -141,7 +150,27 @@ fn fuse_eager_pipeline_in_stmts(
     fused_count
 }
 
-fn try_fuse_five_stmt_pipeline(window: &[PirStmt], facts: &ModuleFacts) -> Option<Vec<PirStmt>> {
+fn stmts_reference_any(stmts: &[PirStmt], names: &[String; 3]) -> bool {
+    struct VarFinder<'a>(&'a [String; 3]);
+    impl Visitor for VarFinder<'_> {
+        type Break = ();
+        fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
+            if let PirExpr::Var(n, _) = expr
+                && self.0.contains(n)
+            {
+                return Err(());
+            }
+            walk_expr(self, expr)
+        }
+    }
+    let mut finder = VarFinder(names);
+    stmts.iter().any(|s| walk_stmt(&mut finder, s).is_err())
+}
+
+fn try_fuse_five_stmt_pipeline(
+    window: &[PirStmt],
+    facts: &ModuleFacts,
+) -> Option<(Vec<PirStmt>, [String; 3])> {
     let (in_name, loop_var, start, end, inclusive, yield_expr) = match_for_yield_let(&window[0])?;
     let (sel_name, pred_param, pred_expr) =
         match_method_lambda_let(&window[1], &in_name, "filter", facts)?;
@@ -158,6 +187,12 @@ fn try_fuse_five_stmt_pipeline(window: &[PirStmt], facts: &ModuleFacts) -> Optio
         return None;
     };
     if iter_var != &map_name || pat_names.len() != 1 {
+        return None;
+    }
+    let intermediates = [in_name, sel_name, map_name];
+    if stmts_reference_any(std::slice::from_ref(&acc_let), &intermediates)
+        || stmts_reference_any(loop_body, &intermediates)
+    {
         return None;
     }
     let elem_var = &pat_names[0];
@@ -195,7 +230,7 @@ fn try_fuse_five_stmt_pipeline(window: &[PirStmt], facts: &ModuleFacts) -> Optio
             },
         ],
     };
-    Some(vec![acc_let, fused_loop])
+    Some((vec![acc_let, fused_loop], intermediates))
 }
 
 fn match_for_yield_let(

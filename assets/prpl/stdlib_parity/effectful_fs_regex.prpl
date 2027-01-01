@@ -1,0 +1,66 @@
+use `std/fs`
+use `std/regex`
+
+// --- std/fs (36) ---
+let root = fs.temp_dir()
+let tf = fs.temp_file(`prpl_parity_`) or exit
+fs.write(tf, `hello world`) or exit
+let r1 = fs.read(tf) or exit
+fs.append(tf, ` 2026`) or exit
+let r2 = fs.read(tf) or exit
+let ex = fs.exists(tf)
+let isf = fs.is_file(tf)
+let isd = fs.is_dir(tf)
+let sz = fs.file_size(tf)
+let mtime = fs.modified_seconds(tf)
+let h256 = fs.sha256(tf) or ``
+let st = fs.stat_entry(tf, true)
+let can = fs.canonicalize(tf) or ``
+let safe = fs.safe_path(root, `sub/file.txt`) or ``
+fs.flush(tf) or exit
+let sk = fs.seek(tf, 0, 5) or []
+fs.truncate(tf, 5) or exit
+let sz2 = fs.file_size(tf)
+fs.write_bytes(tf, [65, 66, 67, 68]) or exit
+let rb = fs.read_bytes(tf) or []
+fs.chmod(tf, 420) or exit
+print(`fs1:{r1 != null}|{r2 != null}|{ex}|{isf}|{isd}|{sz == 16}|{mtime > 0}|{len(h256) == 64}|{st != null}|{len(can) > 0}|{len(safe) > 0}|{len(sk) == 5}|{sz2 == 5}|{rb}`)
+
+let base_dir = `{tf}_dir`
+fs.mkdir(base_dir) or exit
+let sub_dir = `{base_dir}/a/b`
+fs.mkdir_all(sub_dir) or exit
+let f_a = `{base_dir}/a.txt`
+let f_b = `{base_dir}/b.txt`
+let f_c = `{base_dir}/c.txt`
+let f_hl = `{base_dir}/hl.txt`
+let f_sl = `{base_dir}/sl.txt`
+fs.write(f_a, `alpha beta\ngamma`) or exit
+let copied = fs.copy(f_a, f_b) or -1
+fs.rename(f_b, f_c) or exit
+fs.hard_link(f_c, f_hl) or exit
+fs.symlink(f_c, f_sl) or exit
+let rlink = fs.readlink(f_sl) or ``
+let names = fs.list_names(base_dir, false)
+let entries = fs.list_entries(base_dir, false)
+let w1 = fs.walk(base_dir, `*.txt`, false, true)
+let w2 = fs.walk_opts(base_dir, { glob: `*.txt`, include_hidden: false, no_ignore: true })
+let locked = fs.lock_directory(base_dir)
+let pipe = fs.is_stdin_pipe()
+let tty = fs.is_stdout_tty()
+print(`fs2:{copied > 0}|{len(rlink) > 0}|{len(names) >= 4}|{len(entries) >= 4}|{len(w1) >= 3}|{len(w2) >= 3}|{locked == true || locked == false}|{pipe == true || pipe == false}|{tty == true || tty == false}`)
+
+// --- std/regex (7) ---
+let rm1 = regex.is_match(`[0-9]+`, `abc123`)
+let rm2 = regex.is_match_i(`hello`, `HELLO`)
+let rfa = regex.find_all(`[0-9]+`, `a1b22c333`)
+let rrep = regex.replace(`[0-9]+`, `a1b22`, `X`)
+let rsp = regex.split(`[,;]+`, `a,b;;c`)
+let rsf = regex.search_file(`alpha`, f_a, { ignore_case: false })
+let rsfs = regex.search_files(`alpha`, [f_a, f_c], { ignore_case: false })
+print(`regex:{rm1}|{rm2}|{rfa}|{rrep}|{rsp}|{rsf != null}|{rsfs != null}`)
+
+// Cleanup temp files
+fs.remove(tf) or exit
+fs.remove_all(base_dir) or exit
+print(`cleanup:{fs.exists(tf)}|{fs.exists(base_dir)}`)

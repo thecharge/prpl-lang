@@ -139,7 +139,11 @@ find_package() {
   fi
   TOP_DIR="${entries[0]}"
   local folder="${TOP_DIR##*/}"
-  [[ "$folder" =~ ^prpl-v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$ ]] ||
+  local version_part="$folder"
+  if [[ "$version_part" =~ ^(.+)-(linux|macos|windows)-(x86_64|aarch64|riscv64)$ ]]; then
+    version_part="${BASH_REMATCH[1]}"
+  fi
+  [[ "$version_part" =~ ^prpl-v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$ ]] ||
     { echo "ERROR: expected a versioned PRPL package" >&2; exit 1; }
   PACKAGE_VERSION="${BASH_REMATCH[1]}"
   [[ -z "$REQUESTED" || "${REQUESTED#v}" == "$PACKAGE_VERSION" ]] ||
@@ -194,7 +198,8 @@ stage_package() {
   fi
   stage_file "$TOP_DIR/$PRPL_BIN_NAME" "bin/$PRPL_BIN_NAME" 0755
   PROBE="$("$STAGE/new/bin/$PRPL_BIN_NAME" --version)"
-  [[ "$PROBE" == "prpl $PACKAGE_VERSION" ]] || { echo "ERROR: invalid version response" >&2; exit 1; }
+  [[ "$PROBE" == "prpl $PACKAGE_VERSION" || "$PROBE" == "prpl $PACKAGE_VERSION ("*")" ]] ||
+    { echo "ERROR: invalid version response" >&2; exit 1; }
 }
 
 install_package() {

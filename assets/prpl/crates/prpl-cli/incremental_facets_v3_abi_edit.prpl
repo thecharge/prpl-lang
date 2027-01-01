@@ -1,0 +1,13 @@
+fn helper_a(x: int, extra: int): int {
+    return x * 3 + extra
+}
+
+fn helper_b(y: int): int {
+    return y + 10
+}
+
+fn caller_a(z: int): int {
+    return helper_a(z, 7) + 3
+}
+
+print(caller_a(5) + helper_b(4))

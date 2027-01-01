@@ -404,9 +404,6 @@ fn push_opt_and_small_flags(
     ]);
     let stripped_musl = program == "zig" && opts.target.is_linux_musl();
     let release = stripped_musl && opts.opt_level >= 3;
-    if program == "zig" && opts.opt_level >= 3 && !any_san && !opts.small {
-        args.extend(["-mllvm".into(), "-inline-threshold=15".into()]);
-    }
     if any_san || !(opts.small || release) {
         return;
     }
@@ -518,9 +515,15 @@ fn push_fast_linker_flag(program: &str, any_san: bool, args: &mut Vec<String>) {
         return;
     }
     if has_tool("mold", &["--version"]) {
-        args.push("-fuse-ld=mold".into());
+        args.extend([
+            "-fuse-ld=mold".into(),
+            "-Wl,-z,keep-text-section-prefix".into(),
+        ]);
     } else if has_tool("ld.lld", &["--version"]) {
-        args.push("-fuse-ld=lld".into());
+        args.extend([
+            "-fuse-ld=lld".into(),
+            "-Wl,-z,keep-text-section-prefix".into(),
+        ]);
     }
 }
 

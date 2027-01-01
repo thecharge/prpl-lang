@@ -6,12 +6,55 @@ use prpl_pir::visit::{Visitor, walk_expr, walk_stmt};
 use prpl_pir::{PirExpr, PirModule, PirPrintPart, PirStmt};
 
 pub(super) fn module_uses_unicode_case(module: &PirModule) -> bool {
-    module.imports.iter().any(|(p, _)| {
-        matches!(
-            p.as_str(),
-            "std/text" | "std/http" | "std/grep" | "std/regex"
-        )
-    }) || uses_method(module, &["upper", "lower", "to_upper", "to_lower"])
+    uses_method(module, &["upper", "lower", "to_upper", "to_lower"])
+}
+
+pub(super) fn module_uses_yaml(module: &PirModule) -> bool {
+    struct YamlFinder<'a>(&'a [&'a str]);
+    impl Visitor for YamlFinder<'_> {
+        type Break = ();
+        fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
+            if let PirExpr::MethodCall {
+                receiver,
+                method,
+                args,
+                ..
+            } = expr
+                && matches!(receiver.as_ref(), PirExpr::Var(r, _) if self.0.contains(&r.as_str()))
+            {
+                if method.starts_with("yaml") {
+                    return Err(());
+                }
+                if matches!(method.as_str(), "parse" | "format") {
+                    let known_non_yaml = matches!(
+                        args.get(1),
+                        Some(PirExpr::Text(fmt))
+                            if matches!(fmt.as_str(), "json" | "jsonl" | "csv" | "psv" | "tsv")
+                    );
+                    if !known_non_yaml {
+                        return Err(());
+                    }
+                }
+            }
+            walk_expr(self, expr)
+        }
+    }
+    let bindings: Vec<&str> = module
+        .imports
+        .iter()
+        .filter(|(p, _)| p == "std/data")
+        .map(|(_, alias)| alias.as_str())
+        .collect();
+    if bindings.is_empty() {
+        return false;
+    }
+    let mut finder = YamlFinder(&bindings);
+    finder.block(&module.main_stmts).is_err()
+        || module
+            .functions
+            .iter()
+            .any(|f| finder.block(&f.body).is_err())
+        || module.tests.iter().any(|t| finder.block(&t.body).is_err())
 }
 
 fn uses_method(module: &PirModule, names: &[&str]) -> bool {
@@ -80,9 +123,9 @@ pub(super) fn module_needs_data_runtime(module: &PirModule) -> bool {
             if matches!(
                 stmt,
                 PirStmt::ForEach { .. }
-                    | PirStmt::ForRange { .. }
                     | PirStmt::While { .. }
                     | PirStmt::Forever { .. }
+                    | PirStmt::CapFor { .. }
                     | PirStmt::LoadCsv { .. }
                     | PirStmt::Defer(_)
                     | PirStmt::MemLimit { .. }
@@ -96,6 +139,7 @@ pub(super) fn module_needs_data_runtime(module: &PirModule) -> bool {
             if matches!(
                 expr,
                 PirExpr::As { .. }
+                    | PirExpr::Decimal(_)
                     | PirExpr::Quantity { .. }
                     | PirExpr::CheckRange { .. }
                     | PirExpr::CheckContract { .. }
@@ -109,6 +153,7 @@ pub(super) fn module_needs_data_runtime(module: &PirModule) -> bool {
                             | "create"
                             | "close"
                             | "read_line"
+                            | "read_lines"
                             | "write_csv"
                             | "write_psv"
                             | "write_tsv"
@@ -304,49 +349,65 @@ fn has_protocols_import(imports: &[(String, String)]) -> bool {
     })
 }
 
-pub(super) fn std_runtime_features(module: &PirModule) -> StdRuntimeFeatures {
-    let imports = &module.imports;
-    let has_stage = module
-        .functions
-        .iter()
-        .any(|f| f.stage_name.is_some() || f.is_checkpoint);
-    let http = imports
-        .iter()
-        .any(|(p, _)| matches!(p.as_str(), "std/http" | "std/net" | "std/resp"));
-    let grep = imports
-        .iter()
-        .any(|(p, _)| matches!(p.as_str(), "std/grep" | "std/regex"));
-    let stage_rpc = http
-        || has_stage
-        || !module.tests.is_empty()
-        || imports
+fn has_data_import(imports: &[(String, String)]) -> bool {
+    imports.iter().any(|(p, _)| {
+        matches!(
+            p.as_str(),
+            "std/json"
+                | "std/data"
+                | "std/csv"
+                | "std/board"
+                | "std/queue"
+                | "std/html"
+                | "std/stats"
+                | "std/map"
+                | "std/set"
+                | "std/bytes"
+                | "std/buf"
+                | "std/once"
+                | "std/pool"
+                | "std/frame"
+                | "std/plot"
+                | "std/integrate"
+                | "std/optimize"
+                | "std/bpe"
+                | "std/db"
+                | "std/iso"
+                | "std/gpu"
+                | "std/pqc"
+                | "std/compress"
+                | "std/ui"
+        )
+    })
+}
+
+fn has_system_import(imports: &[(String, String)]) -> bool {
+    imports.iter().any(|(p, _)| {
+        matches!(
+            p.as_str(),
+            "std/os"
+                | "std/net"
+                | "std/probe"
+                | "std/fixed"
+                | "std/mem"
+                | "std/testing"
+                | "std/meta"
+                | "std/otel"
+        )
+    })
+}
+
+fn has_non_scalar_params(module: &PirModule) -> bool {
+    module.functions.iter().any(|f| {
+        f.params
             .iter()
-            .any(|(p, _)| matches!(p.as_str(), "std/log" | "std/stage"));
-    let regex_fs = http
-        || grep
-        || imports
-            .iter()
-            .any(|(p, _)| matches!(p.as_str(), "std/fs" | "std/crypto"));
-    let data = http
-        || stage_rpc
-        || !module.main_stmts.is_empty()
-        || !module.records.is_empty()
-        || !module.type_checks.is_empty()
-        || !module.imports.is_empty()
-        || module_needs_data_runtime(module)
-        || module.functions.iter().any(|f| {
-            f.params.iter().any(|(_, ty)| {
-                !matches!(ty, Ty::Int | Ty::Float | Ty::Bool | Ty::Text | Ty::List(_))
-            })
-        });
+            .any(|(_, ty)| !matches!(ty, Ty::Int | Ty::Float | Ty::Bool | Ty::Text | Ty::List(_)))
+    })
+}
+
+fn imported_feature_bits(imports: &[(String, String)]) -> u32 {
     let imported = |name: &str| imports.iter().any(|(path, _)| path == name);
-    let features = [
-        (data, StdRuntimeFeatures::DATA),
-        (http, StdRuntimeFeatures::HTTP),
-        (stage_rpc, StdRuntimeFeatures::STAGE_RPC),
-        (regex_fs, StdRuntimeFeatures::REGEX_FS),
-        (grep, StdRuntimeFeatures::GREP),
-        (needs_zone_data(module), StdRuntimeFeatures::ZONES),
+    let pairs = [
         (has_time_import(imports), StdRuntimeFeatures::TIME),
         (imported("std/frame"), StdRuntimeFeatures::FRAME),
         (imported("std/plot"), StdRuntimeFeatures::PLOT),
@@ -365,12 +426,104 @@ pub(super) fn std_runtime_features(module: &PirModule) -> StdRuntimeFeatures {
         (imported("std/compress"), StdRuntimeFeatures::COMPRESS),
         (imported("std/ui"), StdRuntimeFeatures::UI),
         (has_protocols_import(imports), StdRuntimeFeatures::PROTOCOLS),
+        (imported("std/bits"), StdRuntimeFeatures::BITS),
     ];
-    let bits = features
+    pairs
         .into_iter()
         .filter_map(|(enabled, flag)| enabled.then_some(flag))
-        .fold(0, std::ops::BitOr::bitor);
-    StdRuntimeFeatures::from_bits(bits)
+        .fold(0, std::ops::BitOr::bitor)
+}
+
+fn needs_data_flag(module: &PirModule, system: bool, reactor: bool) -> bool {
+    let imports = &module.imports;
+    system
+        || reactor
+        || has_data_import(imports)
+        || has_sci_import(imports)
+        || has_crypto_import(imports)
+        || has_time_import(imports)
+        || !module.records.is_empty()
+        || !module.type_checks.is_empty()
+        || module_needs_data_runtime(module)
+        || has_non_scalar_params(module)
+}
+
+pub(super) fn extra_body_feature_bits<'a>(
+    force_data: bool,
+    bodies: impl IntoIterator<Item = &'a str>,
+) -> u32 {
+    if force_data || bodies.into_iter().any(body_needs_data_syms) {
+        StdRuntimeFeatures::DATA
+    } else {
+        0
+    }
+}
+
+pub(super) fn body_needs_data_syms(body: &str) -> bool {
+    const SYMS: &[&str] = &[
+        "prpl_scope_begin(",
+        "prpl_scope_end(",
+        "pv_keep_val(",
+        "prpl_limit_enter(",
+        "pv_std_text(",
+        "pv_std_data(",
+        "prpl_i64_in_range(",
+        "pv_check_merged_ranges(",
+        "prpl_cap_start(",
+    ];
+    SYMS.iter().any(|sym| body.contains(sym))
+}
+
+pub(super) fn std_runtime_features(module: &PirModule) -> StdRuntimeFeatures {
+    let imports = &module.imports;
+    let imported = |name: &str| imports.iter().any(|(path, _)| path == name);
+    let has_stage = module
+        .functions
+        .iter()
+        .any(|f| f.stage_name.is_some() || f.is_checkpoint);
+    let has_span = module.functions.iter().any(|f| f.span_name.is_some());
+    let http = imports
+        .iter()
+        .any(|(p, _)| matches!(p.as_str(), "std/http" | "std/net" | "std/resp"));
+    let grep = imports
+        .iter()
+        .any(|(p, _)| matches!(p.as_str(), "std/grep" | "std/regex"));
+    let stage_rpc = http
+        || has_stage
+        || !module.tests.is_empty()
+        || imports
+            .iter()
+            .any(|(p, _)| matches!(p.as_str(), "std/log" | "std/stage"));
+    let regex_fs = http
+        || grep
+        || imports
+            .iter()
+            .any(|(p, _)| matches!(p.as_str(), "std/fs" | "std/crypto"));
+    let system = http
+        || stage_rpc
+        || imported("std/db")
+        || has_protocols_import(imports)
+        || has_system_import(imports)
+        || has_span;
+    let reactor = system || module_has_suspending_io(module);
+    let path = http || imported("std/path");
+    let data = needs_data_flag(module, system, reactor);
+    let base_bits = [
+        (data, StdRuntimeFeatures::DATA),
+        (http, StdRuntimeFeatures::HTTP),
+        (stage_rpc, StdRuntimeFeatures::STAGE_RPC),
+        (regex_fs, StdRuntimeFeatures::REGEX_FS),
+        (grep, StdRuntimeFeatures::GREP),
+        (needs_zone_data(module), StdRuntimeFeatures::ZONES),
+        (module_uses_yaml(module), StdRuntimeFeatures::YAML),
+        (path, StdRuntimeFeatures::PATH),
+        (reactor, StdRuntimeFeatures::REACTOR),
+        (system, StdRuntimeFeatures::SYSTEM),
+    ]
+    .into_iter()
+    .filter_map(|(enabled, flag)| enabled.then_some(flag))
+    .fold(0, std::ops::BitOr::bitor);
+    StdRuntimeFeatures::from_bits(base_bits | imported_feature_bits(imports))
 }
 
 fn str_requires_tls(s: &str, has_http_or_net: bool, has_db: bool) -> bool {
@@ -537,11 +690,15 @@ pub(crate) fn reachable_fn_indices(
     collector.reachable
 }
 
-/// Emit ELF `.text.hot` / `.text.cold` section attribute for zero-PGO hot/cold layout (`Task 6.7`).
+/// Emit ELF `.text.hot.c<id>` / `.text.cold` section attribute for zero-PGO hot/cold layout (`Task 6.7`).
 pub(super) fn emit_cluster_section_attr(out: &mut String, f: &prpl_pir::PirFn) {
-    if f.markers.cluster_id.is_some() && !f.markers.is_cold {
-        out.push_str(
-            "#if defined(__linux__) && !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD) && (defined(__GNUC__) || defined(__clang__))\n__attribute__((section(\".text.hot\")))\n#endif\n",
+    if let Some(cid) = f.markers.cluster_id
+        && !f.markers.is_cold
+    {
+        use std::fmt::Write as _;
+        let _ = writeln!(
+            out,
+            "#if defined(__linux__) && !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD) && (defined(__GNUC__) || defined(__clang__))\n__attribute__((section(\".text.hot.c{cid}\")))\n#endif"
         );
     } else if f.markers.is_cold || f.markers.inferred_cold {
         out.push_str(

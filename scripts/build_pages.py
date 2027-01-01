@@ -28,8 +28,8 @@ import workspace_results
 from site_alpha6_benchmarks import copy_alpha6_receipts
 from design_tokens import brand_css
 from site_design_system import build_design_system_html
-from site_explore import explore_doc
-from site_experiments import HOME, write_experiments
+from site_explore import explore_doc, life_poster
+from site_experiments import write_experiments
 from site_demos import build_demos_html
 from site_opentui_rune import build_opentui_rune_html
 from site_pulse import build_pulse_html
@@ -399,15 +399,46 @@ def build_site(out_dir: Path) -> None:
     )
 
 
+_MD_IMG_BLOCK_RE = re.compile(r'<p>!<a href="([^"]+\.(?:webp|png|jpe?g|svg))">([^<]+)</a></p>')
+_MD_IMG_INLINE_RE = re.compile(r'!<a href="([^"]+\.(?:webp|png|jpe?g|svg))">([^<]+)</a>')
+PLATFORM_TOC: list[tuple[int, str, str]] = [
+    (2, "Diátaxis Documentation Index", "diataxis-index-heading"),
+    (2, "Design System & Cross-Platform UI", "design-system-heading"),
+    (3, "Design System", "design-system"), (3, "Terminal UI (TUI)", "tui"),
+    (3, "Desktop", "desktop"), (3, "Mobile & Android", "mobile-android"),
+    (3, "TV (10-Foot)", "tv"), (3, "Web & WebAssembly", "web-wasm"),
+    (2, "Embedded & FPGA Hardware", "hardware-tracks-heading"),
+    (3, "Embedded & Microcontrollers", "embedded-mcus"), (3, "FPGA & Hardware (HDL)", "fpga-hdl"),
+]
+
+
+def _render_md_images(body: str) -> str:
+    s = "width:100%;height:auto;border-radius:8px;display:block;"
+    body = _MD_IMG_BLOCK_RE.sub(rf'<figure class="guide-figure"><img src="\1" alt="\2" loading="lazy" style="{s}"><figcaption>\2</figcaption></figure>', body)
+    return _MD_IMG_INLINE_RE.sub(rf'<img src="\1" alt="\2" loading="lazy" style="{s}">', body)
+
+
+def _platform_hub_html(prefix: str) -> str:
+    return (ROOT / "scripts/pages_assets/diataxis_platforms.html").read_text(encoding="utf-8").format(prefix=prefix)
+
+
+def _home_showcase_html() -> str:
+    return (ROOT / "scripts/pages_assets/home_showcase.html").read_text(encoding="utf-8").format(life_poster=life_poster())
+
+
 def write_landing_pages(out_dir: Path, groups, sections) -> None:
 
     home_body = f"""\
 {render_intro()}
     <nav class="lab-links" aria-label="Language tools">
+      <a href="#diataxis-index">Diátaxis index</a>
+      <a href="#design-system-and-platforms">Design System &amp; UI</a>
+      <a href="#embedded-and-fpga">Embedded &amp; FPGA</a>
       <a href="benchmarks.html#language-comparison">360° language benchmarks</a>
       <a href="guides/incremental-native-builds.html#hypergraph">Explore the hypergraph</a>
     </nav>
-    {HOME}
+    {_platform_hub_html("")}
+    {_home_showcase_html()}
 
     <div class="section-head">
       <h2>Resources</h2>
@@ -440,7 +471,7 @@ def write_landing_pages(out_dir: Path, groups, sections) -> None:
       </a>
     </div>"""
     (out_dir / "index.html").write_text(
-        page_shell("Home", home_body, "", "index.html", "", groups, sections, []),
+        page_shell("Home", home_body, "", "index.html", "", groups, sections, PLATFORM_TOC),
         encoding="utf-8",
     )
 
@@ -448,6 +479,7 @@ def write_landing_pages(out_dir: Path, groups, sections) -> None:
     <h1>Guides by task</h1>
     <p>Explore PRPL's core strengths and task-focused guides. For a first run, start with the
     <a href="README.html">installation and greeting lesson</a>.</p>
+""" + _platform_hub_html("") + """
 
     <h2 id="core-strengths">Core strengths</h2>
     <div class="cards">
@@ -602,6 +634,8 @@ def write_benchmark_page(out_dir: Path, groups, sections) -> None:
         encoding="utf-8",
     )
     ds_body, ds_toc = build_design_system_html(ROOT)
+    ds_body = ds_body + "\n" + _platform_hub_html("")
+    ds_toc = ds_toc + PLATFORM_TOC
     (out_dir / "design-system.html").write_text(
         page_shell("PRPL design system and terminal controls", ds_body, "", "design-system.html", "Design System", groups, sections, ds_toc, extra_scripts=["assets/design_system.js"]),
         encoding="utf-8",
@@ -665,6 +699,7 @@ def _write_section_page(
         include_h1_in_toc=is_book,
         source=str(md_file),
     )
+    body = _render_md_images(body)
     title = extract_md_title(md_file)
     rel = f"{section_name}/{md_file.stem}.html"
     if section_name == "std" and rel not in sections:
@@ -674,6 +709,9 @@ def _write_section_page(
     if guide_figures.is_fresh(rel, body):
         body = guide_figures.render(rel, body)
     body = explore_doc(rel, body)
+    if rel == "language/index.html":
+        body = body + "\n" + _platform_hub_html("../")
+        toc = toc + PLATFORM_TOC
     if site_replay.has_fresh_replay(rel, body):
         body = site_replay.insert(rel, body, scripts)
     if rel == "guides/incremental-native-builds.html":

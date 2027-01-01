@@ -153,7 +153,8 @@ def _verify_fuzz_smoke_script(root: Path) -> None:
             raise ValueError(f"scripts/verify_fuzz_smoke.sh requires --test {test_suite}")
     for test_id in (
         "grammar_aware_parser_checker_fuzz_smoke_never_panics",
-        "prpl_smith_differential_parity_native_vs_rust_vm",
+        "prpl_smith_differential_parity_across_backends",
+        "fuzz_corpus_regression_seeds_match_across_backends",
         "generated_trees_match_the_vm_native_and_instrumented_c",
     ):
         if not re.search(rf"\b{re.escape(test_id)}\b", active):
@@ -192,7 +193,8 @@ def required_commands(root: Path) -> dict[str, list[str]]:
             "--test prpl_smith_differential",
             "--test generated_c11",
             "grammar_aware_parser_checker_fuzz_smoke_never_panics",
-            "prpl_smith_differential_parity_native_vs_rust_vm",
+            "prpl_smith_differential_parity_across_backends",
+            "fuzz_corpus_regression_seeds_match_across_backends",
             "generated_trees_match_the_vm_native_and_instrumented_c",
         ],
     }

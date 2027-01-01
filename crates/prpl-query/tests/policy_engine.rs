@@ -188,8 +188,11 @@ impl PrplPolicyRunner for MockPrplRunner {
         input_json: &str,
         _max_steps: u64,
     ) -> Result<String, String> {
-        if input_json.contains("\"rows\":[]") {
-            Ok(r#"{"verdict":"fail","summary":"empty rows","findings":["none"]}"#.to_owned())
+        if input_json.contains("\"rows\":[]") || input_json.contains("FORBID_TOKEN") {
+            Ok(
+                r#"{"verdict":"fail","summary":"forbidden or empty rows","findings":["none"]}"#
+                    .to_owned(),
+            )
         } else {
             Ok(r#"{"verdict":"pass","summary":"mock prpl ok","findings":[]}"#.to_owned())
         }
@@ -555,16 +558,24 @@ fn repo_7_packs_discover_and_pass_self_tests() {
         overlays: vec![repo_root.join("policies/example-experiment-overlay.toml")],
     };
     let engine = PolicyEngine::load_from_discovery(&cfg).unwrap();
-    // 8 base packs + 1 overlay pack = 9 packs loaded.
-    assert_eq!(engine.packs().len(), 9);
-    assert!(engine.explain("COMP-001").unwrap().rule.locked);
-    assert!(engine.explain("SEC-001").unwrap().rule.locked);
-    assert!(engine.explain("PERF-001").unwrap().rule.locked);
-    assert!(engine.explain("FUZZ-001").unwrap().rule.locked);
-    assert!(engine.explain("MUT-001").unwrap().rule.locked);
-    assert!(engine.explain("QUAL-001").unwrap().rule.locked);
-    assert!(engine.explain("QTY-001").unwrap().rule.locked);
-    assert!(engine.explain("OPT-001").unwrap().rule.locked);
+    // 12 base packs + 1 overlay pack = 13 packs loaded.
+    assert_eq!(engine.packs().len(), 13);
+    for id in [
+        "COMP-001",
+        "SEC-001",
+        "PERF-001",
+        "FUZZ-001",
+        "MUT-001",
+        "QUAL-001",
+        "QTY-001",
+        "OPT-001",
+        "TEST-PATH-001",
+        "PARITY-001",
+        "REL-GATE-001",
+        "SLA-BUILD-001",
+    ] {
+        assert!(engine.explain(id).unwrap().rule.locked, "{id}");
+    }
     // Unlocked QUAL-003 was overridden by example-experiment-overlay.toml.
     assert!(
         engine
@@ -579,8 +590,8 @@ fn repo_7_packs_discover_and_pass_self_tests() {
     let runner = MockPrplRunner;
     let test_rep = run_policy_tests(&repo_root.join("policies"), Some(&runner)).unwrap();
     assert!(
-        test_rep.total >= 15,
-        "expected >= 15 policy self-tests, got {}",
+        test_rep.total >= 200,
+        "expected >= 200 policy self-tests, got {}",
         test_rep.total
     );
     assert!(
@@ -591,6 +602,44 @@ fn repo_7_packs_discover_and_pass_self_tests() {
             .iter()
             .filter(|c| !c.passed)
             .collect::<Vec<_>>()
+    );
+    assert_bidirectional_fixture_coverage(&engine, &test_rep);
+}
+
+fn assert_bidirectional_fixture_coverage(
+    engine: &PolicyEngine,
+    test_rep: &prpl_query::policy::PolicyTestReport,
+) {
+    // X22 permanent guard: every active policy rule must have BOTH allow (pass)
+    // and violation (fail/warn/error) named fixture controls.
+    let mut pass_ids = std::collections::BTreeSet::new();
+    let mut violation_ids = std::collections::BTreeSet::new();
+    for case in &test_rep.cases {
+        if case.expect_verdict == PolicyVerdict::Pass {
+            pass_ids.insert(case.policy_id.as_str());
+        } else {
+            violation_ids.insert(case.policy_id.as_str());
+        }
+    }
+    let missing_pass: Vec<&str> = engine
+        .rules()
+        .keys()
+        .filter(|id| !pass_ids.contains(id.as_str()))
+        .map(String::as_str)
+        .collect();
+    let missing_violation: Vec<&str> = engine
+        .rules()
+        .keys()
+        .filter(|id| !violation_ids.contains(id.as_str()))
+        .map(String::as_str)
+        .collect();
+    assert!(
+        missing_pass.is_empty(),
+        "rules missing allow (pass) fixture: {missing_pass:?}"
+    );
+    assert!(
+        missing_violation.is_empty(),
+        "rules missing violation (fail/warn/error) fixture: {missing_violation:?}"
     );
 }
 

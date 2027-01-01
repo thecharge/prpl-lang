@@ -1,0 +1,93 @@
+use `std/ui`
+use `std/hid`
+use `std/usb`
+use `std/sdio`
+use `std/ram`
+use `std/rpc`
+use `std/ble`
+use `std/wifi`
+use `std/mqtt`
+use `std/coap`
+use `std/quic`
+use `std/grpc`
+
+// --- std/ui (12) ---
+let tok = ui.tokens_load(`\{"color":\{"primary":\{"$value":"#336699"\}\}\}`) or exit
+let tres = ui.tokens_resolve(tok, `color.primary`)
+let tcss = ui.tokens_css_vars(tok)
+let sty = ui.ansi_style(`hi`, `bold`)
+let strp = ui.strip_ansi(sty)
+let tw = ui.term_width()
+let th = ui.term_height()
+let n1 = ui.text_node(`hello`, `bold`)
+let n2 = ui.row_node([n1], 1)
+let n3 = ui.col_node([n2], 1)
+let n4 = ui.box_node(`title`, [n3], true)
+let rnd = ui.render(n4)
+print(`ui:{tres != null}|{len(tcss) > 0}|{strp == `hi`}|{tw > 0}|{th > 0}|{len(rnd) > 0}`)
+
+// --- std/hid (4) ---
+let hrep = hid.encode_report(1, `0a0b0c`) or ``
+let hdec = hid.decode_report(hrep) or exit
+let hdes = hid.parse_descriptor(`05010906a101c0`) or exit
+let hchk = hid.checksum(hrep) or -1
+print(`hid:{len(hrep) > 0}|{hdec != null}|{hdes != null}|{hchk >= 0}`)
+
+// --- std/usb (4) ---
+let uset = usb.encode_setup(128, 6, 256, 0, 18) or ``
+let udec = usb.decode_setup(uset) or exit
+let uc5 = usb.crc5(1) or -1
+let uc16 = usb.crc16(`01020304`) or -1
+print(`usb:{len(uset) == 16}|{udec != null}|{uc5 >= 0}|{uc16 >= 0}`)
+
+// --- std/sdio (4) ---
+let scmd = sdio.encode_cmd(0, 0) or ``
+let sdec = sdio.decode_cmd(scmd) or exit
+let sc7 = sdio.crc7(scmd) or -1
+let sc16 = sdio.block_crc16(`01020304`) or -1
+print(`sdio:{len(scmd) > 0}|{sdec != null}|{sc7 >= 0}|{sc16 >= 0}`)
+
+// --- std/ram (3) ---
+let ra = ram.align_up(13, 8) or 0
+let rl = ram.pool_layout(64, 16, 8) or exit
+let rc = ram.dma_checksum(`deadbeef`) or -1
+print(`ram:{ra}|{rl != null}|{rc >= 0}`)
+
+// --- std/rpc (4) ---
+let tp = rpc.new_traceparent(`0102030405060708090a0b0c0d0e0f10`, `0102030405060708`) or ``
+let tpv = rpc.validate_traceparent(tp)
+let rf = rpc.encode_frame(1, `ping`, tp, `cafe`) or ``
+let rd = rpc.decode_frame(rf) or exit
+print(`rpc:{tpv}|{len(rf) > 0}|{rd != null}`)
+
+// --- std/ble (2 pure) ---
+let ba = ble.encode_adv(`PRPL`, `180f`, 6) or ``
+let bd = ble.decode_adv(ba) or exit
+print(`ble:{len(ba) > 0}|{bd != null}`)
+
+// --- std/wifi (2 pure) ---
+let wpmk = wifi.wpa2_pmk_hex(`passphrase123`, `prpl-net`) or ``
+let wval = wifi.validate_ssid(`prpl-net`)
+print(`wifi:{len(wpmk) == 64}|{wval}`)
+
+// --- std/mqtt (3 pure) ---
+let mp = mqtt.encode_publish(`sensors/t`, `22.5`, 0) or ``
+let md = mqtt.decode_publish(mp) or exit
+let mc = mqtt.encode_connect(`cli-1`, 60) or ``
+print(`mqtt:{len(mp) > 0}|{md != null}|{len(mc) > 0}`)
+
+// --- std/coap (2 pure) ---
+let cp = coap.encode_packet(0, 1, 42, `temp`, `ok`) or ``
+let cd = coap.decode_packet(cp) or exit
+print(`coap:{len(cp) > 0}|{cd != null}`)
+
+// --- std/quic (3 pure) ---
+let qv = quic.encode_varint(15293) or ``
+let qd = quic.decode_varint(qv) or exit
+let qi = quic.encode_initial_header(1, `01020304`, `05060708`) or ``
+print(`quic:{len(qv) > 0}|{qd != null}|{len(qi) > 0}`)
+
+// --- std/grpc (2 pure) ---
+let gf = grpc.encode_frame(`010203`, false) or ``
+let gd = grpc.decode_frame(gf) or exit
+print(`grpc:{len(gf) > 0}|{gd != null}`)

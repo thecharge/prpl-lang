@@ -288,6 +288,11 @@ pub(crate) fn push_preamble(out: &mut String, headers: &str) {
     );
     out.push_str(prpl_diag::code::C_HEADER);
     out.push_str(prpl_diag::native::C_HEADER);
+    let _ = writeln!(
+        out,
+        "#define PRPL_MSG_PROTO_INVALID_HEX \"{}\"",
+        prpl_diag::stdlib::PROTO_INVALID_HEX
+    );
     out.push_str(include_str!("../c_src/preamble.c"));
 }
 

@@ -21,33 +21,50 @@ fn runtime_dependencies_are_combined_once_for_shared_imports() {
     use super::super::{StdRuntimeFeatures as Flags, ValEmitter};
     let mut module = lower("");
     assert_eq!(ValEmitter::std_runtime_features(&module), Flags::default());
-    for (name, flags) in [
+    for (name, expected) in [
         ("std/sort", Flags::SORT_SEARCH),
         ("std/search", Flags::SORT_SEARCH),
         ("std/grep", Flags::REGEX_FS | Flags::GREP),
         ("std/regex", Flags::REGEX_FS | Flags::GREP),
-        ("std/http", Flags::HTTP | Flags::REGEX_FS | Flags::STAGE_RPC),
-        ("std/db", Flags::DB),
-        ("std/frame", Flags::FRAME),
-        ("std/plot", Flags::PLOT),
-        ("std/bpe", Flags::BPE),
-        ("std/iso", Flags::REGISTRY | Flags::TIME | Flags::CRYPTO),
-        ("std/integrate", Flags::INTEGRATE),
-        ("std/optimize", Flags::OPTIMIZE),
+        (
+            "std/http",
+            Flags::DATA
+                | Flags::HTTP
+                | Flags::REGEX_FS
+                | Flags::STAGE_RPC
+                | Flags::PATH
+                | Flags::REACTOR
+                | Flags::SYSTEM,
+        ),
+        (
+            "std/db",
+            Flags::DATA | Flags::DB | Flags::REACTOR | Flags::SYSTEM,
+        ),
+        ("std/frame", Flags::DATA | Flags::FRAME),
+        ("std/plot", Flags::DATA | Flags::PLOT),
+        ("std/bpe", Flags::DATA | Flags::BPE),
+        (
+            "std/iso",
+            Flags::DATA | Flags::REGISTRY | Flags::TIME | Flags::CRYPTO,
+        ),
+        ("std/integrate", Flags::DATA | Flags::INTEGRATE),
+        ("std/optimize", Flags::DATA | Flags::OPTIMIZE),
         ("std/fs", Flags::REGEX_FS),
+        ("std/bits", Flags::BITS),
+        ("std/path", Flags::PATH),
         ("std/text", 0),
     ] {
         module.imports = vec![(name.to_owned(), String::new())];
         assert_eq!(
             ValEmitter::std_runtime_features(&module),
-            Flags::from_bits(Flags::DATA | flags),
+            Flags::from_bits(expected),
             "{name}"
         );
     }
     module.imports = ["std/sort", "std/search", "std/grep", "std/regex"]
         .map(|path| (path.into(), String::new()))
         .into();
-    let expected = Flags::DATA | Flags::REGEX_FS | Flags::GREP | Flags::SORT_SEARCH;
+    let expected = Flags::REGEX_FS | Flags::GREP | Flags::SORT_SEARCH;
     assert_eq!(
         ValEmitter::std_runtime_features(&module),
         Flags::from_bits(expected)
@@ -67,9 +84,9 @@ print(encoded)",
         "/../../assets/prpl/crates/prpl-backend-c11/runtime_only_frame_and_plot_imports_need_frame_code.prpl"
     )));
     assert!(data.contains("static prpl_val_t pv_std_data("));
+    assert!(data.contains("static prpl_val_t pv_std_bits("));
     assert!(sorted.contains("static prpl_val_t pv_std_sort("));
     for code in [&data, &sorted] {
-        assert!(code.contains("static prpl_val_t pv_std_bits("));
         assert!(!code.contains("static prpl_val_t pv_std_time("));
         assert!(!code.contains("static prpl_val_t pv_std_iso("));
         assert!(!code.contains("pv_std_frame("));

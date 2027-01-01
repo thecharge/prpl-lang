@@ -1,0 +1,20 @@
+use `std/cert`
+use `std/data`
+
+// --- std/cert (10) ---
+let ca = cert.generate_self_signed(`PRPL Test CA`, [`ca.local`], 30) or exit
+let pem_info = cert.parse_pem(ca.cert_pem) or exit
+let der_info = cert.parse_der(`3000`) or { ok: false }
+let insp = cert.inspect_pem(ca.cert_pem) or exit
+let fp = cert.fingerprint_sha256(ca.cert_pem) or ``
+let val_at = cert.is_valid_at(ca.cert_pem, 1750000000) or false
+let vhost = cert.verify_hostname(ca.cert_pem, `ca.local`) or false
+let csr = cert.create_csr(`leaf.local`, [`leaf.local`]) or exit
+let signed = cert.sign_csr(csr.csr_pem, ca.cert_pem, ca.key_pem, 30) or ``
+let vchain = cert.verify_chain(signed, ca.cert_pem, 1750000000) or false
+print(`cert:{pem_info != null}|{der_info != null}|{insp != null}|{len(fp) == 64}|{val_at != null}|{vhost}|{len(signed) > 0}|{vchain != null}`)
+
+// --- std/data (2) ---
+let dp = data.parse(`[1, 2, 3]`, `json`) or exit
+let df = data.format(dp, `json`) or ``
+print(`data:{len(df) > 0}`)

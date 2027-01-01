@@ -1,0 +1,478 @@
+# Off-codebase performance SLAs, build times, 360 KPIs, and Hypergraph/HyperVec ratchets.
+# Reads LIVE values from benchmark receipts and fails closed on missing receipts or regressions.
+
+[pack]
+pack_id = "prpl.perf.slas_360_hypervec"
+version = "1.0.0"
+schema_version = 1
+languages = ["prpl", "rust", "c11", "*"]
+description = "Enforces build-time and binary-size SLAs, lang-bench-360 W1-W6 KPIs, and Hypergraph CSR / HyperVec SQ8 latency and memory budgets."
+
+# ── Build-time & Binary-size SLAs ───────────────────────────────────────────
+
+[[policy]]
+id = "SLA-BUILD-001"
+domain = "performance"
+threat_ids = []
+languages = ["*"]
+evaluator = "metric_ratchet"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+baseline_ref = "w5_cold_compile_ms"
+params = { direction = "lower_is_better", tolerance_bps = 500, receipt_file = "benchmarks/lang_bench_360/perf_receipt.json", json_pointer = "/perf_2/w5_cold_compile_ms" }
+
+[[policy]]
+id = "SLA-BUILD-002"
+domain = "performance"
+threat_ids = []
+languages = ["*"]
+evaluator = "metric_ratchet"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+baseline_ref = "w5_binary_bytes"
+params = { direction = "lower_is_better", tolerance_bps = 500, receipt_file = "benchmarks/lang_bench_360/perf_receipt.json", json_pointer = "/perf_2/w5_binary_bytes" }
+
+[[policy]]
+id = "SLA-BUILD-003"
+domain = "performance"
+threat_ids = ["D-01"]
+languages = ["*"]
+evaluator = "metric_ratchet"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+baseline_ref = "w5_peak_rss_kib"
+params = { direction = "lower_is_better", tolerance_bps = 500, receipt_file = "benchmarks/lang_bench_360/perf_receipt.json", json_pointer = "/perf_2/w5_peak_rss_kib" }
+
+[[policy]]
+id = "SLA-BUILD-004"
+domain = "performance"
+threat_ids = []
+languages = ["*"]
+evaluator = "metric_ratchet"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+baseline_ref = "w1_incr_compile_ms"
+params = { direction = "lower_is_better", tolerance_bps = 500, receipt_file = "lang-bench-360/results.json", json_pointer = "/workloads/w1_ingest/prpl/optimized/incr_compile_ms" }
+
+[[policy]]
+id = "SLA-BUILD-005"
+domain = "performance"
+threat_ids = []
+languages = ["*"]
+evaluator = "metric_ratchet"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+baseline_ref = "w5_incr_compile_ms"
+params = { direction = "lower_is_better", tolerance_bps = 500, receipt_file = "lang-bench-360/results.json", json_pointer = "/workloads/w5_edge/prpl/optimized/incr_compile_ms" }
+
+# ── 360 KPIs (W4 concurrency & W1/W6 binary sizes) ──────────────────────────
+
+[[policy]]
+id = "SLA-360-001"
+domain = "performance"
+threat_ids = []
+languages = ["*"]
+evaluator = "metric_ratchet"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+baseline_ref = "w4_shared_run_ms"
+params = { direction = "lower_is_better", tolerance_bps = 500, receipt_file = "benchmarks/lang_bench_360/perf_receipt.json", json_pointer = "/perf_3/run_ms" }
+
+[[policy]]
+id = "SLA-360-002"
+domain = "performance"
+threat_ids = []
+languages = ["*"]
+evaluator = "metric_ratchet"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+baseline_ref = "w4_concurrent_opt_ms"
+params = { direction = "lower_is_better", tolerance_bps = 500, receipt_file = "lang-bench-360/results.json", json_pointer = "/workloads/w4_concurrent/prpl/optimized/median_ms" }
+
+[[policy]]
+id = "SLA-360-003"
+domain = "performance"
+threat_ids = []
+languages = ["*"]
+evaluator = "metric_ratchet"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+baseline_ref = "w4_concurrent_opt_mops"
+params = { direction = "higher_is_better", tolerance_bps = 500, receipt_file = "lang-bench-360/results.json", json_pointer = "/workloads/w4_concurrent/prpl/optimized/throughput" }
+
+[[policy]]
+id = "SLA-360-004"
+domain = "performance"
+threat_ids = []
+languages = ["*"]
+evaluator = "metric_ratchet"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+baseline_ref = "w1_ingest_binary_bytes"
+params = { direction = "lower_is_better", tolerance_bps = 500, receipt_file = "lang-bench-360/results.json", json_pointer = "/workloads/w1_ingest/prpl/optimized/stripped_bytes" }
+
+[[policy]]
+id = "SLA-360-005"
+domain = "performance"
+threat_ids = []
+languages = ["*"]
+evaluator = "metric_ratchet"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+baseline_ref = "w6_radix_binary_bytes"
+params = { direction = "lower_is_better", tolerance_bps = 500, receipt_file = "lang-bench-360/results.json", json_pointer = "/workloads/w6_radix/prpl/optimized/stripped_bytes" }
+
+# ── Hypergraph CSR SLAs ─────────────────────────────────────────────────────
+
+[[policy]]
+id = "SLA-CSR-001"
+domain = "performance"
+threat_ids = []
+languages = ["rust"]
+evaluator = "metric_ratchet"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+baseline_ref = "hypergraph_cold_csr_build_ms"
+params = { direction = "lower_is_better", tolerance_bps = 500, receipt_file = "benchmarks/hypergraph_csr_receipt.json", json_pointer = "/cold_csr_build_ms" }
+
+[[policy]]
+id = "SLA-CSR-002"
+domain = "performance"
+threat_ids = []
+languages = ["rust"]
+evaluator = "metric_ratchet"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+baseline_ref = "hypergraph_warm_sweep_csr_ms"
+params = { direction = "lower_is_better", tolerance_bps = 500, receipt_file = "benchmarks/hypergraph_csr_receipt.json", json_pointer = "/warm_5_sweep_csr_ms" }
+
+[[policy]]
+id = "SLA-CSR-003"
+domain = "performance"
+threat_ids = []
+languages = ["rust"]
+evaluator = "metric_ratchet"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+baseline_ref = "hypergraph_delta_100_us"
+params = { direction = "lower_is_better", tolerance_bps = 500, receipt_file = "benchmarks/hypergraph_csr_receipt.json", json_pointer = "/delta_100_add_delete_us" }
+
+[[policy]]
+id = "SLA-CSR-004"
+domain = "performance"
+threat_ids = ["D-01"]
+languages = ["rust"]
+evaluator = "metric_ratchet"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+baseline_ref = "hypergraph_csr_payload_bytes"
+params = { direction = "lower_is_better", tolerance_bps = 500, receipt_file = "benchmarks/hypergraph_csr_receipt.json", json_pointer = "/payload_bytes" }
+
+# ── HyperVec SQ8 Clone Search SLAs ──────────────────────────────────────────
+
+[[policy]]
+id = "SLA-HVEC-001"
+domain = "performance"
+threat_ids = []
+languages = ["rust"]
+evaluator = "metric_ratchet"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+baseline_ref = "hypervec_incr_1_fn_ms"
+params = { direction = "lower_is_better", tolerance_bps = 500, receipt_file = "benchmarks/hypervec_clones_receipt.json", json_pointer = "/incremental_1_fn_ms" }
+
+[[policy]]
+id = "SLA-HVEC-002"
+domain = "performance"
+threat_ids = []
+languages = ["rust"]
+evaluator = "metric_ratchet"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+baseline_ref = "hypervec_incr_10_fns_ms"
+params = { direction = "lower_is_better", tolerance_bps = 500, receipt_file = "benchmarks/hypervec_clones_receipt.json", json_pointer = "/incremental_10_fns_ms" }
+
+[[policy]]
+id = "SLA-HVEC-003"
+domain = "performance"
+threat_ids = []
+languages = ["rust"]
+evaluator = "metric_ratchet"
+mode = "enforce"
+stoppable = true
+locked = true
+stage = "all"
+baseline_ref = "hypervec_all_pairs_ms"
+params = { direction = "lower_is_better", tolerance_bps = 500, receipt_file = "benchmarks/hypervec_clones_receipt.json", json_pointer = "/all_pairs_ms" }
+
+# ── Bidirectional Self-Test Fixtures (Allow + Violation for every rule) ─────
+
+[[test]]
+name = "sla_build001_passes_within_budget"
+policy_id = "SLA-BUILD-001"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"w5_cold_compile_ms\":1000.0}}", "benchmarks/lang_bench_360/perf_receipt.json" = "{\"perf_2\":{\"w5_cold_compile_ms\":700.0}}" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "sla_build001_halts_on_regression"
+policy_id = "SLA-BUILD-001"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"w5_cold_compile_ms\":1000.0}}", "benchmarks/lang_bench_360/perf_receipt.json" = "{\"perf_2\":{\"w5_cold_compile_ms\":1500.0}}" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "sla_build002_passes_within_budget"
+policy_id = "SLA-BUILD-002"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"w5_binary_bytes\":102400.0}}", "benchmarks/lang_bench_360/perf_receipt.json" = "{\"perf_2\":{\"w5_binary_bytes\":80144}}" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "sla_build002_halts_on_regression"
+policy_id = "SLA-BUILD-002"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"w5_binary_bytes\":102400.0}}", "benchmarks/lang_bench_360/perf_receipt.json" = "{\"perf_2\":{\"w5_binary_bytes\":250000}}" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "sla_build003_passes_within_budget"
+policy_id = "SLA-BUILD-003"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"w5_peak_rss_kib\":312.0}}", "benchmarks/lang_bench_360/perf_receipt.json" = "{\"perf_2\":{\"w5_peak_rss_kib\":260}}" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "sla_build003_halts_on_regression"
+policy_id = "SLA-BUILD-003"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"w5_peak_rss_kib\":312.0}}", "benchmarks/lang_bench_360/perf_receipt.json" = "{\"perf_2\":{\"w5_peak_rss_kib\":512}}" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "sla_build004_passes_within_budget"
+policy_id = "SLA-BUILD-004"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"w1_incr_compile_ms\":100.0}}", "lang-bench-360/results.json" = "{\"workloads\":{\"w1_ingest\":{\"prpl\":{\"optimized\":{\"incr_compile_ms\":56.0}}}}}" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "sla_build004_halts_on_regression"
+policy_id = "SLA-BUILD-004"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"w1_incr_compile_ms\":100.0}}", "lang-bench-360/results.json" = "{\"workloads\":{\"w1_ingest\":{\"prpl\":{\"optimized\":{\"incr_compile_ms\":250.0}}}}}" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "sla_build005_passes_within_budget"
+policy_id = "SLA-BUILD-005"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"w5_incr_compile_ms\":100.0}}", "lang-bench-360/results.json" = "{\"workloads\":{\"w5_edge\":{\"prpl\":{\"optimized\":{\"incr_compile_ms\":53.5}}}}}" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "sla_build005_halts_on_regression"
+policy_id = "SLA-BUILD-005"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"w5_incr_compile_ms\":100.0}}", "lang-bench-360/results.json" = "{\"workloads\":{\"w5_edge\":{\"prpl\":{\"optimized\":{\"incr_compile_ms\":220.0}}}}}" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "sla_360_001_passes_within_budget"
+policy_id = "SLA-360-001"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"w4_shared_run_ms\":100.0}}", "benchmarks/lang_bench_360/perf_receipt.json" = "{\"perf_3\":{\"run_ms\":91.56}}" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "sla_360_001_halts_on_regression"
+policy_id = "SLA-360-001"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"w4_shared_run_ms\":100.0}}", "benchmarks/lang_bench_360/perf_receipt.json" = "{\"perf_3\":{\"run_ms\":180.0}}" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "sla_360_002_passes_within_budget"
+policy_id = "SLA-360-002"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"w4_concurrent_opt_ms\":7.0}}", "lang-bench-360/results.json" = "{\"workloads\":{\"w4_concurrent\":{\"prpl\":{\"optimized\":{\"median_ms\":6.4}}}}}" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "sla_360_002_halts_on_regression"
+policy_id = "SLA-360-002"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"w4_concurrent_opt_ms\":7.0}}", "lang-bench-360/results.json" = "{\"workloads\":{\"w4_concurrent\":{\"prpl\":{\"optimized\":{\"median_ms\":14.0}}}}}" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "sla_360_003_passes_meets_throughput"
+policy_id = "SLA-360-003"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"w4_concurrent_opt_mops\":600.0}}", "lang-bench-360/results.json" = "{\"workloads\":{\"w4_concurrent\":{\"prpl\":{\"optimized\":{\"throughput\":617.0}}}}}" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "sla_360_003_halts_on_throughput_regression"
+policy_id = "SLA-360-003"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"w4_concurrent_opt_mops\":600.0}}", "lang-bench-360/results.json" = "{\"workloads\":{\"w4_concurrent\":{\"prpl\":{\"optimized\":{\"throughput\":400.0}}}}}" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "sla_360_004_passes_within_budget"
+policy_id = "SLA-360-004"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"w1_ingest_binary_bytes\":225280.0}}", "lang-bench-360/results.json" = "{\"workloads\":{\"w1_ingest\":{\"prpl\":{\"optimized\":{\"stripped_bytes\":190208}}}}}" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "sla_360_004_halts_on_binary_bloat"
+policy_id = "SLA-360-004"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"w1_ingest_binary_bytes\":225280.0}}", "lang-bench-360/results.json" = "{\"workloads\":{\"w1_ingest\":{\"prpl\":{\"optimized\":{\"stripped_bytes\":350000}}}}}" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "sla_360_005_passes_within_budget"
+policy_id = "SLA-360-005"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"w6_radix_binary_bytes\":204800.0}}", "lang-bench-360/results.json" = "{\"workloads\":{\"w6_radix\":{\"prpl\":{\"optimized\":{\"stripped_bytes\":163456}}}}}" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "sla_360_005_halts_on_binary_bloat"
+policy_id = "SLA-360-005"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"w6_radix_binary_bytes\":204800.0}}", "lang-bench-360/results.json" = "{\"workloads\":{\"w6_radix\":{\"prpl\":{\"optimized\":{\"stripped_bytes\":310000}}}}}" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "sla_csr001_passes_within_budget"
+policy_id = "SLA-CSR-001"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"hypergraph_cold_csr_build_ms\":350.0}}", "benchmarks/hypergraph_csr_receipt.json" = "{\"cold_csr_build_ms\":308.03}" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "sla_csr001_halts_on_regression"
+policy_id = "SLA-CSR-001"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"hypergraph_cold_csr_build_ms\":350.0}}", "benchmarks/hypergraph_csr_receipt.json" = "{\"cold_csr_build_ms\":520.0}" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "sla_csr002_passes_within_budget"
+policy_id = "SLA-CSR-002"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"hypergraph_warm_sweep_csr_ms\":55.0}}", "benchmarks/hypergraph_csr_receipt.json" = "{\"warm_5_sweep_csr_ms\":47.23}" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "sla_csr002_halts_on_regression"
+policy_id = "SLA-CSR-002"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"hypergraph_warm_sweep_csr_ms\":55.0}}", "benchmarks/hypergraph_csr_receipt.json" = "{\"warm_5_sweep_csr_ms\":110.0}" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "sla_csr003_passes_within_budget"
+policy_id = "SLA-CSR-003"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"hypergraph_delta_100_us\":30.0}}", "benchmarks/hypergraph_csr_receipt.json" = "{\"delta_100_add_delete_us\":23.69}" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "sla_csr003_halts_on_regression"
+policy_id = "SLA-CSR-003"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"hypergraph_delta_100_us\":30.0}}", "benchmarks/hypergraph_csr_receipt.json" = "{\"delta_100_add_delete_us\":90.0}" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "sla_csr004_passes_within_budget"
+policy_id = "SLA-CSR-004"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"hypergraph_csr_payload_bytes\":15728640.0}}", "benchmarks/hypergraph_csr_receipt.json" = "{\"payload_bytes\":12502245}" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "sla_csr004_halts_on_memory_bloat"
+policy_id = "SLA-CSR-004"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"hypergraph_csr_payload_bytes\":15728640.0}}", "benchmarks/hypergraph_csr_receipt.json" = "{\"payload_bytes\":25000000}" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "sla_hvec001_passes_within_budget"
+policy_id = "SLA-HVEC-001"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"hypervec_incr_1_fn_ms\":30.0}}", "benchmarks/hypervec_clones_receipt.json" = "{\"incremental_1_fn_ms\":26.07}" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "sla_hvec001_halts_on_regression"
+policy_id = "SLA-HVEC-001"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"hypervec_incr_1_fn_ms\":30.0}}", "benchmarks/hypervec_clones_receipt.json" = "{\"incremental_1_fn_ms\":75.0}" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "sla_hvec002_passes_within_budget"
+policy_id = "SLA-HVEC-002"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"hypervec_incr_10_fns_ms\":35.0}}", "benchmarks/hypervec_clones_receipt.json" = "{\"incremental_10_fns_ms\":29.99}" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "sla_hvec002_halts_on_regression"
+policy_id = "SLA-HVEC-002"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"hypervec_incr_10_fns_ms\":35.0}}", "benchmarks/hypervec_clones_receipt.json" = "{\"incremental_10_fns_ms\":85.0}" }
+expect_verdict = "fail"
+expect_decision = "halt"
+
+[[test]]
+name = "sla_hvec003_passes_within_budget"
+policy_id = "SLA-HVEC-003"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"hypervec_all_pairs_ms\":1600.0}}", "benchmarks/hypervec_clones_receipt.json" = "{\"all_pairs_ms\":1482.3}" }
+expect_verdict = "pass"
+expect_decision = "allow"
+
+[[test]]
+name = "sla_hvec003_halts_on_regression"
+policy_id = "SLA-HVEC-003"
+fixture_files = { "security/release_baseline.json" = "{\"metrics\":{\"hypervec_all_pairs_ms\":1600.0}}", "benchmarks/hypervec_clones_receipt.json" = "{\"all_pairs_ms\":2500.0}" }
+expect_verdict = "fail"
+expect_decision = "halt"

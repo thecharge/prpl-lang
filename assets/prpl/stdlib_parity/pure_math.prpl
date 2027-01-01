@@ -1,0 +1,49 @@
+use `std/math`
+
+// All 96 callable methods of std/math
+let a1 = math.abs(-3.5) + math.abs_f32(-2.5)
+let a2 = math.copysign(3.0, -1.0) + math.copysign_f32(2.0, -1.0)
+let a3 = math.floor(2.7) + math.floor_f32(2.7) + math.ceil(2.1) + math.ceil_f32(2.1)
+let a4 = math.trunc(-2.9) + math.trunc_f32(-2.9) + math.round_even(2.5) + math.round_even_f32(3.5)
+let a5 = math.sqrt(9.0) + math.sqrt_f32(16.0) + math.cbrt(27.0) + math.cbrt_f32(8.0)
+let a6 = math.hypot(3.0, 4.0) + math.hypot_f32(3.0, 4.0)
+let a7 = math.fma(2.0, 3.0, 4.0) + math.fma_f32(2.0, 3.0, 4.0)
+let a8 = math.pow(2.0, 3.0) + math.pow_f32(2.0, 4.0)
+print(`m1:{a1}|{a2}|{a3}|{a4}|{a5}|{a6}|{a7}|{a8}`)
+
+let b1 = math.exp(0.0) + math.exp_f32(0.0) + math.expm1(0.0) + math.expm1_f32(0.0)
+let b2 = math.exp2(3.0) + math.exp2_f32(4.0)
+let b3 = math.log(1.0) + math.log_f32(1.0) + math.log1p(0.0) + math.log1p_f32(0.0)
+let b4 = math.log2(8.0) + math.log2_f32(16.0) + math.log10(100.0) + math.log10_f32(1000.0)
+let b5 = math.ln(1.0)
+print(`m2:{b1}|{b2}|{b3}|{b4}|{b5}`)
+
+let c1 = math.sin(0.0) + math.sin_f32(0.0) + math.cos(0.0) + math.cos_f32(0.0)
+let c2 = math.tan(0.0) + math.tan_f32(0.0) + math.asin(0.0) + math.asin_f32(0.0)
+let c3 = math.acos(1.0) + math.acos_f32(1.0) + math.atan(0.0) + math.atan_f32(0.0)
+let c4 = math.atan2(0.0, 1.0) + math.atan2_f32(0.0, 1.0)
+let c5 = math.sinh(0.0) + math.sinh_f32(0.0) + math.cosh(0.0) + math.cosh_f32(0.0)
+let c6 = math.tanh(0.0) + math.tanh_f32(0.0) + math.asinh(0.0) + math.asinh_f32(0.0)
+let c7 = math.acosh(1.0) + math.acosh_f32(1.0) + math.atanh(0.0) + math.atanh_f32(0.0)
+print(`m3:{c1}|{c2}|{c3}|{c4}|{c5}|{c6}|{c7}`)
+
+let d1 = math.erf(0.0) + math.erf_f32(0.0) + math.erfc(0.0) + math.erfc_f32(0.0)
+let d2 = math.gamma(4.0) + math.gamma_f32(4.0)
+let d3 = math.lgamma(1.0) + math.lgamma_f32(1.0)
+let d4 = math.nextafter(1.0, 2.0) > 1.0
+let d5 = math.nextafter_f32(1.0, 2.0) > 1.0
+let d6 = math.ldexp(1.5, 3) + math.ldexp_f32(1.5, 2)
+let fx64 = math.frexp(8.0)
+let fx32 = math.frexp_f32(4.0)
+print(`m4:{d1}|{d2 > 11.9 && d2 < 12.1}|{d3}|{d4}|{d5}|{d6}|{fx64.exponent}|{fx32.exponent}`)
+
+let e1 = math.pi() > 3.14 && math.tau() > 6.28 && math.e() > 2.71
+let e2 = math.round(2.6) + math.fract(3.25) + math.sign(-5.0)
+let e3 = math.clamp(15.0, 0.0, 10.0) + math.lerp(10.0, 20.0, 0.25) + math.fmod(7.5, 2.0)
+let e4 = math.gcd(48, 18) + math.lcm(6, 8)
+let e5 = math.to_degrees(math.to_radians(180.0))
+let e6 = math.is_nan(0.0)
+let e7 = math.is_inf(1.0)
+let e8 = math.is_finite(1.0)
+let e9 = math.min(3.0, 7.0) + math.max(3.0, 7.0) + math.powi(2.0, 5)
+print(`m5:{e1}|{e2}|{e3}|{e4}|{e5 > 179.9 && e5 < 180.1}|{e6}|{e7}|{e8}|{e9}`)

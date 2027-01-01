@@ -1,0 +1,56 @@
+use `std/mem`
+use `std/text`
+use `std/json`
+use `std/crypto`
+use `std/compress`
+use `std/map`
+use `std/bytes`
+
+fn repeat_double(s: text, steps: int): text {
+    if steps <= 0 {
+        return s
+    }
+    return repeat_double(`{s}{s}`, steps - 1)
+}
+
+@allow_mutation(`accumulator for memory test`)
+fn generous_work(): bool {
+    let mut m = map.new()
+    for i in range(0, 50) {
+        m = map.set(m, `k{i}`, text.upper(`val_{i}`))
+    }
+    let j = json.format(map.keys(m))
+    let h = crypto.sha256(j)
+    let c = compress.gzip(j)
+    let d = compress.gunzip(c) or ``
+    let bs = bytes.from_text(h)
+    return len(d) > 0 && bytes.len(bs) == 64
+}
+
+fn tight_work(): int {
+    let acc = repeat_double(`abcdefghij`, 14)
+    return len(acc)
+}
+
+fn round_work(): bool {
+    let s = repeat_double(`payload_block_`, 6)
+    let enc = compress.deflate(s)
+    let dec = compress.inflate(enc) or ``
+    return dec == s
+}
+
+// 1. Generous limit succeeds and returns deterministic value
+let ok_res = mem.limit(4194304, generous_work) or false
+print(`generous:{ok_res}`)
+
+// 2. Tight limit rejects large allocation with MemoryError recovered via `or`
+let oom_res = mem.limit(64, tight_work) or -1
+print(`tight:{oom_res == -1}`)
+
+// 3. Repeated scoped allocations reclaim memory across iterations
+let r1 = mem.limit(2097152, round_work) or false
+let r2 = mem.limit(2097152, round_work) or false
+let r3 = mem.limit(2097152, round_work) or false
+let r4 = mem.limit(2097152, round_work) or false
+let r5 = mem.limit(2097152, round_work) or false
+print(`reclaim:{r1 && r2 && r3 && r4 && r5}|used_ok:{mem.used() >= 0}|peak_ok:{mem.peak() >= 0}`)

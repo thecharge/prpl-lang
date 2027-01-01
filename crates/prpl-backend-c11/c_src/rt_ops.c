@@ -409,13 +409,41 @@ PRPL_INLINE prpl_val_t pv_set_index(prpl_val_t base, prpl_val_t idx, prpl_val_t 
     return pv_set_index_slow(base, idx, val, line);
 }
 
-// Only an in-place scalar update can leave the file iteration's watermark intact.
-// A detached owner or a retained pointer must survive the next rewind, including on skip.
+typedef struct {
+    const void *packed, *integers, *numbers, *items;
+    uint8_t packing;
+} prpl_list_backing_t;
+
+PRPL_INLINE prpl_list_backing_t pv_list_backing(prpl_val_t v) {
+    prpl_list_backing_t b = {NULL, NULL, NULL, NULL, 0};
+    if (v.tag == PV_LIST && v.as.list) {
+        b.packed = v.as.list->packed;
+        b.integers = v.as.list->integers;
+        b.numbers = v.as.list->numbers;
+        b.items = v.as.list->items;
+        b.packing = v.as.list->packing;
+    }
+    return b;
+}
+
+PRPL_INLINE bool pv_list_backing_changed(prpl_list_backing_t a, prpl_val_t v) {
+    if (v.tag != PV_LIST || !v.as.list)
+        return false;
+    prpl_list_backing_t b = pv_list_backing(v);
+    return a.packing != b.packing || a.packed != b.packed || a.integers != b.integers ||
+           a.numbers != b.numbers || a.items != b.items;
+}
+
+// Only an in-place scalar update without backing reallocation can leave the file
+// iteration's watermark intact. A detached owner, widened/rebacked list buffer, or
+// retained pointer must survive the next rewind, including on skip.
 PRPL_INLINE prpl_val_t pv_set_index_scoped(prpl_val_t base, prpl_val_t idx, prpl_val_t val,
                                            int line, prpl_arena_mark_t *mark) {
+    prpl_list_backing_t prev = pv_list_backing(base);
     prpl_val_t result = pv_set_index(base, idx, val, line);
     bool scalar = val.tag == PV_INT || val.tag == PV_FLOAT || val.tag == PV_BOOL;
-    if (!scalar || base.tag != PV_LIST || result.as.list != base.as.list)
+    if (!scalar || base.tag != PV_LIST || result.as.list != base.as.list ||
+        pv_list_backing_changed(prev, result))
         *mark = prpl_arena_save();
     return result;
 }

@@ -92,6 +92,7 @@ fn lower_native(
 
 fn prepare_native_build(
     path: &Path,
+    work_dir: &Path,
     level: u8,
     cache: Option<&Path>,
     args: &[String],
@@ -111,7 +112,27 @@ fn prepare_native_build(
         shaken = prpl_expand::shake_program(&prog, false).program;
         &shaken
     };
-    let mut pir = lower_native(input, file, !compiler_flag(args, "--no-optimize"))?;
+    let checked = check_program(input, file);
+    let raw_pir = lower_program(input, &checked);
+    let opt_level = if compiler_flag(args, "--no-optimize") {
+        0
+    } else {
+        3
+    };
+    let backend_sel = llvm::selection(args, work_dir);
+    let target_flags = find_flag_value(args, "--target").unwrap_or("host");
+    let (mut pir, _) = query_dag::optimize_pir_incremental(
+        file,
+        raw_pir,
+        opt_level,
+        backend_sel.resolve(),
+        target_flags,
+        None,
+    )
+    .map_err(|error| {
+        eprintln!(cli_message!(optimization_failed), error);
+        3
+    })?;
     policy::bind_memory(&mut pir, memory, path, args);
     if let Some(pco_path) = pco_path {
         crate::commands_build_shared::write_pco_receipt(&pir, pco_path)?;
@@ -144,13 +165,12 @@ pub(crate) fn cmd_build(raw_args: &[String]) -> u8 {
     let mut tracer = prpl_pir::PassTracer::default();
     let pco_ref = emit_pco.as_deref();
     let (prog, pir) = match tracer.trace("parse_check_lower", || {
-        prepare_native_build(path, level, cache.as_deref(), args, file, pco_ref)
+        prepare_native_build(path, work_dir, level, cache.as_deref(), args, file, pco_ref)
     }) {
         Ok(pair) => pair,
         Err(code) => return code,
     };
-    if let Err(code) = run_profile_and_query_dag(file, work_dir, profile, target, args, &prog, &pir)
-    {
+    if let Err(code) = check_build_profile(file, profile, &prog) {
         return code;
     }
     if let Some(triple) = target {
@@ -213,14 +233,10 @@ fn parse_build_profile(args: &[String]) -> Result<Option<&str>, u8> {
     Ok(profile)
 }
 
-fn run_profile_and_query_dag(
+fn check_build_profile(
     file: &str,
-    work_dir: &Path,
     profile: Option<&str>,
-    target: Option<&str>,
-    args: &[String],
     prog: &prpl_syntax::Program,
-    pir: &PirModule,
 ) -> Result<(), u8> {
     if let Some(prof) = profile {
         let prof_diags = profile_gate::check_cli_profile(prog, file, prof);
@@ -234,20 +250,6 @@ fn run_profile_and_query_dag(
             }
         }
     }
-    let opt_level = if compiler_flag(args, "--no-optimize") {
-        2
-    } else {
-        3
-    };
-    let backend_sel = llvm::selection(args, work_dir);
-    let _ = query_dag::record_build_pipeline(
-        file,
-        prog,
-        pir,
-        opt_level,
-        backend_sel.resolve(),
-        target.unwrap_or("host"),
-    );
     Ok(())
 }
 
@@ -331,7 +333,9 @@ fn dispatch_non_c11_backend(
             None
         }
         "llvm" => Some(build_llvm_tier2(pir, path, work_dir, args, out_path)),
-        "cranelift" => Some(cranelift::build_cranelift_native(pir, path, out_path)),
+        "cranelift" => Some(cranelift::build_cranelift_native(
+            pir, path, work_dir, args, out_path,
+        )),
         "gpu" => Some(gpu::build_gpu_target(
             prog,
             pir,
@@ -367,6 +371,10 @@ fn finish_c11_build(
 ) -> u8 {
     if !emit_c {
         let bin = out_path.unwrap_or_else(|| path.with_extension(""));
+        if cranelift::try_build_dev_fast_path(pir, work_dir, args, &bin) {
+            flush_build_otel_spans(tracer, otel_mode, otel_out);
+            return 0;
+        }
         let opts = match tls::resolve_build_options(
             pir,
             prpl_backend_c11::CrossTarget::HostNative,

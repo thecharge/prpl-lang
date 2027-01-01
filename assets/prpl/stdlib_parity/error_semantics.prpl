@@ -1,0 +1,103 @@
+use `std/math`
+use `std/json`
+use `std/encoding`
+use `std/bytes`
+use `std/decimal`
+use `std/time`
+use `std/iso`
+use `std/crypto`
+use `std/pqc`
+use `std/compress`
+use `std/data`
+use `std/hid`
+use `std/usb`
+use `std/sdio`
+use `std/ram`
+use `std/rpc`
+use `std/mqtt`
+use `std/coap`
+use `std/quic`
+use `std/grpc`
+use `std/ble`
+use `std/wifi`
+
+// 1. Math domain edge cases (NaN / Inf detection)
+print(`math_err:{math.is_nan(math.sqrt(-1.0))}|{math.is_nan(math.log(-1.0))}|{math.is_nan(math.asin(2.0))}|{math.is_inf(math.log(0.0))}`)
+
+// 2. JSON & Data malformed input recovery
+fn bad_json_parse(): text {
+    let parsed = json.parse(`\{invalid`) or return `BAD_JSON`
+    return `OK`
+}
+fn bad_data_parse(): text {
+    let parsed = data.parse(`\{broken`, `json`) or return `BAD_DATA`
+    return `OK`
+}
+let j1 = bad_json_parse()
+let j2 = json.decode(`[1, 2,`) or `BAD_DEC`
+let d1 = bad_data_parse()
+let d2 = data.format([1], `unknown_fmt`) or `BAD_FMT`
+print(`json_err:{j1}|{j2}|{d1}|{d2}`)
+
+// 3. Encoding & Bytes malformed input recovery
+let e1 = encoding.base64_decode(`!!!not-base64!!!`) or `BAD_B64`
+let e2 = encoding.base64url_decode(`!!!`) or `BAD_B64U`
+let e3 = encoding.base32_decode(`0189`) or `BAD_B32`
+let e4 = encoding.hex_decode(`zz`) or `BAD_HEX`
+let b1 = bytes.from_hex(`xyz`) or [-1]
+print(`enc_err:{e1}|{e2}|{e3}|{e4}|{b1}`)
+
+// 4. Decimal malformed & divide-by-zero recovery
+let dec1 = decimal.parse(`not-a-number`) or `BAD_DEC`
+let dec2 = decimal.div(`10`, `0`, 2) or `DIV_ZERO`
+let dec3 = decimal.add(`1.0`, `abc`) or `BAD_ADD`
+let dec4 = decimal.to_float(`nope`) or -999.0
+print(`dec_err:{dec1}|{dec2}|{dec3}|{dec4}`)
+
+// 5. Time invalid dates / zones / RFC3339 recovery
+let tm1 = time.parse_rfc3339(`not-a-timestamp`) or -1
+let tm2 = time.parse_date(`2026-02-30`) or -2
+let tm3 = time.resolve(0, `No/SuchZone`, `compatible`) or -3
+let tm4 = time.format(0, `No/SuchZone`, `%Y`) or `BAD_ZONE`
+print(`time_err:{tm1}|{tm2}|{tm3}|{tm4}`)
+
+// 6. ISO validation rejections
+let i1 = iso.email(`not-an-email`) or `BAD_EMAIL`
+let i2 = iso.uuid(`not-a-uuid`) or `BAD_UUID`
+let i3 = iso.iban(`XX00INVALID`) or `BAD_IBAN`
+let i4 = iso.semver(`not.a.semver`) or `BAD_SEMVER`
+let i5 = iso.url(`not a url`) or `BAD_URL`
+let i6 = iso.ip_addr(`999.999.999.999`) or `BAD_IP`
+let i7 = iso.country_code(`123`) or `BAD_CC`
+let i8 = iso.currency(`1234`) or `BAD_CUR`
+let i9 = iso.cidr(`999.0.0.0/99`) or `BAD_CIDR`
+print(`iso_err:{i1}|{i2}|{i3}|{i4}|{i5}|{i6}|{i7}|{i8}|{i9}`)
+
+// 7. Crypto & PQC invalid keys / tamper / bad hex recovery
+let cr1 = crypto.encrypt(`short`, `00`, `msg`) or `BAD_ENC`
+let cr2 = crypto.decrypt(`000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f`, `000102030405060708090a0b`, `deadbeef`) or `BAD_DEC`
+let cr3 = crypto.jwt_verify_hs256(`a.b.c`, `secret`) or `BAD_JWT`
+let pq1 = pqc.sha3_256(`zzzz`) or `BAD_SHA3`
+let pq2 = pqc.mlkem768_decaps(`00`, `00`) or `BAD_KEM`
+let pq3 = pqc.mlkem768_encaps(`zz`, `00`) or { err: true }
+print(`crypto_err:{cr1}|{cr2}|{cr3}|{pq1}|{pq2}|{pq3 != null}`)
+
+// 8. Compress malformed payloads recovery
+let cm1 = compress.inflate(`deadbeef`) or `BAD_INFLATE`
+let cm2 = compress.gunzip(`deadbeef`) or `BAD_GUNZIP`
+let cm3 = compress.zstd_decompress(`deadbeef`) or `BAD_ZSTD`
+print(`cmp_err:{cm1}|{cm2}|{cm3}`)
+
+// 9. Hardware & Protocol invalid frames recovery
+let h1 = hid.decode_report(`zz`) or { err: true }
+let u1 = usb.decode_setup(`00`) or { err: true }
+let s1 = sdio.decode_cmd(`00`) or { err: true }
+let r1 = ram.align_up(10, 3) or -1
+let rp1 = rpc.validate_traceparent(`invalid`)
+let m1 = mqtt.decode_publish(`00`) or { err: true }
+let c1 = coap.decode_packet(`00`) or { err: true }
+let q1 = quic.decode_varint(`zz`) or { err: true }
+let g1 = grpc.decode_frame(`00`) or { err: true }
+let bl1 = ble.decode_adv(`zz`) or { err: true }
+let wf1 = wifi.validate_ssid(``)
+print(`proto_err:{h1 != null}|{u1 != null}|{s1 != null}|{r1}|{rp1}|{m1 != null}|{c1 != null}|{q1 != null}|{g1 != null}|{bl1 != null}|{wf1}`)
