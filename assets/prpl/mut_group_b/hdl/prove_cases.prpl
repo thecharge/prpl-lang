@@ -1,0 +1,35 @@
+fn pair_sum(a: int, b: int): int {
+    return a + b
+}
+
+fn flag_id(flag: bool): bool {
+    return flag
+}
+
+prove `my-prop 1` {
+    let a: int = any()
+    let x: int = any()
+    let r = pair_sum(x, a)
+    assert(r >= 0)
+}
+
+prove `bool_and_if_guard` {
+    let f: bool = any()
+    if pair_sum(1, 2) > 0 {
+        assert(flag_id(f) == true)
+        assert(flag_id(f) == false)
+    }
+}
+
+prove `same_sym_and_expr_arg` {
+    let s: int = any()
+    let c: int = any()
+    assert(pair_sum(s, s) >= 0)
+    assert(pair_sum(c, c + 1) >= 0)
+}
+
+prove `same_port_no_extra` {
+    let a: int = any()
+    let b: int = any()
+    assert(pair_sum(a, b) >= 0)
+}

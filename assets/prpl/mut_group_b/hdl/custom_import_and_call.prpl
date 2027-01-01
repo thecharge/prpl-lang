@@ -1,0 +1,9 @@
+use `mylib/util`
+
+fn helper(x: u8, y: u8): u8 {
+    return x + y
+}
+
+fn caller(a: u8, b: u8): u8 {
+    return helper(a, b)
+}

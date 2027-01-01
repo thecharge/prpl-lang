@@ -1,0 +1,11 @@
+fn pqc_cases(): string {
+    let a = ed25519_sign()
+    let b = ed25519_mldsa87_sign()
+    let c = x25519_dh()
+    let d = x25519_mlkem768_encap()
+    let e = sha256_hash()
+    let f = lms_sha256_192_sign()
+    let g = use_alg(`ed25519`)
+    let h = `sha-256`
+    return h
+}

@@ -1,0 +1,12 @@
+fn get_big(x: i128): i128 {
+    return x
+}
+
+fn valid_inferred_wide(p: i128): void {
+    let a = p + 0x1_0000_0000_0000_0000
+    let b = (0 as i128) + 0x1_0000_0000_0000_0000
+    let c = get_big(p) + 0x1_0000_0000_0000_0000
+    let _ = a
+    let _ = b
+    let _ = c
+}

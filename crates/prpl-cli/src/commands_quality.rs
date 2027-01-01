@@ -815,3 +815,7 @@ fn html_escape(s: &str) -> String {
         .replace('>', "&gt;")
         .replace('"', "&quot;")
 }
+
+#[cfg(test)]
+#[path = "commands_quality_tests.rs"]
+mod tests;

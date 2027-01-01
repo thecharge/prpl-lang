@@ -487,3 +487,7 @@ pub(crate) fn emit_cbom_document(
             .any(|f| f.severity == Severity::Error || f.code.starts_with('E')),
     )
 }
+
+#[cfg(test)]
+#[path = "cbom_tests.rs"]
+mod tests;

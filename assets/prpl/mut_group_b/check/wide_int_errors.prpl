@@ -1,0 +1,38 @@
+fn shadow_narrow(): void {
+    let x: u256 = 0
+    if true {
+        let mut x: u128 = 0
+        x = 0x1_0000_0000_0000_0000_0000_0000_0000_0000
+        let _ = x
+    }
+    let _ = x
+}
+
+fn block_pop(): void {
+    let mut x: u128 = 0
+    if true {
+        let x: u256 = 0
+        let _ = x
+    }
+    x = 0x1_0000_0000_0000_0000_0000_0000_0000_0000
+    let _ = x
+}
+
+let mut top_x: u128 = 0
+
+fn fn_scope_a(top_x: u256): void {
+    let _ = top_x
+}
+
+fn fn_scope_b(): void {
+    top_x = 0x1_0000_0000_0000_0000_0000_0000_0000_0000
+}
+
+fn overflow_children(): void {
+    let a = (0x1_0000_0000_0000_0000) is int
+    let b = null or 0x1_0000_0000_0000_0000
+    let c = (0x1_0000_0000_0000_0000)()
+    let _ = a
+    let _ = b
+    let _ = c
+}

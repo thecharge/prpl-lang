@@ -236,3 +236,7 @@ pub(super) fn ensure_capabilities_receipt(
         .map(|_| ())
         .map_err(|err| err.to_string())
 }
+
+#[cfg(test)]
+#[path = "tls_tests.rs"]
+mod tests;

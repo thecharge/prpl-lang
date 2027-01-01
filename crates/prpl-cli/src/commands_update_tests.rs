@@ -329,3 +329,146 @@ fn install_requires_measured_passing_health_cmd_and_inspect_is_read_only() {
         0
     );
 }
+
+#[test]
+fn update_probe_helpers_and_arg_parser_edges() {
+    assert_eq!(
+        probe_slot_from_exe_path(Path::new("/opt/slot_b/prpl")),
+        Some(OtaSlot::SlotB)
+    );
+    assert_eq!(
+        probe_slot_from_exe_path(Path::new("/opt/slot-b/prpl")),
+        Some(OtaSlot::SlotB)
+    );
+    assert_eq!(
+        probe_slot_from_exe_path(Path::new("/opt/slot_a/prpl")),
+        Some(OtaSlot::SlotA)
+    );
+    assert_eq!(
+        probe_slot_from_exe_path(Path::new("/opt/slot-a/prpl")),
+        Some(OtaSlot::SlotA)
+    );
+    assert_eq!(probe_slot_from_exe_path(Path::new("/usr/bin/prpl")), None);
+
+    assert_eq!(parse_positive_abi("0"), None);
+    assert_eq!(parse_positive_abi("1"), Some(1));
+    assert_eq!(parse_positive_abi("abc"), None);
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let env_with_overrides = HostProbeEnv {
+        exe_path: Some(dir.path().join("prpl")),
+        system_etc_dir: dir.path().join("etc"),
+        slot_env: Some("b".into()),
+        abi_env: Some("9".into()),
+        caps_file_env: None,
+        proc_cmdline: None,
+        proc_meminfo: Some("MemTotal: 4096 kB\n".into()),
+        kernel_release: None,
+        cpu_count: 2,
+    };
+    assert_eq!(
+        probe_active_slot(&env_with_overrides),
+        (OtaSlot::SlotB, "env:PRPL_OTA_SLOT".to_owned())
+    );
+    assert_eq!(
+        probe_host_abi(&env_with_overrides),
+        (9, "env:PRPL_OTA_HOST_ABI".to_owned())
+    );
+    // Empty VERSION file falls back to CARGO_PKG_VERSION; non-empty VERSION is returned.
+    std::fs::write(dir.path().join("VERSION"), "   \n").expect("write empty version");
+    assert_eq!(
+        probe_active_version(&env_with_overrides),
+        env!("CARGO_PKG_VERSION")
+    );
+    std::fs::write(dir.path().join("VERSION"), "9.8.7\n").expect("write version");
+    assert_eq!(probe_active_version(&env_with_overrides), "9.8.7");
+}
+
+#[test]
+fn update_capabilities_meminfo_and_load_errors() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let caps_arr = parse_capabilities_json(r#"["", "net", "fs"]"#).expect("arr");
+    assert_eq!(caps_arr.len(), 2);
+    assert!(caps_arr.contains("net") && caps_arr.contains("fs"));
+    let caps_obj = parse_capabilities_json(r#"{"granted_capabilities":["","io"]}"#).expect("obj");
+    assert_eq!(caps_obj.len(), 1);
+    assert!(caps_obj.contains("io"));
+
+    assert_eq!(parse_mem_total_kib("MemTotal: 1234 kB\n"), Some(1234));
+    assert_eq!(parse_mem_total_kib("MemTotal:\n"), None);
+    assert!(load_bundle(&dir.path().join("missing.json")).is_err());
+    assert!(load_host(&dir.path().join("missing.json")).is_err());
+    assert!(load_trust_key(&dir.path().join("missing.key").display().to_string()).is_err());
+    let bad_json = dir.path().join("bad.json");
+    std::fs::write(&bad_json, "{not-json").expect("write bad json");
+    assert!(load_bundle(&bad_json).is_err());
+    assert!(load_host(&bad_json).is_err());
+}
+
+#[test]
+fn update_parse_args_strategy_and_evaluate_passed_edges() {
+    // Missing flag values, empty values, dash-prefixed values, trailing-dash valid values, extra pos.
+    for flag in [
+        "--verify",
+        "--host",
+        "--trust-key",
+        "--payload",
+        "--provenance",
+        "--health-cmd",
+    ] {
+        assert_eq!(parse_update_args(&s(&[flag])).err(), Some(3));
+        assert_eq!(parse_update_args(&s(&[flag, ""])).err(), Some(3));
+        assert_eq!(parse_update_args(&s(&[flag, "-x"])).err(), Some(3));
+        let argv = s(&[flag, "val-"]);
+        let ok = parse_update_args(&argv).expect("trailing dash allowed");
+        assert!(
+            ok.manifest.is_some()
+                || ok.host.is_some()
+                || ok.trust_key.is_some()
+                || ok.payload.is_some()
+                || ok.provenance.is_some()
+                || ok.health_cmd.is_some()
+        );
+    }
+    assert_eq!(parse_update_args(&s(&["--unknown"])).err(), Some(3));
+    assert_eq!(
+        parse_update_args(&s(&["verify", "a.json", "extra"])).err(),
+        Some(3)
+    );
+
+    // Strategy check returns > 0 findings on ABI/capability escalation bundle.
+    let fx = create_signed_fixture([0x44u8; 32], &["admin"], 99);
+    let bundle = load_bundle(Path::new(&fx.manifest_path)).expect("bundle");
+    let host = OtaHostState {
+        host_abi_version: 1,
+        granted_capabilities: BTreeSet::new(),
+        active_slot: OtaSlot::SlotA,
+        active_version: "1.0.0".into(),
+    };
+    let findings = run_ota_strategy_check(&host, &bundle, None).expect("strategy check");
+    assert!(
+        findings > 0,
+        "expected ota strategy findings, got {findings}"
+    );
+
+    let base_plan = OtaVerifiedSwapPlan {
+        action: OtaSwapAction::CommitAtomicSwap,
+        target_slot: OtaSlot::SlotB,
+        rollback_slot: OtaSlot::SlotA,
+        trust_key_supplied: true,
+        signature_verified: true,
+        payload_verified: true,
+        provenance_verified: false,
+        abi_compatible: true,
+        capability_escalation: false,
+        self_check_measured: true,
+        self_check_passed: true,
+        reason: String::new(),
+    };
+    assert!(evaluate_passed(UpdateMode::Inspect, &base_plan, true, 5));
+    assert!(!evaluate_passed(UpdateMode::Verify, &base_plan, true, 0));
+    assert!(evaluate_passed(UpdateMode::Verify, &base_plan, false, 0));
+    assert!(!evaluate_passed(UpdateMode::Verify, &base_plan, false, 1));
+    assert!(!evaluate_passed(UpdateMode::Install, &base_plan, false, 1));
+    assert!(evaluate_passed(UpdateMode::Install, &base_plan, false, 0));
+}

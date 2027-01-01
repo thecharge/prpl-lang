@@ -1,0 +1,36 @@
+fn pair_sum(a: int, b: int): int {
+    return a + b
+}
+
+prove `guard_unbound` {
+    let a: int = any()
+    let ghost_guard: int = any()
+    if ghost_guard > 0 {
+        assert(a >= 0)
+    }
+}
+
+prove `dup_unbound` {
+    let ghost_dup: int = any()
+    assert(ghost_dup + ghost_dup >= 0)
+}
+
+prove `rhs_unbound` {
+    let a: int = any()
+    let ghost_rhs: int = any()
+    assert(a == ghost_rhs)
+}
+
+prove `unary_and_bin_fail` {
+    let a: int = any()
+    assert(-(missing_fn(a)) == 0)
+    assert(a + missing_fn(a) == 0)
+}
+
+prove `arity_and_arg_fail` {
+    let a: int = any()
+    let ghost_arg: int = any()
+    assert(pair_sum(a) == 0)
+    assert(pair_sum(missing_fn(a), a) == 0)
+    assert(pair_sum(a, ghost_arg + 1) == 0)
+}

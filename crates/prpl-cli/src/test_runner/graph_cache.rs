@@ -247,3 +247,7 @@ fn normalize_rel_path(root: &Path, target: &Path) -> String {
         rendered
     }
 }
+
+#[cfg(test)]
+#[path = "graph_cache_tests.rs"]
+mod tests;

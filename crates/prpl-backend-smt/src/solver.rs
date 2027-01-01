@@ -411,15 +411,22 @@ fn outcome(
     }
 }
 
-fn run_z3_body(smt_body: &str, vars: &[SmtVarInfo]) -> Result<Verdict, String> {
+fn select_z3_logic(smt_body: &str) -> Option<&'static str> {
     let uses_fp = smt_body.contains("Float64") || smt_body.contains("fp.");
     let uses_arrays = smt_body.contains("(Array ") || smt_body.contains("select ");
-    let solver = if uses_arrays {
-        Solver::new()
+    if uses_arrays {
+        None
     } else if uses_fp {
-        Solver::new_for_logic("QF_BVFP").unwrap_or_default()
+        Some("QF_BVFP")
     } else {
-        Solver::new_for_logic("QF_BV").unwrap_or_default()
+        Some("QF_BV")
+    }
+}
+
+fn run_z3_body(smt_body: &str, vars: &[SmtVarInfo]) -> Result<Verdict, String> {
+    let solver = match select_z3_logic(smt_body) {
+        Some(logic) => Solver::new_for_logic(logic).unwrap_or_default(),
+        None => Solver::new(),
     };
     solver
         .load_smtlib2(smt_body)
@@ -695,3 +702,7 @@ mod tests {
         assert!(matches!(run_z3_body(arr, &[]), Ok(Verdict::Unsat)));
     }
 }
+
+#[cfg(test)]
+#[path = "solver_tests.rs"]
+mod solver_tests;

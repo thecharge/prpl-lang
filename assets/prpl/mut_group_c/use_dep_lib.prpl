@@ -1,0 +1,5 @@
+use `dep_lib`
+
+export fn call_dep(): int {
+    return 1
+}

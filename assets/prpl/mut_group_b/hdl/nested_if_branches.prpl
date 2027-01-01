@@ -1,0 +1,38 @@
+fn branch_cases(a: bool, b: bool, c: bool, x: u8): u8 {
+    if a {
+        let t = 1
+        x = 2
+        return x
+    }
+    if b {
+        x = 3
+    }
+    if c {
+        let unused = 4
+    }
+    return x
+}
+
+fn else_nested(a: bool, b: bool): u8 {
+    if a {
+        return 1
+    } else {
+        let t = 0
+        if b {
+            return 2
+        } else {
+            return 3
+        }
+    }
+}
+
+fn nested_outer(a: bool, b: bool): u8 {
+    if a {
+        if b {
+            return 1
+        } else {
+            return 2
+        }
+    }
+    return 0
+}

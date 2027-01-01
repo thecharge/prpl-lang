@@ -854,6 +854,10 @@ fn hex_sha256(bytes: &[u8]) -> String {
 }
 
 #[cfg(test)]
+#[path = "lib_mutation_tests.rs"]
+mod mutation_tests;
+
+#[cfg(test)]
 mod tests {
     use super::{LlvmOptConfig, SimdIsa};
 

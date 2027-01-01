@@ -278,3 +278,7 @@ pub(super) fn stmt_shadows_name(stmt: &PirStmt, name: &str) -> bool {
         | PirStmt::Expr(_) => false,
     }
 }
+
+#[cfg(test)]
+#[path = "hygiene_tests.rs"]
+mod tests;

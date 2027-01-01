@@ -1,0 +1,5 @@
+fn empty_loop(x: u8): u8 {
+    for i in 0..2 {
+    }
+    return x
+}

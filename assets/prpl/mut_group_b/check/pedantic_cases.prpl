@@ -1,0 +1,36 @@
+fn lint_suite(flag: bool, x: int, y: int): bool {
+    let _ignored = 1
+    let trailing_ = 2
+    let used_var = 3
+    let nested_used = 4
+    if flag {
+    }
+    if flag {
+        return used_var + nested_used == x
+    }
+    if flag {
+        return true
+    } else {
+        return false
+    }
+}
+
+fn expr_lints(flag: bool, x: int, y: int): int {
+    let a = !(flag == true)
+    let b = flag == false
+    let c = flag != true
+    let d = flag != false
+    let e = flag && true
+    let f = x + x
+    let g = x == y
+    let h = x + 0
+    let i = x * 1
+    let j = x + 1
+    let k = x * 0
+    let l = x - 0
+    let m = x / 1
+    if a && b && c && d && e {
+        return f + g + h + i + j + k + l + m
+    }
+    return x
+}

@@ -1,0 +1,17 @@
+use `std`
+
+http.fetch(`top`)
+
+fn bad_calls(c: bool, x: u8): u8 {
+    if c {
+        let a = x
+    } else if c {
+        let b = http.fetch(`elseif`)
+    } else {
+        let d = http.fetch(`else`)
+    }
+    let e = helper(http.fetch(`arg`))
+    let f = http.fetch(`lhs`) + x
+    let g = x + http.fetch(`rhs`)
+    return x
+}

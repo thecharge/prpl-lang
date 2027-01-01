@@ -452,3 +452,7 @@ fn bind_call_arg(
     }
     Some(())
 }
+
+#[cfg(test)]
+#[path = "lower_prove_tests.rs"]
+mod tests;

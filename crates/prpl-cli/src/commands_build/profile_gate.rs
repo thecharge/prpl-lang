@@ -196,3 +196,7 @@ fn check_pqc_profile(program: &Program, file: &str, profile: &str) -> Vec<Diagno
     visitor::walk_program(&mut state, program);
     state.diags
 }
+
+#[cfg(test)]
+#[path = "profile_gate_tests.rs"]
+mod tests;

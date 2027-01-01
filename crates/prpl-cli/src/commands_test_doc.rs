@@ -598,3 +598,7 @@ pub(crate) fn cmd_doc(args: &[String]) -> u8 {
     );
     0
 }
+
+#[cfg(test)]
+#[path = "commands_test_doc_tests.rs"]
+mod tests;

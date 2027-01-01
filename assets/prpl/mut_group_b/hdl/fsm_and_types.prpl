@@ -1,0 +1,27 @@
+enum TrafficState { Red, Green, Yellow }
+enum BigState { S0, S1, S2, S3, S4, S5, S6, S7, S8, S9 }
+
+fn widths(a: u16, b: i16, c: u32, d: i32, e: Vec<u8>, f: BigState): u16 {
+    let tmp = a + 1
+    return tmp
+}
+
+fn step_default_clk(state: TrafficState, go: bool): TrafficState {
+    if go {
+        return Green
+    } else {
+        return TrafficState.Yellow
+    }
+}
+
+fn pure_with_clk(clk: Clock<sys>, a: u16): u16 {
+    if a > 0 {
+        return a
+    } else {
+        return 0
+    }
+}
+
+fn second_sys_clk(clk: Clock<sys>, b: u8): u8 {
+    return b
+}

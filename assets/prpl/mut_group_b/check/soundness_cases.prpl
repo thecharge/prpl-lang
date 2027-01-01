@@ -1,0 +1,47 @@
+use `std/graph`
+
+fn fill_non_literal_preserves_bounds(v: int(1, 10)): void {
+    let mut xs = fill(4, v)
+    xs[0] = 999
+    let _ = xs
+}
+
+fn record_non_literal_preserves_bounds(v: int(1, 10)): void {
+    let mut r = { a: v }
+    r.a = 999
+    let _ = r
+}
+
+fn bounded_list_rejects_second_out_of_range(): void {
+    let xs: int(1, 10)[] = [5, 999]
+    let _ = xs
+}
+
+fn optional_and_null_record_index(r: { a: int }?): void {
+    let v1: int = r[`a`]
+    let n: null = null
+    let v2: int = n[`a`]
+    let _ = v1
+    let _ = v2
+}
+
+fn bare_return_in_bool_fn(): bool {
+    return
+}
+
+fn graph_wrong_arity(): void {
+    let g = graph.new(1)
+    let _ = g
+}
+
+fn unorderable_comparison(): void {
+    let b = true < false
+    let _ = b
+}
+
+type OtherRef = { start: int(0, 23), finish: int(1, 24) } check(w => w.start < other.finish, `must not match other`)
+
+fn other_ref_param_ignored(): void {
+    let ok: OtherRef = { start: 10, finish: 5 }
+    let _ = ok
+}

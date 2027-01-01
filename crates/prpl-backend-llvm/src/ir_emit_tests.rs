@@ -2,6 +2,9 @@ use super::*;
 use prpl_pir::lower_program;
 use prpl_syntax::parse;
 
+#[path = "ir_emit_mutation_tests.rs"]
+mod mutation_tests;
+
 #[test]
 fn signature_errors_leave_output_untouched_and_allow_recovery() {
     let parsed = parse("fn id(x: int): int { return x }\n", "id.prpl");

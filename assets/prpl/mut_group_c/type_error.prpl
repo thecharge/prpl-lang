@@ -1,0 +1,1 @@
+fn bad_type(): int { return `not_an_int` }

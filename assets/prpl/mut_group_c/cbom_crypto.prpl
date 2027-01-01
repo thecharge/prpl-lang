@@ -1,0 +1,15 @@
+fn crypto_demo(): string {
+    let a = mlkem1024_keygen()
+    let b = x25519_mlkem768_encap()
+    let c = lms_sha256_192_sign()
+    let d = serve_tls()
+    return `https://example.invalid`
+}
+
+fn tls_modes(): string {
+    let m1 = `sslmode=require`
+    let m2 = `sslmode=verify-ca`
+    let m3 = `sslmode=verify-full`
+    let t = tls_connect()
+    return m1
+}
