@@ -1,0 +1,8 @@
+[adapter]
+id = "skill-security"
+name = "Skill & Agent Security Indexer Adapter"
+extensions = ["md"]
+mode = "extend"
+command = "python3"
+args = ["-B", "adapters/skill_security_adapter.py"]
+timeout_ms = 10000

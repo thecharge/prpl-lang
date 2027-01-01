@@ -60,3 +60,10 @@ prpl graph query --views ./views --json "SELECT file, name FROM v_functions"
 External `.sql` files in `--views` (or `PRPL_QUERY_VIEWS_DIR`) load in sorted order.
 View files may only contain `CREATE TEMP VIEW` statements with `SELECT` or `WITH` bodies.
 A temp view with a built-in view name overrides that view for the query.
+
+## Built-In Skill Security Adapter
+
+`adapters/skill_security.toml` runs `adapters/skill_security_adapter.py` on skill Markdown files.
+It emits `idx:skill`, `idx:skill_finding`, and `idx:skill_ioc` hyperedges.
+It detects hidden Unicode, pipe-to-shell commands, credential exfiltration, prompt overrides, and unpinned fetches.
+Enable it with `prpl graph index --allow-adapters`.

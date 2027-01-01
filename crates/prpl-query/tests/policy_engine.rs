@@ -558,14 +558,19 @@ fn repo_7_packs_discover_and_pass_self_tests() {
         overlays: vec![repo_root.join("policies/example-experiment-overlay.toml")],
     };
     let engine = PolicyEngine::load_from_discovery(&cfg).unwrap();
-    // 12 base packs + 1 overlay pack = 13 packs loaded.
-    assert_eq!(engine.packs().len(), 13);
+    // 13 base packs + 1 overlay pack = 14 packs loaded.
+    assert_eq!(engine.packs().len(), 14);
     for id in [
         "COMP-001",
         "SEC-001",
         "SEC-TLS-QUAL-001",
         "SEC-AGENT-CRED-001",
         "SEC-AGENT-SHELL-001",
+        "SKILL-SEC-UNICODE-001",
+        "SKILL-SEC-PIPE-001",
+        "SKILL-SEC-EXFIL-001",
+        "SKILL-SEC-INJECT-001",
+        "SKILL-SEC-GRAPH-001",
         "PERF-001",
         "PERF-SHA-001",
         "FUZZ-001",
