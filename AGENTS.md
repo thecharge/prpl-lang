@@ -4,6 +4,7 @@ Apply the [PRPL standards skill](.agents/skills/prpl-standards/SKILL.md) before 
 Apply the [agent orchestration skill](.agents/skills/prpl-agent-orchestration/SKILL.md) when spawning workers or running shift-left hypergraph caching.
 Apply the [proof-first engineering skill](.agents/skills/prpl-proof-first-engineering/SKILL.md) before designing new algorithms, passes, or formal claims.
 Apply the [SQLite hypergraph skill](.agents/skills/prpl-sqlite-hypergraph/SKILL.md) before changing `crates/prpl-query/` or SQLite queries.
+Apply the [hypergraph optimization and security skill](.agents/skills/prpl-hypergraph-opt-and-security/SKILL.md) when auditing repositories for performance hotspots or skill security threats.
 Apply the [security and compliance skill](.agents/skills/prpl-security-and-compliance/SKILL.md) before changing crypto, TLS, C11 runtimes, or packaging.
 Apply the [docs and release hygiene skill](.agents/skills/prpl-docs-and-release-hygiene/SKILL.md) before changing docs, templates, or site assets.
 Apply the [PRPL release actions skill](.agents/skills/prpl-release-actions/SKILL.md) and [release plan](docs/dev/RELEASE_PLAN.md) for releases. Get explicit user authorization for that release before enabling GitHub Actions or pushing a release tag. Wait for green runs, then disable Actions.
