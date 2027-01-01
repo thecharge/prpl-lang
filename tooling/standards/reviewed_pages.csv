@@ -12,7 +12,7 @@ dev/CROSS_COMPILATION_VISION.html,checked,Reviewed published page dev/CROSS_COMP
 dev/EMBEDDED_ECOSYSTEM_VISION.html,checked,Reviewed published page dev/EMBEDDED_ECOSYSTEM_VISION.html.,793246bbc9949d72a5f1ee40e8581462ea7c08389e879457844ff8f63d16d297
 dev/LOCAL_SETUP.html,checked,Follow local compiler and browser prerequisites.,db4fc7f3460382f16ae56f75a38f185f2b1669658c97da9d923cb49522a5bcec
 dev/REGEX_ENGINE_RESEARCH.html,fixed,Compare the three regex engine tiers and their worst-case bounds.,5a30797095dbd2b1fedf6ced88d6c8f686f5c1be7bd4b2441be7c476f39e04b5
-dev/RELEASE_PLAN.html,checked,Reviewed published page dev/RELEASE_PLAN.html.,2d04103a32bb3003ccc9bd170ee58fe9f0dfad8693c111c4f5db528f2027bf10
+dev/RELEASE_PLAN.html,checked,Reviewed published page dev/RELEASE_PLAN.html.,3313bf8e5f94b99dcc6ad106b25aeb4a538a81084ec9444d3942cac7ddb0289c
 dev/VISIBILITY_AND_ECOSYSTEM_TRACKER.html,checked,Reviewed published page dev/VISIBILITY_AND_ECOSYSTEM_TRACKER.html.,74d2f013a084ad629cc2aea2c312a7ae432034fdc5e753fb0438c4012fd8734a
 dev/WORKFLOW.html,checked,Distinguish full local testing from the 120-second publication limit.,a9767d78c1d0560c006dc8917ddccd3fab465fd407034a3c97440021ea711d1c
 dev/feature-tests.html,checked,Replay the twelve named cases across the three tiers.,efc521bf3332db2f20ff4f18ae394481872ee5c95959659dc89101d1ee4b45fb

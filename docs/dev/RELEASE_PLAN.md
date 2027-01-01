@@ -96,8 +96,67 @@ The table separates local repo readiness from post-tag SHA-256 updates and pendi
 
 ### Status Summary
 
-- **12 total `$0`-budget channels tracked** in the core distribution ledger.
-- **5 channels blocked on `v1.0.0-alpha.8.9` tag SHA-256:** Homebrew Tap, Scoop Bucket, WinGet, Snapcraft, and AUR.
-- **6 channels ready locally (external actions pending):** Nix, Cargo (optional), VS Code/Open VSX, Neovim/Tree-sitter, Zed, and Actions.
-- **1 channel requiring initial plugin scaffold:** JetBrains Marketplace (no `editors/jetbrains/` directory yet).
-- **More visibility and registry PRs:** See [VISIBILITY_AND_ECOSYSTEM_TRACKER.md](VISIBILITY_AND_ECOSYSTEM_TRACKER.md) for `jdx/mise`, Helix, highlighters, SchemaStore, benchmarks, and discovery PRs.
+- **12 core packaging and IDE channels** are tracked in Section 2.
+- **5 channels wait on `v1.0.0-alpha.8.9` tag SHA-256s:** Homebrew Tap, Scoop Bucket, WinGet, Snapcraft, and AUR.
+- **6 channels are ready locally:** Nix, Cargo (optional), VS Code/Open VSX, Neovim/Tree-sitter, Zed, and Actions.
+- **1 channel needs a plugin scaffold:** JetBrains Marketplace (`editors/jetbrains/` not yet authored).
+
+## 3. Language, Syntax, Highlighter, Registry, and Discovery PRs
+
+A programming language needs upstream registration for syntax highlighting, code counting, schemas, benchmarks, and discovery.
+Every entry below costs `$0` and tracks local source artifacts, upstream targets, current status, and update rules.
+
+### 3.1 Active Submitted Language Discovery PRs
+
+| Upstream Repo | PR URL | Current Status | Version | Future Update Trigger |
+|---|---|---|---|---|
+| `aallan/agentlanguages` | https://github.com/aallan/agentlanguages/pull/167 | Open | `alpha.8.8` | Update history, maturity (`production_ready` at `1.0.0`), and GBNF benchmark numbers. |
+| `breck7/pldb` | https://github.com/breck7/pldb/pull/740 | Open | `alpha.8.8` | Update `latestVersion`, docs links, and GPU/MCU `compilesTo` entries on release. |
+| `leachim6/hello-world` | https://github.com/leachim6/hello-world/pull/1876 | Open | `alpha.8.8` | Re-submit with third-party citations if closed for notability. |
+| `appcypher/awesome-wasm-langs` | https://github.com/appcypher/awesome-wasm-langs/pull/196 | Open | `alpha.8.8` | Promote status from Unstable to Stable at `1.0.0`. |
+| `mbasso/awesome-wasm` | https://github.com/mbasso/awesome-wasm/pull/485 | Open | `alpha.8.8` | Refresh description and live browser IDE link on major milestones. |
+| `nhivp/Awesome-Embedded` | https://github.com/nhivp/Awesome-Embedded/pull/168 | Open | `alpha.8.8` | Add newly supported MCU boards on each release. |
+
+### 3.2 Syntax, Grammar, Highlighter, and Code-Counter PRs
+
+| Target Repo | Category | Local Source of Truth | Current Status / Gate | Exact Submission Action |
+|---|---|---|---|---|
+| `thecharge/tree-sitter-prpl` | Tree-sitter AST | `editors/tree-sitter-prpl/`, `editors/gen_grammars.py` | Ready locally; tag pending | Publish MIT repo, run corpus CI, and tag semver release. |
+| `helix-editor/helix` | Editor & queries | `editors/helix/languages.toml`, `editors/tree-sitter-prpl/queries/` | Ready after `tree-sitter-prpl` tag | Pass `cargo xtask query-check prpl` and submit PR. |
+| `github-linguist/linguist` | GitHub syntax & stats | `editors/textmate/prpl.tmLanguage.json` | Gated on `>= 2,000` external `.prpl` files | Track GitHub search volume; submit PCRE-safe MIT grammar when threshold met. |
+| `shikijs/textmate-grammars-themes` | Web docs highlighter | `editors/textmate/prpl.tmLanguage.json` | Blocked on GitHub Linguist merge | Submit `sources-grammars.ts` and sample immediately after Linguist merges. |
+| `pygments/pygments` | Docs/LaTeX highlighter | `editors/gen_grammars.py` (lexer source) | Pending (`PrplLexer` PR in `8.9`) | Author `PrplLexer` + tests, pass `tox -e mapfiles`, open PR. |
+| `highlightjs/highlight.js` | Web highlighter | `editors/gen_grammars.py` | Pending (`thecharge/highlightjs-prpl`) | Publish npm package, then open `SUPPORTED_LANGUAGES.md` PR. |
+| `rouge-ruby/rouge` | GitLab/Jekyll highlighter | Hand-authored Ruby lexer | Pending (manual Ruby code required) | Author `lib/rouge/lexers/prpl.rb` manually and submit PR. |
+| `PrismJS/prism` | Web highlighter | `components/prism-prpl.js` | Upstream frozen for Prism v2 | Monitor Prism v2 reopen and submit `prism-prpl.js` PR. |
+| `alecthomas/chroma` | Hugo/Go highlighter | `editors/textmate/prpl.tmLanguage.json` | Pending (`8.9`/`1.0.0`) | Add XML lexer + golden test and open `alecthomas/chroma` PR. |
+| `sharkdp/bat` (`syntect`) | Terminal highlighter | `editors/textmate/prpl.tmLanguage.json` | Pending (after Linguist / TextMate freeze) | Submit Sublime/TextMate syntax submodule PR to `sharkdp/bat`. |
+| `XAMPPRocky/tokei` & `boyter/scc` | Code counters | `.prpl` extension & comment rules (`//`, `/* */`) | Pending (`8.9`) | Open PRs adding `.prpl` to `languages.json` in `tokei` and `scc`. |
+
+### 3.3 Registries, Tooling, Benchmarks, and Discovery PRs
+
+| Target Repo | Category | Local Source of Truth | Current Status / Gate | Exact Submission Action |
+|---|---|---|---|---|
+| `jdx/mise` | Version manager | Release tarballs (`cross-release.yml`) | Blocked on `8.9` release tag | Verify `mise use github:thecharge/prpl-lang` and PR `registry/prpl.toml`. |
+| `SchemaStore/schemastore` | Manifest schema | `pkg.toml` & `cluster.toml` JSON Schema | Pending live schema URL on `prpl.sndv.xyz` | Publish draft-2020-12 JSON Schema, then open SchemaStore PR. |
+| `freeCodeCamp/devdocs` | Docs aggregator | `site/` (`https://prpl.sndv.xyz/`) | Gated on `1.0.0` + upstream issue | Open request issue at `1.0.0`, then submit Ruby scraper PR. |
+| `compiler-explorer/compiler-explorer` | Interactive disassembler | `prpl build --emit-llvm` / `--emit-c` | Gated on `1.0.0` + `--emit-asm` | Submit `compiler-explorer` + `infra` install YAML PRs at `1.0.0`. |
+| `zupat/related_post_gen` | Public benchmark | PRPL implementation + Docker build | Pending (`8.9`) | Verify reference output hash and open PR. |
+| `kostya/benchmarks` | Public benchmark | `json`, `brainfuck`, `matmul`, `base64`, `havlak` | Pending (`8.9`) | Verify outputs and build flags, then open PR. |
+| `salsa.debian.org` (Benchmarks Game) | Public benchmark | Reproducible Debian native build | Gated on `1.0.0` | Submit after `1.0.0` release. |
+| Rosetta Code (`Category:PRPL`) | Language corpus | 10+ `prpl test`-verified solutions | Pending (`8.9`) | Create `Category:PRPL` and publish 10+ verified tasks. |
+| Zenodo (`13.6`) | Research paper | `docs/research/hypergraph-vectors/dist/` | Ready locally (`SHA256SUMS.txt` verified) | Upload `hypervec-zenodo.zip` via `publish_zenodo.py` on release. |
+
+## 4. Future Change Triggers and Upstream Maintenance Matrix
+
+Whenever PRPL changes, check this table to keep every upstream repository synchronized without drift.
+Also update [VISIBILITY_AND_ECOSYSTEM_TRACKER.md](VISIBILITY_AND_ECOSYSTEM_TRACKER.md) whenever any PR opens, updates, merges, or closes.
+
+| What Changed in `prpl-lang` | Local Command to Regenerate First | Upstream Repos That Must Be Updated | Cadence |
+|---|---|---|---|
+| **Keywords, operators, decorators, or string/number literals** (`crates/prpl-syntax/`) | `python3 -B editors/gen_grammars.py` + `prpl doc --check docs/books_doc_test.prpl` | `thecharge/tree-sitter-prpl`, `vscode-prpl` / Open VSX, `helix`, `zed`, `neovim`, `linguist`, `shiki`, `pygments`, `highlightjs`, `rouge`, `prism`, `chroma`, `bat` | Every syntax change |
+| **Manifest schema fields** (`pkg.toml`, `cluster.toml`, `prpl.lock`) | Regenerate JSON Schema on `site/` and run `scripts/build_pages.py --check-drift` | `SchemaStore/schemastore`, `editors/vscode-prpl/`, `editors/zed/` | Every manifest change |
+| **New release tag** (`alpha.8.9`, `alpha.8.10`, `1.0.0`) | `scripts/render_package_manifests.py --checksums SHA256SUMS.txt` | `Formula/prpl.rb`, `bucket/prpl.json`, `microsoft/winget-pkgs`, `aur/prpl-bin`, `snapcraft`, `NixOS/nixpkgs`, `jdx/mise`, `breck7/pldb`, `aallan/agentlanguages` | Every release |
+| **Maturity milestone (`1.0.0` GA)** | Seal `1.0.0` tag and verify all 5 platform archives | `Homebrew/homebrew-core`, `ScoopInstaller/Extras`, `awesome-wasm-langs`, `awesome-wasm`, `devdocs`, `compiler-explorer`, `salsa.debian.org` | At `1.0.0` |
+| **New MCU, GPU, or OS target** | Update `boards/`, `docs/guides/targets-and-os.md`, `tests/language/provider_matrix.tsv` | `nhivp/Awesome-Embedded`, `breck7/pldb`, `aallan/agentlanguages`, `compiler-explorer` | Per target addition |
+| **New 360° benchmark, proof, or GBNF results** | Re-run `lang-bench-360`, `scripts/verify_formal.sh`, and `publish_zenodo.py --build --dry-run` | `aallan/agentlanguages`, `zupat/related_post_gen`, `kostya/benchmarks`, Zenodo paper | Per major benchmark update |
