@@ -23,8 +23,6 @@ import tempfile
 import time
 import uuid
 
-import yaml
-
 ROOT = Path(__file__).resolve().parent.parent
 
 DEFAULT_MIN_FREE_BYTES = 2 * 1024 * 1024 * 1024  # 2 GiB
@@ -213,6 +211,8 @@ def run_source_preflight(root: Path = ROOT, runner: Callable[..., object] | None
     timings: dict[str, float] = {}
 
     t0 = time.monotonic()
+    import yaml
+
     taskfile = root / "Taskfile.yml"
     doc = yaml.safe_load(taskfile.read_text(encoding="utf-8"))
     if not isinstance(doc, dict) or not isinstance(doc.get("tasks"), dict):
