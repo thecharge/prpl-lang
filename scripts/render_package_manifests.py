@@ -618,12 +618,16 @@ jobs:
 
       - name: Emit per-platform verification evidence
         env:
+          RUNNER_OS: ${{{{ runner.os }}}}
           TAG: ${{{{ steps.package.outputs.tag }}}}
           ASSET_TARGET: ${{{{ matrix.asset_target }}}}
           BIN_EXT: ${{{{ matrix.ext }}}}
           ARCHIVE_FMT: ${{{{ matrix.archive }}}}
         shell: bash
         run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            export PATH="/c/Program Files/Git/usr/bin:/c/ProgramData/chocolatey/bin:${{PATH}}"
+          fi
           STAGE="dist-stage/prpl-${{TAG}}-${{ASSET_TARGET}}"
           export PRPL_BIN="$(cd "$STAGE" && pwd)/prpl${{BIN_EXT}}"
           ARCHIVE_EXT="tar.gz"

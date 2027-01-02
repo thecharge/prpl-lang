@@ -584,6 +584,13 @@ fn zig_driver_args(target: CrossTarget) -> Vec<String> {
     args
 }
 
+fn is_current_linux_gnu_host(target: CrossTarget) -> bool {
+    (cfg!(all(target_os = "linux", target_arch = "x86_64"))
+        && target == CrossTarget::LinuxGnuX86_64)
+        || (cfg!(all(target_os = "linux", target_arch = "aarch64"))
+            && target == CrossTarget::LinuxGnuAarch64)
+}
+
 fn compiler_for_with_zig(
     opts: &BuildOptions,
     zig_available: bool,
@@ -592,7 +599,7 @@ fn compiler_for_with_zig(
         opts.validate_sanitizer_target()?;
     } else if zig_available {
         return Ok(("zig", zig_driver_args(opts.target)));
-    } else if opts.target != CrossTarget::HostNative {
+    } else if opts.target != CrossTarget::HostNative && !is_current_linux_gnu_host(opts.target) {
         return Err(prpl_diag::error_text!(cross_compiler_missing).into());
     }
     let program = ["gcc", "clang", "cc"]

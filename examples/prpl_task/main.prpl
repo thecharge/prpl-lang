@@ -237,11 +237,18 @@ test `shell word tokenizer parses quotes, escapes, redirects, comments, and dyna
     assert(commented.len == 3 && commented[1][0].val == `then` && find_cmd_head(commented[1]) == 1, `skips comments and control prefixes`)
 }
 
+fn make_test_temp_dir(label: text): text {
+    let base_raw = os.env(`TEMP`) or os.env(`TMPDIR`) or `/tmp`
+    let base = text.replace(base_raw, `\\`, `/`)
+    let dir = `{base}/prpl-task-{label}-{time.utc_now_ns()}`
+    let _ = fs.mkdir(dir)
+    return dir
+}
+
 @integration
 test `transitive script closure invalidates nested, quoted-space, and cyclic scripts in checksum and hypergraph modes` {
-    let mk = os.run(`mktemp`, [`-d`])
-    assert(mk.exit == 0, `mktemp succeeded`)
-    let tmp = text.trim(mk.stdout)
+    let tmp = make_test_temp_dir(`closure`)
+    assert(fs.is_dir(tmp), `temp dir created`)
     let _ = write(`{tmp}/input.txt`, `unchanged\n`)
     let _ = write(`{tmp}/outer.sh`, `#!/bin/sh\n. helper.sh\nsh inner.sh\n`)
     let _ = write(`{tmp}/helper.sh`, `#!/bin/sh\nsh leaf.sh\n`)
@@ -286,9 +293,8 @@ test `transitive script closure invalidates nested, quoted-space, and cyclic scr
 
 @integration
 test `dynamic script dispatch fails closed and missing or tampered receipts reject cache hits` {
-    let mk = os.run(`mktemp`, [`-d`])
-    assert(mk.exit == 0, `mktemp succeeded`)
-    let tmp = text.trim(mk.stdout)
+    let tmp = make_test_temp_dir(`receipt`)
+    assert(fs.is_dir(tmp), `temp dir created`)
     let _ = write(`{tmp}/input.txt`, `unchanged\n`)
     let _ = write(`{tmp}/output.txt`, `GOOD\n`)
     let _ = write(`{tmp}/dyn_outer.sh`, `#!/bin/sh\nsh "$TARGET"\n`)
@@ -348,9 +354,8 @@ test `long multi-command shell script tokenizes and splits without call depth ov
 
 @integration
 test `leaf task shared deadline terminates over-budget process and blocks subsequent commands and receipts` {
-    let mk = os.run(`mktemp`, [`-d`])
-    assert(mk.exit == 0, `mktemp succeeded`)
-    let tmp = text.trim(mk.stdout)
+    let tmp = make_test_temp_dir(`deadline`)
+    assert(fs.is_dir(tmp), `temp dir created`)
     let _ = write(`{tmp}/input.txt`, `seed\n`)
     let tname = `__timeout_neg_{time.utc_now_ns()}`
     let yml = `version: '3'\ntasks:\n  {tname}:\n    method: checksum\n    sources: [input.txt]\n    cmds:\n      - sleep 3\n      - echo AFTER_TIMEOUT > {tmp}/marker.txt\n`
