@@ -421,7 +421,7 @@ prpl graph query --db /tmp/<repo>-hypergraph.sqlite --views adapters/views \
 
 ### Polyglot Leak, Quadratic-Loop & Consistency Detector
 
-Lessons from the 14-audit campaign shipped as a reusable polyglot detector pack.
+Lessons from the 17-audit campaign shipped as a reusable polyglot detector pack.
 The adapter (`adapters/perf_leak_consistency.toml`) scans source files and emits hypergraph edges for quadratic loops, allocations, locks, and state ordering.
 The view file (`adapters/views/perf_leak_consistency.sql`) exposes five read-only temp views for instant triage.
 The policy pack (`policies/perf-leak-consistency.toml`) enforces these five views as repeatable `prpl graph policy check` gates.
@@ -442,13 +442,13 @@ prpl graph query --db /tmp/<repo>-hypergraph.sqlite --views adapters/views \
 prpl graph policy check --strict
 ```
 
-### Real-World 14-Audit Polyglot Campaign
+### Real-World 17-Audit Polyglot Campaign
 
-Agents completed `14` audits across `13` open-source repositories and `8` language ecosystems.
+Agents completed `17` audits across `13` open-source repositories and `8` language ecosystems.
 Target stacks covered `Python`, `Rust`, `Go`, `C11`, `JS/QML`, `Blood`, `CUDA`, and `Bash`.
 The first `10` shallow-clone audits indexed `22,064` source files spanning `462.97 MB` of code (GitHub Languages API).
-The next `4` audits spanned `omarchy` (`#26278`, `#26294`), `blood`, and `sglang` across `11.98M+` LoC and `814` `bin/` scripts.
-Across all `14` audits, verified speedups span `5.4x` to `56,991x` with exact parity tests.
+The next `7` audits spanned `omarchy` (`#26278`, `#26294`), `blood`, `sglang`, and `rust-lang/cargo` (`#18025`–`#18027`, `66d2331b`).
+Across all `17` audits, verified speedups span `5.4x` to `56,991x` with exact parity tests.
 
 > **Non-Affiliation Disclaimer:** PRPL has no affiliation with, endorsement from, or sponsorship by any listed open-source project.
 > All project names and trademarks belong to their respective owners.
@@ -470,6 +470,9 @@ Across all `14` audits, verified speedups span `5.4x` to `56,991x` with exact pa
 | `anomalyco/blood` | Blood/C (C adapter) | `9,086` / `9,491` (`6,236,473` LoC, `2.11 s`) | Custom C `.blood` adapter on `pkg/mcp/http/server.blood` | `664x`–`56,991x` idle eviction (`53.0x` catalog, `35.2x` sweep). Cut ~200 MB/sweep allocs, compacted heap, fixed `400` TTL bug; `23/23` tests + `blood check`/`lint` | [#14876](https://github.com/anomalyco/blood/issues/14876) |
 | `sgl-project/sglang` | Python/Rust/CUDA | `15,730` (`5,527,757` LoC) | `perf_leak_consistency` adapter on `sgl-router/src/state/kv_events/tree.rs` (`HashTree::evict_lru`) | `5.4x`–`162.9x` (`9,722.6 ms -> 59.7 ms` at 50k nodes under `self.writer.lock()`); `45/45` parity tests | [#63964](https://github.com/sgl-project/sglang/issues/63964) |
 | `omacom/omarchy` | Bash (`systemd`) | `814` `bin/` / `8,556` (`1,154,650` LoC) | `bin/omarchy-system-sleep-facetimehd::camera_users` (`270bdffd`). Replaced `/proc/[0-9]*/fd/*` `readlink` fork loop with single `find ... -lname '/dev/video*' -print0` + bash `read` | `34.0x`–`471.6x` (`27,178 ms -> 57.6 ms` at 5k FDs; `80.5 ms` at 12.5k FDs). `readlink` forks `500 -> 0`, `cat` `2 -> 0`; `8/8` edge cases | [#26294](https://github.com/omacom/omarchy/issues/26294) |
+| `rust-lang/cargo` | Rust | `2,831` (`11.45 MB`, `58.0 s`) | `v_opt_candidates` + `perf_leak_consistency` on `FeatureResolver::deps()` (`66d2331b`) | `51.0x`–`205.9x` faster; `1,496x` fewer allocs; `539x` less RAM | [#18027](https://github.com/rust-lang/cargo/issues/18027) |
+| `rust-lang/cargo` | Rust | `2,831` (`11.45 MB`, `58.0 s`) | `v_opt_candidates` + `perf_leak_consistency` on `dep_paths_for_args()` (`66d2331b`) | `18.4x`–`30.0x` faster; `421.7x` fewer allocs; `42.8x` less RAM | [#18026](https://github.com/rust-lang/cargo/issues/18026) |
+| `rust-lang/cargo` | Rust | `2,831` (`11.45 MB`, `58.0 s`) | `v_opt_candidates` + `perf_leak_consistency` on `BuildRunner::compute_metadata_for_doc_units()` (`66d2331b`) | `9.7x`–`23.6x` faster; `1,000x` fewer comparisons | [#18025](https://github.com/rust-lang/cargo/issues/18025) |
 
 Upstream maintainers validated `omacom/omarchy#26278` via PR `#26288` within two hours (`greptile` `5/5`).
 The `omarchybot` ISO worker confirmed `393,472 -> 512` reads (`768x` fewer reads).

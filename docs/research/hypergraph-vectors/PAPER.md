@@ -2,7 +2,7 @@
 
 **Author:** Radoslav Sandov (PRPL Language Project)
 
-**Date:** January 1, 2027
+**Date:** January 2, 2027
 
 **Version:** 1.0.3
 
@@ -18,7 +18,9 @@
 
 Modern codebases mix many languages, runtime profiles, and native libraries. Exact graph queries catch hard bugs but miss near-duplicate patterns and cold branches. Vector search retrieves similar code in sub-millisecond scans but cannot prove safety. This paper presents **HyperVec**, a hybrid architecture implemented and verified in `prpl-lang`.
 
-HyperVec pairs a **hypergraph** (one edge linking many nodes) with **SQ8 quantization** (packing decimals into 8-bit integers). It adds five pillars plus **Proof-Carrying Incremental Computation**: packed CSR projections, typed evidence lattices, vector interning, and certified optimization. Extended subsystems add bidirectional search, centered SQ8 geometry, Q16.16 GBDT ranking, Lemire SIMD kernels, and declarative policy gates. All indexing runs offline in SQLite with zero cloud calls. We evaluate `3,246` files (`16,783` functions, `107,278` nodes) and check `25` **SMT-LIB2** proofs in Z3 4.13.4 (`0.27 s`). Incremental updates take `350 ms` (`v1.0.0` `3,191`-file baseline), and **fail-closed** rules ensure vectors never hide safety failures.
+HyperVec pairs a **hypergraph** (one edge linking many nodes) with **SQ8 quantization** (packing decimals into 8-bit integers). It adds five pillars plus **Proof-Carrying Incremental Computation**: packed CSR projections, typed evidence lattices, vector interning, and certified optimization. Extended subsystems add bidirectional search, centered SQ8 geometry, Q16.16 GBDT ranking, Lemire SIMD kernels, and declarative policy gates. All indexing runs offline in SQLite with zero cloud calls.
+
+We evaluate `3,246` files (`16,783` functions, `107,278` nodes) and check `25` **SMT-LIB2** proofs in Z3 4.13.4 (`0.27 s`). Incremental updates take `350 ms` (`v1.0.0` `3,191`-file baseline), and **fail-closed** rules ensure vectors never hide safety failures. Cross-repository audits across `13` external codebases filed `17` upstream optimization issues with `5.4x` to `56,991x` verified speedups.
 
 > [!IMPORTANT]
 > **Core Architectural Law:** Vectors, diffusion, and fuzzers rank and triage candidates. Exact hypergraph queries, SHA-256 hashes, type checks, CBMC, and Z3 prove, cache, and block.
@@ -630,16 +632,16 @@ We measured SQLite storage, query, and cached-test upgrades on the live `prpl-la
 
 <!-- CHART:lemire_simd_speedups -->
 
-### 7.9 Cross-Repository Polyglot Agent Campaign (14 Audits Across 13 Codebases)
+### 7.9 Cross-Repository Polyglot Agent Campaign (17 Audits Across 13 Codebases)
 
-To test HyperVec outside `prpl-lang`, autonomous agents completed `14` audits across `13` repositories and `8` language ecosystems.
+To test HyperVec outside `prpl-lang`, autonomous agents completed `17` audits across `13` repositories and `8` language ecosystems.
 Target stacks covered `Python`, `Rust`, `Go`, `C11`, `JS/QML`, `Blood`, `CUDA`, and `Bash`.
 Agents followed the [PRPL Hypergraph Optimization & Security Skill](https://github.com/thecharge/prpl-lang/blob/main/.agents/skills/prpl-hypergraph-opt-and-security/SKILL.md) (`.agents/skills/prpl-hypergraph-opt-and-security/SKILL.md`) in isolated `/tmp` clones.
 Each run executed four steps: `prpl graph index`, `prpl graph query` hotspot triage, exact parity verification, and before/after benchmarking.
 Pluggable NDJSON adapters (`go/ast`, a custom C `.blood` scanner, and `perf_leak_consistency`) extended indexing via `--allow-adapters` without recompiling `prpl`.
 
 The first `10` shallow-clone audits indexed `22,064` source files spanning `462.97 MB` of code (GitHub Languages API).
-The next `4` audits spanned `omarchy` (`#26278`, `#26294`), `blood`, and `sglang` across `11.98M+` LoC and `814` `bin/` scripts.
+The next `7` audits spanned `omarchy` (`#26278`, `#26294`), `blood`, `sglang`, and `rust-lang/cargo` (`#18025`–`#18027`, `66d2331b`).
 Every hotspot passed `100%` output parity checks before filing a reproducible upstream GitHub issue with a tested patch.
 
 > **Non-Affiliation Disclaimer:** PRPL has no affiliation with, endorsement from, or sponsorship by any listed open-source project.
@@ -662,12 +664,15 @@ Every hotspot passed `100%` output parity checks before filing a reproducible up
 | `anomalyco/blood` | Blood/C (C adapter) | `9,086` / `9,491` (`2.11 s`) | `6,236,473` LoC | Custom C `.blood` adapter on `pkg/mcp/http/server.blood` | `664x`–`56,991x` idle eviction (`53.0x` catalog, `35.2x` sweep). Cut ~200 MB/sweep allocs, compacted heap, fixed `400` TTL bug; `23/23` tests + `blood check`/`lint` | [#14876](https://github.com/anomalyco/blood/issues/14876) |
 | `sgl-project/sglang` | Python/Rust/CUDA | `15,730` | `5,527,757` LoC | `perf_leak_consistency` adapter on `sgl-router/src/state/kv_events/tree.rs` (`HashTree::evict_lru`) | `5.4x`–`162.9x` (`9,722.6 ms -> 59.7 ms` at 50k nodes under `self.writer.lock()`); `45/45` parity tests | [#63964](https://github.com/sgl-project/sglang/issues/63964) |
 | `omacom/omarchy` | Bash (`systemd`) | `814` `bin/` / `8,556` | `1,154,650` LoC | `bin/omarchy-system-sleep-facetimehd::camera_users` (`270bdffd`). Replaced `/proc/[0-9]*/fd/*` `readlink` fork loop with single `find ... -lname '/dev/video*' -print0` + bash `read` | `34.0x`–`471.6x` (`27,178 ms -> 57.6 ms` at 5k FDs; `80.5 ms` at 12.5k FDs). `readlink` forks `500 -> 0`, `cat` `2 -> 0`; `8/8` edge cases | [#26294](https://github.com/omacom/omarchy/issues/26294) |
+| `rust-lang/cargo` | Rust | `2,831` (`58.0 s`) | `11.45 MB` | `v_opt_candidates` + `perf_leak_consistency` on `FeatureResolver::deps()` (`66d2331b`) | `51.0x`–`205.9x` faster; `1,496x` fewer allocs; `539x` less RAM | [#18027](https://github.com/rust-lang/cargo/issues/18027) |
+| `rust-lang/cargo` | Rust | `2,831` (`58.0 s`) | `11.45 MB` | `v_opt_candidates` + `perf_leak_consistency` on `dep_paths_for_args()` (`66d2331b`) | `18.4x`–`30.0x` faster; `421.7x` fewer allocs; `42.8x` less RAM | [#18026](https://github.com/rust-lang/cargo/issues/18026) |
+| `rust-lang/cargo` | Rust | `2,831` (`58.0 s`) | `11.45 MB` | `v_opt_candidates` + `perf_leak_consistency` on `BuildRunner::compute_metadata_for_doc_units()` (`66d2331b`) | `9.7x`–`23.6x` faster; `1,000x` fewer comparisons | [#18025](https://github.com/rust-lang/cargo/issues/18025) |
 
-Verified speedups span `5.4x` to `56,991x` across all `14` audits.
-Memory and OS wins cut `~200 MB/sweep`, `3.11x` peak RAM, `642x` allocs, and `500 -> 0` `readlink` forks.
+Verified speedups span `5.4x` to `56,991x` across all `17` audits.
+Memory and OS wins cut `~200 MB/sweep`, `539x` peak RAM, `1,496x` allocs, and `500 -> 0` `readlink` forks.
 Upstream maintainers validated `omacom/omarchy#26278` via PR `#26288` within two hours (`greptile` `5/5`).
 The `omarchybot` ISO worker confirmed `393,472 -> 512` reads (`768x` fewer reads).
-Lessons from these `14` audits also produced the reusable **Polyglot Leak, Quadratic-Loop & Consistency Detector** shipped in `prpl-lang`:
+Lessons from these `17` audits also produced the reusable **Polyglot Leak, Quadratic-Loop & Consistency Detector** shipped in `prpl-lang`:
 
 - **Adapter (`adapters/perf_leak_consistency.toml`):** Emits polyglot hypergraph edges for nested loops, loop allocations, lock-held scans, and state-before-validate ordering.
 - **SQL Views (`adapters/views/perf_leak_consistency.sql`):** Exposes five temp views: `v_quad_loops`, `v_leak_risks`, `v_state_before_validate`, `v_nested_loop_calls`, and `v_lock_held_loops`.
@@ -887,3 +892,4 @@ This log records every revision of `PAPER.md` from initial creation through the 
 | `2027-01-01` | `1.0.3` (`alpha.8.9`) | Added §7.9 for the 10-repo polyglot hypergraph audit (`22,064` files, `12.6x`–`5,498.8x` speedups, `10` issues). |
 | `2027-01-01` | `1.0.3` (`alpha.8.9`) | Expanded §7.9 to the 13-repo campaign (`omarchy`, `blood`, `sglang`; `5.4x`–`56,991x` speedups). Documented `perf_leak_consistency` adapter, five SQL views, and policy pack. |
 | `2027-01-01` | `1.0.3` (`alpha.8.9`) | Added 14th audit (`omacom/omarchy#26294` Bash `systemd-hibernate` hook, `34.0x`–`471.6x`) and upstream PR `#26288` validation (`768x` fewer reads). |
+| `2027-01-02` | `1.0.3` (`alpha.8.9`) | Added 3 `rust-lang/cargo` audits (`#18025`, `#18026`, `#18027`; `66d2331b`, `2,831` files in `58.0 s`), bringing §7.9 to `17` issues across `13` repositories. |

@@ -85,13 +85,23 @@ MATH_SYMBOLS = (
     (r"\,", "&thinsp;"),
     (r"\!", ""),
     (r"\alpha", "α"),
+    (r"\beta", "β"),
+    (r"\gamma", "γ"),
+    (r"\delta", "δ"),
     (r"\Delta", "Δ"),
-    (r"\phi", "ϕ"),
-    (r"\psi", "ψ"),
+    (r"\epsilon", "ε"),
     (r"\iota", "ι"),
     (r"\kappa", "κ"),
-    (r"\epsilon", "ε"),
+    (r"\lambda", "λ"),
+    (r"\mu", "μ"),
+    (r"\sigma", "σ"),
+    (r"\tau", "τ"),
+    (r"\phi", "ϕ"),
+    (r"\psi", "ψ"),
     (r"\ell", "ℓ"),
+    (r"\lfloor", "⌊"),
+    (r"\rfloor", "⌋"),
+    (r"\sqcap", "⊓"),
     (r"\forall", "∀"),
     (r"\exists", "∃"),
     (r"\land", "∧"),
@@ -116,11 +126,16 @@ MATH_SYMBOLS = (
     (r"\approx", "≈"),
     (r"\cos", '<span class="op">cos</span>'),
     (r"\log", '<span class="op">log</span>'),
+    (r"\max", '<span class="op">max</span>'),
+    (r"\min", '<span class="op">min</span>'),
+    (r"\deg", '<span class="op">deg</span>'),
     (r"\bmod", ' <span class="op">mod</span> '),
+    (r"\sum", '<span class="sum-op">∑</span>'),
     (r"\|", "‖"),
     (r"\{", "{"),
     (r"\}", "}"),
     (r"\_", "&#95;"),
+    ("{,}", ","),
 )
 
 
@@ -179,10 +194,12 @@ def _math_to_html(expr: str) -> str:
         r'<span class="sum-op">∑<sub>\1</sub><sup>\2</sup></span>',
         s,
     )
+    s = re.sub(r"\\operatorname\{([^}]+)\}", r'<span class="op">\1</span>', s)
     s = re.sub(r"\\text\{([^}]+)\}", r'<span class="mtxt">\1</span>', s)
     s = re.sub(r"\\mathbf\{([^}]+)\}", r'<span class="mbf">\1</span>', s)
     s = re.sub(r"\\mathcal\{([^}]+)\}", r'<span class="mcal">\1</span>', s)
     s = re.sub(r"\\hat\{([A-Za-z])\}", r"\1&#x0302;", s)
+    s = re.sub(r"\\tilde\{([A-Za-z])\}", r"\1&#x0303;", s)
     for token, repl in MATH_SYMBOLS:
         s = s.replace(token, repl)
     s = re.sub(r"_\{([^}]+)\}", r"<sub>\1</sub>", s)
