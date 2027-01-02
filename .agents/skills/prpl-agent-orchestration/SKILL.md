@@ -9,12 +9,13 @@ Load when spawning subagents or running as a delegated worker in this repository
 
 ## Ownership And Git Rules
 
-1. Assign each worker disjoint crates or files.
-2. Never edit files outside your assigned ownership list.
-3. Stop and message the coordinator if a cross-crate change is required.
-4. Never create linked Git worktrees without explicit user permission.
-5. Never push or enable GitHub Actions without following `prpl-release-actions`.
-6. Keep `/dev/shm` usage bounded and clean scratch directories on exit. Run `./scripts/clean.sh --disk && ./scripts/clean.sh --verify` after every agent or stage.
+1. **Strict 1-Agent-Per-Crate Rule (NON-NEGOTIABLE):** Assign exactly ONE dedicated agent per Rust crate for implementation, test, or mutation closure. Never bundle multiple crates under one worker when closing crate work.
+2. Assign each worker disjoint crates or files.
+3. Never edit files outside your assigned ownership list.
+4. Stop and message the coordinator if a cross-crate change is required.
+5. Never create linked Git worktrees without explicit user permission.
+6. Never push or enable GitHub Actions without following `prpl-release-actions`.
+7. Keep `/dev/shm` usage bounded and clean scratch directories on exit. Run `./scripts/clean.sh --disk && ./scripts/clean.sh --verify` after every agent or stage.
 
 ## Shift-Left Hypergraph Caching
 
@@ -48,6 +49,17 @@ tooling/standards/run.sh tooling/standards/complexity.py
 tooling/standards/run.sh tooling/standards/native_format.py
 ```
 
+## Mandatory RLVR Verification & Anti-Reward-Hacking Gate
+
+Every agent delivery touching a Rust crate MUST pass the machine-verifiable RLVR gate before handoff or commit:
+
+```sh
+python3 -B scripts/verify_agent_rlvr.py --crates <crate> --allowed-prefixes crates/<crate>/ --json
+```
+
+- **ACCEPT (`reward = +1.0`):** Requires all 6 rules to pass: ownership, zero reward hacking, standards, fresh `v_unit_tests`, and fresh `v_mutants >= 80%`.
+- **REJECT_AND_PENALIZE (`reward = -1.0`):** Any reward hack, policy weakening, `#[ignore]`, `--no-verify`, scope breach, or skipped cache triggers full stop and rework.
+
 ## Handoff Receipt
 
-Report modified files, exact verification commands, mutation kill score, cached receipt status, and open blockers.
+Report modified files, exact verification commands, RLVR verdict JSON, mutation kill score, cached receipt status, and open blockers.

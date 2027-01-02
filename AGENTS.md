@@ -10,6 +10,8 @@ Apply the [docs and release hygiene skill](.agents/skills/prpl-docs-and-release-
 Apply the [PRPL release actions skill](.agents/skills/prpl-release-actions/SKILL.md) and [release plan](docs/dev/RELEASE_PLAN.md) for releases. Get explicit user authorization for that release before enabling GitHub Actions or pushing a release tag. Wait for green runs, then disable Actions.
 Follow the [coding guide](docs/guidelines/CODING_GUIDELINES.md) and [local workflow](docs/dev/WORKFLOW.md).
 Keep quality gates active after archiving OpenSpec changes.
+Enforce 1-agent-per-crate ownership and shift-left unit plus mutation caching (`>= 80%`) via `scripts/verify_agent_rlvr.py`.
+Any reward hack or disobedience triggers `REJECT_AND_PENALIZE` and a full stop.
 
 Use the existing checkout on local main. Only create a linked Git worktree with explicit user permission for that worktree.
 A release request alone does not grant that permission.

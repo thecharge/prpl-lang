@@ -28,6 +28,7 @@ Load before editing files in `crates/`, `runtime/`, `tooling/`, `scripts/`, `edi
 1. Every developer and agent modifying a Rust crate MUST cache hypergraph receipts during that task before commit or handoff.
 2. Run `prpl graph index`, `prpl graph test-crates --nextest`, and `prpl graph mutate --min-score 80` covering every touched crate.
 3. Never defer unit-test caching or 80% mutation-score remediation to an end-of-release gate.
+4. Run `python3 -B scripts/verify_agent_rlvr.py --crates <crate> --json` and verify `verdict = "ACCEPT"` (`reward = +1.0`). Any reward hacking or uncached handoff is automatically rejected (`REJECT_AND_PENALIZE`).
 
 ## Verification Commands
 
