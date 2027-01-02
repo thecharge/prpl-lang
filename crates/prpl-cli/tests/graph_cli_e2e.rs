@@ -409,6 +409,20 @@ fn graph_cache_check_and_record_hit_miss_and_validation() {
 #[test]
 fn graph_mutate_plain_and_json_options() {
     let (ws, db) = setup_workspace("graph_mutate", true);
+    for git_args in [
+        &["init", "-q"][..],
+        &["config", "user.email", "test@prpl.local"][..],
+        &["config", "user.name", "PRPL Test"][..],
+        &["add", "-A"][..],
+        &["commit", "-q", "-m", "init"][..],
+    ] {
+        let status = Command::new("git")
+            .current_dir(ws.path())
+            .args(git_args)
+            .status()
+            .expect("run git in temp workspace");
+        assert!(status.success(), "git {git_args:?} failed");
+    }
     let db_str = db.to_str().unwrap();
     run_graph_ok(ws.path(), &["index", "--db", db_str]);
 
