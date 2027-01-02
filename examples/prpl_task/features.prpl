@@ -43,8 +43,8 @@ fn detect_host_platform(): record {
         }
         return { os: normalize_os(override), arch: `amd64` }
     }
-    let raw_os = os.platform()
-    let raw_arch = os.arch()
+    let raw_os = os.platform() or ``
+    let raw_arch = os.arch() or ``
     let host_os = raw_os.len > 0? normalize_os(raw_os): `linux`
     let host_arch = raw_arch.len > 0? normalize_arch(raw_arch): `amd64`
     return { os: host_os, arch: host_arch }
@@ -74,9 +74,9 @@ fn platform_matches(platforms: text[], host: record): bool {
     return false
 }
 
-fn split_non_empty(raw: text, delim: text): text[] {
-    let sep = delim.len > 0? delim: ` `
-    let normalized = delim.len > 0? raw: text.replace(text.replace(raw, `\n`, ` `), `\t`, ` `)
+fn split_non_empty(raw: text, delimiter: text): text[] {
+    let sep = delimiter.len > 0? delimiter: ` `
+    let normalized = delimiter.len > 0? raw: text.replace(text.replace(raw, `\n`, ` `), `\t`, ` `)
     let parts = text.split(normalized, sep)
     return for p in parts {
         let trimmed = text.trim(p)
@@ -96,8 +96,8 @@ fn expand_for_spec(spec: ForSpec, task: TaskSpec, vars: any, dir: text): text[] 
         let raw_val = str_or(any_get(vars, fv.for_var), ``)
         return split_non_empty(raw_val, fv.split)
     }
-    if spec is ForSpec.Sources(fsrc) {
-        let list = fsrc.for_source_kind == `generates`? task.generates: task.sources
+    if spec is ForSpec.Sources(file_src) {
+        let list = file_src.for_source_kind == `generates`? task.generates: task.sources
         let resolved_list = for p in list {
             yield resolve_source_path(render_template(p, vars), dir)
         }
@@ -121,8 +121,8 @@ fn for_spec_var_name(spec: ForSpec): text {
     if spec is ForSpec.Var(fv) {
         return fv.as_var.len > 0? fv.as_var: `ITEM`
     }
-    if spec is ForSpec.Sources(fsrc) {
-        return fsrc.as_var.len > 0? fsrc.as_var: `ITEM`
+    if spec is ForSpec.Sources(file_src) {
+        return file_src.as_var.len > 0? file_src.as_var: `ITEM`
     }
     return `ITEM`
 }
@@ -150,8 +150,8 @@ fn confirm_task_prompt(task: TaskSpec, vars: any, opts: CliOptions): bool {
     if res.exit != 0 {
         return false
     }
-    let ans = text.lower(text.trim(res.stdout))
-    return ans == `y` || ans == `yes`
+    let answer = text.lower(text.trim(res.stdout))
+    return answer == `y` || answer == `yes`
 }
 
 fn print_task_summary(doc: Taskfile, requested: text) {
@@ -225,8 +225,8 @@ fn compute_watch_fingerprint(doc: Taskfile, targets: text[], cli_vars: any, dir:
         if resolved != null {
             let task: TaskSpec = doc.tasks[resolved]
             let vars = resolve_task_vars(doc, task, cli_vars)
-            let eff_dir = task.dir.len > 0? render_template(task.dir, vars): dir
-            yield compute_sources_checksum(task.sources, vars, eff_dir)
+            let effective_dir = task.dir.len > 0? render_template(task.dir, vars): dir
+            yield compute_sources_checksum(task.sources, vars, effective_dir)
         } else {
             yield ``
         }

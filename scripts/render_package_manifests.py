@@ -625,7 +625,7 @@ jobs:
         shell: bash
         run: |
           STAGE="dist-stage/prpl-${{TAG}}-${{ASSET_TARGET}}"
-          PRPL_BIN="$STAGE/prpl${{BIN_EXT}}"
+          export PRPL_BIN="$(cd "$STAGE" && pwd)/prpl${{BIN_EXT}}"
           ARCHIVE_EXT="tar.gz"
           if [ "$ARCHIVE_FMT" = "zip" ]; then ARCHIVE_EXT="zip"; fi
           ARCHIVE_PATH="prpl-${{TAG}}-${{ASSET_TARGET}}.${{ARCHIVE_EXT}}"
@@ -672,7 +672,7 @@ jobs:
         shell: bash
         run: |
           STAGE="dist-stage/prpl-${{TAG}}-${{ASSET_TARGET}}"
-          PRPL_BIN="$STAGE/prpl${{BIN_EXT}}"
+          export PRPL_BIN="$(cd "$STAGE" && pwd)/prpl${{BIN_EXT}}"
           ARCHIVE_EXT="tar.gz"
           if [ "$ARCHIVE_FMT" = "zip" ]; then ARCHIVE_EXT="zip"; fi
           ARCHIVE_PATH="prpl-${{TAG}}-${{ASSET_TARGET}}.${{ARCHIVE_EXT}}"

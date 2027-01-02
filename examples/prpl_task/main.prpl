@@ -368,11 +368,11 @@ test `leaf task shared deadline terminates over-budget process and blocks subseq
 }
 
 export fn main(args: text[]) {
-    let raw_opts = parse_cli(args)
-    if raw_opts.show_ver {
+    if has_flag(args, `-V`, `--version`) {
         print(`prpl-task {task_version()}`)
         return
     }
+    let raw_opts = parse_cli(args)
     let opts: CliOptions = raw_opts.list || raw_opts.summary? raw_opts: { ...raw_opts, self_bin: resolve_self_bin() }
     let loaded = load_taskfile_with_includes(opts.taskfile, [])
     if loaded is TaskErr.Message(msg) {

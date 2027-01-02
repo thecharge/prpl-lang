@@ -359,7 +359,16 @@ pub fn build_compiler_args(
     out_bin: &Path,
     opts: &BuildOptions,
 ) -> Result<(&'static str, Vec<String>), String> {
-    let (program, mut args) = driver_flags(c_path, opts)?;
+    build_compiler_args_with_zig(c_path, out_bin, opts, has_tool("zig", &["version"]))
+}
+
+fn build_compiler_args_with_zig(
+    c_path: &Path,
+    out_bin: &Path,
+    opts: &BuildOptions,
+    zig_available: bool,
+) -> Result<(&'static str, Vec<String>), String> {
+    let (program, mut args) = driver_flags_with_zig(c_path, opts, zig_available)?;
     args.extend([
         safe_compiler_path(c_path),
         "-o".into(),
@@ -469,8 +478,16 @@ pub(crate) fn driver_flags(
     c_path: &Path,
     opts: &BuildOptions,
 ) -> Result<(&'static str, Vec<String>), String> {
+    driver_flags_with_zig(c_path, opts, has_tool("zig", &["version"]))
+}
+
+fn driver_flags_with_zig(
+    c_path: &Path,
+    opts: &BuildOptions,
+    zig_available: bool,
+) -> Result<(&'static str, Vec<String>), String> {
     let any_san = opts.uses_sanitizer();
-    let (program, mut args) = compiler_for(opts)?;
+    let (program, mut args) = compiler_for_with_zig(opts, zig_available)?;
     push_opt_and_small_flags(program, &mut args, opts, any_san);
     push_hardening_flags(program, &mut args, opts, any_san);
     push_tls_compile_flags(&mut args, opts.tls_provider);
@@ -542,36 +559,39 @@ fn push_fast_linker_flag(program: &str, any_san: bool, args: &mut Vec<String>) {
     }
 }
 
-fn compiler_for(opts: &BuildOptions) -> Result<(&'static str, Vec<String>), String> {
+fn zig_driver_args(target: CrossTarget) -> Vec<String> {
+    let mut args = vec!["cc".into(), "-target".into(), target.zig_triple().into()];
+    if target == CrossTarget::LinuxArmv7 {
+        args.push("-mcpu=generic+v7a".into());
+    }
+    if target.is_linux_musl() {
+        args.extend([
+            "-static".into(),
+            "-ffunction-sections".into(),
+            "-fdata-sections".into(),
+            "-Wl,--gc-sections".into(),
+            "-Wl,-s".into(),
+        ]);
+    } else if target.is_linux_gnu()
+        || (cfg!(target_os = "linux") && target == CrossTarget::HostNative)
+    {
+        args.extend([
+            "-ffunction-sections".into(),
+            "-fdata-sections".into(),
+            "-Wl,--gc-sections".into(),
+        ]);
+    }
+    args
+}
+
+fn compiler_for_with_zig(
+    opts: &BuildOptions,
+    zig_available: bool,
+) -> Result<(&'static str, Vec<String>), String> {
     if opts.uses_sanitizer() {
         opts.validate_sanitizer_target()?;
-    } else if has_tool("zig", &["version"]) {
-        let mut args = vec![
-            "cc".into(),
-            "-target".into(),
-            opts.target.zig_triple().into(),
-        ];
-        if opts.target == CrossTarget::LinuxArmv7 {
-            args.push("-mcpu=generic+v7a".into());
-        }
-        if opts.target.is_linux_musl() {
-            args.extend([
-                "-static".into(),
-                "-ffunction-sections".into(),
-                "-fdata-sections".into(),
-                "-Wl,--gc-sections".into(),
-                "-Wl,-s".into(),
-            ]);
-        } else if opts.target.is_linux_gnu()
-            || (cfg!(target_os = "linux") && opts.target == CrossTarget::HostNative)
-        {
-            args.extend([
-                "-ffunction-sections".into(),
-                "-fdata-sections".into(),
-                "-Wl,--gc-sections".into(),
-            ]);
-        }
-        return Ok(("zig", args));
+    } else if zig_available {
+        return Ok(("zig", zig_driver_args(opts.target)));
     } else if opts.target != CrossTarget::HostNative {
         return Err(prpl_diag::error_text!(cross_compiler_missing).into());
     }
@@ -617,7 +637,7 @@ mod cross_pthread_tests {
             target: CrossTarget::LinuxAarch64,
             ..BuildOptions::default()
         };
-        let driver = compiler_for(&opts);
+        let driver = compiler_for_with_zig(&opts, has_tool("zig", &["version"]));
         if has_tool("zig", &["version"]) {
             let (program, flags) = driver.unwrap();
             assert_eq!(program, "zig");
@@ -749,8 +769,14 @@ mod cross_pthread_tests {
             target: CrossTarget::LinuxAarch64,
             ..BuildOptions::default()
         };
-        let (_, linux) = build_compiler_args(c_path, out_bin, &target).expect("linux args");
+        let (linux_prog, linux) =
+            build_compiler_args_with_zig(c_path, out_bin, &target, true).expect("linux args");
+        assert_eq!(linux_prog, "zig");
         assert!(linux.iter().any(|a| a == "-ldl"));
+        assert_eq!(
+            build_compiler_args_with_zig(c_path, out_bin, &target, false).unwrap_err(),
+            prpl_diag::error_text!(cross_compiler_missing)
+        );
         let opts_tsan = BuildOptions {
             tsan: true,
             ..BuildOptions::default()
@@ -769,9 +795,15 @@ mod cross_pthread_tests {
             target: CrossTarget::WindowsX86_64,
             ..BuildOptions::default()
         };
-        let (_, args_win) = build_compiler_args(c_path, out_bin, &opts_win).expect("windows args");
+        let (win_prog, args_win) =
+            build_compiler_args_with_zig(c_path, out_bin, &opts_win, true).expect("windows args");
+        assert_eq!(win_prog, "zig");
         assert!(!args_win.iter().any(|a| a == "-pthread"));
         assert!(!args_win.iter().any(|a| a == "-ldl"));
+        assert_eq!(
+            build_compiler_args_with_zig(c_path, out_bin, &opts_win, false).unwrap_err(),
+            prpl_diag::error_text!(cross_compiler_missing)
+        );
     }
 
     const NATIVE_TARGET_CASES: &[(&str, CrossTarget, &str, bool)] = &[
@@ -873,12 +905,18 @@ mod cross_pthread_tests {
             ..BuildOptions::default()
         };
         let (program, args) =
-            build_compiler_args(Path::new("unit.c"), Path::new("unit"), &opts).expect("armv7 args");
+            build_compiler_args_with_zig(Path::new("unit.c"), Path::new("unit"), &opts, true)
+                .expect("armv7 args");
         assert_eq!(program, "zig");
         assert!(args.iter().any(|a| a == "arm-linux-musleabihf"));
         assert!(args.iter().any(|a| a == "-mcpu=generic+v7a"));
         assert!(args.iter().any(|a| a == "-static"));
         assert!(args.iter().any(|a| a == "-ldl"));
+        assert_eq!(
+            build_compiler_args_with_zig(Path::new("unit.c"), Path::new("unit"), &opts, false)
+                .unwrap_err(),
+            prpl_diag::error_text!(cross_compiler_missing)
+        );
     }
 }
 
