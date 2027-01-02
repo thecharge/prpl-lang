@@ -10,8 +10,8 @@ pkgbase = prpl-bin
 	provides = prpl
 	conflicts = prpl
 	source_x86_64 = https://github.com/thecharge/prpl-lang/releases/download/v1.0.0-alpha.8.9/prpl-v1.0.0-alpha.8.9-linux-x86_64.tar.gz
-	sha256sums_x86_64 = REPLACE_WITH_LINUX_X86_64_SHA256
+	sha256sums_x86_64 = aea8e76ed3ad89bc6dcf47f9a634d7a234903799f3a9cf9784ea0875af50380d
 	source_aarch64 = https://github.com/thecharge/prpl-lang/releases/download/v1.0.0-alpha.8.9/prpl-v1.0.0-alpha.8.9-linux-aarch64.tar.gz
-	sha256sums_aarch64 = REPLACE_WITH_LINUX_AARCH64_SHA256
+	sha256sums_aarch64 = 89c2dc04dcd097f02e3c57aa19c3c6e71488ce44d66ed1e2888cd169cff7bd3a
 
 pkgname = prpl-bin

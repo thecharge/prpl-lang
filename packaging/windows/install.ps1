@@ -3,7 +3,7 @@
 param(
     [string]$Version = "v1.0.0-alpha.8.9",
     [string]$InstallDir = "$env:LOCALAPPDATA\prpl\bin",
-    [string]$ExpectedSha256 = "REPLACE_WITH_WINDOWS_X86_64_SHA256"
+    [string]$ExpectedSha256 = "1acf286284073ff0c098a458bc308a7bd1afef105da0fe497a03b48b3d559cc4"
 )
 
 $ErrorActionPreference = "Stop"

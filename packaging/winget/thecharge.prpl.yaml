@@ -24,6 +24,6 @@ Installers:
       - RelativeFilePath: prpl-v1.0.0-alpha.8.9-windows-x86_64\prpl-grep.exe
         PortableCommandAlias: prpl-grep
     InstallerUrl: https://github.com/thecharge/prpl-lang/releases/download/v1.0.0-alpha.8.9/prpl-v1.0.0-alpha.8.9-windows-x86_64.zip
-    InstallerSha256: REPLACE_WITH_WINDOWS_X86_64_SHA256
+    InstallerSha256: 1ACF286284073FF0C098A458BC308A7BD1AFEF105DA0FE497A03B48B3D559CC4
 ManifestType: singleton
 ManifestVersion: 1.6.0

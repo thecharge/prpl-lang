@@ -15,22 +15,22 @@ class Prpl < Formula
   on_macos do
     on_arm do
       url "https://github.com/thecharge/prpl-lang/releases/download/v1.0.0-alpha.8.9/prpl-v1.0.0-alpha.8.9-macos-aarch64.tar.gz"
-      sha256 "REPLACE_WITH_MACOS_AARCH64_SHA256"
+      sha256 "cb807dde9f3552cfacb8e89f390e92b6b7800dc1e25cb09fa5361ed41a6ffa12"
     end
     on_intel do
       url "https://github.com/thecharge/prpl-lang/releases/download/v1.0.0-alpha.8.9/prpl-v1.0.0-alpha.8.9-macos-x86_64.tar.gz"
-      sha256 "REPLACE_WITH_MACOS_X86_64_SHA256"
+      sha256 "97ea6691910159c740d59b2e9e2bb0029ebb8aeb38b4d6e18dbb54e06f365a3b"
     end
   end
 
   on_linux do
     on_arm do
       url "https://github.com/thecharge/prpl-lang/releases/download/v1.0.0-alpha.8.9/prpl-v1.0.0-alpha.8.9-linux-aarch64.tar.gz"
-      sha256 "REPLACE_WITH_LINUX_AARCH64_SHA256"
+      sha256 "89c2dc04dcd097f02e3c57aa19c3c6e71488ce44d66ed1e2888cd169cff7bd3a"
     end
     on_intel do
       url "https://github.com/thecharge/prpl-lang/releases/download/v1.0.0-alpha.8.9/prpl-v1.0.0-alpha.8.9-linux-x86_64.tar.gz"
-      sha256 "REPLACE_WITH_LINUX_X86_64_SHA256"
+      sha256 "aea8e76ed3ad89bc6dcf47f9a634d7a234903799f3a9cf9784ea0875af50380d"
     end
   end
 
