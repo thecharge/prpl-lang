@@ -31,6 +31,12 @@ The `v1.0.0-alpha.8.9` independent re-review (comparing 62 findings across `374d
   - Wire external hypergraph storage as typed `[graph.storage]` TOML config (`crates/prpl-config`) behind a pluggable `HypergraphStorage` trait and factory (`crates/prpl-query`), replacing hardcoded DB paths across `prpl graph` subcommands and release scripts with fail-closed validation and SHA-256 snapshot integrity checks.
 - **Zero-Spend Ecosystem & External Adoption Pilots (`P19`–`P22`, `P-PR15`–`P-PR18`):**
   - Package a standalone pinned `editors/zed` extension root (`tree-sitter-prpl` pinned commit, clean local Zed install), pilot an owned Pygments/Highlight.js syntax highlighter on two independent projects, prototype a local compile-only Compiler Explorer adapter (`lib/languages.ts`, `lib/compilers/prpl.ts`), and complete an honest Linguist eligibility + OpenSSF Best Practices + release cadence review.
+- **Alpha 8.9 Field Review & Hypergraph / `prpl-task` Regressions (Section 12):**
+  - Walk Git-tracked files by default in `prpl graph index` and warn on skipped folders.
+  - Fix Python multi-line signature and nested `def` spans plus `line_start = 0` in `v_functions`.
+  - Pass `PRPL_TASK_TOOLCHAIN_DIGEST` to child tasks, fix standalone `prpl-task` caching, and expand empty `{{.CLI_ARGS}}`.
+  - Batch Python adapters, close Redis/vLLM/pandas loop detector gaps, and resolve `--adapter-dir` script paths.
+  - Scope `[[freeze]]` by major version, warn on missing `signature.json`, cut `mem.limit` loop overhead, and fix campaign table speedups.
 
 ## Non-Goals
 
