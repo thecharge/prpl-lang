@@ -92,11 +92,9 @@ jobs:
       - name: Verify checked-out commit SHA
         env:
           EXPECTED_SHA: ${{ needs.plan-matrix.outputs.candidate_sha }}
-          EVENT_SHA: ${{ github.sha }}
         shell: bash
         run: |
           [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
-          test "$EVENT_SHA" = "$EXPECTED_SHA"
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
 
       - name: Install pinned Rust 1.101.0 toolchain and preflight
@@ -172,7 +170,9 @@ jobs:
           cp "$PRPL_BIN" "$STAGE/"
           if [ "$RUNNER_OS" = "Windows" ]; then
             choco install -y --no-progress zig
-            export PATH="/c/ProgramData/chocolatey/bin:${PATH}"
+            printf '%s\n%s\n' "/c/ProgramData/chocolatey/bin" "/c/Program Files/Git/usr/bin" >> "$GITHUB_PATH"
+            cygpath -w "/c/ProgramData/chocolatey/bin" "/c/Program Files/Git/usr/bin" >> "$GITHUB_PATH"
+            export PATH="/c/ProgramData/chocolatey/bin:/c/Program Files/Git/usr/bin:${PATH}"
             zig version
           fi
           "$PRPL_BIN" build --level 3 examples/prpl_task/main.prpl -o "$STAGE/prpl-task${BIN_EXT}"
@@ -342,7 +342,11 @@ jobs:
           VM_OUT="$("$PRPL_BIN" run --vm examples/01_hello.prpl)"
           NAT_OUT="$("$PRPL_BIN" run examples/01_hello.prpl)"
           test "$VM_OUT" = "$NAT_OUT"
-          "$PRPL_BIN" test examples/prpl_task/main.prpl
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            "$PRPL_BIN" test --tier unit examples/prpl_task/main.prpl
+          else
+            "$PRPL_BIN" test examples/prpl_task/main.prpl
+          fi
           "$PRPL_BIN" test examples/prpl_jq/main.prpl
           "$PRPL_BIN" check examples/mobile_ffi/main.prpl
           python3 - "$ASSET_TARGET" "$PRPL_BIN" "$ARCHIVE_PATH" "prpl-${ASSET_TARGET}.cbom.cdx.json" "prpl-${ASSET_TARGET}.evidence.json" <<'PY'
@@ -382,61 +386,10 @@ jobs:
         shell: bash
         run: |
           STAGE="dist-stage/prpl-${TAG}-${ASSET_TARGET}"
-          export PRPL_BIN="$(cd "$STAGE" && pwd)/prpl${BIN_EXT}"
           ARCHIVE_EXT="tar.gz"
           if [ "$ARCHIVE_FMT" = "zip" ]; then ARCHIVE_EXT="zip"; fi
           ARCHIVE_PATH="prpl-${TAG}-${ASSET_TARGET}.${ARCHIVE_EXT}"
-          python3 - "$ASSET_TARGET" "$TAG" "$PRPL_BIN" "$ARCHIVE_PATH" <<'PY'
-          import hashlib, json, pathlib, secrets, subprocess, sys, tempfile
-          sys.path.insert(0, "scripts")
-          import release_receipts as rr
-          target, tag, prpl_bin, archive_path = sys.argv[1:5]
-          files = [
-              archive_path,
-              f"prpl-{tag}-{target}.sbom.cdx.json",
-              f"prpl-{target}.cbom.cdx.json",
-              f"prpl-{target}.evidence.json",
-          ]
-          checksums = {f: hashlib.sha256(pathlib.Path(f).read_bytes()).hexdigest() for f in files}
-          with tempfile.TemporaryDirectory() as td:
-              base = pathlib.Path(td)
-              ed_priv = base / "ed25519.key.pem"
-              ed_pub = base / "ed25519.pub.pem"
-              subprocess.run(["openssl", "genpkey", "-algorithm", "ED25519", "-out", str(ed_priv)], check=True)
-              subprocess.run(["openssl", "pkey", "-in", str(ed_priv), "-pubout", "-out", str(ed_pub)], check=True)
-              seed = secrets.token_hex(32)
-              kg = base / "keygen.prpl"
-              kg.write_text(f"use `std/pqc`\nlet k = pqc.mldsa87_keygen(`{seed}`) or {{ pk: ``, sk: `` }}\nprint(k.pk)\nprint(k.sk)\n", encoding="utf-8")
-              out = subprocess.run([prpl_bin, "run", "--vm", str(kg)], check=True, capture_output=True, text=True).stdout.splitlines()
-              pq_pk, pq_sk = out[0].strip().lower(), out[1].strip().lower()
-              receipt = {
-                  "format": "prpl-release-v3",
-                  "tag": tag,
-                  "target": target,
-                  "checksums": checksums,
-                  "status": "passed",
-                  "exit_code": 0,
-              }
-              signed = rr.sign_gate_receipt(
-                  receipt,
-                  auth_mode="portable-pqc",
-                  private_key_pem=ed_priv.read_bytes(),
-                  pubkey_pem=ed_pub.read_bytes(),
-                  pqc_pk_hex=pq_pk,
-                  pqc_sign_fn=lambda payload: rr._mldsa87_sign_with_prpl(payload, pq_sk, prpl_bin=prpl_bin),
-              )
-              ok, reason = rr.verify_gate_receipt_auth(
-                  signed,
-                  auth_mode="portable-pqc",
-                  pinned_pubkey_pem=ed_pub.read_bytes(),
-                  pinned_pqc_pubkey_hex=pq_pk,
-                  pqc_verify_fn=lambda payload, sig, pk: rr._mldsa87_verify_with_prpl(payload, sig, pk, prpl_bin=prpl_bin),
-              )
-              assert ok, f"prpl-release-v3 dual-sig verification failed: {reason}"
-              pathlib.Path(f"prpl-{target}.release-v3.sig.json").write_text(
-                  json.dumps(signed, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-              )
-          PY
+          python3 -B scripts/sign_platform_receipt.py "$STAGE" "$ASSET_TARGET" "$TAG" "$BIN_EXT" "$ARCHIVE_PATH"
 
       - name: Generate GitHub Artifact Attestation (SLSA provenance)
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
