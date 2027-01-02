@@ -3,7 +3,15 @@ title: "HyperVec: Hybrid Exact Hypergraphs and Quantized Structural Vectors for 
 message: "If you use the HyperVec architecture, evaluation data, or SMT-LIB2 proofs, please cite this report as below."
 type: report
 version: "1.0.3"
-date-released: "2026-12-31"
+date-released: "2027-01-02"
+doi: "10.5281/zenodo.25894534"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.25894534"
+    description: "Zenodo version 1.0.3 DOI"
+  - type: doi
+    value: "10.5281/zenodo.25724678"
+    description: "Zenodo concept DOI (all versions)"
 license: CC-BY-4.0
 repository-code: "https://github.com/thecharge/prpl-lang"
 url: "https://prpl.sndv.xyz"

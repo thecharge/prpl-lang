@@ -6,6 +6,8 @@
 
 **Version:** 1.0.3
 
+**DOI:** [10.5281/zenodo.25894534](https://doi.org/10.5281/zenodo.25894534) (Concept DOI: [10.5281/zenodo.25724678](https://doi.org/10.5281/zenodo.25724678))
+
 **Status:** Research Technical Report & Formal Verification Study
 
 **GitHub Repository:** https://github.com/thecharge/prpl-lang
