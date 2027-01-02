@@ -76,21 +76,28 @@ fn detect_timeout_driver(): text {
 fn python_timeout_script(): text {
     return `import os, signal, subprocess, sys
 secs = float(sys.argv[1])
-p = subprocess.Popen(sys.argv[2:], start_new_session=True)
+kw = dict() if os.name == "nt" else dict(start_new_session=True)
+p = subprocess.Popen(sys.argv[2:], **kw)
 try:
     sys.exit(p.wait(timeout=secs))
 except subprocess.TimeoutExpired:
-    try:
-        os.killpg(p.pid, signal.SIGTERM)
-    except OSError:
+    if os.name == "nt":
         p.terminate()
+    else:
+        try:
+            os.killpg(p.pid, signal.SIGTERM)
+        except OSError:
+            p.terminate()
     try:
         p.wait(timeout=1.0)
     except subprocess.TimeoutExpired:
-        try:
-            os.killpg(p.pid, signal.SIGKILL)
-        except OSError:
+        if os.name == "nt":
             p.kill()
+        else:
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except OSError:
+                p.kill()
         p.wait()
     sys.exit(124)
 `

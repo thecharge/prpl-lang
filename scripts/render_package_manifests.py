@@ -625,11 +625,13 @@ jobs:
           ARCHIVE_FMT: ${{{{ matrix.archive }}}}
         shell: bash
         run: |
+          STAGE="dist-stage/prpl-${{TAG}}-${{ASSET_TARGET}}"
           if [ "$RUNNER_OS" = "Windows" ]; then
             export PATH="/c/Program Files/Git/usr/bin:/c/ProgramData/chocolatey/bin:${{PATH}}"
+            export PRPL_BIN="$(cygpath -w "$(cd "$STAGE" && pwd)/prpl${{BIN_EXT}}")"
+          else
+            export PRPL_BIN="$(cd "$STAGE" && pwd)/prpl${{BIN_EXT}}"
           fi
-          STAGE="dist-stage/prpl-${{TAG}}-${{ASSET_TARGET}}"
-          export PRPL_BIN="$(cd "$STAGE" && pwd)/prpl${{BIN_EXT}}"
           ARCHIVE_EXT="tar.gz"
           if [ "$ARCHIVE_FMT" = "zip" ]; then ARCHIVE_EXT="zip"; fi
           ARCHIVE_PATH="prpl-${{TAG}}-${{ASSET_TARGET}}.${{ARCHIVE_EXT}}"
