@@ -133,14 +133,17 @@ tasks:
       - tests/hooks/test_release_pipeline.py
       - tests/hooks/test_release_schedule.py
       - tests/hooks/test_release_backlog_07_11.py
+      - tests/hooks/test_release_invalidation_and_ledger.py
       - tests/hooks/test_packaging_manifests.py
+      - scripts/mutation_ledger.py
+      - scripts/check_mutation_evidence.py
       - scripts/verify_source_secrets.py
       - scripts/verify_baseline.sh
     cmds:
       - python3 -B scripts/sync_version.py --check
       - python3 -B scripts/render_package_manifests.py --check
       - python3 -B tests/hooks/test_packaging_manifests.py
-      - python3 -B -m unittest tests/hooks/test_ci_contracts.py tests/hooks/test_release_pipeline.py tests/hooks/test_release_schedule.py tests/hooks/test_release_backlog_07_11.py
+      - python3 -B -m unittest tests/hooks/test_ci_contracts.py tests/hooks/test_release_pipeline.py tests/hooks/test_release_schedule.py tests/hooks/test_release_backlog_07_11.py tests/hooks/test_release_invalidation_and_ledger.py
       - python3 -B editors/gen_grammars.py --check
       - target/release/prpl graph supply-chain --json >/dev/null
       - target/release/prpl graph triage --limit 5 --json >/dev/null
@@ -256,6 +259,7 @@ tasks:
       - cargo build --locked -p prpl-cli
       - target/debug/prpl graph index
       - PATH="$PWD/target/debug:$PATH" target/debug/prpl graph mutate --jobs 8 --min-score 80 --prioritize
+      - python3 -B scripts/mutation_ledger.py --json-out target/qualification/mutation-ledger.json --check
       - |
         set -eu
         python3 -B - <<'PY'
@@ -747,6 +751,12 @@ tasks:
     method: none
     cmds:
       - python3 -B scripts/release_rehearsal.py --mode local --out target/delivery/rehearsal-verdict.json
+
+  release-mutation-ledger:
+    desc: Emit per-crate mutation inventory and timing ledger (strict kill %, zero-mutant audit, slowest mutants)
+    method: none
+    cmds:
+      - python3 -B scripts/mutation_ledger.py --json-out target/qualification/mutation-ledger.json --check
 
   release-hotfix:
     desc: Hypergraph-scoped hotfix profile via unified release_pipeline.py control plane (plan -> dirty obligations -> assemble -> verify -> seal -> publish)

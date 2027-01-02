@@ -269,6 +269,15 @@ class TaskRunnerColdAndCorruptReceiptTests(unittest.TestCase):
         self.assertEqual(corrupt_a.returncode, 0, corrupt_a.stderr)
         self.assertNotIn("[UP-TO-DATE] task_a", corrupt_a.stdout)
 
+    def test_taskfile_wires_ledger_and_invalidation_tests(self) -> None:
+        taskfile = (ROOT / "Taskfile.yml").read_text(encoding="utf-8")
+        self.assertIn("tests/hooks/test_release_invalidation_and_ledger.py", taskfile)
+        self.assertIn("release-mutation-ledger:", taskfile)
+        self.assertIn(
+            "python3 -B scripts/mutation_ledger.py --json-out target/qualification/mutation-ledger.json --check",
+            taskfile,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
