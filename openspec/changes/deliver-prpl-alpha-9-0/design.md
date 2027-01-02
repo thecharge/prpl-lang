@@ -45,6 +45,9 @@ PRPL `v1.0.0-alpha.8.9` underwent an independent re-review comparing 62 findings
    - Define `HypergraphStorageConfig` in `crates/prpl-config` (`backend = "sqlite-local" | "sqlite-external" | "snapshot-remote"`, `path`, `cache_dir`, `endpoint`, `credential_env`, `max_db_mb`) and route all `prpl graph` CLI commands and release scripts through a single typed storage factory in `crates/prpl-query` rather than hardcoding `target/qualification/prpl-hypergraph.sqlite`.
    - Enforce fail-closed validation: reject unknown backends, path traversal, unwritable mounts, inline secrets, and SHA-256 snapshot mismatches without silently falling back to a local default DB.
 
+7. **Codegen Vectorization, Hardware Crypto & Stripped Footprint (CompilerBench #1–#3 Contention):**
+   - Extend `crates/prpl-backend-c11/src/unboxed/bounds.rs` to hoist symbolic linear-index bounds checks (`a[row_i + k]`) out of inner loops, stop `units.rs` from downgrading sharded entry units to `-Os`, expose explicit opt-in `--fp-contract=fast` (keeping strict IEEE default), add ARMv8 `__ARM_FEATURE_SHA2` (and x86 SHA-NI) fast paths in `std_crypto.c`, support unboxed 32-bit `list<u32>` storage, reduce boxing in `std_data.c`/`std_decimal.c`, and strip release `prpl` binaries so dev-container disk footprint drops dramatically from 70 MB.
+
 ## Risks / Trade-offs
 
 - **[Risk] Flipping `require_recorded_runs = true` initially breaks local fast checks before observations are populated** -> Mitigation: Keep `graph index` distinct from `parity_matrix` release checks, provide a fast local parity ingestion command, and gate strict enforcement on the release profile while warning on stale/missing local runs.
