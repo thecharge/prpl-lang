@@ -144,13 +144,19 @@ fn self_prpl_binary(): text {
     if exec_path.len > 0 && (exec_path.ends_with(`/prpl`) || exec_path == `prpl`) && fs.is_file(exec_path) {
         return exec_path
     }
+    if exec_path.len > 0 {
+        let sibling = `{path_dirname(exec_path)}/prpl`
+        if fs.is_file(sibling) {
+            return sibling
+        }
+    }
     return ``
 }
 
 fn resolve_prpl_bin(): text {
     let custom = env(`PRPL_BIN`) or ``
     if custom.len > 0 && fs.is_file(custom) {
-        return custom
+        return fs.canonicalize(custom) or custom
     }
     let self_bin = self_prpl_binary()
     if self_bin.len > 0 {

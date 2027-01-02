@@ -6,6 +6,8 @@ use `std/os`
 use `std/text`
 use `std/time`
 
+let timeout_driver_cache: Board<text> = board.open()
+
 fn build_hermetic_baseline_env(): Board<text> {
     let base: Board<text> = board.open()
     let allowed = [`PATH`, `HOME`, `TMPDIR`, `TERM`, `LANG`, `LC_ALL`]
@@ -49,12 +51,85 @@ fn state_deadline(state: record): int {
     return raw == null? 0: raw
 }
 
-fn format_timeout_secs(rem_ms: int): text {
+fn format_timeout_number(rem_ms: int): text {
     let safe_ms = rem_ms < 1? 1: rem_ms
     let whole = div(safe_ms, 1000)
     let frac = safe_ms - whole * 1000
     let pad = frac < 10? `00{frac}`: frac < 100? `0{frac}`: `{frac}`
-    return `{whole}.{pad}s`
+    return `{whole}.{pad}`
+}
+
+fn format_timeout_secs(rem_ms: int): text {
+    return `{format_timeout_number(rem_ms)}s`
+}
+
+fn detect_timeout_driver(): text {
+    let cached = board.get(timeout_driver_cache, `driver`) or ``
+    if cached.len > 0 {
+        return cached
+    }
+    let chosen = os.run(`timeout`, [`-k`, `1`, `1`, `true`]).exit == 0? `timeout`: os.run(`gtimeout`, [`-k`, `1`, `1`, `true`]).exit == 0? `gtimeout`: os.run(`python3`, [`-c`, `import subprocess`]).exit == 0? `python3`: os.run(`perl`, [`-e`, `exit 0`]).exit == 0? `perl`: `none`
+    board.put(timeout_driver_cache, `driver`, chosen)
+    return chosen
+}
+
+fn python_timeout_script(): text {
+    return `import os, signal, subprocess, sys
+secs = float(sys.argv[1])
+p = subprocess.Popen(sys.argv[2:], start_new_session=True)
+try:
+    sys.exit(p.wait(timeout=secs))
+except subprocess.TimeoutExpired:
+    try:
+        os.killpg(p.pid, signal.SIGTERM)
+    except OSError:
+        p.terminate()
+    try:
+        p.wait(timeout=1.0)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except OSError:
+            p.kill()
+        p.wait()
+    sys.exit(124)
+`
+}
+
+fn posix_alarm_script(): text {
+    return `use POSIX qw(setpgrp);
+my $secs = shift @ARGV;
+my $limit = int($secs);
+$limit = 1 if $limit < 1;
+my $pid = fork();
+die "fork failed" unless defined $pid;
+if ($pid == 0) \{ setpgrp(0, 0); exec @ARGV; exit 127; }
+$SIG\{ALRM} = sub \{ kill -15, $pid; select(undef, undef, undef, 0.2); kill -9, $pid; waitpid($pid, 0); exit 124; };
+alarm($limit);
+waitpid($pid, 0);
+alarm(0);
+exit($? >> 8);
+`
+}
+
+fn run_with_timeout(rem_ms: int, cmd_args: text[]): record {
+    if cmd_args.len == 0 {
+        return { exit: 1, stdout: ``, stderr: `empty command` }
+    }
+    let driver = detect_timeout_driver()
+    if driver == `timeout` {
+        return os.run(`timeout`, [`-k`, `1`, format_timeout_secs(rem_ms), ...cmd_args])
+    }
+    if driver == `gtimeout` {
+        return os.run(`gtimeout`, [`-k`, `1`, format_timeout_secs(rem_ms), ...cmd_args])
+    }
+    if driver == `python3` {
+        return os.run(`python3`, [`-c`, python_timeout_script(), format_timeout_number(rem_ms), ...cmd_args])
+    }
+    if driver == `perl` {
+        return os.run(`perl`, [`-e`, posix_alarm_script(), format_timeout_number(rem_ms), ...cmd_args])
+    }
+    return os.run(`env`, cmd_args)
 }
 
 fn run_script_via_deadline(shell: text, script: text, deadline_ns: int): record {
@@ -72,7 +147,7 @@ fn run_script_via_deadline(shell: text, script: text, deadline_ns: int): record 
     }
     let _ = write(script_path, script)
     let bin = shell == `bash`? `bash`: `sh`
-    let res = deadline_ns > 0? os.run(`timeout`, [`-k`, `1`, format_timeout_secs(remaining_budget_ms(deadline_ns)), bin, script_path]): os.run(bin, [script_path])
+    let res = deadline_ns > 0? run_with_timeout(remaining_budget_ms(deadline_ns), [bin, script_path]): os.run(bin, [script_path])
     let safe_dir = fs.safe_path(tmp_dir, `.`) or ``
     if safe_dir.len > 0 {
         let _ = fs.remove_all(safe_dir)
@@ -95,8 +170,7 @@ fn run_shell_with_deadline(cmd: text, dir: text, env_map: Board<text>, hermetic:
         }
         let body = dir.len > 0? `cd {shell_literal(dir)} && {cmd}`: cmd
         if deadline_ns > 0 {
-            let secs = format_timeout_secs(remaining_budget_ms(deadline_ns))
-            return os.run(`timeout`, [`-k`, `1`, secs, `env`, `-i`, ...pairs, `sh`, `-c`, body])
+            return run_with_timeout(remaining_budget_ms(deadline_ns), [`env`, `-i`, ...pairs, `sh`, `-c`, body])
         }
         return os.run(`env`, [`-i`, ...pairs, `sh`, `-c`, body])
     }
@@ -370,9 +444,11 @@ fn build_parallel_wave_cmd_with_deadline(names: text[], opts: CliOptions, parent
     let force_flag = opts.force? ` -f`: ``
     let silent_flag = opts.silent? ` -s`: ``
     let yes_flag = opts.yes? ` -y`: ``
-    let timeout_prefix = deadline_ns > 0? `timeout -k 1 {format_timeout_secs(remaining_budget_ms(deadline_ns))} `: opts.time_limit > 0? `timeout -k 5 {opts.time_limit} `: ``
+    let driver = detect_timeout_driver()
+    let has_cli_timeout = driver == `timeout` || driver == `gtimeout`
+    let timeout_prefix = !has_cli_timeout? ``: deadline_ns > 0? `{driver} -k 1 {format_timeout_secs(remaining_budget_ms(deadline_ns))} `: opts.time_limit > 0? `{driver} -k 5 {opts.time_limit} `: ``
     let max_jobs = opts.concurrency > 0? opts.concurrency: default_concurrency()
-    let parent_pid = os.pid()
+    let parent_pid = os.pid() or 0
     let lines = for d in names {
         let qd = shell_literal(d)
         yield `while true; do ACTIVE=($(jobs -rp)); [ "\$\{#ACTIVE[@]}" -lt "$MAX_JOBS" ] && break; wait -n || abort_wave; done\nsetsid {timeout_prefix}{shell_literal(opts.self_bin)} {child_trace(parent)}-t {shell_literal(opts.taskfile)}{force_flag}{silent_flag}{yes_flag} {qd} > >(while IFS= read -r _ln; do printf '[%s] %s\\n' {qd} "$_ln" >&3; done) 2>&1 & PIDS="$PIDS $!"`
