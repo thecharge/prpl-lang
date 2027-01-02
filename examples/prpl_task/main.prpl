@@ -238,9 +238,7 @@ test `shell word tokenizer parses quotes, escapes, redirects, comments, and dyna
 }
 
 fn make_test_temp_dir(label: text): text {
-    let base_raw = os.env(`TEMP`) or os.env(`TMPDIR`) or `/tmp`
-    let base = text.replace(base_raw, `\\`, `/`)
-    let dir = `{base}/prpl-task-{label}-{time.utc_now_ns()}`
+    let dir = `.prpl-task-tmp-{label}-{time.utc_now_ns()}`
     let _ = fs.mkdir(dir)
     return dir
 }
