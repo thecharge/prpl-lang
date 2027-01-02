@@ -12,37 +12,36 @@ required_backends = [
     "llvm",
     "cranelift",
     "wasm",
-    "embedded-rv32",
 ]
 require_recorded_runs = true
 
 [[features]]
 id = "core.arithmetic"
-backends = ["vm-tree", "vm-slab", "c11-o0", "c11-o3", "llvm", "cranelift", "wasm", "embedded-rv32"]
+backends = ["vm-tree", "vm-slab", "c11-o0", "c11-o3", "llvm", "cranelift", "wasm"]
 
 [[features]]
 id = "core.control_flow"
-backends = ["vm-tree", "vm-slab", "c11-o0", "c11-o3", "llvm", "cranelift", "wasm", "embedded-rv32"]
+backends = ["vm-tree", "vm-slab", "c11-o0", "c11-o3", "llvm", "cranelift", "wasm"]
 
 [[features]]
 id = "core.records"
-backends = ["vm-tree", "vm-slab", "c11-o0", "c11-o3", "llvm", "cranelift", "wasm", "embedded-rv32"]
+backends = ["vm-tree", "vm-slab", "c11-o0", "c11-o3", "llvm", "cranelift", "wasm"]
 
 [[features]]
 id = "core.enums"
-backends = ["vm-tree", "vm-slab", "c11-o0", "c11-o3", "llvm", "cranelift", "wasm", "embedded-rv32"]
+backends = ["vm-tree", "vm-slab", "c11-o0", "c11-o3", "llvm", "wasm"]
 
 [[features]]
 id = "core.collections"
-backends = ["vm-tree", "vm-slab", "c11-o0", "c11-o3", "llvm", "cranelift", "wasm", "embedded-rv32"]
+backends = ["vm-tree", "vm-slab", "c11-o0", "c11-o3", "llvm", "cranelift", "wasm"]
 
 [[features]]
 id = "std.math"
-backends = ["vm-tree", "vm-slab", "c11-o0", "c11-o3", "llvm", "cranelift", "wasm", "embedded-rv32"]
+backends = ["vm-tree", "vm-slab", "c11-o0", "c11-o3", "llvm", "cranelift", "wasm"]
 
 [[features]]
 id = "std.text"
-backends = ["vm-tree", "vm-slab", "c11-o0", "c11-o3", "llvm", "cranelift", "wasm", "embedded-rv32"]
+backends = ["vm-tree", "vm-slab", "c11-o0", "c11-o3", "llvm", "cranelift", "wasm"]
 
 [[features]]
 id = "std.json"

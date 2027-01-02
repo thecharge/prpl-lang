@@ -1,0 +1,4 @@
+use `std/math`
+
+let m1: float = math.sqrt(9.0) + math.abs(-3.5) + math.floor(2.7) + math.ceil(2.1) + math.sin(0.0) + math.cos(0.0)
+print(m1)

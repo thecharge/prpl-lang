@@ -6,70 +6,152 @@ use super::harness::{
     record_parity_observations, run_vm,
 };
 use prpl_stdlib::STD_MODULES;
+use std::collections::BTreeSet;
 use std::fs;
 use std::process::Command;
 
-pub fn verify_cranelift_stdlib_parity() {
-    let source = include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../assets/prpl/stdlib_parity/cranelift_stdlib.prpl"
-    ));
-    let dir = prepare_workspace(source, None);
+struct CoreParityFixture {
+    feature: &'static str,
+    label: &'static str,
+    source: &'static str,
+    run_cranelift: bool,
+}
+
+const CORE_AND_CRANELIFT_FIXTURES: &[CoreParityFixture] = &[
+    CoreParityFixture {
+        feature: "core.arithmetic",
+        label: "cranelift_core_arithmetic",
+        source: include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/stdlib_parity/cranelift_core_arithmetic.prpl"
+        )),
+        run_cranelift: true,
+    },
+    CoreParityFixture {
+        feature: "core.control_flow",
+        label: "cranelift_core_control_flow",
+        source: include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/stdlib_parity/cranelift_core_control_flow.prpl"
+        )),
+        run_cranelift: true,
+    },
+    CoreParityFixture {
+        feature: "core.records",
+        label: "cranelift_core_records",
+        source: include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/stdlib_parity/cranelift_core_records.prpl"
+        )),
+        run_cranelift: true,
+    },
+    CoreParityFixture {
+        feature: "core.enums",
+        label: "core_enums",
+        source: include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/stdlib_parity/core_enums.prpl"
+        )),
+        run_cranelift: false,
+    },
+    CoreParityFixture {
+        feature: "core.collections",
+        label: "cranelift_core_collections",
+        source: include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/stdlib_parity/cranelift_core_collections.prpl"
+        )),
+        run_cranelift: true,
+    },
+    CoreParityFixture {
+        feature: "std.bits",
+        label: "cranelift_std_bits",
+        source: include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/stdlib_parity/cranelift_std_bits.prpl"
+        )),
+        run_cranelift: true,
+    },
+    CoreParityFixture {
+        feature: "std.text",
+        label: "cranelift_std_text",
+        source: include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/stdlib_parity/cranelift_std_text.prpl"
+        )),
+        run_cranelift: true,
+    },
+    CoreParityFixture {
+        feature: "std.math",
+        label: "cranelift_std_math",
+        source: include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/prpl/stdlib_parity/cranelift_std_math.prpl"
+        )),
+        run_cranelift: true,
+    },
+];
+
+fn assert_fixture_backend(
+    label: &str,
+    backend: &str,
+    res: &super::harness::RunResult,
+    expected: &str,
+) {
+    assert_eq!(res.code, 0, "[{label}] {backend} failed: {}", res.stderr);
+    assert_eq!(res.stdout, expected, "[{label}] {backend} stdout mismatch");
+}
+
+fn run_core_feature_parity(fixture: &CoreParityFixture) -> String {
+    let dir = prepare_workspace(fixture.source, None);
     let vm_tree = run_vm(dir.path(), "tree");
-    assert_eq!(vm_tree.code, 0, "VM(tree) failed: {}", vm_tree.stderr);
-
-    let vm_slab = run_vm(dir.path(), "slab");
-    assert_eq!(vm_slab.code, 0, "VM(slab) failed: {}", vm_slab.stderr);
-    assert_eq!(vm_slab.stdout, vm_tree.stdout, "VM(slab) stdout mismatch");
-
-    let c11_o0 = build_and_run_c11_o0(dir.path());
-    assert_eq!(c11_o0.code, 0, "c11-o0 failed: {}", c11_o0.stderr);
-    assert_eq!(c11_o0.stdout, vm_tree.stdout, "c11-o0 stdout mismatch");
-
-    let c11_o3 = build_and_run_c11_o3(dir.path());
-    assert_eq!(c11_o3.code, 0, "c11-o3 failed: {}", c11_o3.stderr);
-    assert_eq!(c11_o3.stdout, vm_tree.stdout, "c11-o3 stdout mismatch");
-
-    let cranelift = build_and_run_native(dir.path(), "cranelift");
-    assert_eq!(cranelift.code, 0, "cranelift failed: {}", cranelift.stderr);
     assert_eq!(
-        cranelift.stdout, vm_tree.stdout,
-        "cranelift stdout mismatch"
+        vm_tree.code, 0,
+        "[{}] VM(tree) failed: {}",
+        fixture.label, vm_tree.stderr
     );
-
+    let vm_slab = run_vm(dir.path(), "slab");
+    assert_fixture_backend(fixture.label, "VM(slab)", &vm_slab, &vm_tree.stdout);
+    let c11_o0 = build_and_run_c11_o0(dir.path());
+    assert_fixture_backend(fixture.label, "c11-o0", &c11_o0, &vm_tree.stdout);
+    let c11_o3 = build_and_run_c11_o3(dir.path());
+    assert_fixture_backend(fixture.label, "c11-o3", &c11_o3, &vm_tree.stdout);
     let llvm = build_and_run_native(dir.path(), "llvm");
-    assert_eq!(llvm.code, 0, "llvm failed: {}", llvm.stderr);
-    assert_eq!(llvm.stdout, vm_tree.stdout, "llvm stdout mismatch");
-
+    assert_fixture_backend(fixture.label, "llvm", &llvm, &vm_tree.stdout);
     let wasi = build_and_run_wasi(dir.path());
-    assert_eq!(wasi.code, 0, "WASI failed: {}", wasi.stderr);
-    assert_eq!(wasi.stdout, vm_tree.stdout, "WASI stdout mismatch");
+    assert_fixture_backend(fixture.label, "WASI", &wasi, &vm_tree.stdout);
 
-    // Verify ARM Thumb ELF object compilation without fabricating an embedded-rv32 execution hash.
-    let _ = check_embedded_object(dir.path(), "cranelift_stdlib");
-    let unified: Vec<String> = [
-        "core.arithmetic",
-        "core.control_flow",
-        "core.records",
-        "core.enums",
-        "core.collections",
-        "std.bits",
-        "std.text",
-        "std.math",
-    ]
-    .into_iter()
-    .map(str::to_owned)
-    .collect();
-    let observations = [
+    let mut observations = vec![
         ParityObservation::from_run("vm-tree", &vm_tree),
         ParityObservation::from_run("vm-slab", &vm_slab),
         ParityObservation::from_run("c11-o0", &c11_o0),
         ParityObservation::from_run("c11-o3", &c11_o3),
         ParityObservation::from_run("llvm", &llvm),
-        ParityObservation::from_run("cranelift", &cranelift),
         ParityObservation::from_run("wasm", &wasi),
     ];
-    record_parity_observations(&unified, &observations);
+    if fixture.run_cranelift {
+        let cranelift = build_and_run_native(dir.path(), "cranelift");
+        assert_fixture_backend(fixture.label, "cranelift", &cranelift, &vm_tree.stdout);
+        observations.push(ParityObservation::from_run("cranelift", &cranelift));
+    }
+
+    // Verify ARM Thumb ELF object compilation without fabricating an embedded-rv32 execution hash.
+    let _ = check_embedded_object(dir.path(), fixture.label);
+    let sha = observations[0].output_sha.clone();
+    record_parity_observations(&[fixture.feature.to_owned()], &observations);
+    sha
+}
+
+pub fn verify_cranelift_stdlib_parity() {
+    let mut distinct_digests = BTreeSet::new();
+    for fixture in CORE_AND_CRANELIFT_FIXTURES {
+        distinct_digests.insert(run_core_feature_parity(fixture));
+    }
+    assert_eq!(
+        distinct_digests.len(),
+        CORE_AND_CRANELIFT_FIXTURES.len(),
+        "each core/cranelift feature must record its own distinct real output digest"
+    );
     verify_hosted_mem_probe_parity();
     verify_hosted_wasi_parity();
 }

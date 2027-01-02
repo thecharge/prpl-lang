@@ -1,0 +1,9 @@
+let a: int = 17 + 25 * 3 - 8
+let b: int = (100 % 7) * 13 + 42
+let c: int = -a + b * 2
+let f1: float = (12.5 + 3.5) / 4.0 - 1.25
+let f2: float = f1 * 2.0
+print(a)
+print(b)
+print(c)
+print(f2)

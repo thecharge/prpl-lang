@@ -1,0 +1,7 @@
+use `std/text`
+
+let t1: int = text.byte_len(`hello`)
+let t2: int = text.byte_at(`ABC`, 1)
+let t3: text = text.slice(`abcdef`, 1, 4)
+print(t1 + t2)
+print(t3)

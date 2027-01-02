@@ -1,0 +1,27 @@
+@allow_mutation(`euclidean gcd loop`)
+fn gcd(a: int, b: int): int {
+    let mut x: int = a
+    let mut y: int = b
+    for y != 0 {
+        let rem: int = x % y
+        x = y
+        y = rem
+    }
+    return x
+}
+
+@allow_mutation(`accumulate filtered sum`)
+fn sum_filtered(limit: int): int {
+    let mut acc: int = 0
+    for i in 1..=limit {
+        if i % 3 == 0 {
+            acc += i * 2
+        } else {
+            acc += i
+        }
+    }
+    return acc
+}
+
+print(gcd(1071, 462))
+print(sum_filtered(12))

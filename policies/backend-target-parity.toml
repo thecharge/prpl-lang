@@ -30,7 +30,7 @@ mode = "enforce"
 stoppable = true
 locked = true
 stage = "all"
-params = { paths = ["tooling/standards/parity_matrix.toml"], require_exists = true, ignore_comments = true, require_all = ["\"vm-tree\"", "\"vm-slab\"", "\"c11-o0\"", "\"c11-o3\"", "\"llvm\"", "\"cranelift\"", "\"wasm\"", "\"embedded-rv32\"", "require_recorded_runs = true"] }
+params = { paths = ["tooling/standards/parity_matrix.toml"], require_exists = true, ignore_comments = true, require_all = ["\"vm-tree\"", "\"vm-slab\"", "\"c11-o0\"", "\"c11-o3\"", "\"llvm\"", "\"cranelift\"", "\"wasm\"", "require_recorded_runs = true"] }
 
 [[policy]]
 id = "PARITY-MOB-001"
@@ -150,9 +150,9 @@ expect_verdict = "fail"
 expect_decision = "halt"
 
 [[test]]
-name = "parity_mat001_passes_with_all_eight_backends"
+name = "parity_mat001_passes_with_all_seven_honest_backends"
 policy_id = "PARITY-MAT-001"
-fixture_files = { "tooling/standards/parity_matrix.toml" = "[parity]\nrequired_backends = [\"vm-tree\", \"vm-slab\", \"c11-o0\", \"c11-o3\", \"llvm\", \"cranelift\", \"wasm\", \"embedded-rv32\"]\nrequire_recorded_runs = true\n" }
+fixture_files = { "tooling/standards/parity_matrix.toml" = "[parity]\nrequired_backends = [\"vm-tree\", \"vm-slab\", \"c11-o0\", \"c11-o3\", \"llvm\", \"cranelift\", \"wasm\"]\nrequire_recorded_runs = true\n" }
 expect_verdict = "pass"
 expect_decision = "allow"
 

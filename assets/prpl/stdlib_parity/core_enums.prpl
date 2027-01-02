@@ -1,0 +1,18 @@
+enum Signal { Red, Yellow, Green }
+
+fn signal_score(s: Signal): int {
+    if s is Signal.Red {
+        return 10
+    }
+    if s is Signal.Yellow {
+        return 25
+    }
+    return 40
+}
+
+let s1: Signal = Signal.Red
+let s2: Signal = Signal.Yellow
+let s3: Signal = Signal.Green
+print(signal_score(s1))
+print(signal_score(s2))
+print(signal_score(s3))

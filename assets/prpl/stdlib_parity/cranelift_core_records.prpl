@@ -1,0 +1,11 @@
+type Point = { x: int, y: int }
+
+fn manhattan(p: Point): int {
+    return p.x + p.y
+}
+
+let p1: Point = { x: 4, y: 9 }
+let p2: Point = { x: 11, y: 3 }
+print(manhattan(p1))
+print(manhattan(p2))
+print(p2.x - p1.x + p1.y - p2.y)
