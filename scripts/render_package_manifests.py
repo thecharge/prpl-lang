@@ -700,7 +700,7 @@ jobs:
               subprocess.run(["openssl", "pkey", "-in", str(ed_priv), "-pubout", "-out", str(ed_pub)], check=True)
               seed = secrets.token_hex(32)
               kg = base / "keygen.prpl"
-              kg.write_text(f"use `std/pqc`\\nlet k = pqc.mldsa87_keygen(`{{seed}}`) or {{ pk: ``, sk: `` }}\\nprint(k.pk)\\nprint(k.sk)\\n", encoding="utf-8")
+              kg.write_text(f"use `std/pqc`\\nlet k = pqc.mldsa87_keygen(`{{seed}}`) or {{{{ pk: ``, sk: `` }}}}\\nprint(k.pk)\\nprint(k.sk)\\n", encoding="utf-8")
               out = subprocess.run([prpl_bin, "run", "--vm", str(kg)], check=True, capture_output=True, text=True).stdout.splitlines()
               pq_pk, pq_sk = out[0].strip().lower(), out[1].strip().lower()
               receipt = {{

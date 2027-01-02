@@ -585,9 +585,9 @@ static void prpl_http_worker_loop(prpl_http_worker_slot *slot, prpl_http_clients
 #if PRPL_ASYNC_FIBERS && (defined(__APPLE__) || defined(__FreeBSD__))
     prpl_reactor reactor;
     memset(&reactor, 0, sizeof(reactor));
-    reactor.kqfd = kqueue();
-    if (reactor.kqfd >= 0) {
-        (void)fcntl(reactor.kqfd, F_SETFD, FD_CLOEXEC);
+    reactor.epfd = kqueue();
+    if (reactor.epfd >= 0) {
+        (void)fcntl(reactor.epfd, F_SETFD, FD_CLOEXEC);
         g_prpl_reactor = &reactor;
         g_prpl_async_sleep_hook = prpl_async_yield_timer;
     }
@@ -596,7 +596,7 @@ static void prpl_http_worker_loop(prpl_http_worker_slot *slot, prpl_http_clients
         int listener = set->count < PRPL_HTTP_CONNECTIONS ? slot->channel[0] : -1;
         set->sockets[0] = (struct pollfd){.fd = listener, .events = POLLIN};
 #if PRPL_ASYNC_FIBERS && (defined(__APPLE__) || defined(__FreeBSD__))
-        int wait_ms = reactor.kqfd >= 0 ? prpl_reactor_tick(&reactor) : 100;
+        int wait_ms = reactor.epfd >= 0 ? prpl_reactor_tick(&reactor) : 100;
 #else
         int wait_ms = 100;
 #endif
@@ -609,11 +609,11 @@ static void prpl_http_worker_loop(prpl_http_worker_slot *slot, prpl_http_clients
         prpl_http_ready(slot, set);
     }
 #if PRPL_ASYNC_FIBERS && (defined(__APPLE__) || defined(__FreeBSD__))
-    if (reactor.kqfd >= 0) {
+    if (reactor.epfd >= 0) {
         prpl_reactor_destroy(&reactor);
         g_prpl_async_sleep_hook = NULL;
         g_prpl_reactor = NULL;
-        close(reactor.kqfd);
+        close(reactor.epfd);
     }
 #endif
 }
