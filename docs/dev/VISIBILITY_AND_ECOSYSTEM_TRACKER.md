@@ -20,6 +20,8 @@ Update this document on every minor release (`8.9`, `1.0.0`) and whenever an ups
 | `mbasso/awesome-wasm` | https://github.com/mbasso/awesome-wasm/pull/485 | Open | `1.0.0-alpha.8.8` | Keep description and IDE link current at `1.0.0`. |
 | `nhivp/Awesome-Embedded` | https://github.com/nhivp/Awesome-Embedded/pull/168 | Open | `1.0.0-alpha.8.8` | Update supported MCU list as new targets ship in `8.9` and `1.0.0`. |
 | `microsoft/winget-pkgs` | https://github.com/microsoft/winget-pkgs/pull/525886 | Open | `1.0.0-alpha.8.9` | Track WinGet CI validation and bump manifest on `1.0.0`. |
+| `zupat/related_post_gen` | https://github.com/zupat/related_post_gen/pull/645 | Open | `1.0.0-alpha.8.9` | Verified `~50 ms` (w/o IO), `~19.5 MB` RSS, `scripts/verify.py` PASS; bump tarball on `1.0.0`. |
+| `kostya/benchmarks` | https://github.com/kostya/benchmarks/pull/528 | Open | `1.0.0-alpha.8.9` | Verified `matmul` (`2.55 s`) and `base64` (`~2.6 s`); add `brainfuck`, `json`, `primes` in follow-up. |
 
 ## Table 2: Queued / Gated Ecosystem Targets
 
@@ -48,8 +50,9 @@ Update this document on every minor release (`8.9`, `1.0.0`) and whenever an ups
 | **Registries & Docs** | SchemaStore (`SchemaStore/schemastore`) | Unambiguous PRPL manifest filename and live schema URL on `prpl.sndv.xyz`. | Publish draft-2020-12 JSON Schema, then open SchemaStore PR. |
 | **Registries & Docs** | DevDocs (`freeCodeCamp/devdocs`) | Upstream issue approval + explicit permissive docs license on `prpl.sndv.xyz`. | Open request issue at `1.0.0`, then submit Ruby scraper PR. |
 | **Registries & Docs** | Compiler Explorer (`compiler-explorer`) | `--emit-asm` / LLVM IR support + `infra` install YAML + Monaco mode. | Submit `compiler-explorer` and `infra` PRs at `1.0.0`. |
-| **Benchmarks** | `zupat/related_post_gen` | Reproducible `prpl/` implementation matching reference output hash. | Open PR in `8.9` with Docker build snippet. |
-| **Benchmarks** | `kostya/benchmarks` | Verified PRPL implementations (`json`, `brainfuck`, `matmul`, `base64`, `havlak`). | Open PR in `8.9` with exact build flags. |
+| **Benchmarks** | `zupat/related_post_gen` | Submitted in PR `#645` (`related.prpl`, `prpl.Dockerfile`, verified via `scripts/verify.py`). | Monitor upstream review and bump SHA-256 on `1.0.0`. |
+| **Benchmarks** | `kostya/benchmarks` | Submitted in PR `#528` (`matmul`, `base64`, Docker + Makefile). | Monitor review and add `brainfuck`, `json`, `primes` in follow-up PR. |
+| **Benchmarks** | `CompilerBench/leaderboards` | Scaffold pushed to `thecharge/leaderboards:feat/add-prpl` with `linux-aarch64` SHA-256. | Author `main.prpl`, 24 `jobs/*.prpl`, 24 `tests/*_test.prpl`, 8 `changes/*.prpl`, 2 `broken/*`; run `arena.py` and open PR. |
 | **Benchmarks** | Benchmarks Game (`salsa.debian.org`) | Stable `1.0.0` with Debian/Ubuntu-reproducible native build. | Submit after `1.0.0` release. |
 | **Community** | Rosetta Code (`Category:PRPL`) | 10+ `prpl test`-verified idiomatic solutions. | Create `Category:PRPL` page and publish 10+ tasks in `8.9`. |
 | **Community** | Constrained-decoding report | Single-command reproducible dataset comparing unconstrained vs. `prpl.gbnf`. | Publish report in `8.9` and cross-link from `aallan/agentlanguages`. |
