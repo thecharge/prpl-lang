@@ -41,6 +41,10 @@ PRPL `v1.0.0-alpha.8.9` underwent an independent re-review comparing 62 findings
 5. **Single Human-Authorized Release Governance & Immutable Evidence Receipts (vs. automatic CI triggers):**
    - Reconcile `AGENTS.md`, `docs/dev/WORKFLOW.md`, and `scripts/release_pipeline.py` (`R21`, `R29`) into one release authority requiring explicit human authorization before enabling GitHub Actions, pushing tags, or submitting external PRs, with every `DONE` production task backed by a SHA-256-verified receipt.
 
+6. **Config-Driven Pluggable External Hypergraph Storage (`[graph.storage]` + `HypergraphStorage` Trait):**
+   - Define `HypergraphStorageConfig` in `crates/prpl-config` (`backend = "sqlite-local" | "sqlite-external" | "snapshot-remote"`, `path`, `cache_dir`, `endpoint`, `credential_env`, `max_db_mb`) and route all `prpl graph` CLI commands and release scripts through a single typed storage factory in `crates/prpl-query` rather than hardcoding `target/qualification/prpl-hypergraph.sqlite`.
+   - Enforce fail-closed validation: reject unknown backends, path traversal, unwritable mounts, inline secrets, and SHA-256 snapshot mismatches without silently falling back to a local default DB.
+
 ## Risks / Trade-offs
 
 - **[Risk] Flipping `require_recorded_runs = true` initially breaks local fast checks before observations are populated** -> Mitigation: Keep `graph index` distinct from `parity_matrix` release checks, provide a fast local parity ingestion command, and gate strict enforcement on the release profile while warning on stale/missing local runs.
