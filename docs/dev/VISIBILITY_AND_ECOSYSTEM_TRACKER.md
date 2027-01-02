@@ -22,6 +22,11 @@ Update this document on every minor release (`8.9`, `1.0.0`) and whenever an ups
 | `microsoft/winget-pkgs` | https://github.com/microsoft/winget-pkgs/pull/525886 | Open | `1.0.0-alpha.8.9` | Track WinGet CI validation and bump manifest on `1.0.0`. |
 | `zupat/related_post_gen` | https://github.com/zupat/related_post_gen/pull/645 | Open | `1.0.0-alpha.8.9` | Verified `~50 ms` (w/o IO), `~19.5 MB` RSS, `scripts/verify.py` PASS; bump tarball on `1.0.0`. |
 | `kostya/benchmarks` | https://github.com/kostya/benchmarks/pull/528 | Open | `1.0.0-alpha.8.9` | Verified `matmul` (`2.55 s`) and `base64` (`~2.6 s`); add `brainfuck`, `json`, `primes` in follow-up. |
+| `pygments/pygments` | https://github.com/pygments/pygments/pull/3906 | Open | `1.0.0-alpha.8.9` | `PrplLexer` (`2,078` pytest checks passed, zero `Error` tokens); monitor upstream review. |
+| `NixOS/nixpkgs` | https://github.com/NixOS/nixpkgs/pull/610520 | Open | `1.0.0-alpha.8.9` | `pkgs/by-name/pr/prpl/package.nix` with NAR SRI hash + `Cargo.lock`; monitor OfBorg review. |
+| `neovim/neovim` | https://github.com/neovim/neovim/pull/43709 | Open | `1.0.0-alpha.8.9` | `prpl = 'prpl'` in `filetype.lua` + `test_filetype.vim`; follow up with `nvim-treesitter`. |
+| `helix-editor/helix` | https://github.com/helix-editor/helix/pull/16631 | Open | `1.0.0-alpha.8.9` | `prpl-lsp` + `tree-sitter-prpl@v0.1.0` (`f40fb145`) + 5 Helix queries. |
+| `zed-industries/extensions` | https://github.com/zed-industries/extensions/pull/8865 | Open | `1.0.0-alpha.8.9` | Submodule `extensions/prpl` → `thecharge/zed-prpl@v0.1.0` (`378fd3f3`); human maintainer replies required per `AI_POLICY.md`. |
 
 ## Table 2: Queued / Gated Ecosystem Targets
 
@@ -29,13 +34,13 @@ Update this document on every minor release (`8.9`, `1.0.0`) and whenever an ups
 |---|---|---|---|
 | **IDEs & Grammars** | TextMate grammar (`editors/gen_grammars.py`) | Fix double-quote bug; support backtick strings with PCRE-safe regexes. | Fix in `8.9`; verify against `examples/*.prpl` before Marketplace/Linguist work. |
 | **IDEs & Grammars** | VS Code Marketplace & Open VSX (`prpl-lang`) | Backtick TextMate grammar fix, `128x128` icon, `CHANGELOG.md`, publisher namespace. | Publish via `vsce` and `ovsx` in `8.9`. |
-| **IDEs & Grammars** | Standalone `thecharge/tree-sitter-prpl` | Replace flat token stub with full AST grammar, `queries/*.scm`, corpus tests, CI. | Create MIT repo and tag semver release in `8.9`. |
-| **IDEs & Grammars** | Helix (`helix-editor/helix`) | Tagged `thecharge/tree-sitter-prpl` repo. | Submit `languages.toml` and queries after `cargo xtask query-check prpl` passes. |
-| **IDEs & Grammars** | Zed (`zed-industries/extensions`) | Tagged `thecharge/tree-sitter-prpl` repo. | Create `thecharge/zed-prpl` LSP adapter and submit submodule PR. |
-| **IDEs & Grammars** | Neovim (`neovim/neovim` + `nvim-treesitter`) | Register `.prpl` in `filetype.lua`; upstream CI + `ts_query_ls` on `tree-sitter-prpl`. | Open filetype PR first, then `nvim-treesitter` parser PR. |
+| **IDEs & Grammars** | Standalone `thecharge/tree-sitter-prpl` | Published MIT repo at `v0.1.0` (`f40fb145`, 4/4 corpus tests + 5 queries validated). | Keep grammar & queries synced with language changes on `9.0`/`1.0.0`. |
+| **IDEs & Grammars** | Helix (`helix-editor/helix`) | Submitted in PR `#16631` (pinned to `tree-sitter-prpl@f40fb145`). | Monitor upstream CI and review feedback. |
+| **IDEs & Grammars** | Zed (`zed-industries/extensions`) | Published `thecharge/zed-prpl@v0.1.0` (`378fd3f3`) and submitted PR `#8865`. | Respond to upstream review comments in human voice per `AI_POLICY.md`. |
+| **IDEs & Grammars** | Neovim (`neovim/neovim` + `nvim-treesitter`) | Filetype PR `#43709` submitted; `tree-sitter-prpl@v0.1.0` published. | Monitor `#43709`, then open `nvim-treesitter` parser PR. |
 | **IDEs & Grammars** | GitHub Linguist (`github-linguist/linguist`) | `>= 2,000` non-fork `.prpl` files across unique repos (`-user:thecharge`), MIT PCRE grammar. | Track GitHub code search volume; submit once threshold is met. |
 | **IDEs & Grammars** | Shiki (`shikijs/textmate-grammars-themes`) | Merged GitHub Linguist entry. | Submit `sources-grammars.ts` and `samples/prpl.sample` immediately after Linguist merges. |
-| **Highlighters** | Pygments (`pygments/pygments`) | Write `PrplLexer` + tests; pass `tox -e mapfiles` and `tox -e firstchars`. | Open PR in `8.9` to enable Sphinx, MkDocs, and LaTeX `minted`. |
+| **Highlighters** | Pygments (`pygments/pygments`) | Submitted in PR `#3906` (`PrplLexer`, `2,078` tests passed). | Monitor upstream review for Sphinx, MkDocs, and LaTeX `minted` support. |
 | **Highlighters** | highlight.js (`highlightjs/highlight.js`) | Standalone `thecharge/highlightjs-prpl` npm package from grammar template. | Publish npm package, then PR `SUPPORTED_LANGUAGES.md`. |
 | **Highlighters** | Rouge (`rouge-ruby/rouge`) | Hand-authored Ruby lexer (no LLM-generated code per `LexerDevelopment.md`). | Author manually and submit `lib/rouge/lexers/prpl.rb` with visual sample. |
 | **Highlighters** | PrismJS (`PrismJS/prism`) | Repo frozen for Prism v2 (`discussions/3531`). | Monitor v2 reopen; submit `components/prism-prpl.js` once PRs resume. |
@@ -44,7 +49,7 @@ Update this document on every minor release (`8.9`, `1.0.0`) and whenever an ups
 | **Package Managers** | Arch AUR (`prpl-bin`) | Published Linux x86_64 and aarch64 release tarballs. | Publish `PKGBUILD` and `.SRCINFO` passing `namcap` in `8.9`. |
 | **Package Managers** | Mise (`jdx/mise`) | Branch `thecharge/mise:feat/registry-prpl` pushed; upstream currently restricts external PRs. | Open PR from `feat/registry-prpl` once `jdx/mise` lifts interaction limits. |
 | **Package Managers** | Snapcraft (`snapcraft.io`) | Classic confinement approval on Snapcraft Forum + real SHA-256s. | Request classic confinement in `8.9`; set `grade: stable` at `1.0.0`. |
-| **Package Managers** | Nix (`NixOS/nixpkgs`) | Tagged source archive building cleanly with `rustPlatform.buildRustPackage`. | Submit `pkgs/by-name/pr/prpl/package.nix` verified with `nixpkgs-review` at `1.0.0`. |
+| **Package Managers** | Nix (`NixOS/nixpkgs`) | Submitted in PR `#610520` (`pkgs/by-name/pr/prpl/package.nix`, `Cargo.lock`). | Monitor OfBorg build/review and bump hash on `1.0.0`. |
 | **Package Managers** | Homebrew Core (`Homebrew/homebrew-core`) | Stable `1.0.0`, builds from source, `>= 75` stars (`>= 225` for self-submission). | Open PR only after `1.0.0` and star/fork notability thresholds are met. |
 | **Package Managers** | Scoop Extras / Main (`ScoopInstaller`) | Stable `1.0.0` + `>= 100` stars (Extras) or `>= 500` stars (Main). | Maintain first-party `bucket/prpl.json` until star thresholds are met. |
 | **Registries & Docs** | SchemaStore (`SchemaStore/schemastore`) | Unambiguous PRPL manifest filename and live schema URL on `prpl.sndv.xyz`. | Publish draft-2020-12 JSON Schema, then open SchemaStore PR. |
