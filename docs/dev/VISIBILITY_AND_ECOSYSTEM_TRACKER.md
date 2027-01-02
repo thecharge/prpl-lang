@@ -27,6 +27,7 @@ Update this document on every minor release (`8.9`, `1.0.0`) and whenever an ups
 | `neovim/neovim` | https://github.com/neovim/neovim/pull/43709 | Open | `1.0.0-alpha.8.9` | `prpl = 'prpl'` in `filetype.lua` + `test_filetype.vim`; follow up with `nvim-treesitter`. |
 | `helix-editor/helix` | https://github.com/helix-editor/helix/pull/16631 | Open | `1.0.0-alpha.8.9` | `prpl-lsp` + `tree-sitter-prpl@v0.1.0` (`f40fb145`) + 5 Helix queries. |
 | `zed-industries/extensions` | https://github.com/zed-industries/extensions/pull/8865 | Open | `1.0.0-alpha.8.9` | Submodule `extensions/prpl` → `thecharge/zed-prpl@v0.1.0` (`378fd3f3`); human maintainer replies required per `AI_POLICY.md`. |
+| `CompilerBench/leaderboards` | https://github.com/CompilerBench/leaderboards/pull/81 | Open | `1.0.0-alpha.8.9` | Full 24-job fighter (`musl` 801 KB static + `c11` skins), 24/24 oracle & tests (52 ms cached), Docker + `arena.py` verified. |
 
 ## Table 2: Queued / Gated Ecosystem Targets
 
@@ -57,7 +58,7 @@ Update this document on every minor release (`8.9`, `1.0.0`) and whenever an ups
 | **Registries & Docs** | Compiler Explorer (`compiler-explorer`) | `--emit-asm` / LLVM IR support + `infra` install YAML + Monaco mode. | Submit `compiler-explorer` and `infra` PRs at `1.0.0`. |
 | **Benchmarks** | `zupat/related_post_gen` | Submitted in PR `#645` (`related.prpl`, `prpl.Dockerfile`, verified via `scripts/verify.py`). | Monitor upstream review and bump SHA-256 on `1.0.0`. |
 | **Benchmarks** | `kostya/benchmarks` | Submitted in PR `#528` (`matmul`, `base64`, Docker + Makefile). | Monitor review and add `brainfuck`, `json`, `primes` in follow-up PR. |
-| **Benchmarks** | `CompilerBench/leaderboards` | Scaffold pushed to `thecharge/leaderboards:feat/add-prpl` with `linux-aarch64` SHA-256. | Author `main.prpl`, 24 `jobs/*.prpl`, 24 `tests/*_test.prpl`, 8 `changes/*.prpl`, 2 `broken/*`; run `arena.py` and open PR. |
+| **Benchmarks** | `CompilerBench/leaderboards` | Submitted in PR `#81` (24/24 oracle & tests, `musl` 801 KB + `c11`, Docker + `arena.py` PASS). | Monitor upstream arena run and bump SHA-256 on `9.0`/`1.0.0`. |
 | **Benchmarks** | Benchmarks Game (`salsa.debian.org`) | Stable `1.0.0` with Debian/Ubuntu-reproducible native build. | Submit after `1.0.0` release. |
 | **Community** | Rosetta Code (`Category:PRPL`) | 10+ `prpl test`-verified idiomatic solutions. | Create `Category:PRPL` page and publish 10+ tasks in `8.9`. |
 | **Community** | Constrained-decoding report | Single-command reproducible dataset comparing unconstrained vs. `prpl.gbnf`. | Publish report in `8.9` and cross-link from `aallan/agentlanguages`. |
