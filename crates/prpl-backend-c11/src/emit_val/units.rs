@@ -88,6 +88,48 @@ impl Visitor for LeafBudget {
     }
 }
 
+fn small_unboxed_helpers<'a>(emitter: &'a ValEmitter<'_>) -> BTreeMap<&'a str, BTreeSet<String>> {
+    emitter
+        .module
+        .functions
+        .iter()
+        .filter(|f| {
+            emitter.unboxed_sigs.contains_key(&f.name)
+                && LeafBudget::default().block(&f.body).is_ok()
+        })
+        .map(|f| {
+            let mut calls = UnitCalls::default();
+            let _ = calls.block(&f.body);
+            (f.name.as_str(), calls.0)
+        })
+        .collect()
+}
+
+fn expand_hot_callees(
+    seeds: &BTreeSet<String>,
+    helpers: &BTreeMap<&str, BTreeSet<String>>,
+) -> BTreeSet<String> {
+    let mut hot = BTreeSet::new();
+    let mut stack: Vec<String> = seeds
+        .iter()
+        .filter(|n| helpers.contains_key(n.as_str()))
+        .cloned()
+        .collect();
+    while let Some(name) = stack.pop() {
+        if !hot.insert(name.clone()) {
+            continue;
+        }
+        if let Some(callees) = helpers.get(name.as_str()) {
+            for callee in callees {
+                if helpers.contains_key(callee.as_str()) && !hot.contains(callee) {
+                    stack.push(callee.clone());
+                }
+            }
+        }
+    }
+    hot
+}
+
 // Keep small leaves with their hot caller so the native compiler
 // can inline them. Independent importers still require an external definition.
 fn group_loop_leaves(emitter: &ValEmitter<'_>, graph: &mut BTreeMap<String, BTreeSet<String>>) {
@@ -141,6 +183,25 @@ fn dependencies(emitter: &ValEmitter<'_>) -> BTreeMap<String, BTreeSet<String>> 
 
 const MIN_SHARD_FUNCTIONS: usize = 4;
 
+fn entry_loop_helpers(emitter: &ValEmitter<'_>) -> BTreeSet<String> {
+    let sharded: BTreeSet<&str> = emitter
+        .sharded_fns
+        .iter()
+        .map(|(n, _)| n.as_str())
+        .collect();
+    let helpers = small_unboxed_helpers(emitter);
+    let mut loop_calls = LoopCalls::default();
+    for f in &emitter.module.functions {
+        if !sharded.contains(f.name.as_str())
+            && !emitter.separate_units.contains(&f.name)
+            && emitter.unboxed_sigs.contains_key(&f.name)
+        {
+            let Ok(()) = loop_calls.block(&f.body);
+        }
+    }
+    expand_hot_callees(&loop_calls.callees, &helpers)
+}
+
 pub(super) fn finalize_boxed_shards(
     emitter: &mut ValEmitter<'_>,
     entry_out: &mut String,
@@ -150,13 +211,14 @@ pub(super) fn finalize_boxed_shards(
         return;
     }
     shard_bridge::emit_entry_std_bridges(entry_out, &emitter.sharded_std_calls);
-    let hot_fns: BTreeSet<&str> = emitter
+    let mut hot_fns: BTreeSet<String> = emitter
         .module
         .functions
         .iter()
         .filter(|f| f.markers.is_hot || f.markers.inferred_hot)
-        .map(|f| f.name.as_str())
+        .map(|f| f.name.clone())
         .collect();
+    hot_fns.extend(entry_loop_helpers(emitter));
     if !hot_fns.is_empty() {
         let mut kept = Vec::with_capacity(emitter.sharded_fns.len());
         for (name, body) in emitter.sharded_fns.drain(..) {
@@ -181,14 +243,41 @@ pub(super) fn finalize_boxed_shards(
     shard_bridge::emit_entry_bridges(entry_out, &used);
 }
 
+fn hot_helper_owners<'a>(emitter: &'a ValEmitter<'_>) -> BTreeMap<&'a str, &'a str> {
+    let sharded: BTreeSet<&str> = emitter
+        .sharded_fns
+        .iter()
+        .map(|(n, _)| n.as_str())
+        .collect();
+    let helpers = small_unboxed_helpers(emitter);
+    let mut owners = BTreeMap::new();
+    for function in &emitter.module.functions {
+        if !sharded.contains(function.name.as_str())
+            || !emitter.unboxed_sigs.contains_key(&function.name)
+        {
+            continue;
+        }
+        let mut loop_calls = LoopCalls::default();
+        let Ok(()) = loop_calls.block(&function.body);
+        for callee in expand_hot_callees(&loop_calls.callees, &helpers) {
+            if let Some(&cname) = sharded.get(callee.as_str()) {
+                owners.entry(cname).or_insert(function.name.as_str());
+            }
+        }
+    }
+    owners
+}
+
 fn build_boxed_shards(emitter: &ValEmitter<'_>) -> Vec<(String, String)> {
     if emitter.sharded_fns.is_empty() {
         return Vec::new();
     }
     let shard_count = (emitter.sharded_fns.len() / MIN_SHARD_FUNCTIONS).clamp(2, 8);
+    let owners = hot_helper_owners(emitter);
     let mut buckets: Vec<Vec<&str>> = vec![Vec::new(); shard_count];
     for (name, body) in &emitter.sharded_fns {
-        let idx = shard_bridge::shard_index(name, shard_count);
+        let key = owners.get(name.as_str()).copied().unwrap_or(name.as_str());
+        let idx = shard_bridge::shard_index(key, shard_count);
         buckets[idx].push(body.as_str());
     }
     let captured = module_bindings::captured(emitter.module);

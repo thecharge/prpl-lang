@@ -272,7 +272,6 @@ static void prpl_rt_thread_cleanup(void) {
         g_prpl_slab_used = 0;
     }
 }
-
 static prpl_arena_mark_t prpl_arena_save(void) {
     prpl_arena_mark_t m = {NULL, g_prpl_slab_used, g_prpl_live_bytes, prpl_owners,
                            prpl_owned_bytes};
@@ -364,7 +363,6 @@ static void prpl_rt_thread_cleanup(void) {
         cur = next;
     }
 }
-
 static prpl_arena_mark_t prpl_arena_save(void) {
     prpl_arena_mark_t m = {g_prpl_heap_head, 0u, g_prpl_live_bytes, prpl_owners, prpl_owned_bytes};
     return m;
@@ -492,7 +490,6 @@ static void prpl_trim_spares(void) {
         prpl_rt_free_page(pg);
     }
 }
-
 static prpl_arena_mark_t prpl_arena_save(void) {
     return (prpl_arena_mark_t){.owned = prpl_owned_bytes,
                                .owners = prpl_owners,
@@ -500,7 +497,10 @@ static prpl_arena_mark_t prpl_arena_save(void) {
                                .page = g_prpl_tree_head,
                                .used = g_prpl_tree_head ? g_prpl_tree_head->used : 0u};
 }
-
+static size_t prpl_spare_cap_bytes(void) {
+    return (prpl_spare_pages == PRPL_TREE_DEFAULT_SPARES && !g_prpl_is_worker_thread ? 16u : 2u) *
+           PRPL_TREE_PAGE_BYTES;
+}
 static void prpl_arena_rewind(prpl_arena_mark_t mark) {
     prpl_owner_unwind(mark.owners);
     if (!prpl_detached_cleanup)
@@ -509,7 +509,7 @@ static void prpl_arena_rewind(prpl_arena_mark_t mark) {
         prpl_tree_pg_t *pg = g_prpl_tree_head;
         g_prpl_tree_head = pg->next;
         prpl_slots_drop(pg->used);
-        if (pg->cap <= 2u * PRPL_TREE_PAGE_BYTES && g_prpl_tree_cache_len < prpl_spare_pages) {
+        if (pg->cap <= prpl_spare_cap_bytes() && g_prpl_tree_cache_len < prpl_spare_pages) {
             if (g_prpl_spill_forbid && pg->used > 0u)
                 prpl_volatile_zero_rt(pg->data, pg->used);
             ASAN_POISON_MEMORY_REGION(pg->data, pg->used);

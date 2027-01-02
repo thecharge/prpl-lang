@@ -208,7 +208,8 @@ impl Driver {
         let has_shards = units
             .functions
             .iter()
-            .any(|(name, _)| name.starts_with("shard_"));
+            .any(|(name, _)| name.starts_with("shard_"))
+            && !units.entry.contains("prpl_ufn_");
         let entry_cflags = self.entry_compile_flags(opts, has_shards);
         let cflags_ref = cflags.as_slice();
         let entry_cflags_ref = entry_cflags.as_slice();

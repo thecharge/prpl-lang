@@ -3,11 +3,24 @@ use `std/json`
 
 test `tasks_api auth, validation, CRUD, LRU cache, pagination, and SSE` {
     let app = api_dispatch
-    let auth = { authorization: `Bearer dev-secret-token` }
 
-    // 1. Auth middleware rejects missing Bearer token
+    // 0. Fail closed before any token is configured
+    let unset_missing = app({ method: `GET`, path: `/api/v1/tasks`, headers: {}, query_params: {}, body: null })
+    assert(unset_missing.status == 401, `expected 401 when token is unset`)
+    let unset_empty = app({ method: `GET`, path: `/api/v1/tasks`, headers: { authorization: `Bearer ` }, query_params: {}, body: null })
+    assert(unset_empty.status == 401, `expected 401 for empty Bearer when token is unset`)
+    let unset_guess = app({ method: `GET`, path: `/api/v1/tasks`, headers: { authorization: `Bearer unconfigured` }, query_params: {}, body: null })
+    assert(unset_guess.status == 401, `expected 401 for arbitrary Bearer when token is unset`)
+
+    let test_token = `ephemeral-unit-test-credential`
+    set_auth_token(test_token)
+    let auth = { authorization: `Bearer {test_token}` }
+
+    // 1. Auth middleware rejects missing or wrong Bearer token
     let unauth = app({ method: `GET`, path: `/api/v1/tasks`, headers: {}, query_params: {}, body: null })
     assert(unauth.status == 401, `expected 401 without Bearer token`)
+    let wrong = app({ method: `GET`, path: `/api/v1/tasks`, headers: { authorization: `Bearer wrong-value` }, query_params: {}, body: null })
+    assert(wrong.status == 401, `expected 401 with wrong Bearer token`)
 
     // 2. @validate(CreateTaskInput) rejects invalid payload with 400
     let bad = app({
@@ -55,4 +68,11 @@ test `tasks_api auth, validation, CRUD, LRU cache, pagination, and SSE` {
     assert(ev.status == 200 && ev.content_type == `text/event-stream`, `expected SSE event stream`)
     let h = app({ method: `GET`, path: `/health`, headers: {}, query_params: {}, body: null })
     assert(h.status == 200 && h.body.contains(`"tasks":2`), `expected 2 remaining tasks in health`)
+
+    // 9. Clearing the token fails closed again
+    set_auth_token(``)
+    let cleared = app({ method: `GET`, path: `/api/v1/tasks`, headers: auth, query_params: {}, body: null })
+    assert(cleared.status == 401, `expected 401 when token is empty`)
+    let cleared_empty = app({ method: `GET`, path: `/api/v1/tasks`, headers: { authorization: `Bearer ` }, query_params: {}, body: null })
+    assert(cleared_empty.status == 401, `expected 401 for empty Bearer when token is empty`)
 }

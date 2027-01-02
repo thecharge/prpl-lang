@@ -525,6 +525,41 @@ def save_cached_lang(lang: str, key: str, rows: dict) -> None:
     )
 
 
+def warmup_prpl_caches() -> None:
+    """Pre-warm Zig/LLVM and PRPL runtime caches once per container before timing workloads."""
+    warmup_dir = BUILD_DIR / "_prpl_warmup"
+    single_dir = warmup_dir / "single"
+    multi_dir = warmup_dir / "multi"
+    single_dir.mkdir(parents=True, exist_ok=True)
+    multi_dir.mkdir(parents=True, exist_ok=True)
+    (multi_dir / "pkg.toml").write_text(
+        '[package]\nname = "warmup"\nversion = "0.1.0"\nlevel = 2\n',
+        encoding="utf-8",
+    )
+    src = multi_dir / "warmup.prpl"
+    src.write_text(
+        "use `std/mem`\n"
+        "fn f1(x: int): int { return x + 1 }\n"
+        "fn f2(x: int): int { return x + 2 }\n"
+        "fn f3(x: int): int { return x + 3 }\n"
+        "fn f4(x: int): int { return f1(x) + f2(x) + f3(x) }\n"
+        "fn main() {\n"
+        "    mem.limit(1<MB>) { return f4(1) } or exit `oom`\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    single_src = single_dir / "warmup_single.prpl"
+    single_src.write_text("fn main() { print(1) }\n", encoding="utf-8")
+    for idx, (cmd, cwd) in enumerate((
+        (f"prpl build {single_src} -o {warmup_dir}/c11_bin", single_dir),
+        (f"prpl build --backend llvm --simd avx512 --mem-engine tree {single_src} -o {warmup_dir}/llvm_single", single_dir),
+        (f"prpl build --backend llvm --simd avx512 --mem-engine tree {src} -o {warmup_dir}/llvm_multi", multi_dir),
+    )):
+        _, _, ms = checked(cmd, cwd=cwd)
+        print(f"[warmup] prpl cache pass {idx + 1}/3: {ms:.1f} ms")
+    shutil.rmtree(warmup_dir, ignore_errors=True)
+
+
 def run_matrix(specs: list[dict], inputs: dict) -> dict:
     cases = inputs["verification_vectors"]
     rows = {}
@@ -540,6 +575,8 @@ def run_matrix(specs: list[dict], inputs: dict) -> dict:
             print(f"[cache hit] {lang}: reused verified 12-variant results ({keys[lang][:12]})")
     active = [s for s in specs if s["lang"] not in cached_langs]
     if active:
+        if any(s["lang"] == "prpl" for s in active):
+            warmup_prpl_caches()
         print(f"Compiling and checking {len(active)} uncached variant(s) before timing")
         for spec in active:
             work = spec["workload"]

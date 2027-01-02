@@ -173,14 +173,8 @@ fn emit_bits_method(method: &str, cargs: &[(String, UTy)]) -> String {
 
 fn emit_math_method(method: &str, cargs: &[(String, UTy)]) -> (String, UTy) {
     match method {
-        "log" => (
-            format!("prpl_ufn_log((double)({}))", cargs[0].0),
-            UTy::Float,
-        ),
-        "exp" => (
-            format!("prpl_ufn_exp((double)({}))", cargs[0].0),
-            UTy::Float,
-        ),
+        "log" => (format!("log((double)({}))", cargs[0].0), UTy::Float),
+        "exp" => (format!("exp((double)({}))", cargs[0].0), UTy::Float),
         _ => ("0.0".to_owned(), UTy::Float),
     }
 }

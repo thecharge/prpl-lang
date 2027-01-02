@@ -257,98 +257,7 @@ PRPL_THREADS=3 target/debug/prpl run <span class="tok-op">--level</span> 2 bench
 <p>The scheduler can start other work before it sees the fault, so the exact sequence can change.</p>
 <p>Choose <strong>Retry with cap 2</strong>. The program accepts zero again and prints all six checksums.</p>
 <p>This retry starts a new process. It cannot establish recovery inside a running service.</p>
-<section class="prpl-lesson replay" id="replay" data-replay="cap" aria-labelledby="replay-title">
-      <h2 id="replay-title">When do the checksums finish?</h2>
-      <p>Follow a recorded Linux run. The line numbers link each event to its source.</p>
-      <p hidden data-missing role="alert">This recording is unavailable. Reload the page to try again.</p>
-      <div class="lesson-actions" hidden>
-        <label>Recording <select class="ds-control"><option value="1">cap 1</option><option value="2">cap 2</option><option value="0">cap 0 · automatic</option><option value="fault">Fail input 0</option><option value="retry">Retry with cap 2</option></select></label>
-        <button type="button" class="ds-control" data-back>Previous</button>
-        <button type="button" class="ds-control primary" data-next>Next</button>
-      </div>
-      <output hidden aria-live="polite"></output>
-      <article data-case="1" data-stamp="704ed242432d7fd76f23705625e1de6543bdd62166bed9d34f991c03a4a505b4">
-    <h3>cap 1 · Resolved capacity 1</h3>
-    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">fn checksum(id: int): int {</span><span data-line="2">    @allow_mutation(`accumulate a checksum for this input`)</span><span data-line="3">    let mut total = 0</span><span data-line="4">    for step in 0..50000 {</span><span data-line="5">        total = (total + step + id) % 65521</span><span data-line="6">    }</span><span data-line="7">    assert(id != -1, `rejected input`)</span><span data-line="8">    return total</span><span data-line="9">}</span><span data-line="10"></span><span data-line="11">let results = for id in 0..6 cap 1 {</span><span data-line="12">    yield checksum(id)</span><span data-line="13">}</span><span data-line="14">print(results)</span></code></pre>
-    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
-      <table><caption>cap 1 · Resolved capacity 1</caption>
-        <thead><tr><th>Line</th><th>Event</th><th>Worker activity and result</th></tr></thead>
-        <tbody><tr data-step="12"><td>12</td><th scope="row">Start 0</th><td>Lane 0 · 1 active · +0.0 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 0</th><td>Lane 0 · 0 active · +283.9 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 1</th><td>Lane 0 · 1 active · +286.0 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 1</th><td>Lane 0 · 0 active · +487.9 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 2</th><td>Lane 0 · 1 active · +489.4 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 2</th><td>Lane 0 · 0 active · +690.9 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 3</th><td>Lane 0 · 1 active · +692.3 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 3</th><td>Lane 0 · 0 active · +898.7 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 4</th><td>Lane 0 · 1 active · +900.8 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 4</th><td>Lane 0 · 0 active · +1102.3 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 5</th><td>Lane 0 · 1 active · +1103.8 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 5</th><td>Lane 0 · 0 active · +1305.2 µs</td></tr><tr data-step="14"><td>14</td><th scope="row">Printed</th><td>[30883, 15362, 65362, 49841, 34320, 18799]</td></tr></tbody>
-      </table>
-    </div>
-    <details><summary>Build and source</summary>
-      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
-      <dl><dt>Source SHA-256</dt><dd>213c7b50329a568faa7354db40262e7a7989c4a51d1bf143b1279e8e767535e0</dd>
-      <dt>Input revision SHA-256</dt><dd>6c657b2ef9194060ff90724a5d48fabea7346eaad7c2e7cc41808676f29d6e65</dd>
-      <dt>Compiler SHA-256</dt><dd>e2d8b10e2f775c6eb8b4b15682939f54651ff5add6b25f48167afe7ef624bbdd</dd>
-      <dt>Program SHA-256</dt><dd>96b1c69b507e79d434619c4ec92b37fcdc1bf390e339354658d0ae9a4c29cc34</dd></dl>
-    </details>
-    </article><article data-case="2" data-stamp="8f4b1b0af6295f8996111da2eaf919a600c8b93bb3b9510a7e33e163c7d2bd32">
-    <h3>cap 2 · Resolved capacity 2</h3>
-    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">fn checksum(id: int): int {</span><span data-line="2">    @allow_mutation(`accumulate a checksum for this input`)</span><span data-line="3">    let mut total = 0</span><span data-line="4">    for step in 0..50000 {</span><span data-line="5">        total = (total + step + id) % 65521</span><span data-line="6">    }</span><span data-line="7">    assert(id != -1, `rejected input`)</span><span data-line="8">    return total</span><span data-line="9">}</span><span data-line="10"></span><span data-line="11">let results = for id in 0..6 cap 2 {</span><span data-line="12">    yield checksum(id)</span><span data-line="13">}</span><span data-line="14">print(results)</span></code></pre>
-    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
-      <table><caption>cap 2 · Resolved capacity 2</caption>
-        <thead><tr><th>Line</th><th>Event</th><th>Worker activity and result</th></tr></thead>
-        <tbody><tr data-step="12"><td>12</td><th scope="row">Start 0</th><td>Lane 0 · 1 active · +0.0 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 1</th><td>Lane 1 · 2 active · +9.7 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 0</th><td>Lane 0 · 1 active · +208.5 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 2</th><td>Lane 0 · 2 active · +210.9 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 1</th><td>Lane 1 · 1 active · +213.9 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 3</th><td>Lane 1 · 2 active · +215.5 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 2</th><td>Lane 0 · 1 active · +412.6 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 4</th><td>Lane 0 · 2 active · +414.1 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 3</th><td>Lane 1 · 1 active · +417.0 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 5</th><td>Lane 1 · 2 active · +418.2 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 4</th><td>Lane 0 · 1 active · +615.5 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 5</th><td>Lane 1 · 0 active · +619.7 µs</td></tr><tr data-step="14"><td>14</td><th scope="row">Printed</th><td>[30883, 15362, 65362, 49841, 34320, 18799]</td></tr></tbody>
-      </table>
-    </div>
-    <details><summary>Build and source</summary>
-      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
-      <dl><dt>Source SHA-256</dt><dd>40eecd6318c8d6ebdeb5d16f9ec2163d9631f0f0db700333c492081339901a34</dd>
-      <dt>Input revision SHA-256</dt><dd>6c657b2ef9194060ff90724a5d48fabea7346eaad7c2e7cc41808676f29d6e65</dd>
-      <dt>Compiler SHA-256</dt><dd>e2d8b10e2f775c6eb8b4b15682939f54651ff5add6b25f48167afe7ef624bbdd</dd>
-      <dt>Program SHA-256</dt><dd>c14a175ee7c031ca82317d563a27e2218972ee47fc36c4d149dc82e0ffe82fb8</dd></dl>
-    </details>
-    </article><article data-case="0" data-stamp="0076ab5320a72da285a0fd08ab9198efb1f85dfce65e72d801c930ad9093046e">
-    <h3>cap 0 · automatic · Resolved capacity 3</h3>
-    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">fn checksum(id: int): int {</span><span data-line="2">    @allow_mutation(`accumulate a checksum for this input`)</span><span data-line="3">    let mut total = 0</span><span data-line="4">    for step in 0..50000 {</span><span data-line="5">        total = (total + step + id) % 65521</span><span data-line="6">    }</span><span data-line="7">    assert(id != -1, `rejected input`)</span><span data-line="8">    return total</span><span data-line="9">}</span><span data-line="10"></span><span data-line="11">let results = for id in 0..6 cap 0 {</span><span data-line="12">    yield checksum(id)</span><span data-line="13">}</span><span data-line="14">print(results)</span></code></pre>
-    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
-      <table><caption>cap 0 · automatic · Resolved capacity 3</caption>
-        <thead><tr><th>Line</th><th>Event</th><th>Worker activity and result</th></tr></thead>
-        <tbody><tr data-step="12"><td>12</td><th scope="row">Start 0</th><td>Lane 0 · 1 active · +0.0 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 2</th><td>Lane 2 · 2 active · +14.4 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 1</th><td>Lane 1 · 3 active · +31.6 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 0</th><td>Lane 0 · 2 active · +279.9 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 3</th><td>Lane 0 · 3 active · +283.0 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 2</th><td>Lane 2 · 2 active · +291.9 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 5</th><td>Lane 2 · 3 active · +294.1 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 1</th><td>Lane 1 · 2 active · +523.8 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 4</th><td>Lane 1 · 3 active · +526.5 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 3</th><td>Lane 0 · 2 active · +531.1 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 5</th><td>Lane 2 · 1 active · +581.1 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 4</th><td>Lane 1 · 0 active · +826.8 µs</td></tr><tr data-step="14"><td>14</td><th scope="row">Printed</th><td>[30883, 15362, 65362, 49841, 34320, 18799]</td></tr></tbody>
-      </table>
-    </div>
-    <details><summary>Build and source</summary>
-      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
-      <dl><dt>Source SHA-256</dt><dd>3ae591341cd2bdf32f18f9abaaf3c649bacbb51571cda1932f4e7a04749ed834</dd>
-      <dt>Input revision SHA-256</dt><dd>6c657b2ef9194060ff90724a5d48fabea7346eaad7c2e7cc41808676f29d6e65</dd>
-      <dt>Compiler SHA-256</dt><dd>e2d8b10e2f775c6eb8b4b15682939f54651ff5add6b25f48167afe7ef624bbdd</dd>
-      <dt>Program SHA-256</dt><dd>bdd39f3f16bfa88c8e28604d3a725b3283e6f90ea095c42be6dde7cdf497f13e</dd></dl>
-    </details>
-    </article><article data-case="fault" data-stamp="eec54caeacf7d49971f340f25516e80f2b36623762d875b582b540c7ea83cd1e">
-    <h3>Fail input 0 · Resolved capacity 2</h3>
-    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">fn checksum(id: int): int {</span><span data-line="2">    @allow_mutation(`accumulate a checksum for this input`)</span><span data-line="3">    let mut total = 0</span><span data-line="4">    for step in 0..50000 {</span><span data-line="5">        total = (total + step + id) % 65521</span><span data-line="6">    }</span><span data-line="7">    assert(id != 0, `rejected input`)</span><span data-line="8">    return total</span><span data-line="9">}</span><span data-line="10"></span><span data-line="11">let results = for id in 0..6 cap 2 {</span><span data-line="12">    yield checksum(id)</span><span data-line="13">}</span><span data-line="14">print(results)</span></code></pre>
-    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
-      <table><caption>Fail input 0 · Resolved capacity 2</caption>
-        <thead><tr><th>Line</th><th>Event</th><th>Worker activity and result</th></tr></thead>
-        <tbody><tr data-step="12"><td>12</td><th scope="row">Start 0</th><td>Lane 0 · 1 active · +0.0 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 1</th><td>Lane 1 · 2 active · +42.3 µs</td></tr><tr data-step="7"><td>7</td><th scope="row">Fault 0</th><td>Lane 0 · 1 active · +229.7 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 1</th><td>Lane 1 · 0 active · +397.2 µs</td></tr><tr data-step="7"><td>7</td><th scope="row">Stopped</th><td>F001 · No result list was printed.</td></tr></tbody>
-      </table>
-    </div>
-    <details><summary>Build and source</summary>
-      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
-      <dl><dt>Source SHA-256</dt><dd>90d7b9050306d09ef02fc2640c8f05b5846947f4ac5b7c4c7914369e43e51040</dd>
-      <dt>Input revision SHA-256</dt><dd>6c657b2ef9194060ff90724a5d48fabea7346eaad7c2e7cc41808676f29d6e65</dd>
-      <dt>Compiler SHA-256</dt><dd>e2d8b10e2f775c6eb8b4b15682939f54651ff5add6b25f48167afe7ef624bbdd</dd>
-      <dt>Program SHA-256</dt><dd>3b307563d2321f350867fdcb9cfe764bbbb554057b410a84c4767682d57794b4</dd></dl>
-    </details>
-    </article><article data-case="retry" data-stamp="00439dcadc808708d77dd5cc82eb0e6dfcc7d5d7ad83234ec9d5f64a3bf03ca2">
-    <h3>Retry with cap 2 · Resolved capacity 2</h3>
-    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">fn checksum(id: int): int {</span><span data-line="2">    @allow_mutation(`accumulate a checksum for this input`)</span><span data-line="3">    let mut total = 0</span><span data-line="4">    for step in 0..50000 {</span><span data-line="5">        total = (total + step + id) % 65521</span><span data-line="6">    }</span><span data-line="7">    assert(id != -1, `rejected input`)</span><span data-line="8">    return total</span><span data-line="9">}</span><span data-line="10"></span><span data-line="11">let results = for id in 0..6 cap 2 {</span><span data-line="12">    yield checksum(id)</span><span data-line="13">}</span><span data-line="14">print(results)</span></code></pre>
-    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
-      <table><caption>Retry with cap 2 · Resolved capacity 2</caption>
-        <thead><tr><th>Line</th><th>Event</th><th>Worker activity and result</th></tr></thead>
-        <tbody><tr data-step="12"><td>12</td><th scope="row">Start 0</th><td>Lane 0 · 1 active · +0.0 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 1</th><td>Lane 1 · 2 active · +18.4 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 1</th><td>Lane 1 · 1 active · +370.0 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 3</th><td>Lane 1 · 2 active · +380.8 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 0</th><td>Lane 0 · 1 active · +390.0 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 2</th><td>Lane 0 · 2 active · +397.9 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 3</th><td>Lane 1 · 1 active · +707.5 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 5</th><td>Lane 1 · 2 active · +709.8 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 2</th><td>Lane 0 · 1 active · +724.0 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Start 4</th><td>Lane 0 · 2 active · +726.6 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 5</th><td>Lane 1 · 1 active · +894.3 µs</td></tr><tr data-step="12"><td>12</td><th scope="row">Finish 4</th><td>Lane 0 · 0 active · +899.7 µs</td></tr><tr data-step="14"><td>14</td><th scope="row">Printed</th><td>[30883, 15362, 65362, 49841, 34320, 18799]</td></tr></tbody>
-      </table>
-    </div>
-    <details><summary>Build and source</summary>
-      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
-      <dl><dt>Source SHA-256</dt><dd>40eecd6318c8d6ebdeb5d16f9ec2163d9631f0f0db700333c492081339901a34</dd>
-      <dt>Input revision SHA-256</dt><dd>6c657b2ef9194060ff90724a5d48fabea7346eaad7c2e7cc41808676f29d6e65</dd>
-      <dt>Compiler SHA-256</dt><dd>e2d8b10e2f775c6eb8b4b15682939f54651ff5add6b25f48167afe7ef624bbdd</dd>
-      <dt>Program SHA-256</dt><dd>cd0765572045a372f0f94f0666a849aa37252ac0b428657b75c8a4765288152c</dd></dl>
-    </details>
-    </article>
-    </section><h2 id="2-send-a-batch-to-a-second-process">2. Send a batch to a second process</h2>
+<h2 id="2-send-a-batch-to-a-second-process">2. Send a batch to a second process</h2>
 <p>A coordinator starts with ten errors on file. A worker counts new errors in three log lines.</p>
 <p>The <a href="../examples/14_distributed_stage_checkpoint.prpl">complete example</a> names that work <code>scan</code> with <code>@stage</code>.</p>
 <p>The coordinator calls <code>count_errors</code> and adds the result to ten.</p>
@@ -383,50 +292,7 @@ cat coord.jsonl worker.jsonl</code></pre></div>
 <p>Keep writes and other effects out of top-level code if repeating them could cause harm.</p>
 <p>In the second recording, <code>INFO net</code> replaces <code>ERROR net</code>. That removes one byte and one match.</p>
 <p>The checkpoint now holds 11. Resuming adds one and prints 12.</p>
-<p>Both recordings use two native processes on one host. The subsequent resume runs locally in the VM.</p><section class="prpl-lesson replay" id="stage-replay" data-replay="stage" aria-labelledby="stage-replay-title">
-      <h2 id="stage-replay-title">What crosses the process boundary?</h2>
-      <p>Follow a recorded Linux run. The line numbers link each event to its source.</p>
-      <p hidden data-missing role="alert">This recording is unavailable. Reload the page to try again.</p>
-      <div class="lesson-actions" hidden>
-        <label>Recording <select class="ds-control"><option value="two">Two error lines</option><option value="one">One error line</option></select></label>
-        <button type="button" class="ds-control" data-back>Previous</button>
-        <button type="button" class="ds-control primary" data-next>Next</button>
-      </div>
-      <output hidden aria-live="polite"></output>
-      <article data-case="two" data-stamp="40c036ae06cc31d4dfe0520c6a4f929fb8ccda5566bed342a9e4ab0f8215cb39">
-    <h3>Two error lines</h3>
-    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">// 14: Distributed @stage(`scan`) and Resumable `@checkpoint`</span><span data-line="2">// Run locally or serve worker: ./app --serve-stage scan --listen 127.0.0.1:9001</span><span data-line="3"></span><span data-line="4">@stage(`scan`)</span><span data-line="5">@allow_mutation(`counts matching error lines inside bounded stage batch`)</span><span data-line="6">fn count_errors(batch: text): int {</span><span data-line="7">    let mut hits = 0</span><span data-line="8">    for line in batch.split(`\n`) {</span><span data-line="9">        if line.contains(`ERROR`) {</span><span data-line="10">            hits += 1</span><span data-line="11">        }</span><span data-line="12">    }</span><span data-line="13">    return hits</span><span data-line="14">}</span><span data-line="15"></span><span data-line="16">@checkpoint</span><span data-line="17">fn run_job(seed: int): int {</span><span data-line="18">    let hits = count_errors(`INFO ok\nERROR disk\nERROR net`) or 0</span><span data-line="19">    return seed + hits</span><span data-line="20">}</span><span data-line="21"></span><span data-line="22">let total = run_job(10)</span><span data-line="23">assert(total == 12, `stage + checkpoint returns expected total`)</span><span data-line="24">print(`stage_checkpoint_total={total}`)</span></code></pre>
-    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
-      <table><caption>Two error lines</caption>
-        <thead><tr><th>Line</th><th>Event</th><th>Call, result and saved state</th></tr></thead>
-        <tbody><tr data-step="22"><td>22</td><th scope="row">Start with 10</th><td>Trace 17ffa77adc42c075d36903698f843cc4</td></tr><tr data-step="18"><td>18</td><th scope="row">Coordinator</th><td>Sent 28 bytes over TCP · span 54c8da400c6e61b3</td></tr><tr data-step="6"><td>6</td><th scope="row">Worker</th><td>Received 28 bytes · span 5d1c2c2b59cc699f · parent 54c8da400c6e61b3</td></tr><tr data-step="13"><td>13</td><th scope="row">Count lines</th><td>2 matching lines · worker took 19437 ns</td></tr><tr data-step="19"><td>19</td><th scope="row">Add to seed</th><td>10 + 2 = 12 · round trip took 128444 ns</td></tr><tr data-step="16"><td>16</td><th scope="row">Save checkpoint</th><td>Stored 12 for run_job</td></tr><tr data-step="24"><td>24</td><th scope="row">Output</th><td>stage_checkpoint_total=12</td></tr><tr data-step="17"><td>17</td><th scope="row">Resume in the VM</th><td>After top-level code runs again, run_job(12) returns 14.</td></tr></tbody>
-      </table>
-    </div>
-    <details><summary>Build and source</summary>
-      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
-      <dl><dt>Source SHA-256</dt><dd>18d7dc39156063cad01a6ecc1e3374a5e48d3a0693a1860b3f87389f47dd3731</dd>
-      <dt>Input revision SHA-256</dt><dd>0507872f7e9f91ea201acb5ebb002c7381e4d64fa1e9f7443143f7b9fbed6eef</dd>
-      <dt>Compiler SHA-256</dt><dd>e2d8b10e2f775c6eb8b4b15682939f54651ff5add6b25f48167afe7ef624bbdd</dd>
-      <dt>Program SHA-256</dt><dd>d5c5a61fda474f5a14e0c56aac314d638869ca8de8be4fa01885eedf5a6980ed</dd></dl>
-    </details>
-    </article><article data-case="one" data-stamp="bd4c6bb181f0e218f546d64f7e73e9b4cf903066d523a8b7435562e7c9f06971">
-    <h3>One error line</h3>
-    <pre tabindex="0" aria-label="Recorded program"><code><span data-line="1">// 14: Distributed @stage(`scan`) and Resumable `@checkpoint`</span><span data-line="2">// Run locally or serve worker: ./app --serve-stage scan --listen 127.0.0.1:9001</span><span data-line="3"></span><span data-line="4">@stage(`scan`)</span><span data-line="5">@allow_mutation(`counts matching error lines inside bounded stage batch`)</span><span data-line="6">fn count_errors(batch: text): int {</span><span data-line="7">    let mut hits = 0</span><span data-line="8">    for line in batch.split(`\n`) {</span><span data-line="9">        if line.contains(`ERROR`) {</span><span data-line="10">            hits += 1</span><span data-line="11">        }</span><span data-line="12">    }</span><span data-line="13">    return hits</span><span data-line="14">}</span><span data-line="15"></span><span data-line="16">@checkpoint</span><span data-line="17">fn run_job(seed: int): int {</span><span data-line="18">    let hits = count_errors(`INFO ok\nERROR disk\nINFO net`) or 0</span><span data-line="19">    return seed + hits</span><span data-line="20">}</span><span data-line="21"></span><span data-line="22">let total = run_job(10)</span><span data-line="23">assert(total == 11, `stage + checkpoint returns expected total`)</span><span data-line="24">print(`stage_checkpoint_total={total}`)</span></code></pre>
-    <div class="replay-scroll" tabindex="0" role="region" aria-label="All recorded steps">
-      <table><caption>One error line</caption>
-        <thead><tr><th>Line</th><th>Event</th><th>Call, result and saved state</th></tr></thead>
-        <tbody><tr data-step="22"><td>22</td><th scope="row">Start with 10</th><td>Trace f8454ff6cba62e0b8a5146b991fee47d</td></tr><tr data-step="18"><td>18</td><th scope="row">Coordinator</th><td>Sent 27 bytes over TCP · span c8cc3d8b5c455f7b</td></tr><tr data-step="6"><td>6</td><th scope="row">Worker</th><td>Received 27 bytes · span 9f76388fb371f903 · parent c8cc3d8b5c455f7b</td></tr><tr data-step="13"><td>13</td><th scope="row">Count lines</th><td>1 matching lines · worker took 23665 ns</td></tr><tr data-step="19"><td>19</td><th scope="row">Add to seed</th><td>10 + 1 = 11 · round trip took 197005 ns</td></tr><tr data-step="16"><td>16</td><th scope="row">Save checkpoint</th><td>Stored 11 for run_job</td></tr><tr data-step="24"><td>24</td><th scope="row">Output</th><td>stage_checkpoint_total=11</td></tr><tr data-step="17"><td>17</td><th scope="row">Resume in the VM</th><td>After top-level code runs again, run_job(11) returns 12.</td></tr></tbody>
-      </table>
-    </div>
-    <details><summary>Build and source</summary>
-      <p>Linux C11 · GCC 13.3.0 · Native output checked against the VM.</p>
-      <dl><dt>Source SHA-256</dt><dd>6542d3e637df2499762fc0df8263995fe599c40ed9f1a78ced232ee6af053ff6</dd>
-      <dt>Input revision SHA-256</dt><dd>0507872f7e9f91ea201acb5ebb002c7381e4d64fa1e9f7443143f7b9fbed6eef</dd>
-      <dt>Compiler SHA-256</dt><dd>e2d8b10e2f775c6eb8b4b15682939f54651ff5add6b25f48167afe7ef624bbdd</dd>
-      <dt>Program SHA-256</dt><dd>d1397487d09435c89dff977f4c65a19ba36325d56237fc40830cae95a4cbc3bd</dd></dl>
-    </details>
-    </article>
-    </section>
+<p>Both recordings use two native processes on one host. The subsequent resume runs locally in the VM.</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/design-system-and-tui.html"><span class="dir">← Previous</span><span class="title">Cross-Platform App, Design System, Embedded, and FPGA Guide</span></a><a class="next" href="../guides/editor-and-ide-setup.html"><span class="dir">Next →</span><span class="title">Editor, IDE, Browser IDE, and AI Agent Setup</span></a></nav>
       <footer class="site-footer">
         <div>PRPL v1.0.0-alpha.8.9 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.9" target="_blank" rel="noopener">Releases</a> · MIT License</div>
@@ -437,6 +303,5 @@ cat coord.jsonl worker.jsonl</code></pre></div>
   </div>
   <script src="../assets/site.js" defer></script>
   <script src="../assets/explore.js" defer></script>
-  <script type="module" src="../assets/replay.js"></script>
 </body>
 </html>
