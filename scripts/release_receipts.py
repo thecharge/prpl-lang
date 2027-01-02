@@ -68,6 +68,19 @@ def _receipt_body_for_auth(receipt: dict) -> dict:
     return {k: v for k, v in receipt.items() if k not in ("auth", "mac", "signature")}
 
 
+def _openssl_bin() -> str:
+    """Prefer Homebrew OpenSSL 3 on macOS (system /usr/bin/openssl is LibreSSL without -rawin)."""
+    for candidate in (
+        "/opt/homebrew/opt/openssl@3/bin/openssl",
+        "/usr/local/opt/openssl@3/bin/openssl",
+        "/opt/homebrew/opt/openssl/bin/openssl",
+        "/usr/local/opt/openssl/bin/openssl",
+    ):
+        if Path(candidate).is_file():
+            return candidate
+    return "openssl"
+
+
 def _ed25519_sign(message: bytes, private_key_pem: bytes) -> str:
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp)
@@ -77,7 +90,7 @@ def _ed25519_sign(message: bytes, private_key_pem: bytes) -> str:
         key_path.write_bytes(private_key_pem)
         msg_path.write_bytes(message)
         subprocess.run(
-            ["openssl", "pkeyutl", "-sign", "-inkey", str(key_path), "-rawin", "-in", str(msg_path), "-out", str(sig_path)],
+            [_openssl_bin(), "pkeyutl", "-sign", "-inkey", str(key_path), "-rawin", "-in", str(msg_path), "-out", str(sig_path)],
             check=True,
             capture_output=True,
         )
@@ -96,7 +109,7 @@ def _ed25519_verify(message: bytes, signature_hex: str, pubkey_pem: bytes) -> bo
         msg_path.write_bytes(message)
         sig_path.write_bytes(bytes.fromhex(signature_hex))
         proc = subprocess.run(
-            ["openssl", "pkeyutl", "-verify", "-pubin", "-inkey", str(pub_path), "-rawin", "-in", str(msg_path), "-sigfile", str(sig_path)],
+            [_openssl_bin(), "pkeyutl", "-verify", "-pubin", "-inkey", str(pub_path), "-rawin", "-in", str(msg_path), "-sigfile", str(sig_path)],
             capture_output=True,
         )
         return proc.returncode == 0

@@ -45,10 +45,11 @@ def collect_checksums(work_dir: Path, asset_target: str, tag: str, archive_name:
 
 def generate_ephemeral_keys(base: Path, prpl_bin: str) -> tuple[bytes, bytes, str, str]:
     """Generate an ephemeral Ed25519 keypair via openssl and ML-DSA-87 keypair via prpl VM."""
+    openssl = rr._openssl_bin()
     ed_priv = base / "ed25519.key.pem"
     ed_pub = base / "ed25519.pub.pem"
-    subprocess.run(["openssl", "genpkey", "-algorithm", "ED25519", "-out", str(ed_priv)], check=True)
-    subprocess.run(["openssl", "pkey", "-in", str(ed_priv), "-pubout", "-out", str(ed_pub)], check=True)
+    subprocess.run([openssl, "genpkey", "-algorithm", "ED25519", "-out", str(ed_priv)], check=True)
+    subprocess.run([openssl, "pkey", "-in", str(ed_priv), "-pubout", "-out", str(ed_pub)], check=True)
     seed = secrets.token_hex(32)
     kg = base / "keygen.prpl"
     kg.write_text(
