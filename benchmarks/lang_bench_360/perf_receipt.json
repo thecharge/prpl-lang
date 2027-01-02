@@ -1,23 +1,23 @@
 {
   "schema": "prpl.lang_bench_360.perf_receipt.v1",
-  "generated_at": "2027-01-01T17:15:55Z",
-  "compiler_version": "prpl 1.0.0-alpha.8.9 (1cfa6af1)",
-  "compiler_sha256": "ecd4e446f9c875cecd803f5636c25d157f38febfe82e376a0d0468ce6e7c35c6",
+  "generated_at": "2027-01-02T05:51:35Z",
+  "compiler_version": "prpl 1.0.0-alpha.8.9 (d3f4e6a0)",
+  "compiler_sha256": "e2d8b10e2f775c6eb8b4b15682939f54651ff5add6b25f48167afe7ef624bbdd",
   "perf_2": {
-    "w1_cold_compile_ms": 1964.67,
+    "w1_cold_compile_ms": 1895.71,
     "w1_cold_budget_ms": 3000.0,
     "w1_within_budget": true,
-    "w5_cold_compile_ms": 613.05,
+    "w5_cold_compile_ms": 581.0,
     "w5_binary_bytes": 61216,
     "w5_peak_rss_kib": 260,
-    "w5_run_ms": 2.21,
+    "w5_run_ms": 1.86,
     "w5_stdout": "{\"workload\":\"W5\",\"len\":32,\"fnv1a\":\"a7c256cd628190ac\"}"
   },
   "perf_3": {
     "variant": "w4_shared_table",
     "threads": 8,
-    "compile_ms": 1942.92,
-    "run_ms": 95.61,
+    "compile_ms": 1748.5,
+    "run_ms": 92.31,
     "peak_rss_kib": 260,
     "stdout": "W4_SHARED threads=8 ops=400000 reads=319805 writes=80195 hits=319805 p99_ns=80",
     "verified": true

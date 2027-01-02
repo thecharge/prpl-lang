@@ -232,9 +232,26 @@
 <li>Pick one atomic task from the active OpenSpec change.</li>
 <li>Write unit, integration, and E2E tests alongside your code.</li>
 <li>Format Rust with <code>cargo fmt</code> and C11 with <code>clang-format</code>.</li>
+<li>Cache hypergraph index, unit-test, and mutation receipts for every touched Rust crate before commit or handoff.</li>
 <li>Commit with a Conventional Commit message (<code>feat:</code>, <code>fix:</code>, <code>docs:</code>, <code>test:</code>, <code>chore:</code>).</li>
 <li>Push only after all local hooks pass cleanly.</li>
 </ol>
+<h3 id="per-task-shift-left-caching-mandatory">Per-Task Shift-Left Caching (Mandatory)</h3>
+<p>Every developer and agent modifying a Rust crate MUST cache hypergraph receipts during that task before commit or handoff.</p>
+<p>Run <code>prpl graph index</code>, <code>prpl graph test-crates --nextest</code>, and <code>prpl graph mutate --min-score 80</code> for every touched crate.</p>
+<p>Never defer unit-test caching or 80 percent mutation-score remediation to an end-of-release gate.</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre tabindex="0"><code class="lang-sh">target/debug/prpl graph index
+target/debug/prpl graph test-crates <span class="tok-op">--nextest</span>
+target/debug/prpl graph mutate <span class="tok-op">--min-score</span> 80</code></pre></div>
+<h3 id="local-workload-and-thermal-limiter">Local Workload and Thermal Limiter</h3>
+<p>Use <code>scripts/local_limiter.py</code> to cap CPU and heat during heavy local development commands on Linux.</p>
+<p>It creates a private systemd user scope capped at 1.5 cores (<code>CPUQuota=150%</code>) and <code>nice -n 10</code>.</p>
+<p>It blocks starts at 80 C or above, or while same-user mutation workers run.</p>
+<p>Two consecutive readings at 90 C or above stop only that private scope and return exit 75.</p>
+<p>Never wrap release publication, signing, or deployment commands with this local limiter.</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre tabindex="0"><code class="lang-sh"><span class="tok-kw">python3</span> <span class="tok-op">-B</span> scripts/local_limiter.py <span class="tok-op">--status</span>
+<span class="tok-kw">python3</span> <span class="tok-op">-B</span> scripts/local_limiter.py <span class="tok-op">--preflight</span>
+<span class="tok-kw">python3</span> <span class="tok-op">-B</span> scripts/local_limiter.py <span class="tok-op">--</span> cargo test <span class="tok-op">--locked</span> <span class="tok-op">--offline</span> <span class="tok-op">-p</span> prpl-stdlib <span class="tok-op">--lib</span></code></pre></div>
 <h2 id="2-what-each-hook-checks">2. What Each Hook Checks</h2>
 <ol>
 <li><code>commit-msg</code> checks Conventional Commit syntax and keeps subjects to 20 words or fewer.</li>
@@ -430,7 +447,10 @@ target/bin/prpl-task verify-all</code></pre></div>
 <p>The release keeps this report and rejects a different compiler or changed report.</p>
 <p>Mull still checks the runtime separately. It must exit successfully with one score of at least 80 percent.</p>
 <p>Rust bundle diagnostics cannot authorize a release. Both Rust mutation gates need complete evidence.</p>
-<p>The mutation campaign has a 20-minute limit. The rehearsal has a separate one-hour limit and never publishes.</p>
+<p>Standalone mutation campaigns have a 20-minute limit. Standalone rehearsals have a one-hour limit and never publish.</p>
+<p>The release driver shares 300 seconds across mutation and test waves.</p>
+<p>It checks mutation evidence before starting the two reproducible builds.</p>
+<p>See the <a href="RELEASE_PLAN.html#11-twenty-minute-end-to-end-release-budget">full release budget</a> for the other stage limits.</p>
 <p>Report full test time separately. Keep every check. A timeout blocks publication.</p>
 <p>Keep the rehearsal files under <code>dist/rehearsals/</code>, <code>target/delivery/</code> and <code>target/qualification/</code> together.</p>
 <p>Only a clean, complete rehearsal without extra attachments can qualify for reuse.</p>
@@ -462,7 +482,7 @@ target/bin/prpl-task verify-all</code></pre></div>
         <p class="site-disclaimer"><strong>Alpha Software Notice:</strong> PRPL is active alpha software under development. Syntax, APIs, and binary formats may change before v1.0.0. Provided &ldquo;as is&rdquo; under the MIT License without warranty. <strong>Independent Project &amp; Trademark Disclaimer:</strong> PRPL is an independent open-source language by Radoslav Sandov. It is not affiliated with or endorsed by the prpl Foundation, Purple Innovation, or any other organization using &ldquo;PRPL&rdquo;. All third-party trademarks belong to their respective owners.</p>
       </footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-daily-loop">1. Daily Loop</a></li><li class="lvl2"><a href="#2-what-each-hook-checks">2. What Each Hook Checks</a></li><li class="lvl3"><a href="#compiler-integrity">Compiler integrity</a></li><li class="lvl3"><a href="#regenerate-the-readme-from-tests">Regenerate the README from tests</a></li><li class="lvl3"><a href="#required-regression-checks">Required regression checks</a></li><li class="lvl2"><a href="#3-deep-assurance-and-releases">3. Deep Assurance and Releases</a></li><li class="lvl3"><a href="#changing-release-jobs">Changing release jobs</a></li><li class="lvl3"><a href="#running-the-release">Running the release</a></li><li class="lvl2"><a href="#4-publishing-github-pages-locally">4. Publishing GitHub Pages Locally</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-daily-loop">1. Daily Loop</a></li><li class="lvl3"><a href="#per-task-shift-left-caching-mandatory">Per-Task Shift-Left Caching (Mandatory)</a></li><li class="lvl3"><a href="#local-workload-and-thermal-limiter">Local Workload and Thermal Limiter</a></li><li class="lvl2"><a href="#2-what-each-hook-checks">2. What Each Hook Checks</a></li><li class="lvl3"><a href="#compiler-integrity">Compiler integrity</a></li><li class="lvl3"><a href="#regenerate-the-readme-from-tests">Regenerate the README from tests</a></li><li class="lvl3"><a href="#required-regression-checks">Required regression checks</a></li><li class="lvl2"><a href="#3-deep-assurance-and-releases">3. Deep Assurance and Releases</a></li><li class="lvl3"><a href="#changing-release-jobs">Changing release jobs</a></li><li class="lvl3"><a href="#running-the-release">Running the release</a></li><li class="lvl2"><a href="#4-publishing-github-pages-locally">4. Publishing GitHub Pages Locally</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
   <script src="../assets/explore.js" defer></script>

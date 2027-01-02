@@ -4,7 +4,11 @@ set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
 PRPL="${PRPL:-$DIR/../../target/release/prpl}"
 BASE_URL="${BASE_URL:-http://${TASKS_LISTEN:-127.0.0.1:8090}}"
-TOKEN="${TASKS_API_TOKEN:-secret123}"
+if [ -z "${TASKS_API_TOKEN:-}" ]; then
+    echo "error: TASKS_API_TOKEN must be set to match the running server" >&2
+    exit 1
+fi
+TOKEN="$TASKS_API_TOKEN"
 
 if [ -x "$PRPL" ]; then
     echo "==> Unit tests (VM)"

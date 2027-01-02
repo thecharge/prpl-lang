@@ -275,6 +275,9 @@
 <li>Reach 80 percent mutation kill score with <code>cargo-mutants</code> and Mull.</li>
 <li>Add a plain-English reason to every skipped mutant.</li>
 <li>Run mutations in a separate source copy with fresh build artifacts. Check which assertion caught each investigated mutation.</li>
+<li>Every developer and agent modifying a Rust crate MUST cache hypergraph receipts during that task before commit or handoff.</li>
+<li>Run <code>prpl graph index</code>, <code>prpl graph test-crates --nextest</code>, and <code>prpl graph mutate --min-score 80</code> covering every touched crate.</li>
+<li>Never defer unit-test caching or 80 percent mutation-score remediation to an end-of-release gate.</li>
 </ol>
 <h2 id="6-documentation-and-plain-english">6. Documentation and Plain English</h2>
 <ol>

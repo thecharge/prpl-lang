@@ -21,19 +21,19 @@ prove `controller_fsm_unbounded_induction` {
         let init_c = next_count(0, false, limit)
         assert(init_c == 0 && init_c <= limit, `base case counter invariant holds`)
 
-        // Inductive step across all reachable states and arbitrary inputs.
-        let nxt_s = controller_step_code(state, enable, clear, fault)
-        let nxt_c = next_count(count, enable, limit)
-        assert(nxt_s >= 0 && nxt_s <= 3, `inductive state closure holds`)
-        assert(nxt_c >= 0 && nxt_c <= limit, `inductive counter bound holds`)
+        // Induction step across all reachable states and arbitrary inputs.
+        let next_state = controller_step_code(state, enable, clear, fault)
+        let next_c = next_count(count, enable, limit)
+        assert(next_state >= 0 && next_state <= 3, `inductive state closure holds`)
+        assert(next_c >= 0 && next_c <= limit, `inductive counter bound holds`)
         if fault {
-            assert(nxt_s == 3, `inductive fault priority holds`)
+            assert(next_state == 3, `inductive fault priority holds`)
         }
         if state == 3 && !clear {
-            assert(nxt_s == 3, `inductive fault latch holds without clear`)
+            assert(next_state == 3, `inductive fault latch holds without clear`)
         }
         if state == 3 && !fault && clear {
-            assert(nxt_s == 0, `inductive fault recovery requires clear`)
+            assert(next_state == 0, `inductive fault recovery requires clear`)
         }
     }
 }

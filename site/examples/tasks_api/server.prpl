@@ -256,7 +256,7 @@ fn main(args: text[]) {
     let listen = env_or(`TASKS_LISTEN`, args.get(0) or `127.0.0.1:8090`)
     let token = env(`TASKS_API_TOKEN`) or ``
     if token == `` {
-        exit `TASKS_API_TOKEN must be set (or run via ./run.sh for local demo mode)`
+        exit `TASKS_API_TOKEN must be set`
     }
     let db_path = env_or(`TASKS_DB_PATH`, ``)
     board.put(auth_store, `token`, token)

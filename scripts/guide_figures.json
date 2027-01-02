@@ -5,7 +5,7 @@
     "sources": {
       "benchmarks/grep_rg/prpl_grep.prpl": "3f3cca9f41f52b85db5eeab2b43a2ae9505df77432cf28c612eea47cd2f95ec8",
       "examples/prpl_jq/main.prpl": "e250e38967e4286a3784b29b66ec6cd417530efec83e8845ecd05701e0d3cab1",
-      "examples/prpl_task/main.prpl": "d89e3a43cd7cffb47ce39548ef2baed20c14aec48cb9d26fb7a87d8b0a861aa3",
+      "examples/prpl_task/main.prpl": "710cd9fd977cb80100dbd790fdcb061b72d495392592eec9f6c52a38566970d8",
       "scripts/pack_cli_archive.sh": "6b38ee9987617af1185e18636713a21db16f878340e063827d99085d9b7dc944",
       "scripts/package_release.sh": "1a15a8533dd4bd5365139eab9a696001fafe27de603d2de14fccc4f917d6e1b0"
     }
@@ -39,7 +39,7 @@
     "question": "How do SQLite, Packed CSR, and delta overlays stay in sync?",
     "sources": {
       "crates/prpl-query/src/evidence.rs": "5c74df11dd8252ef3b065b97193734299619fefd60e9b08926e07d6060c28ecc",
-      "crates/prpl-query/src/packed_csr.rs": "365aecb2b590853a288b7cb9e598e0fa456d456ad68d99cc0cc8f746a23e4ce1",
+      "crates/prpl-query/src/packed_csr.rs": "7d2b2400ea37c811d87f2e7f5b5e62960b3361909d3d56df312e8779531f5a59",
       "crates/prpl-query/src/red_green.rs": "a19a22d2b9368907d62b8c1836fa311d6e48ed2fd3b36e129a4ec4908c68ca5b"
     }
   },
@@ -64,9 +64,9 @@
     "diagram": "cff104946a74b497e8b18c62a76588df2d2a31ecfc7e0f98b4d1054b098fc5e6",
     "question": "How does the hypergraph skip unchanged gates while failing fast?",
     "sources": {
-      "Taskfile.yml": "b27a9be9ca4ba06e6d5fc3b1ffd0019a53831e8916a44c7df4c7339761353e87",
-      "crates/prpl-query/src/release_plan.rs": "8c9bf245b45e0d1702a3ae32f81750ab2ebf98e1d90a77f6c223ee493cc05260",
-      "scripts/release_pipeline.py": "8a33474938d43d0b09e3542d61c0b52d8fca911b25051a9d7104f640319d988d"
+      "Taskfile.yml": "1614f3ffa90f838e75b1f26b40c33e11fce10d4c6015dba5e1f651a44e3c86e8",
+      "crates/prpl-query/src/release_plan.rs": "8996ddb96c2c4977f11d87171fdcc1a9af6116dff081f9fe304740cfe41667eb",
+      "scripts/release_pipeline.py": "4f1790ed8a99d7edc9333b65be01b2e0a4913f51d601983e328d935a57e6aeb6"
     }
   },
   "stdlib-reference": {

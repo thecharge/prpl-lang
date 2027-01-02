@@ -6,73 +6,73 @@
     "backup": 30
   },
   "requests": 5000,
-  "seconds": 0.36343022500000005,
-  "rps": 13757.799038316087,
+  "seconds": 0.35077694500000006,
+  "rps": 14254.072484723873,
   "primaryHits": 5000,
   "healthyLatencyMs": {
     "count": 5000,
     "failures": 0,
-    "p50": 3.131,
-    "p95": 6.146,
-    "p99": 15.399,
-    "worst": 58.36
+    "p50": 2.954,
+    "p95": 6.145,
+    "p99": 14.534,
+    "worst": 54.142
   },
   "outageWorkload": 10000,
-  "retries": 5720,
+  "retries": 5725,
   "repeatedArrivals": 1,
   "missing": 0,
   "latencyMs": {
     "before": {
-      "count": 2038,
+      "count": 2015,
       "failures": 0,
-      "p50": 2.324,
-      "p95": 3.755,
-      "p99": 4.983,
-      "worst": 6.82
+      "p50": 2.418,
+      "p95": 4.314,
+      "p99": 5.464,
+      "worst": 7.289
     },
     "loss": {
       "count": 99,
       "failures": 0,
-      "p50": 4.732,
-      "p95": 64.802,
-      "p99": 66.598,
-      "worst": 66.598
+      "p50": 5.918,
+      "p95": 80.841,
+      "p99": 82.751,
+      "worst": 82.751
     },
     "outage": {
-      "count": 4814,
+      "count": 4837,
       "failures": 0,
-      "p50": 2.569,
-      "p95": 4.458,
-      "p99": 6.571,
-      "worst": 11.305
+      "p50": 2.516,
+      "p95": 4.491,
+      "p99": 6.123,
+      "worst": 18.128
     },
     "restart": {
-      "count": 906,
+      "count": 888,
       "failures": 0,
-      "p50": 2.637,
-      "p95": 6.965,
-      "p99": 48.717,
-      "worst": 53.405
+      "p50": 2.412,
+      "p95": 8.753,
+      "p99": 46.394,
+      "worst": 49.552
     },
     "recovery": {
-      "count": 2143,
+      "count": 2161,
       "failures": 0,
-      "p50": 1.969,
-      "p95": 2.846,
-      "p99": 3.999,
-      "worst": 5.035
+      "p50": 1.944,
+      "p95": 2.618,
+      "p99": 3.943,
+      "worst": 5.04
     }
   },
-  "outageMs": 294.64641299999994,
-  "outageSuccesses": 4814,
-  "failoverLoadRps": 16338.227066758831,
-  "failoverMs": 5.4394660000000385,
-  "recoveryMs": 1.7699310000000423,
+  "outageMs": 301.23395200000004,
+  "outageSuccesses": 4837,
+  "failoverLoadRps": 16057.286928931568,
+  "failoverMs": 7.185452000000055,
+  "recoveryMs": 1.7743259999999736,
   "droppedDuringFailover": 0,
-  "backupHits": 5720,
+  "backupHits": 5725,
   "recoveredToPrimary": true,
   "failovers": 1,
-  "peakKiB": 9568,
+  "peakKiB": 9576,
   "tracing": "off",
   "spans": 0,
   "workers": 15

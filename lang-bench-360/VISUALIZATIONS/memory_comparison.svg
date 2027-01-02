@@ -11,7 +11,7 @@
 <text x="38" y="128" fill="#f8bb5c" font-size="11.5" font-weight="700">#1 PRPL</text>
 <rect x="136" y="119" width="232" height="10" fill="#3d3d3d" rx="2"/>
 <rect x="136" y="119" width="46" height="10" fill="#f8bb5c" rx="2"/>
-<text x="466" y="128" fill="#f8bb5c" font-size="11.5" font-weight="700" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">1.04 MiB</text>
+<text x="466" y="128" fill="#f8bb5c" font-size="11.5" font-weight="700" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">1.03 MiB</text>
 <text x="38" y="156" fill="#d3d6d5" font-size="11.5" font-weight="500">#2 C (GCC)</text>
 <rect x="136" y="147" width="232" height="10" fill="#3d3d3d" rx="2"/>
 <rect x="136" y="147" width="224" height="10" fill="#6f7d86" rx="2"/>
@@ -44,8 +44,8 @@
 <rect x="506" y="112" width="3" height="24" fill="#f8bb5c" rx="1"/>
 <text x="516" y="128" fill="#f8bb5c" font-size="11.5" font-weight="700">#1 PRPL</text>
 <rect x="614" y="119" width="232" height="10" fill="#3d3d3d" rx="2"/>
-<rect x="614" y="119" width="32" height="10" fill="#f8bb5c" rx="2"/>
-<text x="944" y="128" fill="#f8bb5c" font-size="11.5" font-weight="700" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">0.25 MiB</text>
+<rect x="614" y="119" width="38" height="10" fill="#f8bb5c" rx="2"/>
+<text x="944" y="128" fill="#f8bb5c" font-size="11.5" font-weight="700" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="end">0.30 MiB</text>
 <text x="516" y="156" fill="#d3d6d5" font-size="11.5" font-weight="500">#2 C (GCC)</text>
 <rect x="614" y="147" width="232" height="10" fill="#3d3d3d" rx="2"/>
 <rect x="614" y="147" width="147" height="10" fill="#6f7d86" rx="2"/>

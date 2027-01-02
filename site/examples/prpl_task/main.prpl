@@ -5,18 +5,25 @@ use `std/os`
 use `std/text`
 use `std/time`
 
-fn new_run_state(): record {
+fn new_run_state_with_limit(time_limit: int): record {
     let ran_once: Board<text> = board.open()
     let ran_changed: Board<text> = board.open()
     let ui_board: Board<text> = board.open()
+    let started = time.monotonic_ns()
+    let deadline_ns = time_limit > 0? started + time_limit * 1000000000: 0
     return {
         ran_once: ran_once,
         ran_changed: ran_changed,
         ui_board: ui_board,
         host: detect_host_platform(),
         toolchain_digest: compute_toolchain_digest(),
-        started_ns: time.monotonic_ns(),
+        started_ns: started,
+        deadline_ns: deadline_ns,
     }
+}
+
+fn new_run_state(): record {
+    return new_run_state_with_limit(0)
 }
 
 fn check_targets_status(doc: Taskfile, targets: text[], cli_vars: Board<text>, opts: CliOptions, root: record): bool {
@@ -45,7 +52,13 @@ fn check_targets_status(doc: Taskfile, targets: text[], cli_vars: Board<text>, o
 }
 
 fn run_targets_seq(doc: Taskfile, targets: text[], cli_vars: Board<text>, opts: CliOptions, state: record, report_path: text, root: record) {
+    let dl = state_deadline(state)
     for t in targets {
+        if deadline_exceeded(dl) {
+            flush_ui_dashboard(state, opts, root.id, root.folder)
+            finish_report_status(report_path, root, 124, `CANCELLED`)
+            exit msg_sla_breached()
+        }
         let res = execute_task(doc, t, cli_vars, opts, state, root)
         print(`[{res.status}] {res.name} ({res.ms} ms)`)
         if res.exit != 0 {
@@ -54,6 +67,9 @@ fn run_targets_seq(doc: Taskfile, targets: text[], cli_vars: Board<text>, opts: 
             }
             flush_ui_dashboard(state, opts, root.id, root.folder)
             finish_report_status(report_path, root, res.exit, res.status == `CANCELLED`? `CANCELLED`: `FAIL`)
+            if res.status == `CANCELLED` && opts.time_limit > 0 {
+                exit msg_sla_breached()
+            }
             exit msg_task_failed(res.name)
         }
     }
@@ -63,10 +79,13 @@ fn run_targets_seq(doc: Taskfile, targets: text[], cli_vars: Board<text>, opts: 
 fn run_targets_once(doc: Taskfile, targets: text[], cli_vars: Board<text>, opts: CliOptions, state: record, report_path: text, root: record) {
     let t_start = time.monotonic_ns()
     if opts.parallel && targets.len > 1 && !opts.dry && opts.self_bin.len > 0 {
-        let pr = run_parallel_wave(targets, opts, root)
+        let pr = run_parallel_wave_with_deadline(targets, opts, root, state_deadline(state))
         flush_ui_dashboard(state, opts, root.id, root.folder)
         if pr.exit != 0 {
-            finish_report_status(report_path, root, pr.exit, `FAIL`)
+            finish_report_status(report_path, root, pr.exit, pr.exit == 124? `CANCELLED`: `FAIL`)
+            if pr.exit == 124 && opts.time_limit > 0 {
+                exit msg_sla_breached()
+            }
             exit msg_task_failed(text.join(targets, `, `))
         }
     } else {
@@ -92,7 +111,7 @@ fn watch_step_rec(doc: Taskfile, targets: text[], cli_vars: Board<text>, opts: C
     let _ = os.run(`sleep`, [`{interval}`])
     let cur_fp = compute_watch_fingerprint(doc, targets, cli_vars, opts.dir)
     if cur_fp != prev_fp {
-        let next_state = new_run_state()
+        let next_state = new_run_state_with_limit(opts.time_limit)
         run_targets_once(doc, targets, cli_vars, opts, next_state, ``, root)
     }
     watch_step_rec(doc, targets, cli_vars, opts, root, rem - 1, cur_fp)
@@ -100,7 +119,7 @@ fn watch_step_rec(doc: Taskfile, targets: text[], cli_vars: Board<text>, opts: C
 
 fn run_watch_loop(doc: Taskfile, targets: text[], cli_vars: Board<text>, opts: CliOptions, report_path: text, root: record) {
     let prev_fp = compute_watch_fingerprint(doc, targets, cli_vars, opts.dir)
-    let state0 = new_run_state()
+    let state0 = new_run_state_with_limit(opts.time_limit)
     run_targets_once(doc, targets, cli_vars, opts, state0, ``, root)
     watch_step_rec(doc, targets, cli_vars, opts, root, opts.watch_max, prev_fp)
     finish_report(report_path, root, 0)
@@ -327,6 +346,27 @@ test `long multi-command shell script tokenizes and splits without call depth ov
     assert(cmds.len == 160, `splits all 160 chained commands iteratively`)
 }
 
+@integration
+test `leaf task shared deadline terminates over-budget process and blocks subsequent commands and receipts` {
+    let mk = os.run(`mktemp`, [`-d`])
+    assert(mk.exit == 0, `mktemp succeeded`)
+    let tmp = text.trim(mk.stdout)
+    let _ = write(`{tmp}/input.txt`, `seed\n`)
+    let tname = `__timeout_neg_{time.utc_now_ns()}`
+    let yml = `version: '3'\ntasks:\n  {tname}:\n    method: checksum\n    sources: [input.txt]\n    cmds:\n      - sleep 3\n      - echo AFTER_TIMEOUT > {tmp}/marker.txt\n`
+    let doc = parse_taskfile_text(yml, `{tmp}/Taskfile.yml`) or exit `parse failed`
+    let opts = parse_cli([`-t`, `{tmp}/Taskfile.yml`, `--sla`, `1`, tname])
+    let state = new_run_state_with_limit(1)
+    let root = begin_step(start_report(``, []), `timeout-test`)
+    let res = execute_task(doc, tname, parse_cli_vars([]), opts, state, root)
+    assert(res.exit == 124 && res.status == `CANCELLED`, `over-budget leaf task is cancelled with exit 124`)
+    assert(res.ms < 2500, `terminated promptly before sleep 3 completed`)
+    assert(!fs.is_file(`{tmp}/marker.txt`), `subsequent command never executed after timeout`)
+    let rpath = fs.safe_path(`.task/receipts`, `{checksum_file_name(tname)}.json`) or ``
+    assert(rpath.len == 0 || !fs.is_file(rpath), `timed-out task never writes a pass receipt`)
+    let _ = os.run(`rm`, [`-rf`, tmp])
+}
+
 export fn main(args: text[]) {
     let raw_opts = parse_cli(args)
     if raw_opts.show_ver {
@@ -369,6 +409,6 @@ export fn main(args: text[]) {
         run_watch_loop(doc, targets, cli_vars, opts, report_path, root)
         return
     }
-    let state = new_run_state()
+    let state = new_run_state_with_limit(opts.time_limit)
     run_targets_once(doc, targets, cli_vars, opts, state, report_path, root)
 }

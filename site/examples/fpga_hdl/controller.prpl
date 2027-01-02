@@ -89,12 +89,12 @@ export fn controller_step_code(state: int, enable: bool, clear: bool, fault: boo
 
 prove `counter_never_exceeds_limit` {
     let c: int = any()
-    let lim: int = any()
-    if c >= 0 && lim >= 1 && c <= lim {
-        let nxt_en = next_count(c, true, lim)
-        let nxt_hold = next_count(c, false, lim)
-        assert(nxt_en >= c && nxt_en <= lim, `enabled step stays bounded`)
-        assert(nxt_hold == c, `disabled step holds value`)
+    let limit: int = any()
+    if c >= 0 && limit >= 1 && c <= limit {
+        let next_enabled = next_count(c, true, limit)
+        let next_hold = next_count(c, false, limit)
+        assert(next_enabled >= c && next_enabled <= limit, `enabled step stays bounded`)
+        assert(next_hold == c, `disabled step holds value`)
     }
 }
 
