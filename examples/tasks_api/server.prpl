@@ -87,7 +87,10 @@ fn log_request(req: record): record? {
 @group(`/api/v1`)
 @middleware
 fn require_bearer_auth(req: record): record? {
-    let expected = board.get(auth_store, `token`) or `dev-secret-token`
+    let expected = board.get(auth_store, `token`) or ``
+    if expected == `` {
+        return api_error(401, `UNAUTHORIZED`, `missing or invalid Bearer token`)
+    }
     let header = req.headers.get(`authorization`, ``)
     if header != `Bearer {expected}` {
         return api_error(401, `UNAUTHORIZED`, `missing or invalid Bearer token`)
@@ -239,6 +242,10 @@ fn delete_task(req: record): HttpResponse {
 @sse(`/events`)
 fn task_events(req: record): record {
     return http.sse(queue.items(event_log))
+}
+
+export fn set_auth_token(token: text) {
+    board.put(auth_store, `token`, token)
 }
 
 export fn api_dispatch(req: record): record {
