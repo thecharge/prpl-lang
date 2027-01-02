@@ -51,6 +51,9 @@ Remove that declaration to use the built-in policy. Pair `@retry(N)` with `@idem
 
 The checker follows calls between named functions when validating `@pure`.
 A helper calling `print` makes its callers impure.
+`@pure` functions run no I/O, mutate no globals, and allow CSE and loop hoisting.
+`@hot` marks performance-critical functions for `.text.hot` placement and keeps them inlined in `entry.c`.
+`@cold` moves rare error or fallback paths into `.text.cold` to preserve instruction-cache locality.
 Exported functions receive the same marker checks as private functions.
 Use `@verify(post)` or `@verify(pre, post)`. An empty contract fails checking.
 Run `prpl prove` separately to check the contract.

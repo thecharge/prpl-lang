@@ -1,10 +1,13 @@
 use `peripherals`
 
 @allow_unsafe(`adapter reads the command and its argument for one invocation`)
+@stack_bytes(64)
 extern fn board_request(field: int): int
 @allow_unsafe(`adapter restricts access to the reserved settings and boot slots`)
+@stack_bytes(128)
 extern fn board_storage(action: int, pos: int, word: int): int
 @allow_unsafe(`adapter controls only the private clock, sleep and watchdog fixture`)
+@stack_bytes(128)
 extern fn board_timer(action: int, delay: int, token: int): int
 
 fn board_time(): int {

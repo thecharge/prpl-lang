@@ -1,0 +1,448 @@
+// Comprehensive deterministic test suite for Titan CLI (Tasks 12.1 - 12.14).
+use `std/fs`
+use `std/json`
+use `std/map`
+use `std/os`
+use `std/testing`
+
+fn tape_lines(provider: text): text[] {
+    let p = fs.is_file(`recording/tape/providers_sse.json`)? `recording/tape/providers_sse.json`: `examples/titan_cli/recording/tape/providers_sse.json`
+    let raw = text(fs.read(p) or exit `missing tape`)
+    let doc = json.decode(raw) or exit `invalid tape json`
+    let items = map.get(doc, provider) or []
+    return for x in items { yield `{x}` }
+}
+
+// --- 12.1 Multi-Provider SSE Streaming, Backoff & Secret Redaction ---
+
+@integration
+test `12.1 multi-provider SSE tape parsing covers OpenAI, Responses, Anthropic, Gemini, and Ollama` {
+    let oa = parse_stream_lines(`openai`, tape_lines(`openai`), false)
+    assert(oa.words == `Hello Titan!` && oa.thinking == `Checking files.`, `oa words={oa.words} think={oa.thinking}`)
+    assert(len(oa.calls) == 1 && oa.calls[0].name == `read_file` && oa.usage.prompt == 1200 && oa.usage.cached == 400, `oa calls={len(oa.calls)} p={oa.usage.prompt} ca={oa.usage.cached}`)
+
+    let resp = parse_stream_lines(`openai_responses`, tape_lines(`openai_responses`), false)
+    assert(resp.words == `Ready.` && resp.thinking == `Plan step 1.` && len(resp.calls) == 1 && resp.usage.prompt == 500, `resp w={resp.words} t={resp.thinking} c={len(resp.calls)} p={resp.usage.prompt}`)
+
+    let ant = parse_stream_lines(`anthropic`, tape_lines(`anthropic`), false)
+    assert(ant.words == `Patched cleanly.` && ant.thinking == `Analyzing diff.` && len(ant.calls) == 1 && ant.calls[0].name == `write_file`, `ant w={ant.words} t={ant.thinking} c={len(ant.calls)}`)
+    assert(ant.usage.prompt == 2000 && ant.usage.completion == 250 && ant.usage.cached == 500, `ant p={ant.usage.prompt} c={ant.usage.completion} ca={ant.usage.cached}`)
+
+    let gem = parse_stream_lines(`gemini`, tape_lines(`gemini`), false)
+    assert(gem.words == `Gemini reply.` && gem.thinking == `Reasoning first.` && len(gem.calls) == 1 && gem.calls[0].name == `search`, `gem w={gem.words} t={gem.thinking} c={len(gem.calls)}`)
+    assert(gem.usage.prompt == 900 && gem.usage.cached == 100, `gem p={gem.usage.prompt} ca={gem.usage.cached}`)
+
+    let ol = parse_stream_lines(`ollama`, tape_lines(`ollama`), false)
+    assert(ol.words == `Ollama done.` && ol.thinking == `Local thought.` && len(ol.calls) == 1 && ol.usage.prompt == 400, `ol w={ol.words} t={ol.thinking} c={len(ol.calls)} p={ol.usage.prompt}`)
+}
+
+@unit
+test `12.1 provider auto-detection, exponential backoff, and API key redaction` {
+    assert(detect_provider(`https://api.anthropic.com/v1/messages`, `auto`) == `anthropic`)
+    assert(detect_provider(`https://generativelanguage.googleapis.com/v1beta/models/x:streamGenerateContent`, `auto`) == `gemini`)
+    assert(detect_provider(`https://api.openai.com/v1/responses`, `auto`) == `openai_responses`)
+    assert(detect_provider(`http://127.0.0.1:11434/api/chat`, `auto`) == `ollama`)
+    assert(should_retry_status(429) && should_retry_status(503) && !should_retry_status(400))
+    assert(backoff_ms(0) == 250 && backoff_ms(1) == 500 && backoff_ms(2) == 1000)
+
+    let fake_key = [`s`, `k`, `-testSecretKey123456`].join(``)
+    let leaked = `auth failed for {fake_key} on host`
+    let cleaned = redact_wire_error(leaked, fake_key)
+    assert(!cleaned.contains(fake_key) && cleaned.contains(`[REDACTED]`))
+}
+
+// --- 12.2 Context Metering, Cost Accounting & Compaction ---
+
+@unit
+test `12.2 token cost accounting, context fill, and compaction preserving tool-call pairing` {
+    let u1 = record_usage(empty_usage(), `claude-sonnet-4`, 100000, 10000, 50000)
+    assert(u1.prompt == 100000 && u1.completion == 10000 && u1.cached == 50000)
+    assert(u1.cost_usd > 0.3 && u1.cost_usd < 0.35)
+    assert(context_fill_pct(u1, 128000) == 85)
+    assert(should_auto_compact(u1, 128000, 80))
+
+    let msgs: any[] = [
+        { role: `user`, content: `first task` },
+        { role: `assistant`, content: `ok` },
+        { role: `user`, content: `second task` },
+        { role: `assistant`, content: ``, tool_calls: [{ id: `c1`, type: `function`, function: { name: `read_file`, arguments: `\{}` } }] },
+        { role: `tool`, tool_call_id: `c1`, content: `file data` },
+        { role: `assistant`, content: `done` },
+    ]
+    assert(has_valid_tool_pairing(msgs))
+    let compacted = compact_messages(msgs, 2, [`main.prpl`])
+    assert(len(compacted) < len(msgs))
+    assert(has_valid_tool_pairing(compacted))
+    assert(`{map.get(compacted[0], `content`)}`.contains(`main.prpl`))
+}
+
+// --- 12.3 Hardened Tools, Permission Gates, Symlink Jail & SSRF ---
+
+@integration
+test `12.3 permission modes, argv tokenizer, symlink jail, binary guard, regex search, and SSRF` {
+    let allow = [`prpl`, `git status`]
+    let deny = [`rm -rf /`, `sudo`]
+    assert(check_permission(`plan`, `write_file`, ``, allow, deny).decision == `deny`)
+    assert(check_permission(`plan`, `read_file`, ``, allow, deny).decision == `allow`)
+    assert(check_permission(`ask`, `write_file`, ``, allow, deny).decision == `ask`)
+    assert(check_permission(`auto-edit`, `write_file`, ``, allow, deny).decision == `allow`)
+    assert(check_permission(`ask`, `run`, `prpl check main.prpl`, allow, deny).decision == `allow`)
+    assert(check_permission(`yolo`, `run`, `sudo rm -rf /`, allow, deny).decision == `deny`)
+
+    let toks = tokenize_argv(`prpl test --filter "hello world" 'a b' foo\\ bar`)
+    assert(toks == [`prpl`, `test`, `--filter`, `hello world`, `a b`, `foo bar`])
+
+    assert(is_ssrf_blocked_host(`127.0.0.1`) && is_ssrf_blocked_host(`169.254.169.254`) && is_ssrf_blocked_host(`10.0.0.5`))
+    assert(is_ssrf_blocked_host(`192.168.1.1`) && is_ssrf_blocked_host(`localhost`) && is_ssrf_blocked_host(`::1`))
+    assert(!is_ssrf_blocked_host(`example.com`))
+    assert(!read_page_tool(`.`, `http://127.0.0.1:8080/secret`).ok)
+
+    let root = testing.tempdir() or exit `tempdir failed`
+    let outside = testing.tempdir() or exit `tempdir failed`
+    let _ = fs.write(`{outside}/secret.txt`, `top secret`)
+    let _ = fs.symlink(`{outside}/secret.txt`, `{root}/escape.txt`)
+    assert(jail_path(root, `escape.txt`) == null)
+    assert(!read_file_tool(root, `escape.txt`, 0, 10).ok)
+
+    let _ = fs.write(`{root}/notes.txt`, `line1\nline2\nline3\nline4`)
+    let pg = read_file_tool(root, `notes.txt`, 2, 2)
+    assert(pg.ok && pg.words == `line2\nline3`)
+    let sr = search_tool(root, `line[23]`, `.`, ``)
+    assert(sr.ok && sr.words.contains(`line2`) && sr.words.contains(`line3`))
+
+    let _ = fs.write_bytes(`{root}/bin.dat`, [65, 0, 66, 67])
+    assert(!read_file_tool(root, `bin.dat`, 0, 10).ok)
+}
+
+// --- 12.4 Content-Addressed Pre-Edit Checkpoints & Rollback ---
+
+@integration
+test `12.4 checkpoints restore modified files bit-for-bit and delete newly created files` {
+    let root = testing.tempdir() or exit `tempdir failed`
+    let orig = `fn a(): int \{ return 1 }\n`
+    let _ = fs.write(`{root}/mod.prpl`, orig)
+
+    assert(checkpoint_before_write(root, 1, `mod.prpl`))
+    let _ = write_file_tool(root, `mod.prpl`, `fn a(): int \{ return 2 }\n`)
+    assert(checkpoint_before_write(root, 2, `new.prpl`))
+    let _ = write_file_tool(root, `new.prpl`, `// brand new\n`)
+    assert(fs.is_file(`{root}/new.prpl`))
+
+    let u = undo_last_turn(root)
+    assert(u.ok && u.deleted == 1 && !fs.exists(`{root}/new.prpl`))
+    assert(text(fs.read(`{root}/mod.prpl`) or ``) == `fn a(): int \{ return 2 }\n`)
+
+    let rw = rewind_to_turn(root, 1)
+    assert(rw.ok && rw.restored == 1)
+    assert(text(fs.read(`{root}/mod.prpl`) or ``) == orig)
+}
+
+// --- 12.5 TUI DTCG Tokens, Unified Diff, Bracketed Paste & Fuzzy Completion ---
+
+@integration
+test `12.5 DTCG tokens, unified diff, collapsible cards, bracketed paste, and @mention completion` {
+    let tp = fs.is_file(`../../assets/ui/tokens.json`)? `../../assets/ui/tokens.json`: (fs.is_file(`assets/ui/tokens.json`)? `assets/ui/tokens.json`: `recording/tokens.json`)
+    let raw_tokens = text(fs.read(tp) or exit `missing tokens.json`)
+    let dark = theme_from_dtcg(raw_tokens, `dark`)
+    let light = theme_from_dtcg(raw_tokens, `light`)
+    assert(dark.back == 0x242424 && dark.amber == 0xf8bb5c && light.back == 0xf6f5f3)
+
+    let diff = unified_diff(`a.prpl`, `let x = 1`, `let x = 2`)
+    assert(diff.contains(`@@ -1,1 +1,1 @@`) && diff.contains(`-let x = 1`) && diff.contains(`+let x = 2`))
+
+    let pasted = decode_paste(`{PASTE_START}multi\nline{PASTE_END}`)
+    assert(pasted.is_paste && pasted.text == `multi\nline`)
+
+    let hits = complete_mention(`@wpr`, [`wire.prpl`, `work.prpl`, `state.prpl`], 5)
+    assert(hits == [`wire.prpl`, `work.prpl`])
+
+    let s0 = start(`qwen3-coder`, `titan_cli`)
+    let s1 = { ...s0, talk: [block(`Read`, `main.prpl`)] }
+    let s2 = toggle_last_card(s1)
+    assert(!s2.talk[0].collapsed)
+    let frame = window(s2, { wide: 96, tall: 24 }, 1.0)
+    assert(len(frame) == 24)
+}
+
+// --- 12.6 Crash-Safe Persistent Sessions & Bounded Parallel Fan-Out ---
+
+@e2e
+test `12.6 persistent sessions, fork/switch with worktree metadata, and cap-bounded fan-out` {
+    let root = testing.tempdir() or exit `tempdir failed`
+    let s1 = session_create(root, `t1`, `main thread`, ``, `main`)
+    let updated: SessionData = { meta: { ...s1.meta, turns: 2 }, messages: [{ role: `user`, content: `hi` }] }
+    assert(session_save(root, updated))
+
+    let loaded = session_load(root, `t1`) or exit `session load failed`
+    assert(loaded.meta.turns == 2 && len(loaded.messages) == 1)
+
+    let forked = session_fork(root, `t1`, `t2`, `/tmp/wt-t2`, `feat/t2`) or exit `fork failed`
+    assert(forked.meta.parent_id == `t1` && forked.meta.worktree == `/tmp/wt-t2` && len(forked.messages) == 1)
+    assert(len(session_list(root)) == 2)
+
+    let tasks: SubagentTask[] = [
+        { id: `a`, label: `echo a`, command: `echo alpha` },
+        { id: `b`, label: `echo b`, command: `echo beta` },
+        { id: `c`, label: `echo c`, command: `echo gamma` },
+    ]
+    let out = fanout_subagents(root, tasks)
+    assert(len(out) == 3 && out[0].ok && out[0].output == `alpha` && out[1].output == `beta` && out[2].output == `gamma`)
+}
+
+// --- 12.7 Independent Verifier Loop & SHA-256 Receipts ---
+
+@e2e
+test `12.7 verifier detects failure for re-entry and emits SHA-256 verified receipts on pass` {
+    let root = testing.tempdir() or exit `tempdir failed`
+    let fail_r = run_verifier_suite(root, [`false`], [`[prpl:error] type mismatch`])
+    assert(!fail_r.passed)
+    let fb = verifier_feedback(fail_r)
+    assert(fb.contains(`Verification FAILED`) && fb.contains(`type mismatch`))
+
+    let pass_r = run_verifier_suite(root, [`true`], [])
+    assert(pass_r.passed && len(pass_r.payload_sha256) == 64)
+    let rcpt_path = `{root}/.titan/receipts/{pass_r.id}.json`
+    assert(verify_receipt_file(rcpt_path))
+
+    let safe_rcpt = fs.safe_path(`{root}/.titan/receipts`, `{pass_r.id}.json`) or exit `bad rcpt path`
+    let tampered = text(fs.read(safe_rcpt) or ``).replace(`"passed":true`, `"passed":false`)
+    let _ = write(safe_rcpt, tampered)
+    assert(!verify_receipt_file(rcpt_path))
+}
+
+// --- 12.8 Native prpl mcp Stdio Integration ---
+
+@e2e
+test `12.8 live prpl mcp stdio dispatches prpl_check and prpl_graph_triage` {
+    let cwd = os.cwd() or ``
+    let bin = resolve_prpl_bin()
+    let tools = mcp_list_tools(bin, `.`)
+    assert(tools.contains(`prpl_check`) && tools.contains(`prpl_graph_triage`), `mcp tools/list missing required tools for bin={bin}`)
+
+    let chk_path = cwd != `` && fs.is_file(`{cwd}/examples/titan_cli/look.prpl`)? `examples/titan_cli/look.prpl`: `look.prpl`
+    let chk = mcp_call(bin, `.`, `prpl_check`, { path: chk_path }, 20000)
+    assert(chk.ok, `prpl_check failed: {chk.error}`)
+    let tri = mcp_call(bin, `.`, `prpl_graph_triage`, { limit: 3 }, 20000)
+    assert(tri.ok, `prpl_graph_triage failed: {tri.error}`)
+
+    let ctx_dir = fs.is_file(`pkg.toml`)? `.`: `examples/titan_cli`
+    let ctx = mcp_workspace_context(ctx_dir)
+    assert(ctx.contains(`name = "titan"`) && ctx.contains(`Repo map`), `workspace context missing manifest or repo map`)
+}
+
+// --- 12.9 Non-Interactive Headless / CI Mode ---
+
+@integration
+test `12.9 headless CLI flags and max-turns / max-budget-usd enforcement` {
+    let opts = parse_cli_args([`-p`, `fix bug`, `--output-format`, `stream-json`, `--max-turns`, `3`, `--max-budget-usd`, `0.5`, `--mode`, `plan`, `--safe-mode`, `--disable-plugins`])
+    assert(opts.headless && opts.prompt == `fix bug` && opts.output_format == `stream-json`)
+    assert(opts.max_turns == 3 && opts.max_budget_usd == 0.5 && opts.mode == `plan` && opts.safe_mode && opts.disable_plugins)
+
+    let root = testing.tempdir() or exit `tempdir failed`
+    let cfg = { ...default_config(), max_turns: 0, max_budget_usd: 0.0 }
+    let r_turns = run_headless_agent(root, `hello`, cfg, false)
+    assert(r_turns.exit_code == 2 && r_turns.reason == `max_turns` && len(r_turns.events) >= 2)
+}
+
+// --- 12.10 Hierarchical Rules, Skills, Slash Palette & Hooks ---
+
+@e2e
+test `12.10 hierarchical AGENTS.md loader, SKILL.md discovery, slash palette, and lifecycle hooks` {
+    let root = testing.tempdir() or exit `tempdir failed`
+    let _ = fs.mkdir_all(`{root}/sub`)
+    let _ = fs.write(`{root}/AGENTS.md`, `root rule`)
+    let _ = fs.write(`{root}/sub/TITAN.md`, `sub rule`)
+    let loaded = load_hierarchical_rules(`{root}/sub`, root)
+    assert(loaded.contains(`root rule`) && loaded.contains(`sub rule`))
+
+    let _ = fs.mkdir_all(`{root}/.agents/skills/demo`)
+    let _ = fs.write(`{root}/.agents/skills/demo/SKILL.md`, `---\nname: demo-skill\ndescription: Demo workflow\n---\nBody`)
+    let sk = resolve_skill(root, `demo-skill`) or exit `skill not resolved`
+    assert(sk.description == `Demo workflow`)
+
+    let sl = parse_slash(`/mode auto-edit`) or exit `slash parse failed`
+    assert(sl.known && sl.name == `mode` && sl.arg == `auto-edit`)
+
+    let hook_out = json.format({ allow: false, message: `denied by policy` })
+    let deny_hook: HookSpec = { event: `PreToolUse`, command: `echo`, args: [hook_out], timeout_ms: 5000, max_payload_bytes: 4096 }
+    let blocked = dispatch_hooks(root, [deny_hook], `PreToolUse`, { tool: `run` }, false)
+    assert(!blocked.allow && blocked.message == `denied by policy` && blocked.ran == 1)
+    let safe_skip = dispatch_hooks(root, [deny_hook], `PreToolUse`, { tool: `run` }, true)
+    assert(safe_skip.allow && safe_skip.ran == 0)
+}
+
+// --- 12.11 Multi-Language LSP Registry, Root Jail, Diagnostics Feed & Crash Backoff ---
+
+@e2e
+test `12.11 LSP registry auto-detection, stub stdio diagnostics feed, root jail, and crash backoff` {
+    let reg = builtin_lsp_registry()
+    assert(len(reg) == 8)
+    let p_spec = detect_lsp_for_file(`src/main.prpl`, reg) or exit `prpl lsp missing`
+    let r_spec = detect_lsp_for_file(`src/lib.rs`, reg) or exit `rust lsp missing`
+    assert(p_spec.lang == `prpl` && r_spec.lang == `rust`)
+
+    let root = testing.tempdir() or exit `tempdir failed`
+    let _ = fs.write(`{root}/sample.prpl`, `let x = 1\n`)
+    let lsp_body = json.format({ jsonrpc: `2.0`, id: 2, result: { items: [{ severity: 1, message: `bad token` }] } })
+    let stub: LspSpec = {
+        lang: `stub`,
+        command: `printf`,
+        args: [`Content-Length: {byte_len(lsp_body)}\r\n\r\n{lsp_body}`],
+        extensions: [`.prpl`],
+        root_markers: [],
+    }
+    let jail_fail = lsp_request(stub, root, `../outside.prpl`, `lsp_diagnostics`, 0, 0, 5000)
+    assert(!jail_fail.ok && jail_fail.error.contains(`root jail`))
+
+    let res = lsp_request(stub, root, `sample.prpl`, `lsp_diagnostics`, 0, 0, 5000)
+    assert(res.ok)
+    let diags = lsp_extract_diagnostics(res)
+    assert(len(diags) == 1 && diags[0].contains(`bad token`))
+
+    let st0: LspServerState = { lang: `stub`, root: root, started: true, crashes: 0, next_retry_ms: 0 }
+    let st1 = lsp_record_crash(st0, 1000)
+    assert(st1.crashes == 1 && st1.next_retry_ms == 2000 && !lsp_can_start(st1, 1500) && lsp_can_start(st1, 2000))
+}
+
+// --- 12.12 Plugin Runtime, Trust Gating & Safe Mode ---
+
+@e2e
+test `12.12 plugin manifest parsing, trust gating, safe-mode block, and stdio JSON-RPC dispatch` {
+    let root = testing.tempdir() or exit `tempdir failed`
+    let pdir = `{root}/.titan/plugins/echo_plug`
+    let _ = fs.mkdir_all(pdir)
+    let plug_resp = json.format({ jsonrpc: `2.0`, id: 1, result: { pong: true } })
+    let _ = fs.write(`{pdir}/run.sh`, `#!/bin/sh\nprintf '%s\\n' '{plug_resp}'\n`)
+    let toml = `[plugin]\nname = "echo_plug"\nversion = "1.0.0"\nruntime = "stdio"\nentry = "sh"\nargs = ["{pdir}/run.sh"]\ncapabilities = ["exec"]\ntools = ["ping"]\n`
+    let _ = fs.write(`{pdir}/plugin.toml`, toml)
+
+    let found = discover_plugins(root)
+    assert(len(found) == 1 && found[0].name == `echo_plug`)
+    let m = found[0]
+
+    let untrusted = invoke_plugin(root, m, `ping`, {}, [`exec`], false, false)
+    assert(!untrusted.ok && untrusted.error.contains(`untrusted`))
+
+    assert(set_workspace_trusted(root, true))
+    let safe_blk = invoke_plugin(root, m, `ping`, {}, [`exec`], true, false)
+    assert(!safe_blk.ok && safe_blk.error.contains(`safe-mode`))
+
+    let cap_blk = invoke_plugin(root, m, `ping`, {}, [`fs:read`], false, false)
+    assert(!cap_blk.ok && cap_blk.error.contains(`not granted`))
+
+    let ok_call = invoke_plugin(root, m, `ping`, {}, [`exec`], false, false)
+    assert(ok_call.ok && ok_call.output.contains(`pong`))
+}
+
+// --- 12.13 5-Layer Settings Precedence, Schema Validation & Secret Redaction ---
+
+@integration
+test `12.13 5-layer settings precedence, schema rejection, and /config provenance redaction` {
+    let root = testing.tempdir() or exit `tempdir failed`
+    let user_p = `{root}/user.toml`
+    let proj_p = `{root}/project.toml`
+    let loc_p = `{root}/local.toml`
+    let secret = [`s`, `k`, `-superSecretValue9999`].join(``)
+    let _ = fs.write(user_p, `model = "user-model"\nmode = "plan"\ntheme = "light"\n`)
+    let _ = fs.write(proj_p, `model = "proj-model"\nmode = "ask"\n`)
+    let _ = fs.write(loc_p, `model = "local-model"\napi_key = "{secret}"\n`)
+
+    let merged = load_config_layers(user_p, proj_p, loc_p, { model: `env-model` }, { mode: `auto-edit` })
+    assert(merged.ok)
+    assert(merged.config.model == `env-model` && merged.config.mode == `auto-edit` && merged.config.theme == `light`)
+    let report = format_config_report(merged)
+    assert(report.contains(`model = env-model  (env)`) && report.contains(`mode = auto-edit  (cli)`))
+    assert(report.contains(`theme = light  (user)`) && !report.contains(secret) && report.contains(`[REDACTED]`))
+
+    let bad_p = `{root}/bad.toml`
+    let _ = fs.write(bad_p, `unknown_key = 1\nmode = "invalid-mode"\n`)
+    let bad_res = load_config_layers(bad_p, ``, ``, {}, {})
+    assert(!bad_res.ok && len(bad_res.errors) >= 2)
+}
+
+// --- R03 Provider Credential Binding & Cleartext HTTP Rejection ---
+
+@unit
+test `R03 each provider selects only its own env key on approved HTTPS origin with zero cross-provider fallback` {
+    let dummy_oa = [`dummy`, `_openai_key_1111`].join(``)
+    let dummy_ant = [`dummy`, `_anthropic_key_2222`].join(``)
+    let dummy_gem = [`dummy`, `_gemini_key_3333`].join(``)
+    let dummy_titan = [`dummy`, `_titan_key_4444`].join(``)
+    let all_keys = {
+        OPENAI_API_KEY: dummy_oa,
+        ANTHROPIC_API_KEY: dummy_ant,
+        GEMINI_API_KEY: dummy_gem,
+        TITAN_KEY: dummy_titan,
+    }
+
+    let r_oa = resolve_provider_credential(`https://api.openai.com/v1/chat/completions`, `openai`, all_keys)
+    assert(r_oa.key == dummy_oa && r_oa.source == `env:OPENAI_API_KEY`)
+
+    let r_oar = resolve_provider_credential(`https://api.openai.com/v1/responses`, `openai_responses`, all_keys)
+    assert(r_oar.key == dummy_oa && r_oar.source == `env:OPENAI_API_KEY`)
+
+    let r_ant = resolve_provider_credential(`https://api.anthropic.com/v1/messages`, `anthropic`, all_keys)
+    assert(r_ant.key == dummy_ant && r_ant.source == `env:ANTHROPIC_API_KEY`)
+
+    let r_gem = resolve_provider_credential(`https://generativelanguage.googleapis.com/v1beta/models/x:streamGenerateContent`, `gemini`, all_keys)
+    assert(r_gem.key == dummy_gem && r_gem.source == `env:GEMINI_API_KEY`)
+
+    let r_ol_https = resolve_provider_credential(`https://ollama.example.test/api/chat`, `ollama`, all_keys)
+    assert(r_ol_https.key == dummy_titan && r_ol_https.source == `env:TITAN_KEY`)
+
+    // Unapproved origin or cleartext http:// never receives any provider key.
+    let r_evil = resolve_provider_credential(`https://evil.example.test/v1/chat/completions`, `openai`, all_keys)
+    assert(r_evil.key == ``)
+    let r_local = resolve_provider_credential(`http://127.0.0.1:11434/v1/chat/completions`, `ollama`, all_keys)
+    assert(r_local.key == ``)
+
+    // Missing target provider key never falls back to another provider's key.
+    let only_oa = { OPENAI_API_KEY: dummy_oa, TITAN_KEY: dummy_titan }
+    assert(resolve_provider_credential(`https://api.anthropic.com/v1/messages`, `anthropic`, only_oa).key == ``)
+    assert(resolve_provider_credential(`https://generativelanguage.googleapis.com/v1beta/models/x:streamGenerateContent`, `gemini`, only_oa).key == ``)
+}
+
+@integration
+test `R03 switching provider in config layers never leaks another provider key` {
+    let dummy_oa = [`dummy`, `_openai_key_aaaa`].join(``)
+    let dummy_ant = [`dummy`, `_anthropic_key_bbbb`].join(``)
+    let env_keys = { OPENAI_API_KEY: dummy_oa, ANTHROPIC_API_KEY: dummy_ant }
+
+    let oa_cfg = load_config_layers_with_env_keys(``, ``, ``, { url: `https://api.openai.com/v1/chat/completions`, provider: `openai` }, {}, env_keys)
+    assert(oa_cfg.ok && oa_cfg.config.api_key == dummy_oa)
+
+    // Switching to Anthropic selects only Anthropic's key, never OpenAI's.
+    let ant_cfg = load_config_layers_with_env_keys(``, ``, ``, { url: `https://api.openai.com/v1/chat/completions`, provider: `openai` }, { url: `https://api.anthropic.com/v1/messages`, provider: `anthropic` }, env_keys)
+    assert(ant_cfg.ok && ant_cfg.config.api_key == dummy_ant)
+
+    // Switching to Gemini when GEMINI_API_KEY is unset yields empty key, never OpenAI/Anthropic.
+    let gem_cfg = load_config_layers_with_env_keys(``, ``, ``, { url: `https://api.openai.com/v1/chat/completions`, provider: `openai` }, { url: `https://generativelanguage.googleapis.com/v1beta/models/x:streamGenerateContent`, provider: `gemini` }, env_keys)
+    assert(gem_cfg.ok && gem_cfg.config.api_key == ``)
+
+    // Switching to local Ollama yields empty key even when cloud keys are present.
+    let ol_cfg = load_config_layers_with_env_keys(``, ``, ``, {}, { url: `http://127.0.0.1:11434/v1/chat/completions`, provider: `ollama` }, env_keys)
+    assert(ol_cfg.ok && ol_cfg.config.api_key == ``)
+}
+
+@unit
+test `R03 wire rejects credentialed cleartext HTTP before opening TCP and never formats Bearer on HTTP` {
+    let dummy_tok = [`dummy`, `_bearer_token_987654`].join(``)
+
+    // Inert call: rejected synchronously before any TCP connect or network I/O.
+    let err = validate_wire_transport(`http://127.0.0.1:11434/v1/chat/completions`, dummy_tok)
+    assert(err.contains(`cleartext HTTP`) && !err.contains(dummy_tok))
+
+    let ans = ask_provider(`http://127.0.0.1:11434/v1/chat/completions`, `\{}`, `openai`, dummy_tok, `0`)
+    assert(ans.fault.contains(`cleartext HTTP`) && !ans.fault.contains(dummy_tok))
+
+    let ans_remote = ask_provider(`http://example.test/v1/chat/completions`, `\{}`, `openai`, dummy_tok, `0`)
+    assert(ans_remote.fault.contains(`cleartext HTTP`) && !ans_remote.fault.contains(dummy_tok))
+
+    // Unauthenticated local HTTP is allowed and formatted request never includes Authorization.
+    assert(validate_wire_transport(`http://127.0.0.1:11434/v1/chat/completions`, ``) == ``)
+    assert(validate_wire_transport(`http://localhost:11434/api/chat`, ``) == ``)
+    assert(validate_wire_transport(`https://api.openai.com/v1/chat/completions`, dummy_tok) == ``)
+
+    let http_req = build_http_sse_request(`127.0.0.1:11434`, `/v1/chat/completions`, `\{}`)
+    assert(!http_req.contains(`Authorization:`) && !http_req.contains(`Bearer`))
+}

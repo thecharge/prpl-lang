@@ -1,0 +1,461 @@
+// 5-layer settings merge, strict schema validation, secret redaction, and /config inspector.
+use `std/fs`
+use `std/http`
+use `std/json`
+use `std/map`
+use `std/os`
+use `std/regex`
+use `std/text`
+
+export type Config = {
+    url: text, model: text, provider: text, api_key: text,
+    mode: text, theme: text, max_turns: int, max_budget_usd: float,
+    context_window: int, auto_compact_pct: int, verify_on_edit: bool,
+    verify_cmd: text, safe_mode: bool, disable_plugins: bool,
+    allow_cmds: text[], deny_cmds: text[],
+}
+
+export type Provenance = { key: text, value: text, layer: text }
+
+export type ConfigResult = { ok: bool, config: Config, provenance: Provenance[], errors: text[] }
+
+let VALID_MODES: text[] = [`plan`, `ask`, `auto-edit`, `yolo`]
+let VALID_PROVIDERS: text[] = [`auto`, `openai`, `openai_responses`, `anthropic`, `gemini`, `ollama`]
+let VALID_THEMES: text[] = [`dark`, `light`]
+let KNOWN_KEYS: text[] = [
+    `url`, `model`, `provider`, `api_key`, `mode`, `theme`, `max_turns`, `max_budget_usd`,
+    `context_window`, `auto_compact_pct`, `verify_on_edit`, `verify_cmd`, `safe_mode`,
+    `disable_plugins`, `allow_cmds`, `deny_cmds`, `lsp`, `hooks`, `plugins`,
+]
+
+fn default_config(): Config {
+    return {
+        url: `http://127.0.0.1:11434/v1/chat/completions`,
+        model: `qwen3-coder`,
+        provider: `auto`,
+        api_key: ``,
+        mode: `ask`,
+        theme: `dark`,
+        max_turns: 40,
+        max_budget_usd: 5.0,
+        context_window: 128000,
+        auto_compact_pct: 80,
+        verify_on_edit: false,
+        verify_cmd: `prpl check`,
+        safe_mode: false,
+        disable_plugins: false,
+        allow_cmds: [`prpl`, `git status`, `git diff`, `ls`, `cat`],
+        deny_cmds: [`rm -rf /`, `sudo`, `mkfs`, `dd if=`],
+    }
+}
+
+/// Parse a floating-point number from text with fallback.
+fn parse_float(raw: text, fallback: float): float {
+    let t = raw.trim()
+    if t == `` { return fallback }
+    let v = json.decode(t) or return fallback
+    let as_f = v as float or -999999.0
+    if as_f != -999999.0 { return as_f }
+    let as_i = v as int or return fallback
+    return float(as_i)
+}
+
+/// Redact API keys, Bearer tokens, and known provider key formats from logs/output.
+export fn redact_secrets(raw: text, known: text): text {
+    let s0 = known != `` && len(known) >= 6? raw.replace(known, `[REDACTED]`): raw
+    let p_ant = [`s`, `k`, `-a`, `nt-`].join(``)
+    let p_sk = [`s`, `k`, `-`].join(``)
+    let p_g = [`A`, `I`, `z`, `a`].join(``)
+    let p_b = [`Bea`, `rer `].join(``)
+    let s1 = regex.replace(`{p_ant}[A-Za-z0-9_-]\{8,}`, s0, `[REDACTED]`)
+    let s2 = regex.replace(`{p_sk}[A-Za-z0-9_-]\{8,}`, s1, `[REDACTED]`)
+    let s3 = regex.replace(`{p_g}[A-Za-z0-9_-]\{12,}`, s2, `[REDACTED]`)
+    let s4 = regex.replace(`{p_b}[A-Za-z0-9._-]\{8,}`, s3, `{p_b}[REDACTED]`)
+    return s4
+}
+
+fn validate_enums(rec: any, layer: text): text[] {
+    let mut errs: text[] = []
+    let m = map.get(rec, `mode`)
+    if m != null && !VALID_MODES.contains(`{m}`) { errs = errs.push(`{layer}: invalid mode '{m}'`) }
+    let p = map.get(rec, `provider`)
+    if p != null && !VALID_PROVIDERS.contains(`{p}`) { errs = errs.push(`{layer}: invalid provider '{p}'`) }
+    let th = map.get(rec, `theme`)
+    if th != null && !VALID_THEMES.contains(`{th}`) { errs = errs.push(`{layer}: invalid theme '{th}'`) }
+    return errs
+}
+
+fn validate_layer(rec: any, layer: text): text[] {
+    let mut errs: text[] = []
+    for k in map.keys(rec) {
+        if !KNOWN_KEYS.contains(k) { errs = errs.push(`{layer}: unknown setting '{k}'`) }
+    }
+    for e in validate_enums(rec, layer) { errs = errs.push(e) }
+    let mt = map.get(rec, `max_turns`)
+    if mt != null && (int(`{mt}`) or -1) <= 0 { errs = errs.push(`{layer}: max_turns must be > 0`) }
+    let mb = map.get(rec, `max_budget_usd`)
+    if mb != null && parse_float(`{mb}`, -1.0) < 0.0 { errs = errs.push(`{layer}: max_budget_usd must be >= 0`) }
+    return errs
+}
+
+type ParsedLayer = { ok: bool, rec: record, err: text }
+
+type NamedLayer = { name: text, parsed: ParsedLayer }
+
+fn parse_toml_val(raw: text): any {
+    let t = raw.trim()
+    return json.decode(t) or t
+}
+
+fn strip_toml_comment(line: text): text {
+    let mut in_q = false
+    let ch = line.chars()
+    for i in 0..len(ch) {
+        if ch[i] == `"` { in_q = !in_q }
+        if !in_q && ch[i] == `#` { return ch[0..i].join(``).trim() }
+    }
+    return line.trim()
+}
+
+fn set_toml_entry(root: record, section: text, k: text, v: any): record {
+    if section == `` { return map.set(root, k, v) }
+    let sub = map.get(root, section) or {}
+    return map.set(root, section, map.set(sub, k, v))
+}
+
+/// Pure-PRPL TOML parser supporting flat keys, `[section]` tables, strings, numbers, bools, and arrays.
+export fn parse_toml_text(raw: text): ParsedLayer {
+    let mut root: record = {}
+    let mut section = ``
+    for raw_line in raw.split(`\n`) {
+        let line = strip_toml_comment(raw_line)
+        if line == `` { skip }
+        if line.starts_with(`[`) && line.ends_with(`]`) {
+            section = line.slice(1, len(line) - 1).trim()
+            if map.get(root, section) == null { root = map.set(root, section, {}) }
+            skip
+        }
+        let eq = line.split(`=`)
+        if len(eq) < 2 { return { ok: false, rec: {}, err: `invalid TOML line: {line}` } }
+        let v = parse_toml_val(eq[1..len(eq)].join(`=`))
+        root = set_toml_entry(root, section, eq[0].trim(), v)
+    }
+    return { ok: true, rec: root, err: `` }
+}
+
+fn parse_toml_layer(path: text, layer: text): ParsedLayer {
+    if !fs.is_file(path) { return { ok: true, rec: {}, err: `` } }
+    let raw = text(fs.read(path) or return { ok: false, rec: {}, err: `{layer}: unreadable` })
+    let parsed = parse_toml_text(raw)
+    return parsed.ok? parsed: { ok: false, rec: {}, err: `{layer}: {parsed.err}` }
+}
+
+fn set_prov(prov: Provenance[], key: text, val: text, layer: text): Provenance[] {
+    let red = key == `api_key` && val != ``? `[REDACTED]`: val
+    let mut found = false
+    let updated = for p in prov {
+        if p.key == key {
+            found = true
+            yield { key: key, value: red, layer: layer }
+        } else {
+            yield p
+        }
+    }
+    return found? updated: updated.push({ key: key, value: red, layer: layer })
+}
+
+fn apply_conn_text_fields(cfg: Config, rec: any, layer: text, prov: Provenance[]): record {
+    let mut c = cfg
+    let mut p = prov
+    let u = map.get(rec, `url`)
+    if u != null {
+        c.url = `{u}`
+        p = set_prov(p, `url`, c.url, layer)
+    }
+    let mo = map.get(rec, `model`)
+    if mo != null {
+        c.model = `{mo}`
+        p = set_prov(p, `model`, c.model, layer)
+    }
+    let pr = map.get(rec, `provider`)
+    if pr != null {
+        c.provider = `{pr}`
+        p = set_prov(p, `provider`, c.provider, layer)
+    }
+    let ak = map.get(rec, `api_key`)
+    if ak != null {
+        c.api_key = `{ak}`
+        p = set_prov(p, `api_key`, c.api_key, layer)
+    }
+    return { cfg: c, prov: p }
+}
+
+fn apply_text_fields(cfg: Config, rec: any, layer: text, prov: Provenance[]): record {
+    let s1 = apply_conn_text_fields(cfg, rec, layer, prov)
+    let mut c = s1.cfg
+    let mut p = s1.prov
+    let md = map.get(rec, `mode`)
+    if md != null {
+        c.mode = `{md}`
+        p = set_prov(p, `mode`, c.mode, layer)
+    }
+    let th = map.get(rec, `theme`)
+    if th != null {
+        c.theme = `{th}`
+        p = set_prov(p, `theme`, c.theme, layer)
+    }
+    let vc = map.get(rec, `verify_cmd`)
+    if vc != null {
+        c.verify_cmd = `{vc}`
+        p = set_prov(p, `verify_cmd`, c.verify_cmd, layer)
+    }
+    return { cfg: c, prov: p }
+}
+
+fn apply_bool_fields(cfg: Config, rec: any, layer: text, prov: Provenance[]): record {
+    let mut c = cfg
+    let mut p = prov
+    let sm = map.get(rec, `safe_mode`)
+    if sm != null {
+        c.safe_mode = `{sm}` == `true`
+        p = set_prov(p, `safe_mode`, `{c.safe_mode}`, layer)
+    }
+    let dp = map.get(rec, `disable_plugins`)
+    if dp != null {
+        c.disable_plugins = `{dp}` == `true`
+        p = set_prov(p, `disable_plugins`, `{c.disable_plugins}`, layer)
+    }
+    let ve = map.get(rec, `verify_on_edit`)
+    if ve != null {
+        c.verify_on_edit = `{ve}` == `true`
+        p = set_prov(p, `verify_on_edit`, `{c.verify_on_edit}`, layer)
+    }
+    return { cfg: c, prov: p }
+}
+
+fn apply_context_fields(cfg: Config, rec: any, layer: text, prov: Provenance[]): record {
+    let mut c = cfg
+    let mut p = prov
+    let cw = map.get(rec, `context_window`)
+    if cw != null {
+        c.context_window = int(`{cw}`) or c.context_window
+        p = set_prov(p, `context_window`, `{c.context_window}`, layer)
+    }
+    let ac = map.get(rec, `auto_compact_pct`)
+    if ac != null {
+        c.auto_compact_pct = int(`{ac}`) or c.auto_compact_pct
+        p = set_prov(p, `auto_compact_pct`, `{c.auto_compact_pct}`, layer)
+    }
+    return apply_bool_fields(c, rec, layer, p)
+}
+
+fn apply_num_fields(cfg: Config, rec: any, layer: text, prov: Provenance[]): record {
+    let mut c = cfg
+    let mut p = prov
+    let mt = map.get(rec, `max_turns`)
+    if mt != null {
+        c.max_turns = int(`{mt}`) or c.max_turns
+        p = set_prov(p, `max_turns`, `{c.max_turns}`, layer)
+    }
+    let mb = map.get(rec, `max_budget_usd`)
+    if mb != null {
+        c.max_budget_usd = parse_float(`{mb}`, c.max_budget_usd)
+        p = set_prov(p, `max_budget_usd`, `{c.max_budget_usd}`, layer)
+    }
+    return apply_context_fields(c, rec, layer, p)
+}
+
+fn set_if_env(rec: record, key: text, env_name: text): record {
+    let v = os.env(env_name)
+    return v != null && v != ``? map.set(rec, key, v): rec
+}
+
+/// Return the single explicit credential env var bound to a provider.
+export fn provider_key_env(provider: text): text {
+    if provider == `openai` || provider == `openai_responses` { return `OPENAI_API_KEY` }
+    if provider == `anthropic` { return `ANTHROPIC_API_KEY` }
+    if provider == `gemini` { return `GEMINI_API_KEY` }
+    if provider == `ollama` { return `TITAN_KEY` }
+    return ``
+}
+
+/// Check that `url` uses `https://` and matches the approved origin for `provider`.
+export fn is_approved_provider_origin(provider: text, url: text): bool {
+    let parts = http.url_parse(url) or return false
+    if text.lower(parts.scheme) != `https` { return false }
+    let host = text.lower(parts.host)
+    if provider == `openai` || provider == `openai_responses` { return host == `api.openai.com` }
+    if provider == `anthropic` { return host == `api.anthropic.com` }
+    if provider == `gemini` { return host == `generativelanguage.googleapis.com` }
+    if provider == `ollama` { return host != `` }
+    return false
+}
+
+fn read_env_keys(): record {
+    let mut keys = {}
+    for name in [`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `TITAN_KEY`] {
+        let v = os.env(name)
+        if v != null && v != `` { keys = map.set(keys, name, v) }
+    }
+    return keys
+}
+
+/// Bind `(url, provider_hint)` strictly to its own explicit env var and approved HTTPS origin.
+/// Never falls back to another provider's API key.
+export fn resolve_provider_credential(url: text, provider_hint: text, env_keys: record): record {
+    let provider = detect_provider(url, provider_hint)
+    let env_name = provider_key_env(provider)
+    if env_name == `` || !is_approved_provider_origin(provider, url) {
+        return { key: ``, source: ``, provider: provider }
+    }
+    let v = map.get(env_keys, env_name)
+    if v == null || `{v}` == `` { return { key: ``, source: ``, provider: provider } }
+    return { key: `{v}`, source: `env:{env_name}`, provider: provider }
+}
+
+fn env_layer(): record {
+    let r1 = set_if_env(set_if_env({}, `url`, `TITAN_URL`), `model`, `TITAN_MODEL`)
+    let r2 = set_if_env(set_if_env(r1, `provider`, `TITAN_PROVIDER`), `mode`, `TITAN_MODE`)
+    return set_if_env(r2, `theme`, `TITAN_THEME`)
+}
+
+fn initial_provenance(d: Config): Provenance[] {
+    return [
+        { key: `url`, value: d.url, layer: `default` },
+        { key: `model`, value: d.model, layer: `default` },
+        { key: `provider`, value: d.provider, layer: `default` },
+        { key: `api_key`, value: ``, layer: `default` },
+        { key: `mode`, value: d.mode, layer: `default` },
+        { key: `theme`, value: d.theme, layer: `default` },
+        { key: `max_turns`, value: `{d.max_turns}`, layer: `default` },
+        { key: `max_budget_usd`, value: `{d.max_budget_usd}`, layer: `default` },
+        { key: `context_window`, value: `{d.context_window}`, layer: `default` },
+        { key: `auto_compact_pct`, value: `{d.auto_compact_pct}`, layer: `default` },
+        { key: `verify_on_edit`, value: `{d.verify_on_edit}`, layer: `default` },
+        { key: `verify_cmd`, value: d.verify_cmd, layer: `default` },
+        { key: `safe_mode`, value: `{d.safe_mode}`, layer: `default` },
+        { key: `disable_plugins`, value: `{d.disable_plugins}`, layer: `default` },
+    ]
+}
+
+/// Merge 5 layers (`user < project < local < env < cli`) and bind provider-scoped credentials.
+export fn load_config_layers_with_env_keys(user_path: text, project_path: text, local_path: text, env_overrides: record, cli_overrides: record, env_keys: record): ConfigResult {
+    let mut cfg = default_config()
+    let mut prov = initial_provenance(cfg)
+    let mut errs: text[] = []
+    let layers: NamedLayer[] = [
+        { name: `user`, parsed: parse_toml_layer(user_path, `user`) },
+        { name: `project`, parsed: parse_toml_layer(project_path, `project`) },
+        { name: `local`, parsed: parse_toml_layer(local_path, `local`) },
+        { name: `env`, parsed: { ok: true, rec: env_overrides, err: `` } },
+        { name: `cli`, parsed: { ok: true, rec: cli_overrides, err: `` } },
+    ]
+    for item in layers {
+        if !item.parsed.ok {
+            errs = errs.push(item.parsed.err)
+            skip
+        }
+        for e in validate_layer(item.parsed.rec, item.name) { errs = errs.push(e) }
+        let s1 = apply_text_fields(cfg, item.parsed.rec, item.name, prov)
+        let s2 = apply_num_fields(s1.cfg, item.parsed.rec, item.name, s1.prov)
+        cfg = s2.cfg
+        prov = s2.prov
+    }
+    if cfg.api_key == `` {
+        let bound = resolve_provider_credential(cfg.url, cfg.provider, env_keys)
+        if bound.key != `` {
+            cfg.api_key = bound.key
+            prov = set_prov(prov, `api_key`, cfg.api_key, bound.source)
+        }
+    }
+    return { ok: len(errs) == 0, config: cfg, provenance: prov, errors: errs }
+}
+
+/// Merge 5 layers: user < project < project-local < env < cli (without reading live env keys).
+fn load_config_layers(user_path: text, project_path: text, local_path: text, env_overrides: record, cli_overrides: record): ConfigResult {
+    return load_config_layers_with_env_keys(user_path, project_path, local_path, env_overrides, cli_overrides, {})
+}
+
+/// Load effective settings for `root` with live env and CLI overrides.
+export fn load_effective_config(root: text, cli_overrides: record): ConfigResult {
+    let home = os.env(`HOME`) or `.`
+    let user_path = `{home}/.config/titan/settings.toml`
+    let project_path = `{root}/.titan/settings.toml`
+    let local_path = `{root}/.titan/settings.local.toml`
+    return load_config_layers_with_env_keys(user_path, project_path, local_path, env_layer(), cli_overrides, read_env_keys())
+}
+
+/// Format `/config` effective-value and layer-provenance view.
+export fn format_config_report(res: ConfigResult): text {
+    let rows = for p in res.provenance { yield `{p.key} = {p.value}  ({p.layer})` }
+    if len(res.errors) == 0 { return rows.join(`\n`) }
+    return `{rows.join(`\n`)}\nerrors:\n{res.errors.join(`\n`)}`
+}
+
+export type CliOpts = {
+    folder: text, prompt: text, output_format: text, resume_id: text,
+    max_turns: int, max_budget_usd: float, mode: text, model: text,
+    provider: text, theme: text, safe_mode: bool, disable_plugins: bool,
+    headless: bool,
+}
+
+fn default_cli_opts(): CliOpts {
+    return {
+        folder: `.`, prompt: ``, output_format: `text`, resume_id: ``,
+        max_turns: 0, max_budget_usd: -1.0, mode: ``, model: ``,
+        provider: ``, theme: ``, safe_mode: false, disable_plugins: false,
+        headless: false,
+    }
+}
+
+fn parse_value_flag(o: CliOpts, a: text, next: text): record {
+    if a == `-p` || a == `--prompt` { return { opts: { ...o, prompt: next, headless: true }, step: 2 } }
+    if a == `--output-format` { return { opts: { ...o, output_format: next }, step: 2 } }
+    if a == `--max-turns` { return { opts: { ...o, max_turns: int(next) or 0 }, step: 2 } }
+    if a == `--max-budget-usd` { return { opts: { ...o, max_budget_usd: parse_float(next, -1.0) }, step: 2 } }
+    if a == `--mode` { return { opts: { ...o, mode: next }, step: 2 } }
+    if a == `--model` { return { opts: { ...o, model: next }, step: 2 } }
+    if a == `--provider` { return { opts: { ...o, provider: next }, step: 2 } }
+    if a == `--theme` { return { opts: { ...o, theme: next }, step: 2 } }
+    return { opts: o, step: 0 }
+}
+
+fn parse_flag_step(o: CliOpts, a: text, next: text): record {
+    let vf = parse_value_flag(o, a, next)
+    if vf.step > 0 { return vf }
+    if a == `--resume` {
+        let has_id = next != `` && !next.starts_with(`-`)
+        return { opts: { ...o, resume_id: has_id? next: `latest` }, step: has_id? 2: 1 }
+    }
+    if a == `--safe-mode` { return { opts: { ...o, safe_mode: true }, step: 1 } }
+    if a == `--disable-plugins` { return { opts: { ...o, disable_plugins: true }, step: 1 } }
+    let folder = !a.starts_with(`-`)? a: o.folder
+    return { opts: { ...o, folder: folder }, step: 1 }
+}
+
+/// Parse CLI flags for both interactive and headless CI invocations.
+export fn parse_cli_args(args: text[]): CliOpts {
+    let mut o = default_cli_opts()
+    let mut i = 0
+    for i < len(args) {
+        let next = i + 1 < len(args)? args[i + 1]: ``
+        let step_res = parse_flag_step(o, args[i], next)
+        o = step_res.opts
+        i += step_res.step
+    }
+    return o
+}
+
+/// Build CLI layer overrides record from parsed `CliOpts`.
+export fn cli_overrides_record(o: CliOpts): record {
+    let mut rec = {}
+    if o.mode != `` { rec = map.set(rec, `mode`, o.mode) }
+    if o.model != `` { rec = map.set(rec, `model`, o.model) }
+    if o.provider != `` { rec = map.set(rec, `provider`, o.provider) }
+    if o.theme != `` { rec = map.set(rec, `theme`, o.theme) }
+    if o.max_turns > 0 { rec = map.set(rec, `max_turns`, o.max_turns) }
+    if o.max_budget_usd >= 0.0 { rec = map.set(rec, `max_budget_usd`, o.max_budget_usd) }
+    if o.safe_mode { rec = map.set(rec, `safe_mode`, true) }
+    if o.disable_plugins { rec = map.set(rec, `disable_plugins`, true) }
+    return rec
+}

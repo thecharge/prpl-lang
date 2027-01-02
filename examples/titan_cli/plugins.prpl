@@ -1,0 +1,131 @@
+// PRPL-native and external stdio JSON-RPC Plugin Runtime with capability grants, trust gating, and safe-mode.
+use `std/fs`
+use `std/json`
+use `std/map`
+use `std/os`
+
+export type PluginManifest = {
+    name: text, version: text, runtime: text, entry: text, args: text[],
+    capabilities: text[], tools: text[], commands: text[],
+    timeout_ms: int, max_payload_bytes: int, mem_limit_mb: int,
+    dir: text,
+}
+
+export type PluginCallResult = { ok: bool, plugin: text, output: text, error: text }
+
+let ALLOWED_CAPS: text[] = [`fs:read`, `fs:write`, `exec`, `net`, `env`]
+
+fn as_text_list(v: any): text[] {
+    if v == null { return [] }
+    return for x in v { yield `{x}` }
+}
+
+fn manifest_int(pkg: any, key: text, fallback: int): int {
+    return int(`{map.get(pkg, key) or fallback}`) or fallback
+}
+
+fn manifest_text(pkg: any, key: text, fallback: text): text {
+    return `{map.get(pkg, key) or fallback}`
+}
+
+/// Parse a `plugin.toml` manifest file into a typed `PluginManifest`.
+fn parse_plugin_manifest(dir: text, toml_path: text): PluginManifest? {
+    if !fs.is_file(toml_path) { return null }
+    let raw = text(fs.read(toml_path) or return null)
+    let parsed = parse_toml_text(raw)
+    if !parsed.ok { return null }
+    let pkg = map.get(parsed.rec, `plugin`) or parsed.rec
+    let name = manifest_text(pkg, `name`, ``)
+    let entry = manifest_text(pkg, `entry`, ``)
+    if name == `` || entry == `` { return null }
+    return {
+        name: name,
+        version: manifest_text(pkg, `version`, `0.1.0`),
+        runtime: manifest_text(pkg, `runtime`, `stdio`),
+        entry: entry,
+        args: as_text_list(map.get(pkg, `args`)),
+        capabilities: as_text_list(map.get(pkg, `capabilities`)),
+        tools: as_text_list(map.get(pkg, `tools`)),
+        commands: as_text_list(map.get(pkg, `commands`)),
+        timeout_ms: manifest_int(pkg, `timeout_ms`, 10000),
+        max_payload_bytes: manifest_int(pkg, `max_payload_bytes`, 131072),
+        mem_limit_mb: manifest_int(pkg, `mem_limit_mb`, 64),
+        dir: dir,
+    }
+}
+
+/// Discover all `plugin.toml` manifests under `<root>/.titan/plugins/*/plugin.toml`.
+fn discover_plugins(root: text): PluginManifest[] {
+    let base = `{root}/.titan/plugins`
+    if !fs.is_dir(base) { return [] }
+    let mut out: PluginManifest[] = []
+    for name in fs.list_names(base) {
+        let pdir = `{base}/{name}`
+        let pfile = `{pdir}/plugin.toml`
+        let parsed = parse_plugin_manifest(pdir, pfile)
+        if parsed != null { out = out.push(parsed) }
+    }
+    return out
+}
+
+/// Check workspace trust status stored in `<root>/.titan/trust.json`.
+fn is_workspace_trusted(root: text): bool {
+    let p = `{root}/.titan/trust.json`
+    if !fs.is_file(p) { return false }
+    let raw = text(fs.read(p) or return false)
+    let doc = json.decode(raw) or return false
+    return `{map.get(doc, `trusted`) or `false`}` == `true`
+}
+
+/// Record explicit workspace trust decision.
+fn set_workspace_trusted(root: text, trusted: bool): bool {
+    let _ = fs.mkdir_all(`{root}/.titan`)
+    return !is_err(fs.write(`{root}/.titan/trust.json`, json.format({ trusted: trusted })))
+}
+
+/// Validate that every requested plugin capability is in the granted allowlist.
+fn check_plugin_caps(manifest: PluginManifest, granted: text[]): text {
+    for c in manifest.capabilities {
+        if !ALLOWED_CAPS.contains(c) { return `unknown capability '{c}'` }
+        if !granted.contains(c) { return `capability '{c}' not granted` }
+    }
+    return ``
+}
+
+fn plugin_err(name: text, error: text): PluginCallResult {
+    return { ok: false, plugin: name, output: ``, error: error }
+}
+
+fn gate_plugin_call(root: text, manifest: PluginManifest, granted_caps: text[], safe_mode: bool, disable_plugins: bool): text {
+    if safe_mode || disable_plugins { return `plugins disabled by safe-mode/flag` }
+    if !is_workspace_trusted(root) { return `workspace untrusted: plugin execution blocked` }
+    return check_plugin_caps(manifest, granted_caps)
+}
+
+fn decode_plugin_stdout(manifest: PluginManifest, method: text, stdout: text): PluginCallResult {
+    let out = stdout.trim()
+    if byte_len(out) > manifest.max_payload_bytes { return plugin_err(manifest.name, `plugin response exceeded cap`) }
+    let parsed = mcp_parse_response(method, out)
+    let text_out = parsed.ok? parsed.output: out
+    return { ok: true, plugin: manifest.name, output: text_out, error: `` }
+}
+
+/// Execute a PRPL-native (`prpl run`) or external stdio JSON-RPC plugin with trust, safe-mode, cap, and payload gates.
+fn invoke_plugin(
+    root: text, manifest: PluginManifest, method: text, params: record,
+    granted_caps: text[], safe_mode: bool, disable_plugins: bool
+): PluginCallResult {
+    let gate_err = gate_plugin_call(root, manifest, granted_caps, safe_mode, disable_plugins)
+    if gate_err != `` { return plugin_err(manifest.name, gate_err) }
+    let req = json.format({ jsonrpc: `2.0`, id: 1, method: method, params: params })
+    if byte_len(req) > manifest.max_payload_bytes { return plugin_err(manifest.name, `plugin payload exceeded cap`) }
+    let is_prpl = manifest.runtime == `prpl`
+    let cmd = is_prpl? resolve_prpl_bin(): manifest.entry
+    let argv = is_prpl?[`run`, `{manifest.dir}/{manifest.entry}`, ...manifest.args]: manifest.args
+    let res = os.run_opts(cmd, argv, { cwd: root, stdin: `{req}\n`, timeout_ms: manifest.timeout_ms })
+    if res.exit != 0 {
+        let msg = res.stderr.trim() != ``? res.stderr.trim(): `plugin exit {res.exit}`
+        return plugin_err(manifest.name, msg)
+    }
+    return decode_plugin_stdout(manifest, method, res.stdout)
+}

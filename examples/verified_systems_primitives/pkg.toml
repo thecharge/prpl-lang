@@ -1,0 +1,14 @@
+[package]
+name = "verified_systems_primitives"
+version = "1.0.0"
+level = 3
+license = "MIT"
+description = "Verified systems primitives with SMT-backed scalar contracts"
+
+[capabilities]
+fs = "none"
+net = false
+exec = false
+env = false
+ffi = false
+gpu = false

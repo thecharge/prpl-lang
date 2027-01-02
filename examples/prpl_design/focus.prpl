@@ -1,0 +1,87 @@
+// Formally verified TV / keyboard D-pad focus graph (`Task 9.3`).
+// Nodes: 0 = Nav, 1 = Hero, 2 = PrimaryCta, 3 = Footer.
+// Directions: 0 = Up, 1 = Down, 2 = Left, 3 = Right.
+
+fn step_nav(dir: int): int {
+    if dir == 1 {
+        return 1
+    }
+    if dir == 3 {
+        return 2
+    }
+    return 0
+}
+
+fn step_hero(dir: int): int {
+    if dir == 0 {
+        return 0
+    }
+    if dir == 1 || dir == 3 {
+        return 2
+    }
+    return 1
+}
+
+fn step_cta(dir: int): int {
+    if dir == 0 {
+        return 1
+    }
+    if dir == 1 {
+        return 3
+    }
+    if dir == 2 {
+        return 0
+    }
+    return 2
+}
+
+fn step_footer(dir: int): int {
+    if dir == 0 {
+        return 2
+    }
+    if dir == 2 {
+        return 0
+    }
+    return 3
+}
+
+export fn focus_step(node: int, dir: int): int {
+    if node == 0 {
+        return step_nav(dir)
+    }
+    if node == 1 {
+        return step_hero(dir)
+    }
+    if node == 2 {
+        return step_cta(dir)
+    }
+    if node == 3 {
+        return step_footer(dir)
+    }
+    return 0
+}
+
+export fn escape_to_root(node: int): int {
+    let s1 = focus_step(node, 0)
+    let s2 = focus_step(s1, 0)
+    return focus_step(s2, 0)
+}
+
+prove `focus_graph_transitions_stay_in_bounds` {
+    let node: int = any()
+    let dir: int = any()
+    if node >= 0 && node <= 3 && dir >= 0 && dir <= 3 {
+        let next = focus_step(node, dir)
+        assert(next >= 0 && next <= 3, `focus target stays in [0, 3]`)
+    }
+}
+
+prove `focus_graph_reachable_and_trap_free` {
+    assert(focus_step(0, 1) == 1, `Hero reachable from Nav`)
+    assert(focus_step(0, 3) == 2, `PrimaryCta reachable from Nav`)
+    assert(focus_step(focus_step(0, 3), 1) == 3, `Footer reachable from Nav`)
+    let n: int = any()
+    if n >= 0 && n <= 3 {
+        assert(escape_to_root(n) == 0, `every focus node escapes back to root 0`)
+    }
+}

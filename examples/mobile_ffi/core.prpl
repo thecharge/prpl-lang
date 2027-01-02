@@ -1,0 +1,80 @@
+// Pure PRPL mobile core exporting checked shared-ABI functions and safe-area layout helpers.
+// Build for Android JNI or iOS XCFramework with `prpl build --shared --target <triple>`.
+
+@pure
+@hot
+export fn safe_content_width(viewport_w: int, inset_left: int, inset_right: int): int {
+    if viewport_w <= 0 || inset_left < 0 || inset_right < 0 {
+        return 0
+    }
+    let total_inset = inset_left + inset_right
+    if total_inset >= viewport_w {
+        return 1
+    }
+    return viewport_w - total_inset
+}
+
+@pure
+@hot
+export fn safe_content_height(viewport_h: int, inset_top: int, inset_bottom: int): int {
+    if viewport_h <= 0 || inset_top < 0 || inset_bottom < 0 {
+        return 0
+    }
+    let total_inset = inset_top + inset_bottom
+    if total_inset >= viewport_h {
+        return 1
+    }
+    return viewport_h - total_inset
+}
+
+@pure
+export fn prpl_view_span_valid(offset: int, count: int, stride: int, elem_bytes: int, total_bytes: int): bool {
+    if offset < 0 || count < 0 || elem_bytes <= 0 || stride < elem_bytes || total_bytes < 0 {
+        return false
+    }
+    if offset > total_bytes {
+        return false
+    }
+    if count == 0 {
+        return true
+    }
+    if elem_bytes > total_bytes - offset {
+        return false
+    }
+    return count - 1 <= div(total_bytes - offset - elem_bytes, stride)
+}
+
+@pure
+@hot
+@allow_mutation(`local accumulator for checked integer dot product`)
+export fn sq8_dot(a: int[], b: int[]): int {
+    let n = a.len
+    if n != b.len {
+        return 0
+    }
+    let mut acc = 0
+    for i in 0..n {
+        acc = acc + a[i] * b[i]
+    }
+    return acc
+}
+
+prove `mobile_safe_area_stays_within_viewport` {
+    let w: int = any()
+    let left: int = any()
+    let right: int = any()
+    if w >= 320 && w <= 480 && left >= 0 && left <= 44 && right >= 0 && right <= 44 {
+        let cw = safe_content_width(w, left, right)
+        assert(cw >= 232 && left + cw + right == w, `horizontal safe area fits`)
+    }
+}
+
+prove `mobile_vertical_safe_area_stays_within_viewport` {
+    let h: int = any()
+    let top: int = any()
+    let bottom: int = any()
+    if h >= 568 && h <= 932 && top >= 0 && top <= 59 && bottom >= 0 && bottom <= 34 {
+        let ch = safe_content_height(h, top, bottom)
+        assert(ch >= 475 && top + ch + bottom == h, `vertical safe area fits`)
+    }
+}

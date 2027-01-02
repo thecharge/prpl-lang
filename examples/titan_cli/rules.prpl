@@ -1,0 +1,104 @@
+// Hierarchical AGENTS.md/TITAN.md loader, agentskills.io SKILL.md discovery, and slash command palette.
+use `std/fs`
+use `std/text`
+
+export type SkillEntry = { name: text, description: text, path: text, body: text }
+
+export type SlashCmd = { name: text, arg: text, known: bool }
+
+let SLASH_COMMANDS: text[] = [
+    `help`, `model`, `mode`, `diff`, `undo`, `rewind`, `compact`,
+    `sessions`, `new`, `fork`, `switch`, `mcp`, `verify`, `config`, `skill`, `clear`,
+]
+
+fn parent_dirs(start_dir: text): text[] {
+    let canon = fs.canonicalize(start_dir) or start_dir
+    let parts = canon.split(`/`)
+    let mut dirs: text[] = []
+    let mut acc = ``
+    for i in 0..len(parts) {
+        let p = parts[i]
+        if i == 0 && p == `` {
+            acc = `/`
+        } else if p != `` {
+            acc = acc == `/`? `/{p}`: acc == ``? p: `{acc}/{p}`
+        } else {
+            skip
+        }
+        dirs = dirs.push(acc)
+    }
+    return dirs
+}
+
+/// Load hierarchical `AGENTS.md` and `TITAN.md` instructions from root down to `dir`.
+export fn load_hierarchical_rules(dir: text, stop_at: text): text {
+    let all = parent_dirs(dir)
+    let stop_canon = stop_at != ``? (fs.canonicalize(stop_at) or stop_at): ``
+    let mut active = stop_canon == ``
+    let mut chunks: text[] = []
+    for d in all {
+        if !active && d == stop_canon { active = true }
+        if !active { skip }
+        for fname in [`AGENTS.md`, `TITAN.md`] {
+            let p = d == `/`? `/{fname}`: `{d}/{fname}`
+            if fs.is_file(p) {
+                let body = text(fs.read(p) or ``).trim()
+                if body != `` { chunks = chunks.push(`# {p}\n{body}`) }
+            }
+        }
+    }
+    return chunks.join(`\n\n`)
+}
+
+fn parse_frontmatter_field(raw: text, key: text): text {
+    let lines = raw.split(`\n`)
+    if len(lines) < 3 || lines[0].trim() != `---` { return `` }
+    for i in 1..len(lines) {
+        let l = lines[i].trim()
+        if l == `---` { stop }
+        if l.starts_with(`{key}:`) { return l.slice(len(key) + 1, len(l)).trim() }
+    }
+    return ``
+}
+
+/// Discover `agentskills.io` `SKILL.md` files under `.agents/skills/` and `.titan/skills/`.
+fn discover_skills(root: text): SkillEntry[] {
+    let mut out: SkillEntry[] = []
+    for base in [`{root}/.agents/skills`, `{root}/.titan/skills`] {
+        if !fs.is_dir(base) { skip }
+        for f in fs.walk(base) {
+            if !f.ends_with(`/SKILL.md`) && f != `SKILL.md` { skip }
+            let raw = text(fs.read(f) or skip)
+            let name = parse_frontmatter_field(raw, `name`)
+            if name == `` { skip }
+            let desc = parse_frontmatter_field(raw, `description`)
+            out = out.push({ name: name, description: desc, path: f, body: raw })
+        }
+    }
+    return out
+}
+
+/// Resolve a `/skill <name>` invocation against discovered skills.
+export fn resolve_skill(root: text, name: text): SkillEntry? {
+    let clean = name.trim()
+    for sk in discover_skills(root) {
+        if sk.name == clean { return sk }
+    }
+    return null
+}
+
+/// Parse a slash command string (`/mode yolo`, `/rewind 2`, `/skill foo`).
+export fn parse_slash(raw: text): SlashCmd? {
+    let t = raw.trim()
+    if !t.starts_with(`/`) { return null }
+    let body = t.slice(1, len(t)).trim()
+    let parts = body.split(` `)
+    let name = text.lower(parts[0])
+    let arg = len(parts) > 1? parts[1..len(parts)].join(` `).trim(): ``
+    return { name: name, arg: arg, known: SLASH_COMMANDS.contains(name) }
+}
+
+/// Return the `/help` slash command palette text.
+export fn slash_help_text(): text {
+    return `/help       Show slash commands\n/model <m>  Switch active model\n/mode <m>   Switch permission mode (plan|ask|auto-edit|yolo)\n/diff       Show latest unified diff\n/undo       Undo last turn edits\n/rewind <n> Rewind edits to turn n\n/compact    Compact older conversation turns\n/sessions   List persisted sessions\n/new [name] Create a new session\n/fork [id]  Fork current session\n/switch <id> Switch active session\n/mcp        List prpl mcp tools\n/verify     Run verifier suite & write SHA-256 receipt\n/config     Inspect effective config & layer provenance\n/skill <n>  Load an agentskills.io SKILL.md\n/clear      Clear current screen`
+}

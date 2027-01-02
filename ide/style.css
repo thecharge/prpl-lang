@@ -581,6 +581,15 @@ input:not([type="checkbox"]):hover {
   overflow: hidden;
   background: var(--paper);
 }
+/* Accessible Monaco gutter line numbers (>= 4.5:1 contrast on #242424) */
+.monaco-editor .line-numbers,
+.monaco-editor .line-numbers.lh-even,
+.monaco-editor .dimmed-line-number {
+  color: #9a9a9a !important;
+}
+.monaco-editor .active-line-number {
+  color: var(--muted) !important;
+}
 
 /* Bottom output & OTel panel */
 #bottom {

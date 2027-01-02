@@ -1,13 +1,18 @@
-// The part that thinks. It runs as a second process, so the window never freezes.
+// Agent worker loop: multi-provider wire, metering, compaction, permission gates, checkpoints, hooks, and verifier.
 use `std/fs`
 use `std/json`
 use `std/map`
+use `std/os`
 use `std/time`
 
-let RULES: text = `You are Titan, a coding assistant in a terminal. Work in small steps, use the tools, and check your work by running it. Keep answers short and plain.`
+let BASE_RULES: text = `You are Titan, a coding assistant in a terminal. Work in small steps, use the tools, and check your work by running it. Keep answers short and plain.`
 
-/// Ask the person before running something. Waits for one letter.
-fn allowed(command: text, window: text): bool {
+export type HeadlessResult = {
+    exit_code: int, turns: int, cost_usd: float,
+    answer: text, events: text[], reason: text,
+}
+
+fn allowed_interactive(command: text, window: text): bool {
     let _ = send(`ask`, `run`, command)
     for true {
         if stopped(window) { return false }
@@ -24,42 +29,196 @@ fn allowed(command: text, window: text): bool {
 fn about(name: text, args: any): text {
     for key in [`url`, `path`, `command`] {
         let v = map.get(args, key)
-        if v != null { return name == `search`? `"{map.get(args, `word`) or ``}" in {v}`: `{v}` }
+        if v != null { return name == `search`? `"{map.get(args, `pattern`) or map.get(args, `word`) or ``}" in {v}`: `{v}` }
     }
     return ``
 }
 
-fn step(call: Call, window: text): record {
+fn system_prompt(root: text): text {
+    let rules = load_hierarchical_rules(root, root)
+    let ctx = mcp_workspace_context(root)
+    return rules != ``? `{BASE_RULES}\n\n{rules}\n\n{ctx}`: `{BASE_RULES}\n\n{ctx}`
+}
+
+fn maybe_checkpoint_and_diff(root: text, turn: int, name: text, args: any): text {
+    if name != `write_file` && name != `change` { return `` }
+    let rel = `{map.get(args, `path`) or ``}`
+    if rel == `` { return `` }
+    let _ = checkpoint_before_write(root, turn, rel)
+    let safe = jail_path(root, rel) or return ``
+    return fs.is_file(safe)? text(fs.read(safe) or ``): ``
+}
+
+fn emit_edit_diff(root: text, name: text, args: any, before: text) {
+    if name != `write_file` && name != `change` { return }
+    let rel = `{map.get(args, `path`) or ``}`
+    let safe = jail_path(root, rel) or return
+    let after = fs.is_file(safe)? text(fs.read(safe) or ``): ``
+    let _ = send(`diff`, rel, unified_diff(rel, before, after))
+}
+
+fn resolve_permission(cfg: Config, name: text, words: text, window: text, interactive: bool): PermDecision {
+    let perm = check_permission(cfg.mode, name, words, cfg.allow_cmds, cfg.deny_cmds)
+    if perm.decision == `ask` && interactive {
+        return allowed_interactive(words, window)? { decision: `allow`, reason: `approved` }: { decision: `deny`, reason: `denied by user` }
+    }
+    return perm
+}
+
+fn finish_interactive_step(name: text, words: text, allowed: bool, done: Done, elapsed: int) {
+    if name == `run` && allowed { let _ = send(`output`, words, done.words) }
+    let _ = send(done.ok? `done`: `failed`, `{elapsed}`, done.note)
+}
+
+fn execute_step(root: text, call: Call, turn: int, cfg: Config, hooks: HookSpec[], window: text, interactive: bool): record {
     let args = json.decode(call.args) or {}
     let words = about(call.name, args)
-    let _ = send(`tool`, call.name, words)
-    let ok = call.name != `run` || allowed(words, window)
-    let start = time.utc_now_ms()
-    let done = ok? use_tool(call.name, args): { ok: false, note: `not allowed`, words: `The person said no.` }
-    if call.name == `run` && ok { let _ = send(`output`, words, done.words) }
-    let _ = send(done.ok? `done`: `failed`, `{time.utc_now_ms() - start}`, done.note)
+    if interactive { let _ = send(`tool`, call.name, words) }
+    let perm = resolve_permission(cfg, call.name, words, window, interactive)
+    let pre = perm.decision == `allow`? dispatch_hooks(root, hooks, `PreToolUse`, { tool: call.name, args: args }, cfg.safe_mode): { allow: false, message: perm.reason, ran: 0 }
+    let before = pre.allow? maybe_checkpoint_and_diff(root, turn, call.name, args): ``
+    let start_ms = time.utc_now_ms()
+    let done = pre.allow? use_tool_in(root, call.name, args): { ok: false, note: `blocked`, words: pre.message }
+    if pre.allow && done.ok && interactive { emit_edit_diff(root, call.name, args, before) }
+    if pre.allow { let _ = dispatch_hooks(root, hooks, `PostToolUse`, { tool: call.name, ok: done.ok }, cfg.safe_mode) }
+    if interactive { finish_interactive_step(call.name, words, pre.allow, done, time.utc_now_ms() - start_ms) }
     let kept = len(done.words) > 24000? done.words.slice(0, 24000): done.words
     return { role: `tool`, tool_call_id: call.id, content: kept }
 }
 
-/// Keep going until the model stops asking for tools.
+fn maybe_verify_after_edits(root: text, cfg: Config, edited: bool): text {
+    if !edited || !cfg.verify_on_edit || cfg.verify_cmd == `` { return `` }
+    let rcpt = run_verifier_suite(root, [cfg.verify_cmd], [])
+    return rcpt.passed? ``: verifier_feedback(rcpt)
+}
+
+fn assistant_msg(got: Answer): record {
+    let calls = for c in got.calls { yield { id: c.id, type: `function`, function: { name: c.name, arguments: c.args } } }
+    return len(calls) > 0? { role: `assistant`, content: got.words, tool_calls: calls }: { role: `assistant`, content: got.words }
+}
+
+fn run_turn_tools(root: text, calls: Call[], turn: int, cfg: Config, window: text, interactive: bool): record {
+    let mut edited = false
+    let mut replies: record[] = []
+    for c in calls {
+        if c.name == `write_file` || c.name == `change` { edited = true }
+        replies = replies.push(execute_step(root, c, turn, cfg, [], window, interactive))
+    }
+    return { edited: edited, replies: replies }
+}
+
+fn chat_request_body(model: text, sys: text, talk: any[]): text {
+    return json.format({ model: model, stream: true, tools: specs(), messages: [{ role: `system`, content: sys }, ...talk] })
+}
+
+fn push_replies(talk: any[], replies: any[]): any[] {
+    let mut out = talk
+    for r in replies { out = out.push(r) }
+    return out
+}
+
+fn emit_worker_usage(got: Answer) {
+    let _ = send(`usage`, ``, json.format({ prompt: got.usage.prompt, completion: got.usage.completion, cached: got.usage.cached }))
+}
+
+fn run_worker_turn(cfg: Config, sys: text, window: text, turn: int, talk_in: any[], usage_in: Usage): record {
+    let mut talk = should_auto_compact(usage_in, cfg.context_window, cfg.auto_compact_pct)? compact_messages(talk_in, 6, []): talk_in
+    let _ = send(`think`, ``, ``)
+    let got = ask_provider(cfg.url, chat_request_body(cfg.model, sys, talk), cfg.provider, cfg.api_key, window)
+    let usage = record_usage(usage_in, cfg.model, got.usage.prompt, got.usage.completion, got.usage.cached)
+    emit_worker_usage(got)
+    if got.fault != `` {
+        let _ = send(`fault`, ``, got.fault)
+        return { talk: talk, usage: usage, action: `stop` }
+    }
+    talk = talk.push(assistant_msg(got))
+    if stopped(window) { return { talk: talk, usage: usage, action: `return` } }
+    let batch = run_turn_tools(`.`, got.calls, turn + 1, cfg, window, true)
+    talk = push_replies(talk, batch.replies)
+    let v_err = maybe_verify_after_edits(`.`, cfg, batch.edited)
+    if v_err != `` { return { talk: talk.push({ role: `user`, content: v_err }), usage: usage, action: `continue` } }
+    return { talk: talk, usage: usage, action: len(got.calls) == 0? `stop`: `continue` }
+}
+
+/// Interactive worker loop (runs in background subprocess).
 export fn work(url: text, model: text, window: text) {
+    let mut overrides = {}
+    if url != `` { overrides = map.set(overrides, `url`, url) }
+    if model != `` { overrides = map.set(overrides, `model`, model) }
+    let cfg = load_effective_config(`.`, overrides).config
     let session = fs.safe_path(`.titan`, `session.json`) or exit `no session`
     let mut talk = json.decode(text(fs.read(session) or `[]`)) or []
-    for turn in 0..60 {
-        let body = json.format({ model: model, stream: true, tools: specs(), messages: [{ role: `system`, content: RULES }, ...talk] })
-        let _ = send(`think`, ``, ``)
-        let got = ask(url, body, window)
-        if got.fault != `` {
-            let _ = send(`fault`, ``, got.fault)
-            stop
-        }
-        let calls = for c in got.calls { yield { id: c.id, type: `function`, function: { name: c.name, arguments: c.args } } }
-        talk = talk.push(len(calls) > 0? { role: `assistant`, content: got.words, tool_calls: calls }: { role: `assistant`, content: got.words })
-        if stopped(window) { return }
-        for c in got.calls { talk = talk.push(step(c, window)) }
-        if len(got.calls) == 0 { stop }
+    let mut usage = empty_usage()
+    let sys = system_prompt(`.`)
+    for turn in 0..cfg.max_turns {
+        let step = run_worker_turn(cfg, sys, window, turn, talk, usage)
+        talk = step.talk
+        usage = step.usage
+        if step.action == `return` { return }
+        if step.action == `stop` { stop }
     }
     let _ = write(session, json.format(talk))
     let _ = send(`end`, ``, ``)
+}
+
+fn emit_headless(events: text[], ev: text, stream_ndjson: bool): text[] {
+    if stream_ndjson { os.stdout_write(`{ev}\n`) }
+    return events.push(ev)
+}
+
+fn headless_finish(code: int, turns: int, cost: float, answer: text, events: text[], reason: text): HeadlessResult {
+    return { exit_code: code, turns: turns, cost_usd: cost, answer: answer, events: events, reason: reason }
+}
+
+fn headless_budget_result(cfg: Config, turn: int, usage: Usage, last_answer: text, events: text[], stream_ndjson: bool): HeadlessResult {
+    let ev = json.format({ event: `budget_exceeded`, cost_usd: usage.cost_usd, limit_usd: cfg.max_budget_usd })
+    return headless_finish(3, turn, usage.cost_usd, last_answer, emit_headless(events, ev, stream_ndjson), `max_budget_usd`)
+}
+
+type HeadlessCtx = { root: text, cfg: Config, sys: text, stream_ndjson: bool }
+
+type HeadlessStep = {
+    done: bool, res: HeadlessResult, talk: any[], usage: Usage, events: text[], answer: text,
+}
+
+fn headless_turn_step(ctx: HeadlessCtx, turn: int, talk: any[], usage_in: Usage, events_in: text[]): HeadlessStep {
+    let got = ask_provider(ctx.cfg.url, chat_request_body(ctx.cfg.model, ctx.sys, talk), ctx.cfg.provider, ctx.cfg.api_key, `0`)
+    let usage = record_usage(usage_in, ctx.cfg.model, got.usage.prompt, got.usage.completion, got.usage.cached)
+    if got.fault != `` {
+        let evs = emit_headless(events_in, json.format({ event: `error`, message: got.fault }), ctx.stream_ndjson)
+        return { done: true, res: headless_finish(1, turn + 1, usage.cost_usd, ``, evs, got.fault), talk: talk, usage: usage, events: evs, answer: `` }
+    }
+    let turn_ev = json.format({ event: `turn`, turn: turn + 1, text: got.words, calls: len(got.calls), cost_usd: usage.cost_usd })
+    let evs = emit_headless(events_in, turn_ev, ctx.stream_ndjson)
+    let next_talk = push_replies(talk.push(assistant_msg(got)), run_turn_tools(ctx.root, got.calls, turn + 1, ctx.cfg, `0`, false).replies)
+    if len(got.calls) == 0 {
+        let done_ev = json.format({ event: `done`, turns: turn + 1, cost_usd: usage.cost_usd, answer: got.words })
+        let final_evs = emit_headless(evs, done_ev, ctx.stream_ndjson)
+        return { done: true, res: headless_finish(0, turn + 1, usage.cost_usd, got.words, final_evs, `ok`), talk: next_talk, usage: usage, events: final_evs, answer: got.words }
+    }
+    return { done: false, res: headless_finish(0, 0, 0.0, ``, [], ``), talk: next_talk, usage: usage, events: evs, answer: got.words }
+}
+
+/// Non-interactive headless/CI loop: never opens `/dev/tty`, enforces `--max-turns` and `--max-budget-usd`.
+export fn run_headless_agent(root: text, prompt: text, cfg: Config, stream_ndjson: bool): HeadlessResult {
+    let mut talk: any[] = [{ role: `user`, content: prompt }]
+    let mut usage = empty_usage()
+    let start_ev = json.format({ event: `start`, model: cfg.model, mode: cfg.mode, max_turns: cfg.max_turns })
+    let mut events = emit_headless([], start_ev, stream_ndjson)
+    let mut last_answer = ``
+    let ctx: HeadlessCtx = { root: root, cfg: cfg, sys: system_prompt(root), stream_ndjson: stream_ndjson }
+    for turn in 0..cfg.max_turns {
+        if cfg.max_budget_usd > 0.0 && usage.cost_usd >= cfg.max_budget_usd {
+            return headless_budget_result(cfg, turn, usage, last_answer, events, stream_ndjson)
+        }
+        let step = headless_turn_step(ctx, turn, talk, usage, events)
+        talk = step.talk
+        usage = step.usage
+        events = step.events
+        if step.done { return step.res }
+        last_answer = step.answer
+    }
+    let max_ev = json.format({ event: `max_turns_reached`, max_turns: cfg.max_turns })
+    events = emit_headless(events, max_ev, stream_ndjson)
+    return headless_finish(2, cfg.max_turns, usage.cost_usd, last_answer, events, `max_turns`)
 }

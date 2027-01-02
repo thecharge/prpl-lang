@@ -1,0 +1,171 @@
+// Multi-Language LSP Registry: root-marker/extension auto-detection, lazy root-jailed stdio JSON-RPC, crash backoff.
+use `std/fs`
+use `std/json`
+use `std/map`
+use `std/os`
+
+export type LspSpec = {
+    lang: text, command: text, args: text[],
+    extensions: text[], root_markers: text[],
+}
+
+export type LspServerState = {
+    lang: text, root: text, started: bool,
+    crashes: int, next_retry_ms: int,
+}
+
+export type LspResult = { ok: bool, lang: text, method: text, data: text, error: text }
+
+/// Built-in Multi-Language LSP Registry (8 languages).
+export fn builtin_lsp_registry(): LspSpec[] {
+    return [
+        { lang: `prpl`, command: `prpl`, args: [`lsp`], extensions: [`.prpl`], root_markers: [`pkg.toml`] },
+        { lang: `rust`, command: `rust-analyzer`, args: [], extensions: [`.rs`], root_markers: [`Cargo.toml`] },
+        { lang: `typescript`, command: `typescript-language-server`, args: [`--stdio`], extensions: [`.ts`, `.tsx`, `.js`, `.jsx`], root_markers: [`tsconfig.json`, `package.json`] },
+        { lang: `python`, command: `pyright-langserver`, args: [`--stdio`], extensions: [`.py`], root_markers: [`pyproject.toml`, `pyrightconfig.json`] },
+        { lang: `go`, command: `gopls`, args: [], extensions: [`.go`], root_markers: [`go.mod`] },
+        { lang: `c`, command: `clangd`, args: [], extensions: [`.c`, `.h`, `.cpp`, `.hpp`, `.cc`], root_markers: [`compile_commands.json`, `CMakeLists.txt`] },
+        { lang: `zig`, command: `zls`, args: [], extensions: [`.zig`], root_markers: [`build.zig`] },
+        { lang: `ocaml`, command: `ocamllsp`, args: [], extensions: [`.ml`, `.mli`], root_markers: [`dune-project`] },
+    ]
+}
+
+/// Merge custom `[lsp.<lang>]` specs on top of the built-in registry.
+fn merge_lsp_registry(custom: LspSpec[]): LspSpec[] {
+    let base = builtin_lsp_registry()
+    let custom_langs = for c in custom { yield c.lang }
+    let kept = for b in base {
+        if !custom_langs.contains(b.lang) { yield b }
+    }
+    return [...kept, ...custom]
+}
+
+/// Detect the language spec for a file path by extension.
+export fn detect_lsp_for_file(path: text, registry: LspSpec[]): LspSpec? {
+    for spec in registry {
+        for ext in spec.extensions {
+            if path.ends_with(ext) { return spec }
+        }
+    }
+    return null
+}
+
+/// Detect the language spec for a workspace directory by root markers.
+export fn detect_lsp_for_root(root: text, registry: LspSpec[]): LspSpec? {
+    for spec in registry {
+        for marker in spec.root_markers {
+            if fs.exists(`{root}/{marker}`) { return spec }
+        }
+    }
+    return null
+}
+
+/// Encode a JSON-RPC 2.0 message with LSP `Content-Length` framing.
+fn lsp_frame(payload: record): text {
+    let body = json.format(payload)
+    return `Content-Length: {byte_len(body)}\r\n\r\n{body}`
+}
+
+/// Extract JSON-RPC bodies from LSP `Content-Length` framed output.
+fn lsp_unframe(raw: text): text[] {
+    let parts = raw.split(`\r\n\r\n`)
+    if len(parts) < 2 {
+        return for line in raw.split(`\n`) {
+            let t = line.trim()
+            if t.starts_with(`\{`) { yield t }
+        }
+    }
+    return for i in 1..len(parts) {
+        let chunk = parts[i].split(`Content-Length:`)[0].trim()
+        if chunk.starts_with(`\{`) { yield chunk }
+    }
+}
+
+/// Record a crash and compute exponential backoff (500ms * 2^crashes, capped at 30s).
+fn lsp_record_crash(st: LspServerState, now_ms: int): LspServerState {
+    let next_crashes = st.crashes + 1
+    let shift = next_crashes > 6? 6: next_crashes
+    let mut delay = 500
+    for _ in 0..shift { delay = delay * 2 }
+    if delay > 30000 { delay = 30000 }
+    return { ...st, started: false, crashes: next_crashes, next_retry_ms: now_ms + delay }
+}
+
+fn lsp_can_start(st: LspServerState, now_ms: int): bool {
+    return st.crashes < 5 && now_ms >= st.next_retry_ms
+}
+
+fn lsp_method_for_tool(tool: text): text {
+    if tool == `lsp_definition` { return `textDocument/definition` }
+    if tool == `lsp_references` { return `textDocument/references` }
+    if tool == `lsp_hover` { return `textDocument/hover` }
+    if tool == `lsp_symbols` { return `textDocument/documentSymbol` }
+    if tool == `lsp_code_actions` { return `textDocument/codeAction` }
+    return `textDocument/diagnostic`
+}
+
+fn lsp_err(lang: text, method: text, msg: text): LspResult {
+    return { ok: false, lang: lang, method: method, data: ``, error: msg }
+}
+
+fn build_lsp_payload(canon_root: text, uri: text, method: text, line: int, col: int): text {
+    let init_req = lsp_frame({ jsonrpc: `2.0`, id: 1, method: `initialize`, params: { rootUri: `file://{canon_root}`, capabilities: {} } })
+    let query_req = lsp_frame({
+            jsonrpc: `2.0`,
+            id: 2,
+            method: method,
+            params: { textDocument: { uri: uri }, position: { line: line, character: col } },
+        })
+    let shut_req = lsp_frame({ jsonrpc: `2.0`, id: 3, method: `shutdown`, params: null })
+    return `{init_req}{query_req}{shut_req}`
+}
+
+fn decode_lsp_reply(lang: text, method: text, stdout: text, stderr: text, exit_code: int): LspResult {
+    for raw in lsp_unframe(stdout) {
+        let doc = json.decode(raw) or skip
+        if `{map.get(doc, `id`) or ``}` == `2` {
+            let err = map.get(doc, `error`)
+            if err != null { return lsp_err(lang, method, json.format(err)) }
+            let result = map.get(doc, `result`)
+            return { ok: true, lang: lang, method: method, data: result == null? `null`: json.format(result), error: `` }
+        }
+    }
+    let err_msg = stderr.trim() != ``? stderr.trim(): `no LSP response (exit {exit_code})`
+    return lsp_err(lang, method, err_msg)
+}
+
+fn run_lsp_cmd(cmd: text, args: text[], opts: record): record {
+    if cmd == `prpl` { return os.run_opts(`prpl`, args, opts) }
+    if cmd == `rust-analyzer` { return os.run_opts(`rust-analyzer`, args, opts) }
+    if cmd == `typescript-language-server` { return os.run_opts(`typescript-language-server`, args, opts) }
+    if cmd == `pyright-langserver` { return os.run_opts(`pyright-langserver`, args, opts) }
+    if cmd == `gopls` { return os.run_opts(`gopls`, args, opts) }
+    if cmd == `clangd` { return os.run_opts(`clangd`, args, opts) }
+    if cmd == `zls` { return os.run_opts(`zls`, args, opts) }
+    if cmd == `ocamllsp` { return os.run_opts(`ocamllsp`, args, opts) }
+    if cmd == `printf` { return os.run_opts(`printf`, args, opts) }
+    return { exit: 126, stdout: ``, stderr: `LSP server command not in allowlist: {cmd}` }
+}
+
+/// Execute a lazy root-jailed one-shot LSP JSON-RPC stdio exchange against a server spec.
+export fn lsp_request(spec: LspSpec, root: text, rel_path: text, tool: text, line: int, col: int, timeout_ms: int): LspResult {
+    let method = lsp_method_for_tool(tool)
+    let canon_root = fs.canonicalize(root) or return lsp_err(spec.lang, method, `invalid root`)
+    let safe = fs.safe_path(canon_root, rel_path) or return lsp_err(spec.lang, method, `path outside root jail`)
+    let payload = build_lsp_payload(canon_root, `file://{safe}`, method, line, col)
+    let res = run_lsp_cmd(spec.command, spec.args, { cwd: canon_root, stdin: payload, timeout_ms: timeout_ms })
+    return decode_lsp_reply(spec.lang, method, res.stdout, res.stderr, res.exit)
+}
+
+/// Extract diagnostic summary lines from an LSP `textDocument/diagnostic` response for `verify.prpl`.
+fn lsp_extract_diagnostics(lsp_res: LspResult): text[] {
+    if !lsp_res.ok { return [lsp_res.error] }
+    let doc = json.decode(lsp_res.data) or return []
+    let items = map.get(doc, `items`) or []
+    return for d in items {
+        let msg = `{map.get(d, `message`) or ``}`
+        let sev = int(`{map.get(d, `severity`) or 1}`) or 1
+        let tag = sev == 1? `error`: `warn`
+        yield `[{lsp_res.lang}:{tag}] {msg}`
+    }
+}

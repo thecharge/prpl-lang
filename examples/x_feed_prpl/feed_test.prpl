@@ -24,8 +24,7 @@ fn tiny(facts: int, labels: int): Store {
 
 /// A desk for a viewer who follows these authors, reads back to row `oldest`, and has seen these posts.
 fn seated(follows: int[], me: int, oldest: int, seen: int[]): int[] {
-    let mut desk = wide(DESK())
-    clear(desk, CAND())
+    let mut desk = fill(DESK(), 0)
     for i in 0..len(follows) {
         desk[NEAR() + i] = follows[i]
         let _ = tell(desk, WHOM(), WHOM_MASK(), follows[i], FOLLOWED())
@@ -96,7 +95,7 @@ test `different subjects win over a repeat` {
     let mut f = fill(FRACTIONS(), 0.0)
     let mut post = blank(16)
     let far = for i in 1..100 { if (mix(i) & 4095) != (mix(1) & 4095) { yield i } }
-    let mut embeds = for _ in 0..4096 { yield [100, 0] }
+    let mut embeds = fill(4096, [100, 0])
     embeds[mix(far[0]) & 4095] = [0, 100]
     for i in 0..3 {
         desk[POOL() + i] = i
@@ -105,14 +104,13 @@ test `different subjects win over a repeat` {
         post[(i + 1) * 4] = i < 2? 1: far[0]
         f[AFTER() + i] = [1.0, 0.9, 0.1][i]
     }
-    varied(post, embeds, for _ in 0..4096 { yield 100.0 / 1024.0 }, desk, f, 3)
+    varied(post, embeds, fill(4096, 100.0 / 1024.0), desk, f, 3)
     let rows = seat_picks(desk, 0)
     assert((for i in 0..rows { yield desk[TOP() + i] }) == [1, 3])
 }
 
 test `ads sit evenly and leave the end free` {
-    let mut s = wide(SHEET())
-    clear(s, SHEET())
+    let mut s = fill(SHEET(), 0)
     s[KEEP()] = 100
     spread_out(s, 3, 3, 12)
     assert(s[SEATS()] == 3 && s[PLACE()] == 0 && s[PLACE() + 1] == 4 && s[PLACE() + 2] == 8)

@@ -1,0 +1,148 @@
+// Crash-safe persistent sessions (.titan/sessions/), thread fork/switch, worktree metadata, and cap-bounded fan-out.
+use `std/fs`
+use `std/json`
+use `std/map`
+use `std/time`
+
+export type SessionMeta = {
+    id: text, title: text, created_ms: int, updated_ms: int,
+    parent_id: text, worktree: text, branch: text, turns: int,
+}
+
+export type SessionData = { meta: SessionMeta, messages: any[] }
+
+export type SubagentTask = { id: text, label: text, command: text }
+
+export type SubagentOutcome = { id: text, label: text, ok: bool, output: text }
+
+fn sessions_dir(root: text): text { return `{root}/.titan/sessions` }
+
+fn index_path(root: text): text { return `{root}/.titan/sessions/index.json` }
+
+fn session_path(root: text, id: text): text { return `{root}/.titan/sessions/{id}.json` }
+
+fn atomic_write(dest: text, content: text): bool {
+    let tmp = `{dest}.tmp.{time.utc_now_ms()}`
+    let w = write(tmp, content)
+    if is_err(w) { return false }
+    return !is_err(fs.rename(tmp, dest))
+}
+
+fn decode_meta(rec: any): SessionMeta {
+    return {
+        id: `{map.get(rec, `id`) or ``}`,
+        title: `{map.get(rec, `title`) or `untitled`}`,
+        created_ms: int(`{map.get(rec, `created_ms`) or 0}`) or 0,
+        updated_ms: int(`{map.get(rec, `updated_ms`) or 0}`) or 0,
+        parent_id: `{map.get(rec, `parent_id`) or ``}`,
+        worktree: `{map.get(rec, `worktree`) or ``}`,
+        branch: `{map.get(rec, `branch`) or ``}`,
+        turns: int(`{map.get(rec, `turns`) or 0}`) or 0,
+    }
+}
+
+/// List all persisted sessions from `.titan/sessions/index.json`.
+export fn session_list(root: text): SessionMeta[] {
+    let idx = index_path(root)
+    if !fs.is_file(idx) { return [] }
+    let raw = text(fs.read(idx) or `[]`)
+    let items = json.decode(raw) or []
+    return for it in items { yield decode_meta(it) }
+}
+
+fn save_index(root: text, metas: SessionMeta[]): bool {
+    let _ = fs.mkdir_all(sessions_dir(root))
+    return atomic_write(index_path(root), json.format(metas))
+}
+
+fn upsert_meta(metas: SessionMeta[], meta: SessionMeta): SessionMeta[] {
+    let mut found = false
+    let updated = for m in metas {
+        if m.id == meta.id {
+            found = true
+            yield meta
+        } else {
+            yield m
+        }
+    }
+    return found? updated: updated.push(meta)
+}
+
+/// Atomically persist a session file and update the session index.
+fn session_save(root: text, data: SessionData): bool {
+    let _ = fs.mkdir_all(sessions_dir(root))
+    let safe = fs.safe_path(sessions_dir(root), `{data.meta.id}.json`) or return false
+    let ok = atomic_write(safe, json.format({ meta: data.meta, messages: data.messages }))
+    if !ok { return false }
+    let metas = upsert_meta(session_list(root), data.meta)
+    return save_index(root, metas)
+}
+
+/// Create a new persisted session without wiping any existing sessions.
+export fn session_create(root: text, id: text, title: text, worktree: text, branch: text): SessionData {
+    let now = time.utc_now_ms()
+    let sid = id == ``? `sess_{now}`: id
+    let meta: SessionMeta = {
+        id: sid, title: title == ``? sid: title, created_ms: now, updated_ms: now,
+        parent_id: ``, worktree: worktree, branch: branch, turns: 0,
+    }
+    let data: SessionData = { meta: meta, messages: [] }
+    let _ = session_save(root, data)
+    return data
+}
+
+/// Load a persisted session by ID.
+fn session_load(root: text, id: text): SessionData? {
+    let safe = fs.safe_path(sessions_dir(root), `{id}.json`) or return null
+    if !fs.is_file(safe) { return null }
+    let raw = text(fs.read(safe) or return null)
+    let doc = json.decode(raw) or return null
+    let m = map.get(doc, `meta`)
+    if m == null { return null }
+    let msgs = map.get(doc, `messages`) or []
+    return { meta: decode_meta(m), messages: msgs }
+}
+
+/// Return the most recently updated session ID, or empty text if none exist.
+export fn session_latest_id(root: text): text {
+    let metas = session_list(root)
+    if len(metas) == 0 { return `` }
+    let mut best = metas[0]
+    for m in metas {
+        if m.updated_ms >= best.updated_ms { best = m }
+    }
+    return best.id
+}
+
+/// Fork an existing session into a new thread with copied message history and optional worktree metadata.
+fn session_fork(root: text, source_id: text, new_id: text, worktree: text, branch: text): SessionData? {
+    let src = session_load(root, source_id) or return null
+    let now = time.utc_now_ms()
+    let fid = new_id == ``? `{source_id}_fork_{now}`: new_id
+    let meta: SessionMeta = {
+        id: fid, title: `{src.meta.title} (fork)`, created_ms: now, updated_ms: now,
+        parent_id: source_id, worktree: worktree, branch: branch, turns: src.meta.turns,
+    }
+    let forked: SessionData = { meta: meta, messages: src.messages }
+    let _ = session_save(root, forked)
+    return forked
+}
+
+/// Format `/sessions` overview table.
+export fn format_sessions_list(metas: SessionMeta[], active_id: text): text {
+    if len(metas) == 0 { return `No saved sessions.` }
+    let rows = for m in metas {
+        let mark = m.id == active_id? `*`: ` `
+        let wt = m.worktree != ``? ` [wt:{m.worktree}]`: ``
+        yield `{mark} {m.id}  ({m.turns} turns){wt}  {m.title}`
+    }
+    return rows.join(`\n`)
+}
+
+/// Execute subagent tasks in bounded parallel batches using PRPL `for ... cap 4`, preserving deterministic order.
+fn fanout_subagents(root: text, tasks: SubagentTask[]): SubagentOutcome[] {
+    return for t in tasks cap 4 {
+        let res = run_tool(root, t.command)
+        yield { id: t.id, label: t.label, ok: res.ok, output: res.words }
+    }
+}

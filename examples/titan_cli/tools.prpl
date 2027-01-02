@@ -1,12 +1,23 @@
-// What the model may do. Every path stays inside the open folder.
+// Hardened tools: permission gates, shell-safe argv, symlink-safe root jail, paginated read, regex search, SSRF guard.
 use `std/fs`
 use `std/http`
-use `std/json`
 use `std/map`
 use `std/os`
+use `std/regex`
 use `std/text`
 
 export type Done = { ok: bool, note: text, words: text }
+
+export type PermDecision = { decision: text, reason: text }
+
+let MAX_PAGE_BYTES: int = 262144
+let READ_ONLY_TOOLS: text[] = [
+    `read_file`, `list_files`, `search`, `read_page`,
+    `prpl_check`, `prpl_test_cached`, `prpl_prove`, `prpl_sec`, `prpl_sig`,
+    `prpl_graph_triage`, `prpl_graph_analyze`, `prpl_graph_debt`, `prpl_lsp_query`,
+    `lsp_diagnostics`, `lsp_definition`, `lsp_references`, `lsp_hover`, `lsp_symbols`, `lsp_code_actions`,
+]
+let EDIT_TOOLS: text[] = [`write_file`, `change`]
 
 fn spec(name: text, about: text, fields: text[]): record {
     let mut props = {}
@@ -16,101 +27,285 @@ fn spec(name: text, about: text, fields: text[]): record {
 
 export fn specs(): record[] {
     return [
-        spec(`read_page`, `Read a web page as text`, [`url`]),
-        spec(`read_file`, `Read a file in the open folder`, [`path`]),
+        spec(`read_page`, `Read a web page as text with SSRF and size limits`, [`url`]),
+        spec(`read_file`, `Read a file with optional offset and limit`, [`path`]),
         spec(`list_files`, `List files under a folder`, [`path`]),
-        spec(`search`, `Find lines that contain a word`, [`word`, `path`]),
-        spec(`write_file`, `Create or replace a file`, [`path`, `content`]),
-        spec(`change`, `Replace one piece of text in a file`, [`path`, `old`, `new`]),
-        spec(`run`, `Run a program, without a shell`, [`command`]),
+        spec(`search`, `Search files with linear-time regex and optional glob`, [`pattern`, `path`]),
+        spec(`write_file`, `Create or replace a file inside the root jail`, [`path`, `content`]),
+        spec(`change`, `Replace one exact snippet in a file`, [`path`, `old`, `new`]),
+        spec(`run`, `Run a command directly without a shell`, [`command`]),
+        spec(`prpl_check`, `Run prpl mcp static check on a .prpl file`, [`path`]),
+        spec(`prpl_test_cached`, `Run cached PRPL tests via prpl mcp`, [`path`]),
+        spec(`prpl_graph_triage`, `Query hypergraph triage via prpl mcp`, [`path`]),
+        spec(`lsp_diagnostics`, `Fetch LSP diagnostics for a file`, [`path`]),
+        spec(`lsp_definition`, `Find LSP definition for a symbol`, [`path`, `line`, `col`]),
+        spec(`lsp_references`, `Find LSP references for a symbol`, [`path`, `line`, `col`]),
+        spec(`lsp_hover`, `Get LSP hover info for a symbol`, [`path`, `line`, `col`]),
+        spec(`lsp_symbols`, `List LSP document symbols`, [`path`]),
+        spec(`lsp_code_actions`, `Get LSP code actions`, [`path`, `line`, `col`]),
     ]
 }
 
 fn bad(why: text): Done { return { ok: false, note: why, words: why } }
 
-fn strip_tags(page: text): text {
-    let mut out: text[] = []
-    for part in page.split(`<`) {
-        let cut = part.split(`>`)
-        if len(cut) > 1 { out = out.push(cut[1]) }
+type TokState = { args: text[], cur: text, quote: text, esc: bool, has_tok: bool }
+
+fn step_tok(st: TokState, ch: text): TokState {
+    if st.esc { return { ...st, cur: st.cur + ch, esc: false, has_tok: true } }
+    if ch == `\\` && st.quote != `'` { return { ...st, esc: true } }
+    if st.quote != `` { return ch == st.quote? { ...st, quote: `` }: { ...st, cur: st.cur + ch } }
+    if ch == `"` || ch == `'` { return { ...st, quote: ch, has_tok: true } }
+    if ch == ` ` || ch == `\t` {
+        return st.has_tok? { ...st, args: st.args.push(st.cur), cur: ``, has_tok: false }: st
     }
-    return out.join(` `)
+    return { ...st, cur: st.cur + ch, has_tok: true }
 }
 
-/// Pages kept in `.titan/pages/<host>/` are used before the network.
-fn read_page(url: text): Done {
-    let parts = http.url_parse(url) or return bad(`not an address`)
-    let path = parts.path == `/` || parts.path == ``? `/index.html`: parts.path
-    let kept = `.titan/pages/{parts.host}{path}`
-    if fs.is_file(kept) {
-        let words = strip_tags(text(fs.read(kept) or ``))
-        return { ok: true, note: `{div(len(words), 1024)} KB, saved copy`, words: words }
+/// Shell-safe argv tokenizer preserving single/double quotes and backslash escapes.
+export fn tokenize_argv(raw: text): text[] {
+    let mut st: TokState = { args: [], cur: ``, quote: ``, esc: false, has_tok: false }
+    for ch in raw.trim().chars() { st = step_tok(st, ch) }
+    return st.has_tok? st.args.push(st.cur): st.args
+}
+
+fn check_cmd_lists(mode: text, trimmed: text, allow_cmds: text[], deny_cmds: text[]): PermDecision {
+    for denied in deny_cmds {
+        if denied != `` && trimmed.contains(denied) { return { decision: `deny`, reason: `matched denylist '{denied}'` } }
     }
+    if mode == `yolo` { return { decision: `allow`, reason: `yolo mode` } }
+    for allowed in allow_cmds {
+        if allowed != `` && (trimmed == allowed || trimmed.starts_with(`{allowed} `)) {
+            return { decision: `allow`, reason: `matched allowlist '{allowed}'` }
+        }
+    }
+    return { decision: `ask`, reason: `command requires approval in {mode} mode` }
+}
+
+/// Evaluate permission modes (`plan`, `ask`, `auto-edit`, `yolo`) and allow/deny command lists.
+export fn check_permission(mode: text, tool: text, command: text, allow_cmds: text[], deny_cmds: text[]): PermDecision {
+    if READ_ONLY_TOOLS.contains(tool) { return { decision: `allow`, reason: `read-only tool` } }
+    if mode == `plan` { return { decision: `deny`, reason: `blocked in plan mode` } }
+    if EDIT_TOOLS.contains(tool) {
+        if mode == `auto-edit` || mode == `yolo` { return { decision: `allow`, reason: `edit allowed in {mode}` } }
+        return { decision: `ask`, reason: `edit requires approval in ask mode` }
+    }
+    return check_cmd_lists(mode, command.trim(), allow_cmds, deny_cmds)
+}
+
+fn within_root(canon_root: text, candidate: text): bool {
+    return candidate == canon_root || candidate.starts_with(`{canon_root}/`)
+}
+
+/// Canonicalized symlink-safe root jail for existing or new files under `root`.
+export fn jail_path(root: text, rel: text): text? {
+    let canon_root = fs.canonicalize(root) or return null
+    let joined = fs.safe_path(canon_root, rel) or return null
+    if fs.exists(joined) {
+        let canon = fs.canonicalize(joined) or return null
+        return within_root(canon_root, canon)? canon: null
+    }
+    let parts = joined.split(`/`)
+    if len(parts) <= 1 { return within_root(canon_root, joined)? joined: null }
+    let parent = parts[0..len(parts) - 1].join(`/`)
+    if fs.exists(parent) {
+        let canon_parent = fs.canonicalize(parent) or return null
+        if !within_root(canon_root, canon_parent) { return null }
+        return `{canon_parent}/{parts[len(parts) - 1]}`
+    }
+    return within_root(canon_root, joined)? joined: null
+}
+
+fn is_rfc1918(a: int, b: int): bool {
+    if a == 192 && b == 168 { return true }
+    return a == 172 && b >= 16 && b <= 31
+}
+
+fn is_private_ipv4(host: text): bool {
+    let parts = host.split(`.`)
+    if len(parts) != 4 { return false }
+    let a = int(parts[0]) or return false
+    let b = int(parts[1]) or return false
+    if a == 127 || a == 10 || a == 0 { return true }
+    if a == 169 && b == 254 { return true }
+    return is_rfc1918(a, b)
+}
+
+/// Block SSRF targets (loopback, link-local, RFC1918, IPv6 ULA, cloud metadata).
+fn is_ssrf_blocked_host(raw_host: text): bool {
+    let h = text.lower(raw_host.trim()).replace(`[`, ``).replace(`]`, ``)
+    if h == `` || h == `localhost` || h == `::1` || h == `::` || h == `0.0.0.0` { return true }
+    if h.ends_with(`.localhost`) || h.ends_with(`.local`) || h == `metadata.google.internal` { return true }
+    if h.starts_with(`fc`) || h.starts_with(`fd`) || h.starts_with(`fe80`) { return true }
+    return is_private_ipv4(h)
+}
+
+fn strip_tags(page: text): text {
+    let parts = for part in page.split(`<`) {
+        let cut = part.split(`>`)
+        if len(cut) > 1 { yield cut[1] }
+    }
+    return parts.join(` `)
+}
+
+fn read_page_tool(root: text, url: text): Done {
+    let parts = http.url_parse(url) or return bad(`not an address`)
+    if parts.scheme != `http` && parts.scheme != `https` { return bad(`unsupported scheme`) }
+    let path = parts.path == `/` || parts.path == ``? `/index.html`: parts.path
+    let pages_root = `{root}/.titan/pages`
+    let rel_kept = `{parts.host}{path}`
+    let kept = fs.safe_path(pages_root, rel_kept) or ``
+    if kept != `` && fs.is_file(kept) {
+        let words = strip_tags(text(fs.read(kept) or ``))
+        let capped = len(words) > MAX_PAGE_BYTES? words.slice(0, MAX_PAGE_BYTES): words
+        return { ok: true, note: `{div(len(capped), 1024)} KB, saved copy`, words: capped }
+    }
+    if is_ssrf_blocked_host(parts.host) { return bad(`SSRF blocked: private or local host '{parts.host}'`) }
     let page = http.get(url) or return bad(`could not reach {parts.host}`)
-    let words = strip_tags(page.body)
+    let raw_body = len(page.body) > MAX_PAGE_BYTES? page.body.slice(0, MAX_PAGE_BYTES): page.body
+    let words = strip_tags(raw_body)
     return { ok: page.status == 200, note: `{div(len(words), 1024)} KB`, words: words }
 }
 
-fn read_file(path: text): Done {
-    let whole = fs.safe_path(`.`, path) or return bad(`outside the open folder`)
-    let words = text(fs.read(whole) or return bad(`no such file`))
-    return { ok: true, note: `{len(words.split(`\n`))} lines`, words: words }
-}
-
-fn list_files(path: text): Done {
-    let whole = fs.safe_path(`.`, path) or return bad(`outside the open folder`)
-    let names = fs.walk(whole)
-    return { ok: fs.is_dir(whole), note: `{len(names)} files`, words: names.join(`\n`) }
-}
-
-fn search(word: text, path: text): Done {
-    let whole = fs.safe_path(`.`, path) or return bad(`outside the open folder`)
-    let mut hits: text[] = []
-    let mut files = 0
-    for name in fs.walk(whole) {
-        let words = text(fs.read(name) or skip)
-        if !words.contains(word) { skip }
-        files += 1
-        let lines = words.split(`\n`)
-        for i in 0..len(lines) { if lines[i].contains(word) && len(hits) < 400 { hits = hits.push(`{name}:{i + 1}: {lines[i].trim()}`) } }
+fn looks_binary(path: text): bool {
+    let sample = fs.read_bytes(path) or return false
+    let n = min([len(sample), 512])
+    for i in 0..n {
+        if sample[i] == 0 { return true }
     }
-    return { ok: true, note: `{len(hits)} lines in {files} files`, words: hits.join(`\n`) }
+    return false
 }
 
-fn write_file(path: text, content: text): Done {
-    let whole = fs.safe_path(`.`, path) or return bad(`outside the open folder`)
+/// Paginated `read_file` with symlink jail and binary file guard.
+fn read_file_tool(root: text, path: text, offset: int, limit: int): Done {
+    let whole = jail_path(root, path) or return bad(`outside the open folder`)
+    if !fs.is_file(whole) { return bad(`no such file`) }
+    if looks_binary(whole) { return bad(`binary file refused`) }
+    let words = text(fs.read(whole) or return bad(`unreadable file`))
+    let lines = words.split(`\n`)
+    let start = offset > 0? min([offset - 1, len(lines)]): 0
+    let count = limit > 0? limit: 200
+    let end = min([len(lines), start + count])
+    let slice = lines[start..end].join(`\n`)
+    return { ok: true, note: `lines {start + 1}-{end} of {len(lines)}`, words: slice }
+}
+
+fn list_files_tool(root: text, path: text): Done {
+    let whole = jail_path(root, path) or return bad(`outside the open folder`)
+    if !fs.is_dir(whole) { return bad(`not a folder`) }
+    let names = fs.walk(whole)
+    return { ok: true, note: `{len(names)} files`, words: names.join(`\n`) }
+}
+
+/// Linear-time regex and glob file search inside the root jail.
+fn search_tool(root: text, pattern: text, path: text, glob: text): Done {
+    let whole = jail_path(root, path) or return bad(`outside the open folder`)
+    let files = glob != ``? fs.walk_opts(whole, { glob: glob }): fs.walk(whole)
+    let mut hits: text[] = []
+    let mut matched_files = 0
+    for name in files {
+        let rel = name.starts_with(`{whole}/`)? name.slice(len(whole) + 1, len(name)): name
+        let safe_name = fs.safe_path(whole, rel) or skip
+        let content = text(fs.read(safe_name) or skip)
+        if !regex.is_match(pattern, content) { skip }
+        matched_files += 1
+        let lines = content.split(`\n`)
+        for i in 0..len(lines) {
+            if len(hits) < 400 && regex.is_match(pattern, lines[i]) {
+                hits = hits.push(`{name}:{i + 1}: {lines[i].trim()}`)
+            }
+        }
+    }
+    return { ok: true, note: `{len(hits)} lines in {matched_files} files`, words: hits.join(`\n`) }
+}
+
+fn write_file_tool(root: text, path: text, content: text): Done {
+    let whole = jail_path(root, path) or return bad(`outside the open folder`)
     let parts = path.split(`/`)
-    if len(parts) > 1 { fs.mkdir_all(parts[0..len(parts) - 1].join(`/`)) or return bad(`could not make the folder`) }
+    if len(parts) > 1 {
+        let sub = jail_path(root, parts[0..len(parts) - 1].join(`/`)) or return bad(`outside the open folder`)
+        let _ = fs.mkdir_all(sub)
+    }
     write(whole, content) or return bad(`could not write`)
     return { ok: true, note: `{len(content.trim().split(`\n`))} lines`, words: `written` }
 }
 
-/// The old text must be there exactly once, so a change never lands in the wrong place.
-fn change(path: text, old: text, new: text): Done {
-    let whole = fs.safe_path(`.`, path) or return bad(`outside the open folder`)
+fn change_tool(root: text, path: text, old: text, new_s: text): Done {
+    let whole = jail_path(root, path) or return bad(`outside the open folder`)
     let words = text(fs.read(whole) or return bad(`no such file`))
     let parts = words.split(old)
     if old == `` || len(parts) != 2 { return bad(`found {len(parts) - 1} times, not once`) }
-    write(whole, `{parts[0]}{new}{parts[1]}`) or return bad(`could not write`)
+    write(whole, `{parts[0]}{new_s}{parts[1]}`) or return bad(`could not write`)
     return { ok: true, note: `line {len(parts[0].split(`\n`))}`, words: `changed` }
 }
 
-fn run(command: text): Done {
-    let words = command.trim().split(` `)
-    let got = os.run_opts(words[0], words[1..len(words)], { timeout_ms: 600000 })
+fn run_dev_tool_cmd(cmd: text, args: text[], opts: record): record {
+    if cmd == `prpl` { return os.run_opts(`prpl`, args, opts) }
+    if cmd == `./target/release/prpl` { return os.run_opts(`./target/release/prpl`, args, opts) }
+    if cmd == `git` { return os.run_opts(`git`, args, opts) }
+    if cmd == `cargo` { return os.run_opts(`cargo`, args, opts) }
+    if cmd == `rustc` { return os.run_opts(`rustc`, args, opts) }
+    if cmd == `make` { return os.run_opts(`make`, args, opts) }
+    if cmd == `go` { return os.run_opts(`go`, args, opts) }
+    if cmd == `zig` { return os.run_opts(`zig`, args, opts) }
+    return { exit: 126, stdout: ``, stderr: `command not in allowlist: {cmd}` }
+}
+
+fn run_util_tool_cmd(cmd: text, args: text[], opts: record): record {
+    if cmd == `echo` { return os.run_opts(`echo`, args, opts) }
+    if cmd == `printf` { return os.run_opts(`printf`, args, opts) }
+    if cmd == `true` { return os.run_opts(`true`, args, opts) }
+    if cmd == `false` { return os.run_opts(`false`, args, opts) }
+    if cmd == `ls` { return os.run_opts(`ls`, args, opts) }
+    if cmd == `cat` { return os.run_opts(`cat`, args, opts) }
+    if cmd == `rg` { return os.run_opts(`rg`, args, opts) }
+    if cmd == `grep` { return os.run_opts(`grep`, args, opts) }
+    return run_dev_tool_cmd(cmd, args, opts)
+}
+
+export fn run_tool(root: text, command: text): Done {
+    let words = tokenize_argv(command)
+    if len(words) == 0 { return bad(`empty command`) }
+    let got = run_util_tool_cmd(words[0], words[1..len(words)], { cwd: root, timeout_ms: 600000 })
     let out = (got.stdout + got.stderr).trim()
     return { ok: got.exit == 0, note: got.exit == 0? ``: `exit {got.exit}`, words: out }
 }
 
 fn given(args: any, key: text): text { return `{map.get(args, key) or ``}` }
 
-export fn use_tool(name: text, args: any): Done {
-    if name == `read_page` { return read_page(given(args, `url`)) }
-    if name == `read_file` { return read_file(given(args, `path`)) }
-    if name == `list_files` { return list_files(given(args, `path`)) }
-    if name == `search` { return search(given(args, `word`), given(args, `path`)) }
-    if name == `write_file` { return write_file(given(args, `path`), given(args, `content`)) }
-    if name == `change` { return change(given(args, `path`), given(args, `old`), given(args, `new`)) }
-    if name == `run` { return run(given(args, `command`)) }
+fn given_int(args: any, key: text): int { return int(given(args, key)) or 0 }
+
+fn run_lsp_with_spec(spec: LspSpec, root: text, rel: text, name: text, args: any): Done {
+    let res = lsp_request(spec, root, rel, name, given_int(args, `line`), given_int(args, `col`), 15000)
+    return { ok: res.ok, note: res.ok? res.lang: res.error, words: res.ok? res.data: res.error }
+}
+
+fn dispatch_lsp_tool(root: text, name: text, args: any): Done {
+    let rel = given(args, `path`)
+    let reg = builtin_lsp_registry()
+    let by_file = detect_lsp_for_file(rel, reg)
+    if by_file != null { return run_lsp_with_spec(by_file, root, rel, name, args) }
+    let by_root = detect_lsp_for_root(root, reg)
+    if by_root == null { return bad(`no LSP for {rel}`) }
+    return run_lsp_with_spec(by_root, root, rel, name, args)
+}
+
+export fn use_tool_in(root: text, name: text, args: any): Done {
+    if name == `read_page` { return read_page_tool(root, given(args, `url`)) }
+    if name == `read_file` { return read_file_tool(root, given(args, `path`), given_int(args, `offset`), given_int(args, `limit`)) }
+    if name == `list_files` { return list_files_tool(root, given(args, `path`)) }
+    if name == `search` {
+        let pat = given(args, `pattern`) != ``? given(args, `pattern`): given(args, `word`)
+        return search_tool(root, pat, given(args, `path`), given(args, `glob`))
+    }
+    if name == `write_file` { return write_file_tool(root, given(args, `path`), given(args, `content`)) }
+    if name == `change` { return change_tool(root, given(args, `path`), given(args, `old`), given(args, `new`)) }
+    if name == `run` { return run_tool(root, given(args, `command`)) }
+    if name.starts_with(`prpl_`) {
+        let r = mcp_dispatch_tool(root, name, args)
+        return { ok: r.ok, note: r.ok? `mcp`: r.error, words: r.ok? r.output: r.error }
+    }
+    if name.starts_with(`lsp_`) { return dispatch_lsp_tool(root, name, args) }
     return bad(`there is no tool called {name}`)
 }
+
+fn use_tool(name: text, args: any): Done { return use_tool_in(`.`, name, args) }

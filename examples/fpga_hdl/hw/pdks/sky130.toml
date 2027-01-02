@@ -1,0 +1,8 @@
+name = "sky130A"
+std_cell_lib = "sky130_fd_sc_hd"
+vdd_mv = 1800
+
+[corners]
+tt = "tt_025C_1v80"
+ss = "ss_100C_1v60"
+ff = "ff_n40C_1v95"

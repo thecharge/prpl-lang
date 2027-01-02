@@ -1,0 +1,72 @@
+// Embedded default --ui HTML template, stylesheet, and DTCG 2025.10 tokens for standalone execution.
+
+fn default_ui_shell_html(): text {
+    let meta_el = ui_el(`meta`, [ui_attr(`charset`, `utf-8`)], [])
+    let title_el = ui_el(`title`, [], [ui_text(`\{\{TITLE}}`)])
+    let style_el = ui_el(`style`, [], [ui_text(`\{\{TOKENS_CSS}}\n\{\{STYLESHEET}}`)])
+    let head = ui_el(`head`, [], [meta_el, title_el, style_el])
+    let main_attrs = [ui_attr(`class`, `ds-shell`), ui_attr(`id`, `ds-shell`)]
+    let main_el = ui_el(`main`, main_attrs, [ui_text(`\{\{BODY}}`)])
+    let refresh_el = ui_el(`script`, [], [ui_text(`\{\{LIVE_REFRESH}}`)])
+    let body = ui_el(`body`, [], [main_el, refresh_el])
+    let a_lang = ui_attr(`lang`, `en`)
+    let a_theme = ui_attr(`data-ds-theme`, `\{\{THEME}}`)
+    let a_contrast = ui_attr(`data-ds-contrast`, `\{\{CONTRAST}}`)
+    let a_refresh = ui_attr(`data-refresh-sec`, `\{\{REFRESH}}`)
+    let doc = ui_el(`html`, [a_lang, a_theme, a_contrast, a_refresh], [head, body])
+    let refresh = `(function () \{
+  const sec = Number(document.documentElement.dataset.refreshSec);
+  if (!(sec > 0) || location.protocol === "file:") return;
+  setInterval(function () \{
+    if (!document.querySelector("details[open]")) location.reload();
+  }, sec * 1000);
+})();`
+    let shell = text.replace(render_ui_node(doc), `\{\{LIVE_REFRESH}}`, refresh)
+    return text.join([`<`, `!doctype html>\n`, shell], ``)
+}
+
+fn default_ui_dashboard_style_sheet(): text {
+    return `* \{ box-sizing: border-box; }
+body \{ margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-sans); font-size: 14px; line-height: 1.5; }
+.ds-shell \{ max-width: 1200px; margin: 0 auto; padding: var(--space-lg); }
+.ds-header \{ border-bottom: 1px solid var(--border); padding-bottom: var(--space-md); margin-bottom: var(--space-lg); }
+.ds-h1 \{ margin: 0 0 var(--space-sm); font-size: 1.5rem; font-weight: 700; }
+.ds-h2 \{ margin: 0 0 var(--space-md); font-size: 1.05rem; font-weight: 600; }
+.ds-meta \{ margin: 0; color: var(--muted); font-size: 0.875rem; display: flex; flex-wrap: wrap; gap: var(--space-md); }
+code \{ font-family: var(--font-mono); font-size: 0.85em; background: var(--panel); padding: 2px 6px; border-radius: var(--radius); }
+.ds-kpi-grid \{ display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-md); margin-bottom: var(--space-lg); }
+.ds-card \{ background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-md); }
+.ds-card-label \{ font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.ds-card-value \{ font-size: 1.5rem; font-weight: 700; font-family: var(--font-mono); margin-top: 4px; }
+.ds-table-wrap \{ overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: var(--space-lg); }
+.ds-table \{ width: 100%; border-collapse: collapse; }
+.ds-table th, .ds-table td \{ padding: 10px 12px; border-bottom: 1px solid var(--panel); text-align: left; vertical-align: top; }
+.ds-table th \{ background: var(--panel); color: var(--muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; }
+.ds-badge \{ display: inline-block; padding: 2px 8px; border-radius: 999px; font-family: var(--font-mono); font-size: 0.75rem; font-weight: 700; border: 1px solid currentColor; }
+.ds-tone-ok \{ color: var(--ok); }
+.ds-tone-cached \{ color: var(--violet); }
+.ds-tone-err \{ color: var(--err); }
+.ds-tone-warn \{ color: var(--warn); }
+.ds-tone-muted \{ color: var(--muted); }
+.ds-muted \{ color: var(--muted); }
+.ds-section \{ margin-top: var(--space-lg); }
+.ds-timeline \{ background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-md); }
+.ds-span-row \{ display: flex; align-items: center; gap: var(--space-md); margin: 6px 0; }
+.ds-span-name \{ width: 220px; font-family: var(--font-mono); font-size: 0.8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-span-track \{ flex: 1; background: var(--panel); border-radius: var(--radius); height: 24px; overflow: hidden; }
+.ds-span-bar \{ height: 24px; line-height: 24px; padding: 0 8px; font-family: var(--font-mono); font-size: 0.75rem; font-weight: 700; background: var(--accent); color: var(--accent-fg); white-space: nowrap; }
+.ds-span-bar.ds-tone-ok \{ background: var(--ok); }
+.ds-span-bar.ds-tone-cached \{ background: var(--violet); }
+.ds-span-bar.ds-tone-err \{ background: var(--err); }
+.ds-span-bar.ds-tone-muted \{ background: var(--muted); }
+.ds-details summary \{ cursor: pointer; color: var(--accent); font-size: 0.8125rem; }
+.ds-pre \{ background: var(--panel); color: var(--text); padding: var(--space-sm); border-radius: var(--radius); overflow-x: auto; font-family: var(--font-mono); font-size: 0.75rem; margin: 6px 0 0; white-space: pre-wrap; }
+.ds-err-summary \{ margin-bottom: var(--space-lg); }
+.ds-err-card \{ background: var(--surface); border: 1px solid var(--err); border-left: 4px solid var(--err); border-radius: var(--radius); padding: var(--space-md); margin-bottom: var(--space-sm); }
+.ds-err-head \{ display: flex; justify-content: space-between; align-items: center; gap: var(--space-md); flex-wrap: wrap; margin-bottom: var(--space-sm); }
+.ds-err-tail \{ max-height: 360px; overflow-y: auto; border: 1px solid var(--border); }`
+}
+
+fn default_ui_tokens_json(): text {
+    return `\{"$schema":"https://www.designtokens.org/schemas/2025.10/format.json","color":\{"$type":"color","paper":\{"dark":\{"$value":\{"hex":"#242424"}},"light":\{"$value":\{"hex":"#f6f5f3"}}},"surface":\{"dark":\{"$value":\{"hex":"#2b2b2b"}},"panel":\{"$value":\{"hex":"#333333"}},"light":\{"$value":\{"hex":"#faf9f7"}}},"border":\{"dark":\{"$value":\{"hex":"#666666"}},"light":\{"$value":\{"hex":"#c7c5c1"}}},"text":\{"dark":\{"$value":\{"hex":"#f3f5f6"}},"dark_high":\{"$value":\{"hex":"#ffffff"}},"dark_muted":\{"$value":\{"hex":"#b9babb"}},"light":\{"$value":\{"hex":"#242424"}},"light_high":\{"$value":\{"hex":"#000000"}},"light_muted":\{"$value":\{"hex":"#5e5e5e"}}},"accent":\{"dark":\{"$value":\{"hex":"#f8bb5c"}},"light":\{"$value":\{"hex":"#8a5205"}}},"blue":\{"dark":\{"$value":\{"hex":"#97c4cf"}},"light":\{"$value":\{"hex":"#1e5a6b"}}},"red":\{"dark":\{"$value":\{"hex":"#ee8f7d"}},"light":\{"$value":\{"hex":"#a42f20"}}},"violet":\{"dark":\{"$value":\{"hex":"#a79bc8"}},"light":\{"$value":\{"hex":"#52427c"}}}},"font":\{"sans":\{"$value":"system-ui, -apple-system, sans-serif"},"mono":\{"$value":"ui-monospace, Menlo, monospace"}},"radius":\{"md":\{"$value":\{"value":6,"unit":"px"}}},"space":\{"small":\{"$value":\{"value":0.5,"unit":"rem"}},"medium":\{"$value":\{"value":1,"unit":"rem"}},"large":\{"$value":\{"value":1.5,"unit":"rem"}}},"role":\{"bg":\{"dark":\{"$value":"\{color.paper.dark}"},"light":\{"$value":"\{color.paper.light}"}},"surface":\{"dark":\{"$value":"\{color.surface.dark}"},"light":\{"$value":"\{color.surface.light}"}},"panel":\{"dark":\{"$value":"\{color.surface.panel}"},"light":\{"$value":"\{color.paper.light}"}},"border":\{"dark":\{"$value":"\{color.border.dark}"},"light":\{"$value":"\{color.border.light}"}},"text":\{"dark":\{"$value":"\{color.text.dark}"},"light":\{"$value":"\{color.text.light}"}},"highlight":\{"dark":\{"$value":"\{color.text.dark_high}"},"light":\{"$value":"\{color.text.light_high}"}},"muted":\{"dark":\{"$value":"\{color.text.dark_muted}"},"light":\{"$value":"\{color.text.light_muted}"}},"accent":\{"dark":\{"$value":"\{color.accent.dark}"},"light":\{"$value":"\{color.accent.light}"}},"ok":\{"dark":\{"$value":"\{color.blue.dark}"},"light":\{"$value":"\{color.blue.light}"}},"warn":\{"dark":\{"$value":"\{color.accent.dark}"},"light":\{"$value":"\{color.accent.light}"}},"err":\{"dark":\{"$value":"\{color.red.dark}"},"light":\{"$value":"\{color.red.light}"}},"violet":\{"dark":\{"$value":"\{color.violet.dark}"},"light":\{"$value":"\{color.violet.light}"}}}}`
+}

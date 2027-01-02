@@ -65,7 +65,7 @@ fn parse_gitignore_line(dir: text, line: text): GitRule? {
 }
 
 fn load_gitignore_rules(dir: text): GitRule[] {
-    let gi_path = join_path(dir, `.gitignore`)
+    let gi_path = fs.safe_path(dir, `.gitignore`) or return []
     if !fs.exists(gi_path) || !fs.is_file(gi_path) { return [] }
     let content = read(gi_path) as text or return []
     return for line in text.split(content, `\n`) {

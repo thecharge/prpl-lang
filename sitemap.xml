@@ -13,6 +13,8 @@
   <url><loc>https://prpl.sndv.xyz/dev/EMBEDDED_ECOSYSTEM_VISION.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/dev/LOCAL_SETUP.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/dev/REGEX_ENGINE_RESEARCH.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/dev/RELEASE_PLAN.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/dev/VISIBILITY_AND_ECOSYSTEM_TRACKER.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/dev/WORKFLOW.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/dev/feature-tests.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/dev/formal-checks.html</loc></url>
@@ -52,15 +54,20 @@
   <url><loc>https://prpl.sndv.xyz/guides/mcu-stm32f4.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/mcu-stm32h7.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/memory-and-cluster.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/guides/mobile-apps.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/observability-otel.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/opencode-server.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/package-spelling.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/packages-and-deps.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/packaging-install.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/guides/policy-engine.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/guides/pqc-and-cnsa2.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/production-readiness.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/release-pipeline.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/guides/safety-manual.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/security-regression-tests.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/stdlib-cookbook.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/guides/stdlib-decision-matrix.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/stdlib-reference.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/targets-and-os.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/taskfile-runner.html</loc></url>

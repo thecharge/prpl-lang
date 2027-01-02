@@ -1,0 +1,39 @@
+// FPGA HDL simulation entrypoint (`examples/fpga_hdl/main.prpl`).
+
+export fn main() {
+    let s1 = controller_step(ControllerState.Idle, true, false, false)
+    let s2 = controller_step(s1, true, false, false)
+    let c1 = next_count(0, s2 is ControllerState.Active, 8)
+    let c2 = next_count(c1, s2 is ControllerState.Active, 8)
+    let mix = lane_mix(c2)
+    print(`fpga_hdl count={c2} mix={mix}`)
+}
+
+prove `controller_fsm_unbounded_induction` {
+    let state: int = any()
+    let enable: bool = any()
+    let clear: bool = any()
+    let fault: bool = any()
+    let count: int = any()
+    let limit: int = any()
+    if state >= 0 && state <= 3 && count >= 0 && limit >= 1 && count <= limit {
+        // Base case: reset state (Idle=0, count=0) satisfies invariant.
+        let init_c = next_count(0, false, limit)
+        assert(init_c == 0 && init_c <= limit, `base case counter invariant holds`)
+
+        // Induction step across all reachable states and arbitrary inputs.
+        let next_state = controller_step_code(state, enable, clear, fault)
+        let next_c = next_count(count, enable, limit)
+        assert(next_state >= 0 && next_state <= 3, `inductive state closure holds`)
+        assert(next_c >= 0 && next_c <= limit, `inductive counter bound holds`)
+        if fault {
+            assert(next_state == 3, `inductive fault priority holds`)
+        }
+        if state == 3 && !clear {
+            assert(next_state == 3, `inductive fault latch holds without clear`)
+        }
+        if state == 3 && !fault && clear {
+            assert(next_state == 0, `inductive fault recovery requires clear`)
+        }
+    }
+}

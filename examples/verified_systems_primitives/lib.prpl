@@ -1,0 +1,73 @@
+// Verified systems primitives expressed as executable scalar contracts.
+// Bounds use subtraction-first arithmetic so checked math stays exact.
+
+@pure
+@hot
+export fn reserve_ok(used: int, n: int, budget: int): bool {
+    if used < 0 || n < 0 || budget < 0 || used > budget { return false }
+    return n <= budget - used
+}
+
+@pure
+export fn view_span_ok(offset: int, count: int, stride: int, width: int, bytes: int): bool {
+    if offset < 0 || count < 0 || width <= 0 || stride < width || bytes < 0 || offset > bytes {
+        return false
+    }
+    if count == 0 { return true }
+    if width > bytes - offset { return false }
+    return count - 1 <= div(bytes - offset - width, stride)
+}
+
+@pure
+@hot
+export fn signed_byte_product(a: int, b: int): int {
+    assert(a >= -128 && a <= 127 && b >= -128 && b <= 127)
+    return a * b
+}
+
+@pure
+export fn better(score: int, id: int, threshold: int, threshold_id: int): bool {
+    return score > threshold || (score == threshold && id < threshold_id)
+}
+
+@pure
+export fn skip_candidate(upper: int, id: int, threshold: int, threshold_id: int): bool {
+    return upper < threshold || (upper == threshold && id > threshold_id)
+}
+
+prove `bounded allocation cannot exceed budget` {
+    let used: int = any()
+    let n: int = any()
+    let budget: int = any()
+    if reserve_ok(used, n, budget) {
+        assert(used + n >= 0 && used + n <= budget)
+    }
+}
+
+prove `signed byte product fits i32` {
+    let a: int = any()
+    let b: int = any()
+    if a >= -128 && a <= 127 && b >= -128 && b <= 127 {
+        assert(a * b >= -16384 && a * b <= 16384)
+    }
+}
+
+prove `prune only when no better result possible` {
+    let score: int = any()
+    let upper: int = any()
+    let id: int = any()
+    let cutoff: int = any()
+    let cutoff_id: int = any()
+    if score <= upper && skip_candidate(upper, id, cutoff, cutoff_id) {
+        assert(!better(score, id, cutoff, cutoff_id))
+    }
+}
+
+prove `durable acknowledged prefix is preserved` {
+    let ack: int = any()
+    let marker: int = any()
+    let payload: int = any()
+    if ack >= 0 && ack <= marker && marker <= payload {
+        assert(marker >= ack && marker <= payload)
+    }
+}

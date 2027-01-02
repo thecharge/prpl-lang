@@ -1,10 +1,13 @@
 use `peripherals`
 
 @allow_unsafe(`adapter reads a byte within the current command deadline`)
+@stack_bytes(128)
 extern fn board_uart_rx(): int
 @allow_unsafe(`adapter writes a single byte with a bounded wait`)
+@stack_bytes(128)
 extern fn board_uart_tx(octet: int): int
 @allow_unsafe(`adapter reads the interval for zero or applies a checked nonzero interval`)
+@stack_bytes(64)
 extern fn board_period(period: int): int
 
 fn respond(status: int): int {

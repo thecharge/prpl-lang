@@ -1,0 +1,106 @@
+// Pure opinionated decorator-free PRPL hardware counter and FSM controller.
+// Simulates cycle-by-cycle in `prpl test` and lowers via `prpl-backend-hdl` to IEEE 1800-2017 SystemVerilog + SVA.
+
+export enum ControllerState {
+    Idle
+    Armed
+    Active
+    Fault
+}
+
+export fn next_count(count: int, enable: bool, limit: int): int {
+    if limit <= 0 || count < 0 {
+        return 0
+    }
+    if !enable {
+        if count > limit {
+            return limit
+        }
+        return count
+    }
+    if count >= limit {
+        return limit
+    }
+    return count + 1
+}
+
+export fn controller_step(state: ControllerState, enable: bool, clear: bool, fault: bool): ControllerState {
+    if fault {
+        return ControllerState.Fault
+    }
+    if state is ControllerState.Fault {
+        if clear {
+            return ControllerState.Idle
+        }
+        return ControllerState.Fault
+    }
+    if state is ControllerState.Idle {
+        if enable {
+            return ControllerState.Armed
+        }
+        return ControllerState.Idle
+    }
+    if state is ControllerState.Armed {
+        if enable {
+            return ControllerState.Active
+        }
+        return ControllerState.Idle
+    }
+    if clear {
+        return ControllerState.Idle
+    }
+    return ControllerState.Active
+}
+
+export fn lane_mix(seed: int): int {
+    for i in 0..4 {
+        let _lane = i
+    }
+    return seed + 18
+}
+
+export fn controller_step_code(state: int, enable: bool, clear: bool, fault: bool): int {
+    if fault {
+        return 3
+    }
+    if state == 3 {
+        if clear {
+            return 0
+        }
+        return 3
+    }
+    if state == 0 {
+        if enable {
+            return 1
+        }
+        return 0
+    }
+    if state == 1 {
+        if enable {
+            return 2
+        }
+        return 0
+    }
+    if clear {
+        return 0
+    }
+    return 2
+}
+
+prove `counter_never_exceeds_limit` {
+    let c: int = any()
+    let limit: int = any()
+    if c >= 0 && limit >= 1 && c <= limit {
+        let next_enabled = next_count(c, true, limit)
+        let next_hold = next_count(c, false, limit)
+        assert(next_enabled >= c && next_enabled <= limit, `enabled step stays bounded`)
+        assert(next_hold == c, `disabled step holds value`)
+    }
+}
+
+prove `lane_mix_adds_constant_offset` {
+    let seed: int = any()
+    if seed >= 0 && seed <= 255 {
+        assert(lane_mix(seed) == seed + 18, `four unrolled lanes add 0 + 3 + 6 + 9`)
+    }
+}

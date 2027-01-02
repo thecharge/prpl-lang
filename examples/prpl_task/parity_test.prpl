@@ -39,6 +39,9 @@ test `Taskfile v3 decoder parses includes, preconditions, for, defer, platforms,
     assert(doc.method == `hypergraph`, `root cache method`)
     assert(doc.includes.len == 2, `two includes decoded`)
     let dep: TaskSpec = doc.tasks.deploy
+    assert(doc.hermetic && dep.hermetic, `hermetic defaults to true on Taskfile and TaskSpec`)
+    let nonh_doc = parse_taskfile_text(`version: '3'\ntasks:\n  opt_out:\n    hermetic: false\n    cmds: [echo ok]\n`, `Taskfile.yml`) or exit `decode failed`
+    assert(!nonh_doc.tasks.opt_out.hermetic, `TaskSpec supports hermetic: false opt-out`)
     assert(dep.prompt == `Continue deploy?`, `prompt decoded`)
     assert(dep.ignore_error && dep.interactive, `flags decoded`)
     assert(dep.platforms.len == 2, `platforms decoded`)
@@ -70,6 +73,9 @@ test `for-loop expansion handles lists, delimited vars, and sources` {
     let fs_spec = decode_for_spec(`sources`) or exit `for sources`
     let srcs = expand_for_spec(fs_spec, task, vars, `src`)
     assert(srcs.len == 2 && srcs[0] == `src/a.txt`, `sources expansion with dir`)
+    assert(glob_match_path(`src/*.txt`, `src/a.txt`) && !glob_match_path(`src/*.txt`, `src/sub/a.txt`), `single-dir glob`)
+    assert(glob_match_path(`src/**/*.txt`, `src/sub/deep/a.txt`) && glob_match_path(`**/*.txt`, `a/b/c.txt`), `double-star glob`)
+    assert(glob_match_path(`file_?.txt`, `file_1.txt`) && !glob_match_path(`file_?.txt`, `file_12.txt`), `question-mark glob`)
 }
 
 test `CLI flag parser decodes Go Task v3 flags into typed CliOptions` {
@@ -80,6 +86,16 @@ test `CLI flag parser decodes Go Task v3 flags into typed CliOptions` {
     assert(opts.concurrency == 8 && opts.output_mode == `prefixed`, `concurrency and output mode`)
     assert(opts.ui_path == `out/dash.html` && opts.time_limit == 90, `ui and sla`)
     assert(opts.targets.len == 2 && opts.targets[0] == `build`, `targets extracted`)
+    let tvars = merge_vars({}, { NAME: `  Alice  `, ENV: `prod`, EMPTY: ``, TEXT: `foo-bar-foo` })
+    assert(render_template(`\{\{default "guest" .EMPTY}}`, tvars) == `guest` && render_template(`\{\{.EMPTY | default "guest" | upper}}`, tvars) == `GUEST`, `default + upper pipe`)
+    assert(render_template(`\{\{lower "WORLD"}}`, tvars) == `world` && render_template(`\{\{trim .NAME}}`, tvars) == `Alice`, `lower + trim`)
+    assert(render_template(`\{\{replace "foo" "baz" .TEXT}}`, tvars) == `baz-bar-baz`, `replace`)
+    assert(render_template(`\{\{if eq .ENV "prod"}}LIVE\{\{else}}DEV\{\{end}}`, tvars) == `LIVE`, `if eq true`)
+    assert(render_template(`\{\{if eq .ENV "dev"}}LIVE\{\{else}}DEV\{\{end}}`, tvars) == `DEV`, `if eq else`)
+    let cli_v = parse_cli_vars([`-f`, `test`, `FOO=1`, `--`, `-v`, `--nocapture`, `filter=abc`])
+    assert((board.get(cli_v, `FOO`) or ``) == `1` && (board.get(cli_v, `CLI_ARGS`) or ``) == `-v --nocapture filter=abc`, `CLI_ARGS forwarding`)
+    let dash_opts = parse_cli([`test`, `--`, `-f`, `extra_target`])
+    assert(!dash_opts.force && dash_opts.targets.len == 1 && dash_opts.targets[0] == `test`, `flags after -- ignored`)
 }
 
 test `typed UiNode serializer escapes HTML and resolves DTCG token aliases` {
@@ -105,9 +121,25 @@ test `live HTML dashboard loads assets/ui templates, DTCG tokens, and pkg.toml` 
         { name: `win-only`, status: `SKIPPED`, ms: 1, method: `checksum`, reason: `platform_skipped`, evidence: `unknown`, logs: `` },
     ]
     let html = render_dashboard_html(`Taskfile.yml`, `abc123`, entries, 48)
-    assert(text.contains(html, `<meta http-equiv="refresh" content="1">`), `auto-refresh enabled`)
+    assert(text.contains(html, `data-refresh-sec="0"`), `smart refresh stops when no task is running`)
     assert(text.contains(html, `--bg:#242424;`), `CSS custom properties emitted from DTCG tokens`)
     assert(text.contains(html, `OTel Span Timeline`), `OTel timeline section present`)
     assert(text.contains(html, `UP-TO-DATE`) && text.contains(html, `SKIPPED`), `status badges present`)
     assert(text.contains(html, `ok &lt;safe&gt;`), `logs are HTML-escaped`)
+    let running_entries = [
+        { name: `build`, status: `RUNNING`, ms: 10, method: `checksum`, reason: `in_progress`, evidence: `unknown`, logs: `` },
+    ]
+    let live_html = render_dashboard_html(`Taskfile.yml`, `abc123`, running_entries, 10)
+    assert(text.contains(live_html, `data-refresh-sec="1"`), `smart refresh enabled while task is running`)
+
+    let fallback_cfg: UiConfig = {
+        level: 3,
+        assets_dir: `/nonexistent_prpl_ui_assets_dir`,
+        tokens_path: `/nonexistent_prpl_ui_assets_dir/tokens.json`,
+        theme: Theme.Dark,
+        contrast: Contrast.Standard,
+        refresh_sec: 1,
+    }
+    let fallback_html = render_dashboard_with_config(`Taskfile.yml`, `standalone`, [entry_from_record(entries[0])], 42, fallback_cfg)
+    assert(text.contains(fallback_html, `<!doctype html>`) && text.contains(fallback_html, `--bg:#242424;`) && text.contains(fallback_html, `lint`), `embedded UI fallback renders complete dashboard outside repo`)
 }

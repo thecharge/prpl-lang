@@ -1,0 +1,15 @@
+[package]
+name = "prpl_design"
+version = "0.1.0"
+level = 3
+owner = "Radoslav Sandov"
+license = "MIT"
+description = "Formally verified PRPL design system proving WCAG AA/AAA contrast, D-pad focus reachability, and safe-area layout bounds."
+
+[capabilities]
+fs = "read"
+net = false
+exec = false
+env = false
+ffi = false
+gpu = false

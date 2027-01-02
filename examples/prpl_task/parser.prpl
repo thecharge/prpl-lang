@@ -362,6 +362,7 @@ fn decode_task_validated(name: text, t: record, defaults: record, method: CacheM
         run: run_pol,
         run_explicit: rec_get(t, `run`) != null,
         silent: bool_or(rec_get(t, `silent`), defaults.silent),
+        hermetic: bool_or(rec_get(t, `hermetic`), defaults.hermetic),
         internal: bool_or(rec_get(t, `internal`), false),
         ignore_error: bool_or(rec_get(t, `ignore_error`), false),
         interactive: bool_or(rec_get(t, `interactive`), false),
@@ -418,7 +419,8 @@ fn decode_tasks_map(raw_tasks: any, defaults: record): record or TaskErr {
 
 fn decode_taskfile_body(raw_doc: record, source_file: text, method: CacheMethod, run_pol: RunPolicy, output_mode: OutputMode): Taskfile or TaskErr {
     let silent = bool_or(rec_get(raw_doc, `silent`), false)
-    let defaults = { method: method, run: run_pol, silent: silent, source_file: source_file }
+    let hermetic = bool_or(rec_get(raw_doc, `hermetic`), true)
+    let defaults = { method: method, run: run_pol, silent: silent, hermetic: hermetic, source_file: source_file }
     let tasks_res = decode_tasks_map(rec_get(raw_doc, `tasks`), defaults)
     if tasks_res is TaskErr.Message(msg) {
         return TaskErr.Message(msg)
@@ -429,6 +431,7 @@ fn decode_taskfile_body(raw_doc: record, source_file: text, method: CacheMethod,
         method: method,
         run: run_pol,
         silent: silent,
+        hermetic: hermetic,
         output: output_mode,
         interval: str_or(rec_get(raw_doc, `interval`), `1s`),
         vars: rec_or_empty(rec_get(raw_doc, `vars`)),
@@ -627,7 +630,8 @@ fn load_taskfile_with_includes(path: text, seen_path: text[]): Taskfile or TaskE
     if cyc_idx >= 0 {
         return TaskErr.Message(msg_include_cycle(format_cycle_path(seen_path, cyc_idx, resolved)))
     }
-    let raw = read(resolved) as text or return TaskErr.Message(msg_cannot_read_file(resolved))
+    let safe_resolved = safe_output_path(resolved) or return TaskErr.Message(msg_cannot_read_file(resolved))
+    let raw = read(safe_resolved) as text or return TaskErr.Message(msg_cannot_read_file(resolved))
     let doc_res = parse_taskfile_text(raw, resolved)
     if doc_res is TaskErr.Message(msg) {
         return TaskErr.Message(msg)

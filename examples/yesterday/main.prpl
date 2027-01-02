@@ -107,29 +107,68 @@ fn prefer(live: int, seed: int, best_live: int, best_seed: int): bool {
     return live < best_live || (live == best_live && seed < best_seed)
 }
 
-// Only the last two columns can change the next output column.
-fn extend(prev: Past[], table: int[], weight: int[], target: int, pair: int, limit: int, closing: bool): Past {
-    let center = div(pair, 16)
-    // Both scores fit in 60 cells. Start just beyond any possible score.
+// Advance one column so the transition table is passed once per column, not per pair.
+fn step_column(prev: Past[], table: int[], weight: int[], wanted: int, limit: int): Past[] {
+    return for pair in 0..256 {
+        let center = div(pair, 16)
+        // Both scores fit in 60 cells. Start just beyond any possible score.
+        let mut edits = 61
+        let mut ways = 0
+        let mut live = 61
+        let mut seed = 0
+        let mut common = 0
+        let mut possible = 0
+        for left in 0..limit {
+            let past = prev[left * 16 + center]
+            if past.edits <= edits {
+                let cost = past.edits + weight[bits.xor(table[left * 256 + pair], wanted)]
+                if cost < edits {
+                    edits = cost
+                    ways = past.ways
+                    live = past.live
+                    seed = past.seed
+                    common = past.common
+                    possible = past.possible
+                } else if cost == edits {
+                    ways += past.ways
+                    common = bits.and(common, past.common)
+                    possible = bits.or (possible, past.possible)
+                    if prefer(past.live, past.seed, live, seed) {
+                        live = past.live
+                        seed = past.seed
+                    }
+                }
+            }
+        }
+        yield {
+            edits: edits,
+            ways: ways,
+            live: live + weight[center],
+            seed: seed * 16 + center,
+            common: common * 16 + center,
+            possible: possible * 16 + center,
+        }
+    }
+}
+
+// Close the dead border without scoring or storing a sixteenth column.
+fn close_border(prev: Past[]): Past {
     let mut edits = 61
     let mut ways = 0
     let mut live = 61
     let mut seed = 0
     let mut common = 0
     let mut possible = 0
-    for left in 0..limit {
-        let from_pair = left * 16 + center
-        let triple = left * 256 + pair
-        let past = prev[from_pair]
-        let cost = closing? past.edits: past.edits + weight[bits.xor(table[triple], target)]
-        if cost < edits {
-            edits = cost
-            ways = 0
-            live = 61
+    for left in 0..16 {
+        let past = prev[left * 16]
+        if past.edits < edits {
+            edits = past.edits
+            ways = past.ways
+            live = past.live
+            seed = past.seed
             common = past.common
-            possible = 0
-        }
-        if cost == edits {
+            possible = past.possible
+        } else if past.edits == edits {
             ways += past.ways
             common = bits.and(common, past.common)
             possible = bits.or (possible, past.possible)
@@ -139,17 +178,7 @@ fn extend(prev: Past[], table: int[], weight: int[], target: int, pair: int, lim
             }
         }
     }
-    if closing {
-        return { edits: edits, ways: ways, live: live, seed: seed, common: common, possible: possible }
-    }
-    return {
-        edits: edits,
-        ways: ways,
-        live: live + weight[center],
-        seed: seed * 16 + center,
-        common: common * 16 + center,
-        possible: possible * 16 + center,
-    }
+    return { edits: edits, ways: ways, live: live, seed: seed, common: common, possible: possible }
 }
 
 fn rewind(target: int[], table: int[]): Past {
@@ -157,14 +186,10 @@ fn rewind(target: int[], table: int[]): Past {
     let mut prev = for i in 0..16 { yield empty_past() }
     let mut limit = 1
     for x in 0..len(target) {
-        let next = for pair in 0..256 {
-            yield extend(prev, table, weight, target[x], pair, limit, false)
-        }
-        prev = next
+        prev = step_column(prev, table, weight, target[x], limit)
         limit = 16
     }
-    // Close the dead border without scoring or storing a sixteenth column.
-    return extend(prev, table, weight, 0, 0, 16, true)
+    return close_border(prev)
 }
 
 fn unpack(board: int, width: int): int[] {

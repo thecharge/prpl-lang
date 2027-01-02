@@ -43,10 +43,10 @@ fn detect_host_platform(): record {
         }
         return { os: normalize_os(override), arch: `amd64` }
     }
-    let os_res = os.run(`uname`, [`-s`])
-    let arch_res = os.run(`uname`, [`-m`])
-    let host_os = os_res.exit == 0? normalize_os(os_res.stdout): `linux`
-    let host_arch = arch_res.exit == 0? normalize_arch(arch_res.stdout): `amd64`
+    let raw_os = os.platform()
+    let raw_arch = os.arch()
+    let host_os = raw_os.len > 0? normalize_os(raw_os): `linux`
+    let host_arch = raw_arch.len > 0? normalize_arch(raw_arch): `amd64`
     return { os: host_os, arch: host_arch }
 }
 
@@ -98,9 +98,18 @@ fn expand_for_spec(spec: ForSpec, task: TaskSpec, vars: any, dir: text): text[] 
     }
     if spec is ForSpec.Sources(fsrc) {
         let list = fsrc.for_source_kind == `generates`? task.generates: task.sources
-        return for p in list {
+        let resolved_list = for p in list {
             yield resolve_source_path(render_template(p, vars), dir)
         }
+        let glob_hits = for p in resolved_list {
+            if has_glob_meta(p) {
+                yield p
+            }
+        }
+        if glob_hits.len == 0 {
+            return resolved_list
+        }
+        return expand_path_patterns(list, vars, dir).files
     }
     return []
 }

@@ -3,10 +3,24 @@
 // native C11/LLVM bit-vector instructions and POSIX pthread work-stealing.
 // Set PRPL_LEV_INPUT=/path/to/words.txt and PRPL_LEV_MODE=1t|16t to benchmark.
 
+use `std/fs`
 use `std/mem`
 use `std/text`
 use `std/bits`
 use `std/json`
+
+fn safe_env_path(raw: text): text {
+    let cwd = fs.canonicalize(`.`) or `.`
+    if raw.starts_with(`{cwd}/`) {
+        let rel = raw.slice(len(cwd) + 1, len(raw))
+        return fs.safe_path(cwd, rel) or exit `Unsafe path: {raw}`
+    }
+    if raw.starts_with(`/tmp/`) {
+        let rel = raw.slice(5, len(raw))
+        return fs.safe_path(`/tmp`, rel) or exit `Unsafe path: {raw}`
+    }
+    return fs.safe_path(cwd, raw) or exit `Unsafe path: {raw}`
+}
 
 fn common_prefix(s1: text, s2: text, limit: int): int {
     for k in 0..limit {
@@ -130,8 +144,9 @@ test `myers 64-bit short and multi-word exactness` {
 mem.limit(14<MB>) {
     let input_path = env(`PRPL_LEV_INPUT`) or ``
     if len(input_path) > 0 {
+        let safe_input = safe_env_path(input_path)
         let mode = env(`PRPL_LEV_MODE`) or `16t`
-        let raw = text.split(read(input_path), `\n`)
+        let raw = text.split(read(safe_input), `\n`)
         let mut words = []
         for line in raw {
             if len(line) > 0 {

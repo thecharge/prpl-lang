@@ -1,39 +1,79 @@
-// The terminal itself: its size, its keys, and a picture that only sends rows that changed.
+// Cross-platform terminal control, bracketed paste (?2004h), resize, and diff rendering.
 use `std/fs`
 use `std/os`
 
 export type Size = { wide: int, tall: int }
 
-fn stty(words: text[]): text { return os.run(`stty`, [`-F`, `/dev/tty`, ...words]).stdout }
+export type Row = { row: int, line: text }
 
+export type PasteResult = { is_paste: bool, text: text }
+
+export let PASTE_ENABLE: text = `\u001b[?2004h`
+export let PASTE_DISABLE: text = `\u001b[?2004l`
+export let PASTE_START: text = `\u001b[200~`
+export let PASTE_END: text = `\u001b[201~`
+
+fn is_windows(): bool { return os.platform() == `windows` }
+
+fn stty_args(words: text[]): text[] {
+    if os.platform() == `macos` || os.platform() == `darwin` { return [`-f`, `/dev/tty`, ...words] }
+    return [`-F`, `/dev/tty`, ...words]
+}
+
+fn stty(words: text[]): text {
+    if is_windows() || !fs.is_stdout_tty() { return `` }
+    let res = os.run(`stty`, stty_args(words))
+    return res.exit == 0? res.stdout: ``
+}
+
+/// Cross-platform terminal dimensions with env fallback and safe minimums.
 export fn screen_size(): Size {
-    let parts = stty([`size`]).trim().split(` `)
-    let tall = int(parts.get(0) or `30`) or 30
-    let wide = int(parts.get(1) or `96`) or 96
+    let raw = stty([`size`]).trim()
+    let env_cols = int(os.env(`COLUMNS`) or `96`) or 96
+    let env_rows = int(os.env(`LINES`) or `30`) or 30
+    let parts = raw == ``?[`{env_rows}`, `{env_cols}`]: raw.split(` `)
+    let tall = int(parts.get(0) or `{env_rows}`) or env_rows
+    let wide = int(parts.get(1) or `{env_cols}`) or env_cols
     return { wide: wide < 60? 60: wide, tall: tall < 16? 16: tall }
 }
 
+export fn is_interactive_tty(): bool { return fs.is_stdout_tty() && !fs.is_stdin_pipe() }
+
 export fn enter() {
+    if !fs.is_stdout_tty() { return }
     let _ = stty([`-icanon`, `-echo`, `-isig`, `min`, `0`, `time`, `0`])
-    os.stdout_write(`[?1049h[?25l[2J`)
+    os.stdout_write(`\u001b[?1049h\u001b[?25l{PASTE_ENABLE}\u001b[2J`)
 }
 
 export fn leave() {
-    os.stdout_write(`[0m[?25h[?1049l`)
+    if !fs.is_stdout_tty() { return }
+    os.stdout_write(`{PASTE_DISABLE}\u001b[0m\u001b[?25h\u001b[?1049l`)
     let _ = stty([`sane`])
 }
 
-/// Whatever was typed since the last look. Never waits.
-export fn typed(): text { return text(fs.read(`/dev/tty`) or ``) }
+/// Parse bracketed paste escape sequences (`\x1b[200~ ... \x1b[201~`).
+export fn decode_paste(raw: text): PasteResult {
+    if !raw.contains(PASTE_START) { return { is_paste: false, text: raw } }
+    let after = raw.split(PASTE_START)
+    let tail = after[1..len(after)].join(PASTE_START)
+    let body = tail.split(PASTE_END)[0]
+    return { is_paste: true, text: body }
+}
 
-export type Row = { row: int, line: text }
+/// Non-blocking key read on POSIX terminals; returns empty text when non-TTY.
+export fn typed(): text {
+    if is_windows() || !fs.is_stdout_tty() { return `` }
+    return text(fs.read(`/dev/tty`) or ``)
+}
 
-/// Send the rows that differ from the last picture. Returns only those.
+/// Send only rows that differ from the last frame using synchronized updates (?2026h).
 export fn show(rows: text[], before: text[]): Row[] {
-    let changed = for i in 0..len(rows) { if i >= len(before) || rows[i] != before[i] { yield { row: i, line: rows[i] } } }
+    let changed = for i in 0..len(rows) {
+        if i >= len(before) || rows[i] != before[i] { yield { row: i, line: rows[i] } }
+    }
     if len(changed) > 0 {
-        let out = for c in changed { yield `[{c.row + 1};1H{c.line}` }
-        os.stdout_write(`[?2026h{out.join(``)}[?2026l`)
+        let out = for c in changed { yield `\u001b[{c.row + 1};1H{c.line}` }
+        os.stdout_write(`\u001b[?2026h{out.join(``)}\u001b[?2026l`)
     }
     return changed
 }

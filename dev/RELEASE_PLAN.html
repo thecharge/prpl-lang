@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>PRPL Release Plan and $0-Budget Ecosystem Ledger — PRPL Docs</title>
+  <link rel="canonical" href="https://prpl.sndv.xyz/dev/RELEASE_PLAN.html">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-prefix="../" data-section="Reference">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="top">
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.8.9</span></a>
+    <nav aria-label="Sections">
+      <a href="../README.html">Start</a><a href="../language/index.html">Learn</a><a href="../PRPL-Syntax.html" aria-current="location">Reference</a><a href="../docs.html">Guides</a><a href="../examples/README.html">Examples</a><a href="../benchmarks.html">Performance</a>
+      <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
+      <a class="cta" href="../ide/index.html">Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+      <details class="nav-drawer" open>
+        <summary>Browse documentation</summary>
+<div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
+<details class="nav-group">
+<summary class="nav-group-title">Start</summary>
+<ul class="nav-list">
+<li><a href="../README.html">Install and run</a></li>
+<li><a href="../index.html">Home</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Learn</summary>
+<ul class="nav-list">
+<li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/00-levels-and-grammar.html">Language Levels (--level 0/1/2/3) and Core Grammar</a></li>
+<li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
+<li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
+<li><a href="../language/02a-permission-flags.html">Check file permissions</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="../language/04a-repair-readings.html">Repair one bad reading</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="../language/05a-counter-keys.html">Choose keys for a report</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/07a-import-names.html">Give imports local names</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Run independent work with cap</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
+<li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
+<li><a href="../language/13-gpu-kernels.html">Chapter 13: GPU Compute Kernels (CUDA, ROCm, SPIR-V, WGSL)</a></li>
+<li><a href="../language/14-embedded-mcus.html">Chapter 14: Bare-Metal Embedded MCUs and Static Arenas</a></li>
+<li><a href="../language/15-distributed-stages.html">Chapter 15: Distributed @stage, @checkpoint, and Multi-Node Recovery</a></li>
+<li><a href="../language/16-native-algorithms.html">Chapter 16: Native std/sort and std/search Algorithms</a></li>
+<li><a href="../language/book.html">Complete Single-Page Book</a></li>
+</ul></details>
+<details class="nav-group" open>
+<summary class="nav-group-title">Reference</summary>
+<ul class="nav-list">
+<li><a href="../PRPL-Syntax.html">Syntax and operators</a></li>
+<li><a href="../DESIGN.html">Human–Agent Co-Design</a></li>
+<li><a href="../guides/types-and-conversions.html">Types, units and conversions</a></li>
+<li><a href="../guides/stdlib-reference.html">Standard library</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics</a></li>
+<li><a href="../guides/cli-reference.html">Command line</a></li>
+<li><a href="../guides/config-manifest.html">Compiler configuration</a></li>
+<li><a href="../dev/ARCHITECTURE_AND_DELIVERY.html">PRPL Architecture and Standard Delivery Guide</a></li>
+<li><a href="../dev/CROSS_COMPILATION_VISION.html">PRPL Multi-Architecture and Multi-OS Cross-Compilation Vision</a></li>
+<li><a href="../dev/EMBEDDED_ECOSYSTEM_VISION.html">PRPL Production Embedded Ecosystem and Chip-Assurance Vision</a></li>
+<li><a href="../dev/LOCAL_SETUP.html">Local Development Setup</a></li>
+<li><a href="../dev/REGEX_ENGINE_RESEARCH.html">Regular expressions in PRPL</a></li>
+<li><a href="../dev/RELEASE_PLAN.html" class="active" aria-current="page">PRPL Release Plan and $0-Budget Ecosystem Ledger</a></li>
+<li><a href="../dev/VISIBILITY_AND_ECOSYSTEM_TRACKER.html">PRPL Visibility and Ecosystem Tracker</a></li>
+<li><a href="../dev/WORKFLOW.html">Local Development Workflow</a></li>
+<li><a href="../dev/feature-tests.html">Language feature tests</a></li>
+<li><a href="../dev/formal-checks.html">What the formal checks cover</a></li>
+<li><a href="../guidelines/CODING_GUIDELINES.html">PRPL Coding Guidelines</a></li>
+<li><a href="../guidelines/THREAT_MODEL.html">PRPL STRIDE Threat Model</a></li>
+<li><a href="../std/index.html">Standard Library Index</a></li>
+<li><a href="../std/array.html">std/array</a></li>
+<li><a href="../std/bits.html">std/bits</a></li>
+<li><a href="../std/ble.html">std/ble</a></li>
+<li><a href="../std/board.html">std/board</a></li>
+<li><a href="../std/bpe.html">std/bpe</a></li>
+<li><a href="../std/buf.html">std/buf</a></li>
+<li><a href="../std/bytes.html">std/bytes</a></li>
+<li><a href="../std/cert.html">std/cert</a></li>
+<li><a href="../std/coap.html">std/coap</a></li>
+<li><a href="../std/compress.html">std/compress</a></li>
+<li><a href="../std/crypto.html">std/crypto</a></li>
+<li><a href="../std/csv.html">std/csv</a></li>
+<li><a href="../std/data.html">std/data</a></li>
+<li><a href="../std/db.html">std/db</a></li>
+<li><a href="../std/decimal.html">std/decimal</a></li>
+<li><a href="../std/encoding.html">std/encoding</a></li>
+<li><a href="../std/fft.html">std/fft</a></li>
+<li><a href="../std/frame.html">std/frame</a></li>
+<li><a href="../std/fs.html">std/fs</a></li>
+<li><a href="../std/gpu.html">std/gpu</a></li>
+<li><a href="../std/graph.html">std/graph</a></li>
+<li><a href="../std/grpc.html">std/grpc</a></li>
+<li><a href="../std/hid.html">std/hid</a></li>
+<li><a href="../std/html.html">std/html</a></li>
+<li><a href="../std/http.html">std/http</a></li>
+<li><a href="../std/integrate.html">std/integrate</a></li>
+<li><a href="../std/interpolate.html">std/interpolate</a></li>
+<li><a href="../std/iso.html">std/iso</a></li>
+<li><a href="../std/json.html">std/json</a></li>
+<li><a href="../std/linalg.html">std/linalg</a></li>
+<li><a href="../std/log.html">std/log</a></li>
+<li><a href="../std/map.html">std/map</a></li>
+<li><a href="../std/math.html">std/math</a></li>
+<li><a href="../std/mem.html">std/mem</a></li>
+<li><a href="../std/meta.html">std/meta</a></li>
+<li><a href="../std/mqtt.html">std/mqtt</a></li>
+<li><a href="../std/ndimage.html">std/ndimage</a></li>
+<li><a href="../std/net.html">std/net</a></li>
+<li><a href="../std/once.html">std/once</a></li>
+<li><a href="../std/optimize.html">std/optimize</a></li>
+<li><a href="../std/os.html">std/os</a></li>
+<li><a href="../std/path.html">std/path</a></li>
+<li><a href="../std/plot.html">std/plot</a></li>
+<li><a href="../std/pool.html">std/pool</a></li>
+<li><a href="../std/pqc.html">std/pqc</a></li>
+<li><a href="../std/probe.html">std/probe</a></li>
+<li><a href="../std/queue.html">std/queue</a></li>
+<li><a href="../std/quic.html">std/quic</a></li>
+<li><a href="../std/ram.html">std/ram</a></li>
+<li><a href="../std/regex.html">std/regex</a></li>
+<li><a href="../std/rpc.html">std/rpc</a></li>
+<li><a href="../std/sdio.html">std/sdio</a></li>
+<li><a href="../std/search.html">std/search</a></li>
+<li><a href="../std/set.html">std/set</a></li>
+<li><a href="../std/signal.html">std/signal</a></li>
+<li><a href="../std/sort.html">std/sort</a></li>
+<li><a href="../std/sparse.html">std/sparse</a></li>
+<li><a href="../std/spatial.html">std/spatial</a></li>
+<li><a href="../std/stats.html">std/stats</a></li>
+<li><a href="../std/testing.html">std/testing</a></li>
+<li><a href="../std/text.html">std/text</a></li>
+<li><a href="../std/time.html">std/time</a></li>
+<li><a href="../std/ui.html">std/ui</a></li>
+<li><a href="../std/usb.html">std/usb</a></li>
+<li><a href="../std/wifi.html">std/wifi</a></li>
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">What the compiler checks</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Follow a value through optimization</a></li>
+<li><a href="../internals/03-c11-runtime.html">Follow cleanup through a loop</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Separate test cases from proofs</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Guides</summary>
+<ul class="nav-list">
+<li><a href="../docs.html">Guides by task</a></li>
+<li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
+<li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
+<li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
+<li><a href="../guides/design-system-and-tui.html">Cross-Platform App, Design System, Embedded, and FPGA Guide</a></li>
+<li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
+<li><a href="../guides/editor-and-ide-setup.html">Editor, IDE, Browser IDE, and AI Agent Setup</a></li>
+<li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
+<li><a href="../guides/embedded-and-boards.html">Embedded Microcontrollers and Board Definitions Guide</a></li>
+<li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
+<li><a href="../guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
+<li><a href="../guides/gpu-programming.html">Production GPU Programming Guide</a></li>
+<li><a href="../guides/http-services.html">Web · browser and HTTP server</a></li>
+<li><a href="../guides/hypergraph-architecture.html">How the PRPL Hypergraph Works</a></li>
+<li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
+<li><a href="../guides/logging-and-observability.html">Logging &amp; Observability (OTel)</a></li>
+<li><a href="../guides/mcu-ch32v003.html">CH32V003 · Calculate a duty cycle</a></li>
+<li><a href="../guides/mcu-ch32v307.html">CH32V307 · Keep four samples</a></li>
+<li><a href="../guides/mcu-esp32c3.html">ESP32-C3 · Encode a sensor packet</a></li>
+<li><a href="../guides/mcu-esp32c6.html">ESP32-C6 · Count missing packets</a></li>
+<li><a href="../guides/mcu-esp32c61.html">ESP32-C61 · Read CAN and USB packets</a></li>
+<li><a href="../guides/mcu-rp2040.html">RP2040 · Adjust a simulated motor</a></li>
+<li><a href="../guides/mcu-stm32f4.html">STM32F4 · Limit a noisy reading</a></li>
+<li><a href="../guides/mcu-stm32h7.html">STM32H7 · Smooth three consecutive readings</a></li>
+<li><a href="../guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
+<li><a href="../guides/mobile-apps.html">Build Mobile Apps for Android 15 and iOS</a></li>
+<li><a href="../guides/observability-otel.html">Trace a build and its executable</a></li>
+<li><a href="../guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
+<li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
+<li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
+<li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/policy-engine.html">Hypergraph Policy Engine Guide</a></li>
+<li><a href="../guides/pqc-and-cnsa2.html">Post-Quantum Cryptography and CNSA 2.0 Guide</a></li>
+<li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
+<li><a href="../guides/release-pipeline.html">How the Hypergraph Release Pipeline Works</a></li>
+<li><a href="../guides/safety-manual.html">PRPL Tool Safety Manual</a></li>
+<li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
+<li><a href="../guides/stdlib-cookbook.html">Standard Library Cookbook</a></li>
+<li><a href="../guides/stdlib-decision-matrix.html">Standard Library Decision Matrix (66 Modules)</a></li>
+<li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
+<li><a href="../guides/taskfile-runner.html">Taskfile v3 Runner (prpl-task)</a></li>
+<li><a href="../guides/turing-completeness.html">Turing-Completeness Gate</a></li>
+<li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Examples</summary>
+<ul class="nav-list">
+<li><a href="../examples/README.html">Runnable Examples</a></li>
+<li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
+<li><a href="../guides/conformance-cases.html">Conformance Cases</a></li>
+<li class="lab-heading"><a href="../examples/README.html#lab">Interactive lab</a></li>
+<li><a href="../demos.html">Interactive Demos</a></li>
+<li><a href="../design-system.html">Thermostat and terminal</a></li>
+<li><a href="../pulse.html">PRPL Pulse</a></li>
+<li><a href="../opentui-rune.html">OpenTUI and Rune</a></li>
+<li><a href="../hopf-loom.html">Hopf Loom</a></li>
+<li><a href="../yesterday.html">Yesterday</a></li>
+<li><a href="../bloody-good.html">Bloody Good</a></li>
+<li><a href="../event-horizon.html">Event Horizon</a></li>
+<li><a href="../echo-vault.html">Echo Vault</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Performance</summary>
+<ul class="nav-list">
+<li><a href="../benchmarks.html">Workloads and results</a></li>
+</ul></details>
+      </details>
+    </aside>
+    <main class="content" id="main-content" tabindex="-1">
+      <div class="breadcrumbs"><a href="../index.html">PRPL</a> / <a href="../PRPL-Syntax.html">Reference</a> / <strong>PRPL Release Plan and $0-Budget Ecosystem Ledger</strong></div>
+<h1 id="prpl-release-plan-and-0-budget-ecosystem-ledger">PRPL Release Plan and <code>$0</code>-Budget Ecosystem Ledger</h1>
+<p>This plan defines the single release sequence for PRPL and tracks every <code>$0</code>-budget external PR.</p>
+<p>It removes all contradictions across <code>AGENTS.md</code>, <code>docs/dev/WORKFLOW.md</code>, and <code>.agents/skills/prpl-release-actions/SKILL.md</code>.</p>
+<h2 id="1-sane-contradiction-free-release-sequence">1. Sane, Contradiction-Free Release Sequence</h2>
+<p>Every release follows seven strict stages in order.</p>
+<p>GitHub Actions stays disabled at rest (<code>enabled: false</code>) until the owner authorizes a release window.</p>
+<h3 id="stage-1-pre-tag-local-shift-left-gates">Stage 1: Pre-Tag Local Shift-Left Gates</h3>
+<p>Run all local checks while GitHub Actions remains disabled.</p>
+<ol>
+<li>Verify version and manifest sync with <code>python3 -B scripts/sync_version.py --check</code>.</li>
+<li>Verify package manifests with <code>python3 -B scripts/render_package_manifests.py --check</code>.</li>
+<li>Run inventory, docs, site, and hypergraph gates (<code>scripts/test_inventory.py</code>, <code>scripts/verify_docs_excellence.py</code>, <code>scripts/build_pages.py --check-drift --check-links</code>).</li>
+<li>Verify strict graph compliance with <code>prpl graph gates --strict</code> and <code>prpl graph policy check --json</code>.</li>
+<li>Run cold <code>target/bin/prpl-task verify-all</code> within 10 minutes and run <code>scripts/reproducible_builds.sh</code>.</li>
+</ol>
+<h3 id="stage-2-immutable-sealed-candidate-and-tag">Stage 2: Immutable Sealed Candidate and Tag</h3>
+<p>Seal the exact candidate commit before any remote action.</p>
+<ol>
+<li>Generate <code>prepush-seal.json</code> with authenticated gate receipts and verify it with <code>scripts/release_pipeline.py --verify-seal</code>.</li>
+<li>Create an annotated local tag (<code>v1.0.0-alpha.8.9</code>) on the exact sealed commit.</li>
+<li>Keep <code>SLSA gitCommit</code> equal to the tag commit forever.</li>
+<li>Never move or force-push a binary release tag (<code>git tag -f</code> is forbidden).</li>
+</ol>
+<h3 id="stage-3-explicit-user-authorization-gate">Stage 3: Explicit User Authorization Gate</h3>
+<p>Stop after sealing the local candidate and tag.</p>
+<ol>
+<li>Request explicit user authorization for that specific release before enabling GitHub Actions.</li>
+<li>Request explicit user authorization before pushing <code>main</code> or pushing the release tag.</li>
+<li>Never treat a general release task as permission to enable Actions or create linked worktrees.</li>
+</ol>
+<h3 id="stage-4-remote-actions-window-workflow-dispatch">Stage 4: Remote Actions Window (<code>workflow_dispatch</code>)</h3>
+<p>Open the remote window only after explicit owner approval.</p>
+<ol>
+<li>Enable GitHub Actions with <code>allowed_actions=selected</code>, <code>github_owned_allowed=true</code>, and <code>thecharge/*</code> only.</li>
+<li>Push <code>main</code> and the immutable tag atomically (<code>git push --atomic origin main v1.0.0-alpha.8.9</code>).</li>
+<li>Dispatch <code>cross-release.yml</code> for all five targets (<code>linux-x86_64</code>, <code>linux-aarch64</code>, <code>macos-aarch64</code>, <code>macos-x86_64</code>, <code>windows-x86_64</code>).</li>
+<li>Dispatch <code>gpu-ci.yml</code> to verify Linux Lavapipe/WebGPU, Windows WARP DX12, and macOS 15 MSL compile-only shaders.</li>
+<li>Dispatch <code>client-verify.yml</code> to verify Linux X11, macOS AppKit, iOS Simulator, Android KVM AVD, and Windows WARP.</li>
+<li>Confirm all five <code>*.evidence.json</code>, CycloneDX 1.6 SBOM/CBOM, <code>prpl-release-v3</code> dual signatures, and SLSA attestations pass.</li>
+<li>Run <code>scripts/verify_release_assets.py</code> against all five published release archives.</li>
+</ol>
+<h3 id="stage-5-disable-actions-immediately-after-green">Stage 5: Disable Actions Immediately After Green</h3>
+<p>Close the remote window as soon as every release and Pages run finishes green.</p>
+<ol>
+<li>Disable Actions via <code>gh api -X PUT repos/thecharge/prpl-lang/actions/permissions -F enabled=false</code>.</li>
+<li>Confirm <code>gh api repos/thecharge/prpl-lang/actions/permissions --jq &#x27;.enabled&#x27;</code> prints <code>false</code>.</li>
+<li>Verify <code>https://prpl.sndv.xyz/</code> serves the new release version.</li>
+<li>Cancel queued runs and disable Actions right away if any workflow stalls or aborts.</li>
+</ol>
+<h3 id="stage-6-post-tag-manifest-sha-256-commit">Stage 6: Post-Tag Manifest SHA-256 Commit</h3>
+<p>Update package manifests on <code>main</code> after the binary tag is live.</p>
+<ol>
+<li>Render live checksums with <code>python3 -B scripts/render_package_manifests.py --checksums SHA256SUMS.txt</code>.</li>
+<li>Commit updated manifests on <code>main</code> (<code>Formula/prpl.rb</code>, <code>bucket/prpl.json</code>, <code>packaging/winget/</code>, <code>packaging/windows/</code>, <code>packaging/snap/</code>, <code>packaging/aur/</code>).</li>
+<li>Verify <code>git rev-parse v1.0.0-alpha.8.9</code> still matches the original sealed binary commit.</li>
+<li>Verify <code>python3 -B scripts/render_package_manifests.py --check</code> exits 0.</li>
+<li>Submit the post-tag external ecosystem PRs listed in Section 2.</li>
+</ol>
+<h3 id="stage-7-clean-room-post-release-audit">Stage 7: Clean-Room Post-Release Audit</h3>
+<p>Audit the published binaries from a clean environment.</p>
+<ol>
+<li>Run clean-room adversarial verification and <code>lang-bench-360</code> against the published <code>v1.0.0-alpha.8.9</code> release archives.</li>
+<li>Confirm zero regressions against the sealed candidate evidence.</li>
+<li>Archive the completed OpenSpec change (<code>openspec archive deliver-prpl-alpha-8-9</code>).</li>
+</ol>
+<h3 id="1-1-twenty-minute-end-to-end-release-budget">1.1 Twenty-Minute End-to-End Release Budget</h3>
+<p>The full release target includes every stage below.</p>
+<p><code>scripts/release_pipeline.py</code> uses one monotonic clock and reserves 60 seconds for cleanup.</p>
+<p>It charges repeated waves against the same stage and reports elapsed seconds on standard error.</p>
+<p>It stops overdue commands and checks the remaining budget before publication and live checks.</p>
+<p>Remote verification, post-tag audit and final cleanup still need separate timing evidence.</p>
+<p>The driver alone cannot certify the full target.</p>
+<p>The planner checks authenticated task receipts against SQLite before selecting work.</p>
+<p>The runner uses <code>prpl graph receipt</code> to compute and verify the same digest as the planner.</p>
+<p>It checks cached commands and environment variables again before skipping tasks.</p>
+<p>An old receipt with a different digest triggers a fresh run.</p>
+<p>Missing renewable evidence can start producer tasks. Structural violations block them.</p>
+<p>The driver runs dirty Rust and web mutations before either package build.</p>
+<p>It checks the workspace inventory and runs the locked <code>MUT-001</code> query even on cache hits.</p>
+<p>Use <code>python3 -B scripts/check_mutation_evidence.py --db PATH</code> to inspect a separate indexed database.</p>
+<p>Always check final strict gates and candidate-bound evidence.</p>
+<p>The cryptographic inventory records hashes for the four staged tools.</p>
+<p>It lists selected compiler dependencies and cryptographic assets from the task runner source.</p>
+<p>The staged compiler separately builds an HTTPS fixture and reports its TLS capabilities.</p>
+<p>This compile check makes no network request. Live TLS behavior needs separate tests.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Elapsed Window</th><th>Seconds</th><th>Stage</th><th>Required Outcome</th></tr></thead><tbody><tr><td>00:00–00:30</td><td>30</td><td><code>preflight</code></td><td>Workspace checks, disk reserve, graph index, and release plan.</td></tr><tr><td>00:30–05:30</td><td>300</td><td><code>mutations_and_tests</code></td><td>Rust, C11, and web mutation gates plus independent local tests.</td></tr><tr><td>05:30–08:30</td><td>180</td><td><code>package_and_rehearsal</code></td><td>Dual reproducible builds, distribution rehearsal, and candidate tests.</td></tr><tr><td>08:30–09:30</td><td>60</td><td><code>perf_policy_seal</code></td><td>Isolated performance gate, final strict policy verdict, and candidate seal.</td></tr><tr><td>09:30–15:30</td><td>360</td><td><code>remote_verification</code></td><td>Owner approval plus remote five-target, GPU, and client checks.</td></tr><tr><td>15:30–16:15</td><td>45</td><td><code>publish</code></td><td>Publish verified archives, packages, and static site.</td></tr><tr><td>16:15–17:00</td><td>45</td><td><code>live_verify</code></td><td>Verify downloads, clean installs, live site readback, and disabled Actions.</td></tr><tr><td>17:00–18:30</td><td>90</td><td><code>post_tag_audit</code></td><td>Update live SHA-256 manifests and run clean-room public audits.</td></tr><tr><td>18:30–19:30</td><td>60</td><td><code>final_cleanup</code></td><td>Stop owned workers, remove owned scratch, and verify final evidence.</td></tr><tr><td>19:30–20:00</td><td>30</td><td><code>reserve</code></td><td>Variation reserve only; finishes at 1,200 seconds or later miss target.</td></tr></tbody></table></div>
+<p>Track three release milestones on every run:</p>
+<ul>
+<li><strong>Locally qualified (<code>09:30</code> / 570 s):</strong> Local evidence, identical dual builds, and candidate seal complete.</li>
+<li><strong>Live and verified (<code>17:00</code> / 1,020 s):</strong> All five archives, signatures, site, and clean installs pass.</li>
+<li><strong>Release complete (<code>&lt; 20:00</code> / 1,200 s):</strong> Manifest updates, public audit, and final cleanup succeed.</li>
+</ul>
+<h2 id="2-exact-0-budget-ecosystem-prs-and-distribution-ledger">2. Exact <code>$0</code>-Budget Ecosystem PRs and Distribution Ledger</h2>
+<p>Every channel below costs <code>$0</code> on public repositories and free open-source registries.</p>
+<p>The table separates local repo readiness from post-tag SHA-256 updates and pending external PRs.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Channel</th><th>Exact Local Files in Repo</th><th>Current Status</th><th>Target Upstream Repo / Registry</th><th>Exact Post-Tag Action</th></tr></thead><tbody><tr><td><strong>Homebrew Tap</strong></td><td><code>Formula/prpl.rb</code>, <code>packaging/distribution.toml</code>, <code>scripts/render_package_manifests.py</code></td><td>Blocked on <code>v1.0.0-alpha.8.9</code> tag SHA-256</td><td><code>thecharge/prpl-lang</code> root tap (<code>Homebrew/homebrew-core</code> gated on <code>1.0.0</code> + stars)</td><td>Render live SHA-256s on <code>main</code>, push, and test <code>brew install thecharge/prpl-lang/prpl</code>.</td></tr><tr><td><strong>Scoop Bucket</strong></td><td><code>bucket/prpl.json</code>, <code>packaging/distribution.toml</code>, <code>scripts/render_package_manifests.py</code></td><td>Blocked on <code>v1.0.0-alpha.8.9</code> tag SHA-256</td><td><code>thecharge/prpl-lang</code> root bucket (<code>ScoopInstaller/Extras</code> gated on <code>1.0.0</code> + stars)</td><td>Render live Windows <code>.zip</code> SHA-256 on <code>main</code>, push, and test <code>scoop install</code>.</td></tr><tr><td><strong>WinGet</strong></td><td><code>packaging/winget/thecharge.prpl.yaml</code>, <code>packaging/windows/install.ps1</code></td><td>Blocked on <code>v1.0.0-alpha.8.9</code> tag SHA-256; External PR pending</td><td><code>microsoft/winget-pkgs</code> (<code>thecharge.prpl</code>)</td><td>Render live Windows SHA-256, run <code>winget validate</code>, and open PR to <code>microsoft/winget-pkgs</code>.</td></tr><tr><td><strong>Snapcraft</strong></td><td><code>packaging/snap/snapcraft.yaml</code></td><td>Blocked on <code>v1.0.0-alpha.8.9</code> tag SHA-256; External PR pending</td><td>Snap Store (<code>snapcraft.io</code>, <code>prpl</code>)</td><td>Render Linux amd64/arm64 SHA-256s, request classic confinement review, and publish.</td></tr><tr><td><strong>Nix Flake / Nixpkgs</strong></td><td><code>flake.nix</code>, <code>Cargo.lock</code></td><td>Ready locally; External PR pending</td><td><code>github:thecharge/prpl-lang</code> and <code>NixOS/nixpkgs</code> (<code>pkgs/by-name/pr/prpl/package.nix</code>)</td><td>Run <code>nix flake check</code> on tag and open <code>NixOS/nixpkgs</code> PR (<code>nixpkgs-review</code>).</td></tr><tr><td><strong>AUR (<code>prpl-bin</code>)</strong></td><td><code>packaging/aur/PKGBUILD</code>, <code>packaging/aur/.SRCINFO</code></td><td>Blocked on <code>v1.0.0-alpha.8.9</code> tag SHA-256; External PR pending</td><td><code>aur.archlinux.org/prpl-bin.git</code> (<code>prpl-bin</code>)</td><td>Render Linux SHA-256s, validate with <code>namcap</code>, and push <code>PKGBUILD</code> + <code>.SRCINFO</code>.</td></tr><tr><td><strong>Cargo / crates.io (Optional)</strong></td><td><code>Cargo.toml</code>, <code>crates/prpl-cli/Cargo.toml</code></td><td>Ready locally (optional <code>$0</code> channel)</td><td><code>crates.io</code> (<code>prpl-cli</code>)</td><td>Optional <code>cargo publish --dry-run</code> and publish after <code>1.0.0</code> API freeze.</td></tr><tr><td><strong>VS Code &amp; Open VSX</strong></td><td><code>editors/vscode-prpl/</code> (<code>package.json</code>, <code>extension.js</code>, <code>syntaxes/prpl.tmLanguage.json</code>, <code>icon.png</code>, <code>CHANGELOG.md</code>)</td><td>Ready locally; External PR pending</td><td>Visual Studio Marketplace (<code>radoslav-sandov.prpl-lang</code>) and Open VSX</td><td>Run <code>vsce publish</code> and <code>ovsx publish</code> after tag publication.</td></tr><tr><td><strong>JetBrains Marketplace</strong></td><td>None yet (<code>editors/textmate/prpl.tmLanguage.json</code> and <code>prpl lsp</code> exist; no <code>editors/jetbrains/</code>)</td><td>External PR pending (plugin scaffold not yet authored)</td><td>JetBrains Marketplace (<code>plugins.jetbrains.com</code>)</td><td>Author TextMate + LSP4IJ plugin wrapper and submit free OSS plugin.</td></tr><tr><td><strong>Neovim / Tree-sitter</strong></td><td><code>editors/neovim/prpl.lua</code>, <code>editors/tree-sitter-prpl/</code> (<code>grammar.js</code>, <code>package.json</code>, <code>queries/*.scm</code>, <code>test/corpus/</code>)</td><td>Ready locally; External PR pending</td><td><code>thecharge/tree-sitter-prpl</code>, <code>neovim/neovim</code>, <code>nvim-treesitter</code>, <code>nvim-lspconfig</code></td><td>Tag <code>thecharge/tree-sitter-prpl</code>, then open Neovim filetype, parser, and LSP PRs.</td></tr><tr><td><strong>Zed Extension</strong></td><td><code>editors/zed/</code> (<code>extension.toml</code>, <code>Cargo.toml</code>, <code>src/lib.rs</code>, <code>languages/prpl/</code>, <code>settings.json</code>)</td><td>Ready locally; External PR pending</td><td><code>zed-industries/extensions</code></td><td>Pin <code>tree-sitter-prpl</code> commit SHA in <code>extension.toml</code> and open <code>zed-industries/extensions</code> PR.</td></tr><tr><td><strong>GitHub Actions <code>$0</code> Runners</strong></td><td><code>.github/workflows/cross-release.yml</code>, <code>gpu-ci.yml</code>, <code>client-verify.yml</code>, <code>scorecard.yml</code></td><td>Ready locally (disabled at rest; owner approval required)</td><td>GitHub Actions free public-repo runners (Linux x64/arm64, macOS 15 x64/arm64, Windows x64, Lavapipe, WebGPU, Android/iOS)</td><td>Enable Actions after owner approval, run <code>workflow_dispatch</code> on all three release workflows, then disable.</td></tr></tbody></table></div>
+<h3 id="status-summary">Status Summary</h3>
+<ul>
+<li><strong>12 core packaging and IDE channels</strong> are tracked in Section 2.</li>
+<li><strong>5 channels wait on <code>v1.0.0-alpha.8.9</code> tag SHA-256s:</strong> Homebrew Tap, Scoop Bucket, WinGet, Snapcraft, and AUR.</li>
+<li><strong>6 channels are ready locally:</strong> Nix, Cargo (optional), VS Code/Open VSX, Neovim/Tree-sitter, Zed, and Actions.</li>
+<li><strong>1 channel needs a plugin scaffold:</strong> JetBrains Marketplace (<code>editors/jetbrains/</code> not yet authored).</li>
+</ul>
+<h2 id="3-language-syntax-highlighter-registry-and-discovery-prs">3. Language, Syntax, Highlighter, Registry, and Discovery PRs</h2>
+<p>A programming language needs upstream registration for syntax highlighting, code counting, schemas, benchmarks, and discovery.</p>
+<p>Every entry below costs <code>$0</code> and tracks local source artifacts, upstream targets, current status, and update rules.</p>
+<h3 id="3-1-active-submitted-language-discovery-prs">3.1 Active Submitted Language Discovery PRs</h3>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Upstream Repo</th><th>PR URL</th><th>Current Status</th><th>Version</th><th>Future Update Trigger</th></tr></thead><tbody><tr><td><code>aallan/agentlanguages</code></td><td>https://github.com/aallan/agentlanguages/pull/167</td><td>Open</td><td><code>alpha.8.8</code></td><td>Update history, maturity (<code>production_ready</code> at <code>1.0.0</code>), and GBNF benchmark numbers.</td></tr><tr><td><code>breck7/pldb</code></td><td>https://github.com/breck7/pldb/pull/740</td><td>Open</td><td><code>alpha.8.8</code></td><td>Update <code>latestVersion</code>, docs links, and GPU/MCU <code>compilesTo</code> entries on release.</td></tr><tr><td><code>leachim6/hello-world</code></td><td>https://github.com/leachim6/hello-world/pull/1876</td><td>Open</td><td><code>alpha.8.8</code></td><td>Re-submit with third-party citations if closed for notability.</td></tr><tr><td><code>appcypher/awesome-wasm-langs</code></td><td>https://github.com/appcypher/awesome-wasm-langs/pull/196</td><td>Open</td><td><code>alpha.8.8</code></td><td>Promote status from Unstable to Stable at <code>1.0.0</code>.</td></tr><tr><td><code>mbasso/awesome-wasm</code></td><td>https://github.com/mbasso/awesome-wasm/pull/485</td><td>Open</td><td><code>alpha.8.8</code></td><td>Refresh description and live browser IDE link on major milestones.</td></tr><tr><td><code>nhivp/Awesome-Embedded</code></td><td>https://github.com/nhivp/Awesome-Embedded/pull/168</td><td>Open</td><td><code>alpha.8.8</code></td><td>Add newly supported MCU boards on each release.</td></tr></tbody></table></div>
+<h3 id="3-2-syntax-grammar-highlighter-and-code-counter-prs">3.2 Syntax, Grammar, Highlighter, and Code-Counter PRs</h3>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Target Repo</th><th>Category</th><th>Local Source of Truth</th><th>Current Status / Gate</th><th>Exact Submission Action</th></tr></thead><tbody><tr><td><code>thecharge/tree-sitter-prpl</code></td><td>Tree-sitter AST</td><td><code>editors/tree-sitter-prpl/</code>, <code>editors/gen_grammars.py</code></td><td>Ready locally; tag pending</td><td>Publish MIT repo, run corpus CI, and tag semver release.</td></tr><tr><td><code>helix-editor/helix</code></td><td>Editor &amp; queries</td><td><code>editors/helix/languages.toml</code>, <code>editors/tree-sitter-prpl/queries/</code></td><td>Ready after <code>tree-sitter-prpl</code> tag</td><td>Pass <code>cargo xtask query-check prpl</code> and submit PR.</td></tr><tr><td><code>github-linguist/linguist</code></td><td>GitHub syntax &amp; stats</td><td><code>editors/textmate/prpl.tmLanguage.json</code></td><td>Gated on <code>&gt;= 2,000</code> external <code>.prpl</code> files</td><td>Track GitHub search volume; submit PCRE-safe MIT grammar when threshold met.</td></tr><tr><td><code>shikijs/textmate-grammars-themes</code></td><td>Web docs highlighter</td><td><code>editors/textmate/prpl.tmLanguage.json</code></td><td>Blocked on GitHub Linguist merge</td><td>Submit <code>sources-grammars.ts</code> and sample immediately after Linguist merges.</td></tr><tr><td><code>pygments/pygments</code></td><td>Docs/LaTeX highlighter</td><td><code>editors/gen_grammars.py</code> (lexer source)</td><td>Pending (<code>PrplLexer</code> PR in <code>8.9</code>)</td><td>Author <code>PrplLexer</code> + tests, pass <code>tox -e mapfiles</code>, open PR.</td></tr><tr><td><code>highlightjs/highlight.js</code></td><td>Web highlighter</td><td><code>editors/gen_grammars.py</code></td><td>Pending (<code>thecharge/highlightjs-prpl</code>)</td><td>Publish npm package, then open <code>SUPPORTED_LANGUAGES.md</code> PR.</td></tr><tr><td><code>rouge-ruby/rouge</code></td><td>GitLab/Jekyll highlighter</td><td>Hand-authored Ruby lexer</td><td>Pending (manual Ruby code required)</td><td>Author <code>lib/rouge/lexers/prpl.rb</code> manually and submit PR.</td></tr><tr><td><code>PrismJS/prism</code></td><td>Web highlighter</td><td><code>components/prism-prpl.js</code></td><td>Upstream frozen for Prism v2</td><td>Monitor Prism v2 reopen and submit <code>prism-prpl.js</code> PR.</td></tr><tr><td><code>alecthomas/chroma</code></td><td>Hugo/Go highlighter</td><td><code>editors/textmate/prpl.tmLanguage.json</code></td><td>Pending (<code>8.9</code>/<code>1.0.0</code>)</td><td>Add XML lexer + golden test and open <code>alecthomas/chroma</code> PR.</td></tr><tr><td><code>sharkdp/bat</code> (<code>syntect</code>)</td><td>Terminal highlighter</td><td><code>editors/textmate/prpl.tmLanguage.json</code></td><td>Pending (after Linguist / TextMate freeze)</td><td>Submit Sublime/TextMate syntax submodule PR to <code>sharkdp/bat</code>.</td></tr><tr><td><code>XAMPPRocky/tokei</code> &amp; <code>boyter/scc</code></td><td>Code counters</td><td><code>.prpl</code> extension &amp; comment rules (<code>//</code>, <code>/* */</code>)</td><td>Pending (<code>8.9</code>)</td><td>Open PRs adding <code>.prpl</code> to <code>languages.json</code> in <code>tokei</code> and <code>scc</code>.</td></tr></tbody></table></div>
+<h3 id="3-3-registries-tooling-benchmarks-and-discovery-prs">3.3 Registries, Tooling, Benchmarks, and Discovery PRs</h3>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Target Repo</th><th>Category</th><th>Local Source of Truth</th><th>Current Status / Gate</th><th>Exact Submission Action</th></tr></thead><tbody><tr><td><code>jdx/mise</code></td><td>Version manager</td><td>Release tarballs (<code>cross-release.yml</code>)</td><td>Blocked on <code>8.9</code> release tag</td><td>Verify <code>mise use github:thecharge/prpl-lang</code> and PR <code>registry/prpl.toml</code>.</td></tr><tr><td><code>SchemaStore/schemastore</code></td><td>Manifest schema</td><td><code>pkg.toml</code> &amp; <code>cluster.toml</code> JSON Schema</td><td>Pending live schema URL on <code>prpl.sndv.xyz</code></td><td>Publish draft-2020-12 JSON Schema, then open SchemaStore PR.</td></tr><tr><td><code>freeCodeCamp/devdocs</code></td><td>Docs aggregator</td><td><code>site/</code> (<code>https://prpl.sndv.xyz/</code>)</td><td>Gated on <code>1.0.0</code> + upstream issue</td><td>Open request issue at <code>1.0.0</code>, then submit Ruby scraper PR.</td></tr><tr><td><code>compiler-explorer/compiler-explorer</code></td><td>Interactive disassembler</td><td><code>prpl build --emit-llvm</code> / <code>--emit-c</code></td><td>Gated on <code>1.0.0</code> + <code>--emit-asm</code></td><td>Submit <code>compiler-explorer</code> + <code>infra</code> install YAML PRs at <code>1.0.0</code>.</td></tr><tr><td><code>zupat/related_post_gen</code></td><td>Public benchmark</td><td>PRPL implementation + Docker build</td><td>Pending (<code>8.9</code>)</td><td>Verify reference output hash and open PR.</td></tr><tr><td><code>kostya/benchmarks</code></td><td>Public benchmark</td><td><code>json</code>, <code>brainfuck</code>, <code>matmul</code>, <code>base64</code>, <code>havlak</code></td><td>Pending (<code>8.9</code>)</td><td>Verify outputs and build flags, then open PR.</td></tr><tr><td><code>salsa.debian.org</code> (Benchmarks Game)</td><td>Public benchmark</td><td>Reproducible Debian native build</td><td>Gated on <code>1.0.0</code></td><td>Submit after <code>1.0.0</code> release.</td></tr><tr><td>Rosetta Code (<code>Category:PRPL</code>)</td><td>Language corpus</td><td>10+ <code>prpl test</code>-verified solutions</td><td>Pending (<code>8.9</code>)</td><td>Create <code>Category:PRPL</code> and publish 10+ verified tasks.</td></tr><tr><td>Zenodo (<code>13.6</code>)</td><td>Research paper</td><td><code>docs/research/hypergraph-vectors/dist/</code></td><td>Ready locally (<code>SHA256SUMS.txt</code> verified)</td><td>Upload <code>hypervec-zenodo.zip</code> via <code>publish_zenodo.py</code> on release.</td></tr></tbody></table></div>
+<h2 id="4-future-change-triggers-and-upstream-maintenance-matrix">4. Future Change Triggers and Upstream Maintenance Matrix</h2>
+<p>Whenever PRPL changes, check this table to keep every upstream repository synchronized without drift.</p>
+<p>Also update <a href="VISIBILITY_AND_ECOSYSTEM_TRACKER.html">VISIBILITY_AND_ECOSYSTEM_TRACKER.md</a> whenever any PR opens, updates, merges, or closes.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>What Changed in <code>prpl-lang</code></th><th>Local Command to Regenerate First</th><th>Upstream Repos That Must Be Updated</th><th>Cadence</th></tr></thead><tbody><tr><td><strong>Keywords, operators, decorators, or string/number literals</strong> (<code>crates/prpl-syntax/</code>)</td><td><code>python3 -B editors/gen_grammars.py</code> + <code>prpl doc --check docs/books_doc_test.prpl</code></td><td><code>thecharge/tree-sitter-prpl</code>, <code>vscode-prpl</code> / Open VSX, <code>helix</code>, <code>zed</code>, <code>neovim</code>, <code>linguist</code>, <code>shiki</code>, <code>pygments</code>, <code>highlightjs</code>, <code>rouge</code>, <code>prism</code>, <code>chroma</code>, <code>bat</code></td><td>Every syntax change</td></tr><tr><td><strong>Manifest schema fields</strong> (<code>pkg.toml</code>, <code>cluster.toml</code>, <code>prpl.lock</code>)</td><td>Regenerate JSON Schema on <code>site/</code> and run <code>scripts/build_pages.py --check-drift</code></td><td><code>SchemaStore/schemastore</code>, <code>editors/vscode-prpl/</code>, <code>editors/zed/</code></td><td>Every manifest change</td></tr><tr><td><strong>New release tag</strong> (<code>alpha.8.9</code>, <code>alpha.8.10</code>, <code>1.0.0</code>)</td><td><code>scripts/render_package_manifests.py --checksums SHA256SUMS.txt</code></td><td><code>Formula/prpl.rb</code>, <code>bucket/prpl.json</code>, <code>microsoft/winget-pkgs</code>, <code>aur/prpl-bin</code>, <code>snapcraft</code>, <code>NixOS/nixpkgs</code>, <code>jdx/mise</code>, <code>breck7/pldb</code>, <code>aallan/agentlanguages</code></td><td>Every release</td></tr><tr><td><strong>Maturity milestone (<code>1.0.0</code> GA)</strong></td><td>Seal <code>1.0.0</code> tag and verify all 5 platform archives</td><td><code>Homebrew/homebrew-core</code>, <code>ScoopInstaller/Extras</code>, <code>awesome-wasm-langs</code>, <code>awesome-wasm</code>, <code>devdocs</code>, <code>compiler-explorer</code>, <code>salsa.debian.org</code></td><td>At <code>1.0.0</code></td></tr><tr><td><strong>New MCU, GPU, or OS target</strong></td><td>Update <code>boards/</code>, <code>docs/guides/targets-and-os.md</code>, <code>tests/language/provider_matrix.tsv</code></td><td><code>nhivp/Awesome-Embedded</code>, <code>breck7/pldb</code>, <code>aallan/agentlanguages</code>, <code>compiler-explorer</code></td><td>Per target addition</td></tr><tr><td><strong>New 360° benchmark, proof, or GBNF results</strong></td><td>Re-run <code>lang-bench-360</code>, <code>scripts/verify_formal.sh</code>, and <code>publish_zenodo.py --build --dry-run</code></td><td><code>aallan/agentlanguages</code>, <code>zupat/related_post_gen</code>, <code>kostya/benchmarks</code>, Zenodo paper</td><td>Per major benchmark update</td></tr></tbody></table></div>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../dev/REGEX_ENGINE_RESEARCH.html"><span class="dir">← Previous</span><span class="title">Regular expressions in PRPL</span></a><a class="next" href="../dev/VISIBILITY_AND_ECOSYSTEM_TRACKER.html"><span class="dir">Next →</span><span class="title">PRPL Visibility and Ecosystem Tracker</span></a></nav>
+      <footer class="site-footer">
+        <div>PRPL v1.0.0-alpha.8.9 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.9" target="_blank" rel="noopener">Releases</a> · MIT License</div>
+        <p class="site-disclaimer"><strong>Alpha Software Notice:</strong> PRPL is active alpha software under development. Syntax, APIs, and binary formats may change before v1.0.0. Provided &ldquo;as is&rdquo; under the MIT License without warranty. <strong>Independent Project &amp; Trademark Disclaimer:</strong> PRPL is an independent open-source language by Radoslav Sandov. It is not affiliated with or endorsed by the prpl Foundation, Purple Innovation, or any other organization using &ldquo;PRPL&rdquo;. All third-party trademarks belong to their respective owners.</p>
+      </footer>
+    </main>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-sane-contradiction-free-release-sequence">1. Sane, Contradiction-Free Release Sequence</a></li><li class="lvl3"><a href="#stage-1-pre-tag-local-shift-left-gates">Stage 1: Pre-Tag Local Shift-Left Gates</a></li><li class="lvl3"><a href="#stage-2-immutable-sealed-candidate-and-tag">Stage 2: Immutable Sealed Candidate and Tag</a></li><li class="lvl3"><a href="#stage-3-explicit-user-authorization-gate">Stage 3: Explicit User Authorization Gate</a></li><li class="lvl3"><a href="#stage-4-remote-actions-window-workflow-dispatch">Stage 4: Remote Actions Window (workflow_dispatch)</a></li><li class="lvl3"><a href="#stage-5-disable-actions-immediately-after-green">Stage 5: Disable Actions Immediately After Green</a></li><li class="lvl3"><a href="#stage-6-post-tag-manifest-sha-256-commit">Stage 6: Post-Tag Manifest SHA-256 Commit</a></li><li class="lvl3"><a href="#stage-7-clean-room-post-release-audit">Stage 7: Clean-Room Post-Release Audit</a></li><li class="lvl3"><a href="#1-1-twenty-minute-end-to-end-release-budget">1.1 Twenty-Minute End-to-End Release Budget</a></li><li class="lvl2"><a href="#2-exact-0-budget-ecosystem-prs-and-distribution-ledger">2. Exact $0-Budget Ecosystem PRs and Distribution Ledger</a></li><li class="lvl3"><a href="#status-summary">Status Summary</a></li><li class="lvl2"><a href="#3-language-syntax-highlighter-registry-and-discovery-prs">3. Language, Syntax, Highlighter, Registry, and Discovery PRs</a></li><li class="lvl3"><a href="#3-1-active-submitted-language-discovery-prs">3.1 Active Submitted Language Discovery PRs</a></li><li class="lvl3"><a href="#3-2-syntax-grammar-highlighter-and-code-counter-prs">3.2 Syntax, Grammar, Highlighter, and Code-Counter PRs</a></li><li class="lvl3"><a href="#3-3-registries-tooling-benchmarks-and-discovery-prs">3.3 Registries, Tooling, Benchmarks, and Discovery PRs</a></li><li class="lvl2"><a href="#4-future-change-triggers-and-upstream-maintenance-matrix">4. Future Change Triggers and Upstream Maintenance Matrix</a></li></ul></aside>
+  </div>
+  <script src="../assets/site.js" defer></script>
+  <script src="../assets/explore.js" defer></script>
+</body>
+</html>

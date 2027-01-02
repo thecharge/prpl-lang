@@ -18,7 +18,7 @@ Every package starts with `pkg.toml`. Check it before editing code or adding dep
 
 - Top-level `let` bindings are file-private; use `export fn` / `export type` for public APIs (Level 2+).
 - `prpl lock [--check|--frozen|--offline]` syncs `prpl.lock` (`source_sha256`).
-- `prpl version --explain`, `prpl publish --registry <dir>`, `prpl config --json`, `prpl audit --sbom`.
+- `prpl version --explain`, `prpl publish --registry <dir>`, `prpl config --json`, `prpl audit --sbom`, `prpl quality --gate --format sarif`, `prpl update --verify <manifest.json>`, `prpl mcp --root <dir>`.
 
 ```prpl
 export type Money = { cents: int }

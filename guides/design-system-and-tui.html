@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
-  <title>TUI and Unified Design System Guide — PRPL Docs</title>
+  <title>Cross-Platform App, Design System, Embedded, and FPGA Guide — PRPL Docs</title>
   <link rel="canonical" href="https://prpl.sndv.xyz/guides/design-system-and-tui.html">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../assets/site.css">
@@ -12,7 +12,7 @@
 <body data-prefix="../" data-section="Guides">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.8.8</span></a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.8.9</span></a>
     <nav aria-label="Sections">
       <a href="../README.html">Start</a><a href="../language/index.html">Learn</a><a href="../PRPL-Syntax.html">Reference</a><a href="../docs.html" aria-current="location">Guides</a><a href="../examples/README.html">Examples</a><a href="../benchmarks.html">Performance</a>
       <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
@@ -72,6 +72,8 @@
 <li><a href="../dev/EMBEDDED_ECOSYSTEM_VISION.html">PRPL Production Embedded Ecosystem and Chip-Assurance Vision</a></li>
 <li><a href="../dev/LOCAL_SETUP.html">Local Development Setup</a></li>
 <li><a href="../dev/REGEX_ENGINE_RESEARCH.html">Regular expressions in PRPL</a></li>
+<li><a href="../dev/RELEASE_PLAN.html">PRPL Release Plan and $0-Budget Ecosystem Ledger</a></li>
+<li><a href="../dev/VISIBILITY_AND_ECOSYSTEM_TRACKER.html">PRPL Visibility and Ecosystem Tracker</a></li>
 <li><a href="../dev/WORKFLOW.html">Local Development Workflow</a></li>
 <li><a href="../dev/feature-tests.html">Language feature tests</a></li>
 <li><a href="../dev/formal-checks.html">What the formal checks cover</a></li>
@@ -156,9 +158,9 @@
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="../guides/design-system-and-tui.html" class="active" aria-current="page">TUI and Unified Design System Guide</a></li>
+<li><a href="../guides/design-system-and-tui.html" class="active" aria-current="page">Cross-Platform App, Design System, Embedded, and FPGA Guide</a></li>
 <li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
-<li><a href="../guides/editor-and-ide-setup.html">Installation, Editor, Browser IDE, and AI Agent Setup</a></li>
+<li><a href="../guides/editor-and-ide-setup.html">Editor, IDE, Browser IDE, and AI Agent Setup</a></li>
 <li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
 <li><a href="../guides/embedded-and-boards.html">Embedded Microcontrollers and Board Definitions Guide</a></li>
 <li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
@@ -177,15 +179,20 @@
 <li><a href="../guides/mcu-stm32f4.html">STM32F4 · Limit a noisy reading</a></li>
 <li><a href="../guides/mcu-stm32h7.html">STM32H7 · Smooth three consecutive readings</a></li>
 <li><a href="../guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
+<li><a href="../guides/mobile-apps.html">Build Mobile Apps for Android 15 and iOS</a></li>
 <li><a href="../guides/observability-otel.html">Trace a build and its executable</a></li>
 <li><a href="../guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
 <li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
 <li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
 <li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/policy-engine.html">Hypergraph Policy Engine Guide</a></li>
+<li><a href="../guides/pqc-and-cnsa2.html">Post-Quantum Cryptography and CNSA 2.0 Guide</a></li>
 <li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
 <li><a href="../guides/release-pipeline.html">How the Hypergraph Release Pipeline Works</a></li>
+<li><a href="../guides/safety-manual.html">PRPL Tool Safety Manual</a></li>
 <li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
 <li><a href="../guides/stdlib-cookbook.html">Standard Library Cookbook</a></li>
+<li><a href="../guides/stdlib-decision-matrix.html">Standard Library Decision Matrix (66 Modules)</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
 <li><a href="../guides/taskfile-runner.html">Taskfile v3 Runner (prpl-task)</a></li>
 <li><a href="../guides/turing-completeness.html">Turing-Completeness Gate</a></li>
@@ -216,100 +223,581 @@
       </details>
     </aside>
     <main class="content" id="main-content" tabindex="-1">
-      <div class="breadcrumbs"><a href="../index.html">PRPL</a> / <a href="../docs.html">Guides</a> / <strong>TUI and Unified Design System Guide</strong></div>
-<h1 id="tui-and-unified-design-system-guide">TUI and Unified Design System Guide</h1>
-<p>PRPL drives terminal UIs (TUIs), browser WebAssembly views, and documentation sites from one shared DTCG token system.</p>
-<p>Use <a href="../std/ui.html"><code>std/ui</code></a> and <code>assets/ui/</code> so colors, spacing, contrast, and motion stay consistent across every surface.</p>
-<h2 id="why-one-unified-design-system">Why one unified design system</h2>
-<p>Hardcoding raw ANSI escape sequences, inline <code>&lt;style&gt;</code> tags, or <code>#hex</code> colors creates drift across apps.</p>
-<p>PRPL enforces one source of truth:</p>
-<ol>
-<li><strong>DTCG tokens (<code>brand.tokens.json</code> / <code>assets/ui/</code>):</strong> Define palette primitives, semantic roles, spacing, typography, and motion curves once.</li>
-<li><strong>Typed <code>std/ui</code> runtime:</strong> Load tokens, resolve semantic roles, emit CSS custom properties, and style terminal text safely.</li>
-<li><strong>Shared state reducer:</strong> Write one pure PRPL state machine and render it to both ANSI terminals and browser DOM/WASM.</li>
-</ol>
-<h2 id="core-std-ui-apis">Core <code>std/ui</code> APIs</h2>
-<p>Import <code>use `std/ui` </code> (no special capabilities needed):</p>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Function</th><th>Purpose</th></tr></thead><tbody><tr><td><code>ui.tokens_load(raw_json)</code></td><td>Parse a DTCG token JSON document into a validated token map</td></tr><tr><td><code>ui.tokens_resolve(tokens, path)</code></td><td>Resolve a semantic role reference such as <code>role.accent.dark</code></td></tr><tr><td><code>ui.tokens_css_vars(tokens)</code></td><td>Emit <code>:root { --token: value; }</code> CSS variables for web views</td></tr><tr><td><code>ui.ansi_style(label, style)</code></td><td>Wrap terminal text with clean ANSI color or emphasis codes</td></tr><tr><td><code>ui.strip_ansi(styled)</code></td><td>Strip ANSI escape codes for plain-text logs and golden test assertions</td></tr></tbody></table></div>
-<h2 id="quick-runnable-tui-styling-example">Quick runnable TUI styling example</h2>
-<p>Test terminal styling and plain-text stripping deterministically with <code>assert(...)</code>:</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvdWlgCgpmbiBzdGF0dXNfYmFkZ2UobGFiZWw6IHRleHQsIG9rOiBib29sKTogdGV4dCB7CiAgICBsZXQgY29sb3IgPSBvayA_IGBncmVlbmAgOiBgcmVkYAogICAgcmV0dXJuIHVpLmFuc2lfc3R5bGUoYFt7bGFiZWx9XWAsIGNvbG9yKQp9CgpAdW5pdAp0ZXN0IGBUVUkgc3RhdHVzIGJhZGdlcyBzdHlsZSBhbmQgc3RyaXAgY2xlYW5seWAgewogICAgbGV0IHBhc3NfYmFkZ2UgPSBzdGF0dXNfYmFkZ2UoYFBBU1NgLCB0cnVlKQogICAgbGV0IGZhaWxfYmFkZ2UgPSBzdGF0dXNfYmFkZ2UoYEZBSUxgLCBmYWxzZSkKICAgIGFzc2VydCh1aS5zdHJpcF9hbnNpKHBhc3NfYmFkZ2UpID09IGBbUEFTU11gLCBgc3RyaXBzIEFOU0kgY2xlYW5seSBmb3IgbG9nc2ApCiAgICBhc3NlcnQodWkuc3RyaXBfYW5zaShmYWlsX2JhZGdlKSA9PSBgW0ZBSUxdYCwgYHByZXNlcnZlcyBwbGFpbiB0ZXh0IGxhYmVsYCkKICAgIHByaW50KHBhc3NfYmFkZ2UsIGZhaWxfYmFkZ2UpCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/ui`</span>
+      <div class="breadcrumbs"><a href="../index.html">PRPL</a> / <a href="../docs.html">Guides</a> / <strong>Cross-Platform App, Design System, Embedded, and FPGA Guide</strong></div>
+<h1 id="cross-platform-app-design-system-embedded-and-fpga-guide">Cross-Platform App, Design System, Embedded, and FPGA Guide</h1>
+<p>This step-by-step guide teaches you how to build every PRPL application target from scratch.</p>
+<p>Each section gives you a real <code>pkg.toml</code>, complete compiling PRPL source, exact CLI build commands, and verified visual output.</p>
+<p>Jump directly to your target platform:</p>
+<ul>
+<li><a href="#1-design-system-and-w3c-dtcg-tokens">1. Design System and W3C DTCG Tokens</a></li>
+<li><a href="#2-build-a-terminal-ui-tui-app">2. Build a Terminal UI (TUI) App</a></li>
+<li><a href="#3-build-a-native-desktop-app-linux-macos-windows">3. Build a Native Desktop App (Linux, macOS, Windows)</a></li>
+<li><a href="#4-build-a-mobile-app-android-15-and-ios-ffi">4. Build a Mobile App (Android 15 and iOS FFI)</a></li>
+<li><a href="#5-build-a-tv-10-foot-living-room-app">5. Build a TV (10-Foot Living-Room) App</a></li>
+<li><a href="#6-build-a-web-and-webassembly-wasm-app">6. Build a Web and WebAssembly (WASM) App</a></li>
+<li><a href="#7-build-an-embedded-microcontroller-mcu-app">7. Build an Embedded Microcontroller (MCU) App</a></li>
+<li><a href="#8-build-an-fpga-and-hardware-description-hdl-module">8. Build an FPGA and Hardware Description (HDL) Module</a></li>
+</ul>
+<h2 id="1-design-system-and-w3c-dtcg-tokens">1. Design System and W3C DTCG Tokens</h2>
+<p>PRPL drives terminal, desktop, mobile, TV, and web interfaces from one W3C DTCG token contract.</p>
+<p>Store shared palette primitives in <code>assets/ui/tokens.json</code> and prove WCAG 2.1 contrast mathematically with Z3.</p>
+<h3 id="step-1-create-pkg-toml">Step 1: Create <code>pkg.toml</code></h3>
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre tabindex="0"><code class="lang-toml">[package]
+name = &quot;my_design_system&quot;
+version = &quot;0.1.0&quot;
+level = 3
+license = &quot;MIT&quot;
+
+[capabilities]
+fs = &quot;none&quot;
+net = false
+exec = false
+env = false
+ffi = false
+gpu = false</code></pre></div>
+<h3 id="step-2-write-main-prpl-with-std-ui-tokens-and-z3-contrast-proofs">Step 2: Write <code>main.prpl</code> with <code>std/ui</code> tokens and Z3 contrast proofs</h3>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvanNvbmAKdXNlIGBzdGQvdWlgCgpleHBvcnQgZm4gd2NhZ19tZWV0c19yYXRpbyhsMTogaW50LCBsMjogaW50LCBtaW5fcmF0aW9feDEwMDogaW50KTogYm9vbCB7CiAgICBpZiBsMSA8IDAgfHwgbDIgPCAwIHx8IGwxID4gMTAwMDAgfHwgbDIgPiAxMDAwMCB7CiAgICAgICAgcmV0dXJuIGZhbHNlCiAgICB9CiAgICBpZiBsMSA-PSBsMiB7CiAgICAgICAgcmV0dXJuIChsMSArIDUwMCkgKiAxMDAgPj0gbWluX3JhdGlvX3gxMDAgKiAobDIgKyA1MDApCiAgICB9CiAgICByZXR1cm4gKGwyICsgNTAwKSAqIDEwMCA-PSBtaW5fcmF0aW9feDEwMCAqIChsMSArIDUwMCkKfQoKZXhwb3J0IGZuIHdjYWdfYWEoZmdfbHVtOiBpbnQsIGJnX2x1bTogaW50KTogYm9vbCB7CiAgICByZXR1cm4gd2NhZ19tZWV0c19yYXRpbyhmZ19sdW0sIGJnX2x1bSwgNDUwKQp9CgpleHBvcnQgZm4gd2NhZ19hYWEoZmdfbHVtOiBpbnQsIGJnX2x1bTogaW50KTogYm9vbCB7CiAgICByZXR1cm4gd2NhZ19tZWV0c19yYXRpbyhmZ19sdW0sIGJnX2x1bSwgNzAwKQp9Cgpwcm92ZSBgd2NhZ19hYWFfaW1wbGllc19hYWAgewogICAgbGV0IGZnOiBpbnQgPSBhbnkoKQogICAgbGV0IGJnOiBpbnQgPSBhbnkoKQogICAgaWYgZmcgPj0gMCAmJiBmZyA8PSAxMDAwMCAmJiBiZyA-PSAwICYmIGJnIDw9IDEwMDAwIHsKICAgICAgICBpZiB3Y2FnX2FhYShmZywgYmcpIHsKICAgICAgICAgICAgYXNzZXJ0KHdjYWdfYWEoZmcsIGJnKSwgYEFBQSBjb250cmFzdCBpbXBsaWVzIEFBYCkKICAgICAgICB9CiAgICB9CiAgICBhc3NlcnQod2NhZ19hYWEoOTEwMSwgMjQyKSwgYGRhcmsgdGhlbWUgdGV4dCBtZWV0cyBBQUFgKQogICAgYXNzZXJ0KHdjYWdfYWEoNTYyNywgMjQyKSwgYGRhcmsgdGhlbWUgYWNjZW50IG1lZXRzIEFBYCkKfQoKZm4gbWFpbigpIHsKICAgIGxldCByYXcgPSBqc29uLmZvcm1hdCh7CiAgICAgICAgcm9sZTogewogICAgICAgICAgICBhY2NlbnQ6IHsgZGFyazogYCNmOGJiNWNgIH0sCiAgICAgICAgICAgIHN1cmZhY2U6IHsgZGFyazogYCMyYjJiMmJgIH0sCiAgICAgICAgfSwKICAgIH0pCiAgICBsZXQgdG9rZW5zID0gdWkudG9rZW5zX2xvYWQocmF3KQogICAgcHJpbnQodWkudG9rZW5zX2Nzc192YXJzKHRva2VucykpCn0">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/json`</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/ui`</span>
+
+<span class="tok-kw">export</span> <span class="tok-kw">fn</span> wcag_meets_ratio(l1: <span class="tok-ty">int</span>, l2: <span class="tok-ty">int</span>, min_ratio_x100: <span class="tok-ty">int</span>): <span class="tok-ty">bool</span> {
+    <span class="tok-kw">if</span> l1 <span class="tok-op">&lt;</span> <span class="tok-num">0</span> <span class="tok-op">||</span> l2 <span class="tok-op">&lt;</span> <span class="tok-num">0</span> <span class="tok-op">||</span> l1 <span class="tok-op">&gt;</span> <span class="tok-num">10000</span> <span class="tok-op">||</span> l2 <span class="tok-op">&gt;</span> <span class="tok-num">10000</span> {
+        <span class="tok-kw">return</span> <span class="tok-kw">false</span>
+    }
+    <span class="tok-kw">if</span> l1 <span class="tok-op">&gt;=</span> l2 {
+        <span class="tok-kw">return</span> (l1 <span class="tok-op">+</span> <span class="tok-num">500</span>) <span class="tok-op">*</span> <span class="tok-num">100</span> <span class="tok-op">&gt;=</span> min_ratio_x100 <span class="tok-op">*</span> (l2 <span class="tok-op">+</span> <span class="tok-num">500</span>)
+    }
+    <span class="tok-kw">return</span> (l2 <span class="tok-op">+</span> <span class="tok-num">500</span>) <span class="tok-op">*</span> <span class="tok-num">100</span> <span class="tok-op">&gt;=</span> min_ratio_x100 <span class="tok-op">*</span> (l1 <span class="tok-op">+</span> <span class="tok-num">500</span>)
+}
+
+<span class="tok-kw">export</span> <span class="tok-kw">fn</span> wcag_aa(fg_lum: <span class="tok-ty">int</span>, bg_lum: <span class="tok-ty">int</span>): <span class="tok-ty">bool</span> {
+    <span class="tok-kw">return</span> wcag_meets_ratio(fg_lum, bg_lum, <span class="tok-num">450</span>)
+}
+
+<span class="tok-kw">export</span> <span class="tok-kw">fn</span> wcag_aaa(fg_lum: <span class="tok-ty">int</span>, bg_lum: <span class="tok-ty">int</span>): <span class="tok-ty">bool</span> {
+    <span class="tok-kw">return</span> wcag_meets_ratio(fg_lum, bg_lum, <span class="tok-num">700</span>)
+}
+
+<span class="tok-kw">prove</span> <span class="tok-str">`wcag_aaa_implies_aa`</span> {
+    <span class="tok-kw">let</span> fg: <span class="tok-ty">int</span> <span class="tok-op">=</span> <span class="tok-bi">any</span>()
+    <span class="tok-kw">let</span> bg: <span class="tok-ty">int</span> <span class="tok-op">=</span> <span class="tok-bi">any</span>()
+    <span class="tok-kw">if</span> fg <span class="tok-op">&gt;=</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> fg <span class="tok-op">&lt;=</span> <span class="tok-num">10000</span> <span class="tok-op">&amp;&amp;</span> bg <span class="tok-op">&gt;=</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> bg <span class="tok-op">&lt;=</span> <span class="tok-num">10000</span> {
+        <span class="tok-kw">if</span> wcag_aaa(fg, bg) {
+            <span class="tok-bi">assert</span>(wcag_aa(fg, bg), <span class="tok-str">`AAA contrast implies AA`</span>)
+        }
+    }
+    <span class="tok-bi">assert</span>(wcag_aaa(<span class="tok-num">9101</span>, <span class="tok-num">242</span>), <span class="tok-str">`dark theme text meets AAA`</span>)
+    <span class="tok-bi">assert</span>(wcag_aa(<span class="tok-num">5627</span>, <span class="tok-num">242</span>), <span class="tok-str">`dark theme accent meets AA`</span>)
+}
+
+<span class="tok-kw">fn</span> main() {
+    <span class="tok-kw">let</span> raw <span class="tok-op">=</span> json.format({
+        role: {
+            accent: { dark: <span class="tok-str">`#f8bb5c`</span> },
+            surface: { dark: <span class="tok-str">`#2b2b2b`</span> },
+        },
+    })
+    <span class="tok-kw">let</span> tokens <span class="tok-op">=</span> ui.tokens_load(raw)
+    <span class="tok-bi">print</span>(ui.tokens_css_vars(tokens))
+}</code></pre></div>
+<h3 id="step-3-check-prove-and-run">Step 3: Check, prove, and run</h3>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span> check main.prpl
+<span class="tok-kw">prpl</span> prove main.prpl
+<span class="tok-kw">prpl</span> run <span class="tok-op">--vm</span> main.prpl</code></pre></div>
+<h3 id="step-4-inspect-the-live-design-system-studio">Step 4: Inspect the live Design System Studio</h3>
+<p>Open the interactive <a href="../design-system.html">Design System Studio</a> to test light, dark, and high-contrast themes live.</p>
+<p>Inspect render timings and Z3 proof counts in the <a href="../benchmarks.html?suite=design_tokens_tui">Design System and TUI benchmark suite</a>.</p>
+<p>Explore the full shipped package in <code>examples/prpl_design/</code> and <code>examples/design_tokens_tui/</code>.</p>
+<h2 id="2-build-a-terminal-ui-tui-app">2. Build a Terminal UI (TUI) App</h2>
+<p>Build fast, deterministic terminal apps using <code>std/ui</code> ANSI roles and pure state reducers.</p>
+<p>Test terminal rendering portably with <code>ui.strip_ansi(...)</code> so assertions never break across CI terminals.</p>
+<h3 id="step-1-create-pkg-toml-1">Step 1: Create <code>pkg.toml</code></h3>
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre tabindex="0"><code class="lang-toml">[package]
+name = &quot;my_tui_app&quot;
+version = &quot;0.1.0&quot;
+level = 2
+license = &quot;MIT&quot;
+
+[capabilities]
+fs = &quot;none&quot;
+net = false
+exec = false
+env = false
+ffi = false
+gpu = false</code></pre></div>
+<h3 id="step-2-write-main-prpl-with-ansi-components-and-state-updates">Step 2: Write <code>main.prpl</code> with ANSI components and state updates</h3>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvdWlgCgpmbiBjbGFtcF90ZW1wKHRlbXA6IGludCk6IGludCB7CiAgICBpZiB0ZW1wIDwgMTYgewogICAgICAgIHJldHVybiAxNgogICAgfQogICAgaWYgdGVtcCA-IDMwIHsKICAgICAgICByZXR1cm4gMzAKICAgIH0KICAgIHJldHVybiB0ZW1wCn0KCmZuIHN0ZXBfdGVtcCh0ZW1wOiBpbnQsIGtleTogdGV4dCk6IGludCB7CiAgICBpZiBrZXkgPT0gYCtgIHsKICAgICAgICByZXR1cm4gY2xhbXBfdGVtcCh0ZW1wICsgMSkKICAgIH0KICAgIGlmIGtleSA9PSBgLWAgewogICAgICAgIHJldHVybiBjbGFtcF90ZW1wKHRlbXAgLSAxKQogICAgfQogICAgcmV0dXJuIHRlbXAKfQoKZm4gc3RhdHVzX2JhZGdlKGxhYmVsOiB0ZXh0LCBvazogYm9vbCk6IHRleHQgewogICAgbGV0IGNvbG9yID0gb2sgPyBgZ3JlZW5gIDogYHJlZGAKICAgIHJldHVybiB1aS5hbnNpX3N0eWxlKGBbe2xhYmVsfV1gLCBjb2xvcikKfQoKZm4gbWFpbigpIHsKICAgIGxldCB3aWR0aCA9IHVpLnRlcm1fd2lkdGgoKQogICAgbGV0IHRhcmdldCA9IHN0ZXBfdGVtcCgyMSwgYCtgKQogICAgbGV0IGJhZGdlID0gc3RhdHVzX2JhZGdlKGBPTkxJTkVgLCB0cnVlKQogICAgcHJpbnQoYHtiYWRnZX0gVGFyZ2V0OiB7dGFyZ2V0fSBDICh3aWR0aD17d2lkdGh9KWApCn0KCkB1bml0CnRlc3QgYFRVSSByZWR1Y2VyIGFuZCBBTlNJIHN0cmlwcGluZyBzdGF5IGRldGVybWluaXN0aWNgIHsKICAgIGFzc2VydChzdGVwX3RlbXAoMjEsIGArYCkgPT0gMjIsIGBwbHVzIGluY3JlbWVudHMgdGFyZ2V0YCkKICAgIGFzc2VydChzdGVwX3RlbXAoMzAsIGArYCkgPT0gMzAsIGB1cHBlciBib3VuZCBjbGFtcHMgYXQgMzBgKQogICAgbGV0IGJhZGdlID0gc3RhdHVzX2JhZGdlKGBQQVNTYCwgdHJ1ZSkKICAgIGFzc2VydCh1aS5zdHJpcF9hbnNpKGJhZGdlKSA9PSBgW1BBU1NdYCwgYEFOU0kgY29kZXMgc3RyaXAgY2xlYW5seWApCn0">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/ui`</span>
+
+<span class="tok-kw">fn</span> clamp_temp(temp: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+    <span class="tok-kw">if</span> temp <span class="tok-op">&lt;</span> <span class="tok-num">16</span> {
+        <span class="tok-kw">return</span> <span class="tok-num">16</span>
+    }
+    <span class="tok-kw">if</span> temp <span class="tok-op">&gt;</span> <span class="tok-num">30</span> {
+        <span class="tok-kw">return</span> <span class="tok-num">30</span>
+    }
+    <span class="tok-kw">return</span> temp
+}
+
+<span class="tok-kw">fn</span> step_temp(temp: <span class="tok-ty">int</span>, key: <span class="tok-ty">text</span>): <span class="tok-ty">int</span> {
+    <span class="tok-kw">if</span> key <span class="tok-op">==</span> <span class="tok-str">`+`</span> {
+        <span class="tok-kw">return</span> clamp_temp(temp <span class="tok-op">+</span> <span class="tok-num">1</span>)
+    }
+    <span class="tok-kw">if</span> key <span class="tok-op">==</span> <span class="tok-str">`-`</span> {
+        <span class="tok-kw">return</span> clamp_temp(temp <span class="tok-op">-</span> <span class="tok-num">1</span>)
+    }
+    <span class="tok-kw">return</span> temp
+}
 
 <span class="tok-kw">fn</span> status_badge(label: <span class="tok-ty">text</span>, ok: <span class="tok-ty">bool</span>): <span class="tok-ty">text</span> {
     <span class="tok-kw">let</span> color <span class="tok-op">=</span> ok <span class="tok-op">?</span> <span class="tok-str">`green`</span> : <span class="tok-str">`red`</span>
     <span class="tok-kw">return</span> ui.ansi_style(<span class="tok-str">`[<span class="tok-interp">{label}</span>]`</span>, color)
 }
 
+<span class="tok-kw">fn</span> main() {
+    <span class="tok-kw">let</span> width <span class="tok-op">=</span> ui.term_width()
+    <span class="tok-kw">let</span> target <span class="tok-op">=</span> step_temp(<span class="tok-num">21</span>, <span class="tok-str">`+`</span>)
+    <span class="tok-kw">let</span> badge <span class="tok-op">=</span> status_badge(<span class="tok-str">`ONLINE`</span>, <span class="tok-kw">true</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`<span class="tok-interp">{badge}</span> Target: <span class="tok-interp">{target}</span> C (width=<span class="tok-interp">{width}</span>)`</span>)
+}
+
 <span class="tok-dec">@unit</span>
-<span class="tok-kw">test</span> <span class="tok-str">`TUI status badges style and strip cleanly`</span> {
-    <span class="tok-kw">let</span> pass_badge <span class="tok-op">=</span> status_badge(<span class="tok-str">`PASS`</span>, <span class="tok-kw">true</span>)
-    <span class="tok-kw">let</span> fail_badge <span class="tok-op">=</span> status_badge(<span class="tok-str">`FAIL`</span>, <span class="tok-kw">false</span>)
-    <span class="tok-bi">assert</span>(ui.strip_ansi(pass_badge) <span class="tok-op">==</span> <span class="tok-str">`[PASS]`</span>, <span class="tok-str">`strips ANSI cleanly for logs`</span>)
-    <span class="tok-bi">assert</span>(ui.strip_ansi(fail_badge) <span class="tok-op">==</span> <span class="tok-str">`[FAIL]`</span>, <span class="tok-str">`preserves plain text label`</span>)
-    <span class="tok-bi">print</span>(pass_badge, fail_badge)
+<span class="tok-kw">test</span> <span class="tok-str">`TUI reducer and ANSI stripping stay deterministic`</span> {
+    <span class="tok-bi">assert</span>(step_temp(<span class="tok-num">21</span>, <span class="tok-str">`+`</span>) <span class="tok-op">==</span> <span class="tok-num">22</span>, <span class="tok-str">`plus increments target`</span>)
+    <span class="tok-bi">assert</span>(step_temp(<span class="tok-num">30</span>, <span class="tok-str">`+`</span>) <span class="tok-op">==</span> <span class="tok-num">30</span>, <span class="tok-str">`upper bound clamps at 30`</span>)
+    <span class="tok-kw">let</span> badge <span class="tok-op">=</span> status_badge(<span class="tok-str">`PASS`</span>, <span class="tok-kw">true</span>)
+    <span class="tok-bi">assert</span>(ui.strip_ansi(badge) <span class="tok-op">==</span> <span class="tok-str">`[PASS]`</span>, <span class="tok-str">`ANSI codes strip cleanly`</span>)
 }</code></pre></div>
-<h2 id="build-a-thermostat-with-two-views">Build a thermostat with two views</h2>
-<p>Open the <a href="../design-system.html">climate controller</a>. Raise the temperature to 22 °C.</p>
-<p>The slider moves and the terminal bar grows by one block.</p>
-<p>Both views get the new temperature from <a href="../examples/design_tokens_tui/main.prpl">the PRPL program</a>.</p>
-<h3 id="cancel-a-reset">Cancel a reset</h3>
-<ol>
-<li>Focus <strong>Control</strong> and press the right arrow to open <strong>Settings</strong>.</li>
-<li>Enable <strong>Eco mode</strong> with Space. Move to <strong>Heat</strong> with the arrow keys.</li>
-<li>Enter <code>31</code> and press Enter. The field keeps focus and explains the valid range.</li>
-<li>Enter <code>22</code> and press Enter. Open <strong>Reset</strong> and press Escape.</li>
-<li>Check that the terminal still shows 22 °C on <strong>Control</strong>. Settings retains Eco and Heat.</li>
-<li>Open <strong>Reset</strong> again. Choose <strong>Confirm reset</strong> to return to 21 °C, Auto and Eco off.</li>
-</ol>
-<p>The example changes only its own state. It has no connection to a heating system.</p>
-<h3 id="replay-the-same-choices-in-the-terminal">Replay the same choices in the terminal</h3>
-<p>Run these commands from the PRPL checkout. Each invocation starts at 21 °C and prints the final frame.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> run <span class="tok-op">--vm</span> examples/design_tokens_tui/main.prpl <span class="tok-op">--</span> <span class="tok-op">--terminal</span> + settings eco heat reset cancel control
-<span class="tok-kw">prpl</span> run <span class="tok-op">--vm</span> examples/design_tokens_tui/main.prpl <span class="tok-op">--</span> <span class="tok-op">--terminal</span> + settings eco heat reset confirm</code></pre></div>
-<p>The first frame shows <code>22 °C</code>, a filled circle and <code>heat</code>. The second shows <code>21 °C</code>, an empty circle and <code>auto</code>.</p>
-<p>Omit the last word to inspect the preceding screen.</p>
-<p>Follow <code>action</code> in the program. It turns a key such as <code>+</code> into the intent <code>Intent.Increment</code>.</p>
-<p>The function <code>climate_step</code> applies that change and clamps the temperature.</p>
-<p>During reset it accepts only cancellation or confirmation.</p>
-<p>The browser passes each action to the same program in WebAssembly and updates existing controls to preserve focus.</p>
-<h2 id="themes-contrast-locales-and-motion">Themes, contrast, locales, and motion</h2>
-<p>Choose <strong>Light theme</strong> and then <strong>More contrast</strong>. The text changes to black in both views.</p>
-<p>Choose <strong>Български</strong> to check how longer labels fit. Change <strong>Motion</strong> to <strong>Off</strong> to skip movement.</p>
-<p>The <a href="../examples/design_tokens_tui/brand.tokens.json">token source</a> defines colors, sizes, spacing and durations.</p>
-<p>A role connects a purpose to a color. For example, <code>role.accent.dark</code> points to <code>color.accent.dark</code>.</p>
-<p>Edit that reference to <code>{color.blue.dark}</code> to try the blue accent.</p>
-<p>Run the generator again after restoring your choice.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">python3</span> scripts/design_tokens.py <span class="tok-op">--write</span>
-<span class="tok-kw">python3</span> scripts/design_tokens.py</code></pre></div>
-<p>The first command updates the PRPL palette and editor stylesheet.</p>
-<p>The second checks for stale output. The site builder reads the same roles for documentation and benchmarks.</p>
-<h2 id="keep-all-showcase-apps-unified">Keep all showcase apps unified</h2>
-<p>Apply the same token contract across every PRPL TUI and web app (<code>examples/design_tokens_tui/</code>, <code>examples/prpl_task/</code>, <code>examples/prpl_lsd/</code>):</p>
-<ul>
-<li>Never hardcode <code>#hex</code> colors or inline CSS rules inside <code>.prpl</code> source files.</li>
-<li>Resolve semantic roles (<code>accent</code>, <code>surface</code>, <code>danger</code>, <code>muted</code>) from <code>assets/ui/</code> tokens.</li>
-<li>Use <code>ui.strip_ansi(...)</code> in <code>@unit</code> tests so terminal layout assertions stay portable across CI runners.</li>
-</ul>
-<h2 id="source-previews-and-formal-limits">Source previews and formal limits</h2>
-<p>Choose <strong>Desktop</strong> under <strong>Source previews</strong>. Move the slider and find the new value in <code>target-c</code>.</p>
-<p>The mobile samples use the selected surface color. The MCU snippet packs red, green and blue into 5, 6 and 5 bits.</p>
-<p>The motion table stores every second sample as an integer. Divide a value by 16384 to recover its approximate position.</p>
-<p>Run the full test, Z3 proof, and benchmark suite for the design system:</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> test examples/design_tokens_tui/main.prpl
-<span class="tok-kw">prpl</span> prove examples/design_tokens_tui/main.prpl
-<span class="tok-kw">python3</span> examples/design_tokens_tui/bench_design_system.py</code></pre></div>
-<p>The tests compare each channel with integer rounding.</p>
-<p>Z3 checks the packed RGB565 range and all three extracted channels for every 8-bit RGB input.</p>
-<p>It also checks the temperature clamp for inputs from −50 to 120 °C.</p>
-<p>The <a href="../benchmarks.html?suite=design_tokens_tui">benchmark</a> times native process startup, terminal output and source generation together.</p>
+<h3 id="step-3-check-test-and-build-the-native-binary">Step 3: Check, test, and build the native binary</h3>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span> check main.prpl
+<span class="tok-kw">prpl</span> test main.prpl
+<span class="tok-kw">prpl</span> build main.prpl <span class="tok-op">-o</span> ./my_tui_app</code></pre></div>
+<h3 id="step-4-run-in-your-terminal-and-inspect-the-live-capture">Step 4: Run in your terminal and inspect the live capture</h3>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">./my_tui_app</span>
+<span class="tok-kw">prpl</span> run <span class="tok-op">--vm</span> examples/design_tokens_tui/main.prpl <span class="tok-op">--</span> <span class="tok-op">--terminal</span> + settings eco heat</code></pre></div>
+<figure class="guide-figure"><img src="../assets/design-system/tui-titan-cli.webp" alt="PRPL Titan CLI terminal user interface running live slash commands and side panel in gnome-terminal" loading="lazy" style="width:100%;height:auto;border-radius:8px;display:block;"><figcaption>PRPL Titan CLI terminal user interface running live slash commands and side panel in gnome-terminal</figcaption></figure>
+<p><em>Real <code>gnome-terminal</code> runs the compiled <code>examples/titan_cli/</code> TUI with live <code>/help</code>, <code>Tab</code>, <code>/config</code>, and <code>/mode</code> commands.</em></p>
+<h2 id="3-build-a-native-desktop-app-linux-macos-windows">3. Build a Native Desktop App (Linux, macOS, Windows)</h2>
+<p>Compile your PRPL UI core into a native shared library with <code>prpl build --shared</code>.</p>
+<p>Link the generated C ABI library into Linux X11/Wayland, macOS AppKit, or Windows Win32 hosts.</p>
+<h3 id="step-1-create-pkg-toml-2">Step 1: Create <code>pkg.toml</code></h3>
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre tabindex="0"><code class="lang-toml">[package]
+name = &quot;my_desktop_core&quot;
+version = &quot;0.1.0&quot;
+level = 3
+license = &quot;MIT&quot;
+
+[capabilities]
+fs = &quot;none&quot;
+net = false
+exec = false
+env = false
+ffi = false
+gpu = false</code></pre></div>
+<h3 id="step-2-write-main-prpl-exporting-a-verified-desktop-layout-solver">Step 2: Write <code>main.prpl</code> exporting a verified desktop layout solver</h3>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=ZXhwb3J0IGZuIGRlc2t0b3BfaW5zZXQoKTogaW50IHsKICAgIHJldHVybiAyNAp9CgpleHBvcnQgZm4gZGVza3RvcF9jb250ZW50X3dpZHRoKHZpZXdwb3J0X3c6IGludCk6IGludCB7CiAgICBsZXQgYXZhaWwgPSB2aWV3cG9ydF93IC0gMiAqIGRlc2t0b3BfaW5zZXQoKQogICAgaWYgYXZhaWwgPCAxIHsKICAgICAgICByZXR1cm4gMQogICAgfQogICAgcmV0dXJuIGF2YWlsCn0KCmV4cG9ydCBmbiBkZXNrdG9wX2NvbnRlbnRfaGVpZ2h0KHZpZXdwb3J0X2g6IGludCk6IGludCB7CiAgICBsZXQgYXZhaWwgPSB2aWV3cG9ydF9oIC0gMiAqIGRlc2t0b3BfaW5zZXQoKQogICAgaWYgYXZhaWwgPCAxIHsKICAgICAgICByZXR1cm4gMQogICAgfQogICAgcmV0dXJuIGF2YWlsCn0KCnByb3ZlIGBkZXNrdG9wX3NhZmVfYXJlYV9uZXZlcl9vdmVyZmxvd3NgIHsKICAgIGxldCB3OiBpbnQgPSBhbnkoKQogICAgbGV0IGg6IGludCA9IGFueSgpCiAgICBpZiB3ID49IDEwMjQgJiYgdyA8PSAyNTYwICYmIGggPj0gNzIwICYmIGggPD0gMTQ0MCB7CiAgICAgICAgbGV0IGN3ID0gZGVza3RvcF9jb250ZW50X3dpZHRoKHcpCiAgICAgICAgbGV0IGNoID0gZGVza3RvcF9jb250ZW50X2hlaWdodChoKQogICAgICAgIGFzc2VydCgyNCArIGN3IDw9IHcgLSAyNCAmJiBjdyA-PSA5NzYsIGBkZXNrdG9wIGhvcml6b250YWwgYm91bmRzIGhvbGRgKQogICAgICAgIGFzc2VydCgyNCArIGNoIDw9IGggLSAyNCAmJiBjaCA-PSA2NzIsIGBkZXNrdG9wIHZlcnRpY2FsIGJvdW5kcyBob2xkYCkKICAgIH0KfQoKZXhwb3J0IGZuIG1haW4oKSB7CiAgICBwcmludChgZGVza3RvcD0xNDQweDkwMCAtPiB7ZGVza3RvcF9jb250ZW50X3dpZHRoKDE0NDApfXh7ZGVza3RvcF9jb250ZW50X2hlaWdodCg5MDApfWApCn0">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">export</span> <span class="tok-kw">fn</span> desktop_inset(): <span class="tok-ty">int</span> {
+    <span class="tok-kw">return</span> <span class="tok-num">24</span>
+}
+
+<span class="tok-kw">export</span> <span class="tok-kw">fn</span> desktop_content_width(viewport_w: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+    <span class="tok-kw">let</span> avail <span class="tok-op">=</span> viewport_w <span class="tok-op">-</span> <span class="tok-num">2</span> <span class="tok-op">*</span> desktop_inset()
+    <span class="tok-kw">if</span> avail <span class="tok-op">&lt;</span> <span class="tok-num">1</span> {
+        <span class="tok-kw">return</span> <span class="tok-num">1</span>
+    }
+    <span class="tok-kw">return</span> avail
+}
+
+<span class="tok-kw">export</span> <span class="tok-kw">fn</span> desktop_content_height(viewport_h: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+    <span class="tok-kw">let</span> avail <span class="tok-op">=</span> viewport_h <span class="tok-op">-</span> <span class="tok-num">2</span> <span class="tok-op">*</span> desktop_inset()
+    <span class="tok-kw">if</span> avail <span class="tok-op">&lt;</span> <span class="tok-num">1</span> {
+        <span class="tok-kw">return</span> <span class="tok-num">1</span>
+    }
+    <span class="tok-kw">return</span> avail
+}
+
+<span class="tok-kw">prove</span> <span class="tok-str">`desktop_safe_area_never_overflows`</span> {
+    <span class="tok-kw">let</span> w: <span class="tok-ty">int</span> <span class="tok-op">=</span> <span class="tok-bi">any</span>()
+    <span class="tok-kw">let</span> h: <span class="tok-ty">int</span> <span class="tok-op">=</span> <span class="tok-bi">any</span>()
+    <span class="tok-kw">if</span> w <span class="tok-op">&gt;=</span> <span class="tok-num">1024</span> <span class="tok-op">&amp;&amp;</span> w <span class="tok-op">&lt;=</span> <span class="tok-num">2560</span> <span class="tok-op">&amp;&amp;</span> h <span class="tok-op">&gt;=</span> <span class="tok-num">720</span> <span class="tok-op">&amp;&amp;</span> h <span class="tok-op">&lt;=</span> <span class="tok-num">1440</span> {
+        <span class="tok-kw">let</span> cw <span class="tok-op">=</span> desktop_content_width(w)
+        <span class="tok-kw">let</span> ch <span class="tok-op">=</span> desktop_content_height(h)
+        <span class="tok-bi">assert</span>(<span class="tok-num">24</span> <span class="tok-op">+</span> cw <span class="tok-op">&lt;=</span> w <span class="tok-op">-</span> <span class="tok-num">24</span> <span class="tok-op">&amp;&amp;</span> cw <span class="tok-op">&gt;=</span> <span class="tok-num">976</span>, <span class="tok-str">`desktop horizontal bounds hold`</span>)
+        <span class="tok-bi">assert</span>(<span class="tok-num">24</span> <span class="tok-op">+</span> ch <span class="tok-op">&lt;=</span> h <span class="tok-op">-</span> <span class="tok-num">24</span> <span class="tok-op">&amp;&amp;</span> ch <span class="tok-op">&gt;=</span> <span class="tok-num">672</span>, <span class="tok-str">`desktop vertical bounds hold`</span>)
+    }
+}
+
+<span class="tok-kw">export</span> <span class="tok-kw">fn</span> main() {
+    <span class="tok-bi">print</span>(<span class="tok-str">`desktop=1440x900 -&gt; <span class="tok-interp">{desktop_content_width(1440)}</span>x<span class="tok-interp">{desktop_content_height(900)}</span>`</span>)
+}</code></pre></div>
+<h3 id="step-3-prove-and-compile-the-shared-native-library">Step 3: Prove and compile the shared native library</h3>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span> check main.prpl
+<span class="tok-kw">prpl</span> prove main.prpl
+<span class="tok-kw">prpl</span> build <span class="tok-op">--shared</span> main.prpl <span class="tok-op">-o</span> libdesktop_core.so</code></pre></div>
+<p>On macOS pass <code>-o libdesktop_core.dylib</code>.</p>
+<p>On Windows pass <code>-o desktop_core.dll</code>.</p>
+<h3 id="step-4-link-the-native-host-window-and-verify-the-visual-capture">Step 4: Link the native host window and verify the visual capture</h3>
+<p>Call the exported <code>desktop_content_width</code> and <code>desktop_content_height</code> symbols from your C, Rust, or Swift host window loop.</p>
+<figure class="guide-figure"><img src="../assets/design-system/desktop-native-linux.webp" alt="PRPL native Linux desktop application running shared W3C DTCG design tokens and Z3-verified layout" loading="lazy" style="width:100%;height:auto;border-radius:8px;display:block;"><figcaption>PRPL native Linux desktop application running shared W3C DTCG design tokens and Z3-verified layout</figcaption></figure>
+<p><em>Compiled <code>libprpl_app_desktop.so</code> runs on Linux X11 using <code>std/ui</code> tokens, Z3 proofs, and checked C-ABI calls.</em></p>
+<h2 id="4-build-a-mobile-app-android-15-and-ios-ffi">4. Build a Mobile App (Android 15 and iOS FFI)</h2>
+<p>Share one zero-GC PRPL core across Android NativeActivity/JNI and iOS XCFrameworks.</p>
+<p>Every exported function rewinds its scoped arena automatically and returns explicit checked status codes.</p>
+<h3 id="step-1-create-pkg-toml-3">Step 1: Create <code>pkg.toml</code></h3>
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre tabindex="0"><code class="lang-toml">[package]
+name = &quot;mobile_ffi&quot;
+version = &quot;1.0.0&quot;
+level = 3
+license = &quot;MIT&quot;
+
+[capabilities]
+fs = &quot;none&quot;
+net = false
+exec = false
+env = false
+ffi = false
+gpu = false</code></pre></div>
+<h3 id="step-2-write-main-prpl-with-checked-safe-area-layout-and-buffer-spans">Step 2: Write <code>main.prpl</code> with checked safe-area layout and buffer spans</h3>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=QHB1cmUKQGhvdApleHBvcnQgZm4gc2FmZV9jb250ZW50X3dpZHRoKHZpZXdwb3J0X3c6IGludCwgaW5zZXRfbGVmdDogaW50LCBpbnNldF9yaWdodDogaW50KTogaW50IHsKICAgIGlmIHZpZXdwb3J0X3cgPD0gMCB8fCBpbnNldF9sZWZ0IDwgMCB8fCBpbnNldF9yaWdodCA8IDAgewogICAgICAgIHJldHVybiAwCiAgICB9CiAgICBsZXQgdG90YWxfaW5zZXQgPSBpbnNldF9sZWZ0ICsgaW5zZXRfcmlnaHQKICAgIGlmIHRvdGFsX2luc2V0ID49IHZpZXdwb3J0X3cgewogICAgICAgIHJldHVybiAxCiAgICB9CiAgICByZXR1cm4gdmlld3BvcnRfdyAtIHRvdGFsX2luc2V0Cn0KCkBwdXJlCmV4cG9ydCBmbiBwcnBsX3ZpZXdfc3Bhbl92YWxpZChvZmZzZXQ6IGludCwgY291bnQ6IGludCwgc3RyaWRlOiBpbnQsIGVsZW1fYnl0ZXM6IGludCwgdG90YWxfYnl0ZXM6IGludCk6IGJvb2wgewogICAgaWYgb2Zmc2V0IDwgMCB8fCBjb3VudCA8IDAgfHwgZWxlbV9ieXRlcyA8PSAwIHx8IHN0cmlkZSA8IGVsZW1fYnl0ZXMgfHwgdG90YWxfYnl0ZXMgPCAwIHsKICAgICAgICByZXR1cm4gZmFsc2UKICAgIH0KICAgIGlmIG9mZnNldCA-IHRvdGFsX2J5dGVzIHsKICAgICAgICByZXR1cm4gZmFsc2UKICAgIH0KICAgIGlmIGNvdW50ID09IDAgewogICAgICAgIHJldHVybiB0cnVlCiAgICB9CiAgICBpZiBlbGVtX2J5dGVzID4gdG90YWxfYnl0ZXMgLSBvZmZzZXQgewogICAgICAgIHJldHVybiBmYWxzZQogICAgfQogICAgcmV0dXJuIGNvdW50IC0gMSA8PSBkaXYodG90YWxfYnl0ZXMgLSBvZmZzZXQgLSBlbGVtX2J5dGVzLCBzdHJpZGUpCn0KCnByb3ZlIGBtb2JpbGVfcG9ydHJhaXRfc2FmZV9hcmVhX2ZpdHNgIHsKICAgIGxldCB3OiBpbnQgPSBhbnkoKQogICAgbGV0IGxlZnQ6IGludCA9IGFueSgpCiAgICBsZXQgcmlnaHQ6IGludCA9IGFueSgpCiAgICBpZiB3ID49IDMyMCAmJiB3IDw9IDQ4MCAmJiBsZWZ0ID49IDAgJiYgbGVmdCA8PSA0NCAmJiByaWdodCA-PSAwICYmIHJpZ2h0IDw9IDQ0IHsKICAgICAgICBsZXQgY3cgPSBzYWZlX2NvbnRlbnRfd2lkdGgodywgbGVmdCwgcmlnaHQpCiAgICAgICAgYXNzZXJ0KGN3ID49IDIzMiAmJiBsZWZ0ICsgY3cgKyByaWdodCA9PSB3LCBgbW9iaWxlIHNhZmUgYXJlYSBmaXRzYCkKICAgIH0KfQoKZXhwb3J0IGZuIG1haW4oKSB7CiAgICBwcmludChgbW9iaWxlX3dpZHRoPXtzYWZlX2NvbnRlbnRfd2lkdGgoNDEyLCAxNiwgMTYpfWApCn0">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-dec">@pure</span>
+<span class="tok-dec">@hot</span>
+<span class="tok-kw">export</span> <span class="tok-kw">fn</span> safe_content_width(viewport_w: <span class="tok-ty">int</span>, inset_left: <span class="tok-ty">int</span>, inset_right: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+    <span class="tok-kw">if</span> viewport_w <span class="tok-op">&lt;=</span> <span class="tok-num">0</span> <span class="tok-op">||</span> inset_left <span class="tok-op">&lt;</span> <span class="tok-num">0</span> <span class="tok-op">||</span> inset_right <span class="tok-op">&lt;</span> <span class="tok-num">0</span> {
+        <span class="tok-kw">return</span> <span class="tok-num">0</span>
+    }
+    <span class="tok-kw">let</span> total_inset <span class="tok-op">=</span> inset_left <span class="tok-op">+</span> inset_right
+    <span class="tok-kw">if</span> total_inset <span class="tok-op">&gt;=</span> viewport_w {
+        <span class="tok-kw">return</span> <span class="tok-num">1</span>
+    }
+    <span class="tok-kw">return</span> viewport_w <span class="tok-op">-</span> total_inset
+}
+
+<span class="tok-dec">@pure</span>
+<span class="tok-kw">export</span> <span class="tok-kw">fn</span> prpl_view_span_valid(offset: <span class="tok-ty">int</span>, count: <span class="tok-ty">int</span>, stride: <span class="tok-ty">int</span>, elem_bytes: <span class="tok-ty">int</span>, total_bytes: <span class="tok-ty">int</span>): <span class="tok-ty">bool</span> {
+    <span class="tok-kw">if</span> offset <span class="tok-op">&lt;</span> <span class="tok-num">0</span> <span class="tok-op">||</span> count <span class="tok-op">&lt;</span> <span class="tok-num">0</span> <span class="tok-op">||</span> elem_bytes <span class="tok-op">&lt;=</span> <span class="tok-num">0</span> <span class="tok-op">||</span> stride <span class="tok-op">&lt;</span> elem_bytes <span class="tok-op">||</span> total_bytes <span class="tok-op">&lt;</span> <span class="tok-num">0</span> {
+        <span class="tok-kw">return</span> <span class="tok-kw">false</span>
+    }
+    <span class="tok-kw">if</span> offset <span class="tok-op">&gt;</span> total_bytes {
+        <span class="tok-kw">return</span> <span class="tok-kw">false</span>
+    }
+    <span class="tok-kw">if</span> count <span class="tok-op">==</span> <span class="tok-num">0</span> {
+        <span class="tok-kw">return</span> <span class="tok-kw">true</span>
+    }
+    <span class="tok-kw">if</span> elem_bytes <span class="tok-op">&gt;</span> total_bytes <span class="tok-op">-</span> offset {
+        <span class="tok-kw">return</span> <span class="tok-kw">false</span>
+    }
+    <span class="tok-kw">return</span> count <span class="tok-op">-</span> <span class="tok-num">1</span> <span class="tok-op">&lt;=</span> <span class="tok-bi">div</span>(total_bytes <span class="tok-op">-</span> offset <span class="tok-op">-</span> elem_bytes, stride)
+}
+
+<span class="tok-kw">prove</span> <span class="tok-str">`mobile_portrait_safe_area_fits`</span> {
+    <span class="tok-kw">let</span> w: <span class="tok-ty">int</span> <span class="tok-op">=</span> <span class="tok-bi">any</span>()
+    <span class="tok-kw">let</span> left: <span class="tok-ty">int</span> <span class="tok-op">=</span> <span class="tok-bi">any</span>()
+    <span class="tok-kw">let</span> right: <span class="tok-ty">int</span> <span class="tok-op">=</span> <span class="tok-bi">any</span>()
+    <span class="tok-kw">if</span> w <span class="tok-op">&gt;=</span> <span class="tok-num">320</span> <span class="tok-op">&amp;&amp;</span> w <span class="tok-op">&lt;=</span> <span class="tok-num">480</span> <span class="tok-op">&amp;&amp;</span> left <span class="tok-op">&gt;=</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> left <span class="tok-op">&lt;=</span> <span class="tok-num">44</span> <span class="tok-op">&amp;&amp;</span> right <span class="tok-op">&gt;=</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> right <span class="tok-op">&lt;=</span> <span class="tok-num">44</span> {
+        <span class="tok-kw">let</span> cw <span class="tok-op">=</span> safe_content_width(w, left, right)
+        <span class="tok-bi">assert</span>(cw <span class="tok-op">&gt;=</span> <span class="tok-num">232</span> <span class="tok-op">&amp;&amp;</span> left <span class="tok-op">+</span> cw <span class="tok-op">+</span> right <span class="tok-op">==</span> w, <span class="tok-str">`mobile safe area fits`</span>)
+    }
+}
+
+<span class="tok-kw">export</span> <span class="tok-kw">fn</span> main() {
+    <span class="tok-bi">print</span>(<span class="tok-str">`mobile_width=<span class="tok-interp">{safe_content_width(412, 16, 16)}</span>`</span>)
+}</code></pre></div>
+<h3 id="step-3-prove-and-cross-compile-for-android-and-ios">Step 3: Prove and cross-compile for Android and iOS</h3>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span> check main.prpl
+<span class="tok-kw">prpl</span> prove main.prpl
+<span class="tok-kw">prpl</span> build <span class="tok-op">--shared</span> <span class="tok-op">--target</span> aarch64-linux-android main.prpl <span class="tok-op">-o</span> libmobile_ffi.so
+<span class="tok-kw">prpl</span> build <span class="tok-op">--shared</span> <span class="tok-op">--target</span> aarch64-apple-ios main.prpl <span class="tok-op">-o</span> MobileFfi.xcframework</code></pre></div>
+<h3 id="step-4-package-into-an-android-apk-or-xcode-app">Step 4: Package into an Android APK or Xcode app</h3>
+<p>Bundle <code>libmobile_ffi.so</code> inside <code>jniLibs/arm64-v8a/</code> for Android or link <code>MobileFfi.xcframework</code> in Xcode.</p>
+<p>Follow the complete JNI, Jetpack Compose, and SwiftUI walkthrough in the <a href="mobile-apps.html">Android 15 and iOS Mobile Apps Guide</a>.</p>
+<p>See the full shipped package in <code>examples/mobile_ffi/</code> and the <a href="ffi-and-interop.html">FFI and Interop Guide</a>.</p>
+<figure class="guide-figure"><img src="../assets/design-system/mobile-native-android.webp" alt="PRPL native Android 15 APK running compiled NativeActivity library on Pixel 6 emulator with live touch input" loading="lazy" style="width:100%;height:auto;border-radius:8px;display:block;"><figcaption>PRPL native Android 15 APK running compiled NativeActivity library on Pixel 6 emulator with live touch input</figcaption></figure>
+<p><em>Signed Android 15 APK (<code>dev.prpl.design</code>) runs PRPL-compiled <code>libprpl_android.so</code> on <code>Pixel_6_API_35</code> with live touch input.</em></p>
+<h2 id="5-build-a-tv-10-foot-living-room-app">5. Build a TV (10-Foot Living-Room) App</h2>
+<p>Living-room TV interfaces need 48px overscan safe areas and trap-free D-pad navigation.</p>
+<p>PRPL proves every D-pad focus transition stays in bounds and can always return to the root navigation bar.</p>
+<h3 id="step-1-create-pkg-toml-4">Step 1: Create <code>pkg.toml</code></h3>
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre tabindex="0"><code class="lang-toml">[package]
+name = &quot;tv_focus_app&quot;
+version = &quot;0.1.0&quot;
+level = 3
+license = &quot;MIT&quot;
+
+[capabilities]
+fs = &quot;none&quot;
+net = false
+exec = false
+env = false
+ffi = false
+gpu = false</code></pre></div>
+<h3 id="step-2-write-main-prpl-with-a-z3-verified-d-pad-focus-graph">Step 2: Write <code>main.prpl</code> with a Z3-verified D-pad focus graph</h3>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gTm9kZXM6IDAgPSBOYXYsIDEgPSBIZXJvLCAyID0gUHJpbWFyeUN0YSwgMyA9IEZvb3Rlci4KLy8gRGlyZWN0aW9uczogMCA9IFVwLCAxID0gRG93biwgMiA9IExlZnQsIDMgPSBSaWdodC4KCmZuIHN0ZXBfbmF2KGRpcjogaW50KTogaW50IHsKICAgIGlmIGRpciA9PSAxIHsKICAgICAgICByZXR1cm4gMQogICAgfQogICAgaWYgZGlyID09IDMgewogICAgICAgIHJldHVybiAyCiAgICB9CiAgICByZXR1cm4gMAp9CgpmbiBzdGVwX2hlcm8oZGlyOiBpbnQpOiBpbnQgewogICAgaWYgZGlyID09IDAgewogICAgICAgIHJldHVybiAwCiAgICB9CiAgICBpZiBkaXIgPT0gMSB8fCBkaXIgPT0gMyB7CiAgICAgICAgcmV0dXJuIDIKICAgIH0KICAgIHJldHVybiAxCn0KCmZuIHN0ZXBfY3RhKGRpcjogaW50KTogaW50IHsKICAgIGlmIGRpciA9PSAwIHsKICAgICAgICByZXR1cm4gMQogICAgfQogICAgaWYgZGlyID09IDEgewogICAgICAgIHJldHVybiAzCiAgICB9CiAgICBpZiBkaXIgPT0gMiB7CiAgICAgICAgcmV0dXJuIDAKICAgIH0KICAgIHJldHVybiAyCn0KCmZuIHN0ZXBfZm9vdGVyKGRpcjogaW50KTogaW50IHsKICAgIGlmIGRpciA9PSAwIHsKICAgICAgICByZXR1cm4gMgogICAgfQogICAgaWYgZGlyID09IDIgewogICAgICAgIHJldHVybiAwCiAgICB9CiAgICByZXR1cm4gMwp9CgpleHBvcnQgZm4gZm9jdXNfc3RlcChub2RlOiBpbnQsIGRpcjogaW50KTogaW50IHsKICAgIGlmIG5vZGUgPT0gMCB7CiAgICAgICAgcmV0dXJuIHN0ZXBfbmF2KGRpcikKICAgIH0KICAgIGlmIG5vZGUgPT0gMSB7CiAgICAgICAgcmV0dXJuIHN0ZXBfaGVybyhkaXIpCiAgICB9CiAgICBpZiBub2RlID09IDIgewogICAgICAgIHJldHVybiBzdGVwX2N0YShkaXIpCiAgICB9CiAgICBpZiBub2RlID09IDMgewogICAgICAgIHJldHVybiBzdGVwX2Zvb3RlcihkaXIpCiAgICB9CiAgICByZXR1cm4gMAp9CgpleHBvcnQgZm4gZXNjYXBlX3RvX3Jvb3Qobm9kZTogaW50KTogaW50IHsKICAgIGxldCBzMSA9IGZvY3VzX3N0ZXAobm9kZSwgMCkKICAgIGxldCBzMiA9IGZvY3VzX3N0ZXAoczEsIDApCiAgICByZXR1cm4gZm9jdXNfc3RlcChzMiwgMCkKfQoKcHJvdmUgYHR2X2RwYWRfZm9jdXNfaXNfdHJhcF9mcmVlYCB7CiAgICBsZXQgbm9kZTogaW50ID0gYW55KCkKICAgIGxldCBkaXI6IGludCA9IGFueSgpCiAgICBpZiBub2RlID49IDAgJiYgbm9kZSA8PSAzICYmIGRpciA-PSAwICYmIGRpciA8PSAzIHsKICAgICAgICBsZXQgbmV4dCA9IGZvY3VzX3N0ZXAobm9kZSwgZGlyKQogICAgICAgIGFzc2VydChuZXh0ID49IDAgJiYgbmV4dCA8PSAzLCBgZm9jdXMgdGFyZ2V0IHN0YXlzIHZhbGlkYCkKICAgICAgICBhc3NlcnQoZXNjYXBlX3RvX3Jvb3Qobm9kZSkgPT0gMCwgYGV2ZXJ5IG5vZGUgcmV0dXJucyB0byBOYXZgKQogICAgfQp9CgpleHBvcnQgZm4gbWFpbigpIHsKICAgIHByaW50KGB0dl9uZXh0PXtmb2N1c19zdGVwKDAsIDEpfWApCn0">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-com">// Nodes: 0 = Nav, 1 = Hero, 2 = PrimaryCta, 3 = Footer.</span>
+<span class="tok-com">// Directions: 0 = Up, 1 = Down, 2 = Left, 3 = Right.</span>
+
+<span class="tok-kw">fn</span> step_nav(dir: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+    <span class="tok-kw">if</span> dir <span class="tok-op">==</span> <span class="tok-num">1</span> {
+        <span class="tok-kw">return</span> <span class="tok-num">1</span>
+    }
+    <span class="tok-kw">if</span> dir <span class="tok-op">==</span> <span class="tok-num">3</span> {
+        <span class="tok-kw">return</span> <span class="tok-num">2</span>
+    }
+    <span class="tok-kw">return</span> <span class="tok-num">0</span>
+}
+
+<span class="tok-kw">fn</span> step_hero(dir: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+    <span class="tok-kw">if</span> dir <span class="tok-op">==</span> <span class="tok-num">0</span> {
+        <span class="tok-kw">return</span> <span class="tok-num">0</span>
+    }
+    <span class="tok-kw">if</span> dir <span class="tok-op">==</span> <span class="tok-num">1</span> <span class="tok-op">||</span> dir <span class="tok-op">==</span> <span class="tok-num">3</span> {
+        <span class="tok-kw">return</span> <span class="tok-num">2</span>
+    }
+    <span class="tok-kw">return</span> <span class="tok-num">1</span>
+}
+
+<span class="tok-kw">fn</span> step_cta(dir: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+    <span class="tok-kw">if</span> dir <span class="tok-op">==</span> <span class="tok-num">0</span> {
+        <span class="tok-kw">return</span> <span class="tok-num">1</span>
+    }
+    <span class="tok-kw">if</span> dir <span class="tok-op">==</span> <span class="tok-num">1</span> {
+        <span class="tok-kw">return</span> <span class="tok-num">3</span>
+    }
+    <span class="tok-kw">if</span> dir <span class="tok-op">==</span> <span class="tok-num">2</span> {
+        <span class="tok-kw">return</span> <span class="tok-num">0</span>
+    }
+    <span class="tok-kw">return</span> <span class="tok-num">2</span>
+}
+
+<span class="tok-kw">fn</span> step_footer(dir: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+    <span class="tok-kw">if</span> dir <span class="tok-op">==</span> <span class="tok-num">0</span> {
+        <span class="tok-kw">return</span> <span class="tok-num">2</span>
+    }
+    <span class="tok-kw">if</span> dir <span class="tok-op">==</span> <span class="tok-num">2</span> {
+        <span class="tok-kw">return</span> <span class="tok-num">0</span>
+    }
+    <span class="tok-kw">return</span> <span class="tok-num">3</span>
+}
+
+<span class="tok-kw">export</span> <span class="tok-kw">fn</span> focus_step(node: <span class="tok-ty">int</span>, dir: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+    <span class="tok-kw">if</span> node <span class="tok-op">==</span> <span class="tok-num">0</span> {
+        <span class="tok-kw">return</span> step_nav(dir)
+    }
+    <span class="tok-kw">if</span> node <span class="tok-op">==</span> <span class="tok-num">1</span> {
+        <span class="tok-kw">return</span> step_hero(dir)
+    }
+    <span class="tok-kw">if</span> node <span class="tok-op">==</span> <span class="tok-num">2</span> {
+        <span class="tok-kw">return</span> step_cta(dir)
+    }
+    <span class="tok-kw">if</span> node <span class="tok-op">==</span> <span class="tok-num">3</span> {
+        <span class="tok-kw">return</span> step_footer(dir)
+    }
+    <span class="tok-kw">return</span> <span class="tok-num">0</span>
+}
+
+<span class="tok-kw">export</span> <span class="tok-kw">fn</span> escape_to_root(node: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+    <span class="tok-kw">let</span> s1 <span class="tok-op">=</span> focus_step(node, <span class="tok-num">0</span>)
+    <span class="tok-kw">let</span> s2 <span class="tok-op">=</span> focus_step(s1, <span class="tok-num">0</span>)
+    <span class="tok-kw">return</span> focus_step(s2, <span class="tok-num">0</span>)
+}
+
+<span class="tok-kw">prove</span> <span class="tok-str">`tv_dpad_focus_is_trap_free`</span> {
+    <span class="tok-kw">let</span> node: <span class="tok-ty">int</span> <span class="tok-op">=</span> <span class="tok-bi">any</span>()
+    <span class="tok-kw">let</span> dir: <span class="tok-ty">int</span> <span class="tok-op">=</span> <span class="tok-bi">any</span>()
+    <span class="tok-kw">if</span> node <span class="tok-op">&gt;=</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> node <span class="tok-op">&lt;=</span> <span class="tok-num">3</span> <span class="tok-op">&amp;&amp;</span> dir <span class="tok-op">&gt;=</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> dir <span class="tok-op">&lt;=</span> <span class="tok-num">3</span> {
+        <span class="tok-kw">let</span> next <span class="tok-op">=</span> focus_step(node, dir)
+        <span class="tok-bi">assert</span>(next <span class="tok-op">&gt;=</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> next <span class="tok-op">&lt;=</span> <span class="tok-num">3</span>, <span class="tok-str">`focus target stays valid`</span>)
+        <span class="tok-bi">assert</span>(escape_to_root(node) <span class="tok-op">==</span> <span class="tok-num">0</span>, <span class="tok-str">`every node returns to Nav`</span>)
+    }
+}
+
+<span class="tok-kw">export</span> <span class="tok-kw">fn</span> main() {
+    <span class="tok-bi">print</span>(<span class="tok-str">`tv_next=<span class="tok-interp">{focus_step(0, 1)}</span>`</span>)
+}</code></pre></div>
+<h3 id="step-3-prove-and-compile-for-android-tv-or-linux-tv-hosts">Step 3: Prove and compile for Android TV or Linux TV hosts</h3>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span> check main.prpl
+<span class="tok-kw">prpl</span> prove main.prpl
+<span class="tok-kw">prpl</span> build <span class="tok-op">--shared</span> <span class="tok-op">--target</span> aarch64-linux-android main.prpl <span class="tok-op">-o</span> libtv_focus.so</code></pre></div>
+<h3 id="step-4-bind-remote-control-d-pad-events-and-inspect-the-10-foot-capture">Step 4: Bind remote control D-pad events and inspect the 10-foot capture</h3>
+<p>Map remote <code>KEYCODE_DPAD_UP/DOWN/LEFT/RIGHT</code> events to <code>focus_step(current, dir)</code> and apply 48px safe-area insets.</p>
+<figure class="guide-figure"><img src="../assets/design-system/tv-10ft-focus.png" alt="PRPL 10-foot living-room TV interface with Z3-verified D-pad focus graph and 48px safe-area insets" loading="lazy" style="width:100%;height:auto;border-radius:8px;display:block;"><figcaption>PRPL 10-foot living-room TV interface with Z3-verified D-pad focus graph and 48px safe-area insets</figcaption></figure>
+<p><em>Z3 proves every D-pad focus target stays reachable with 48px overscan safe-area insets on 10-foot TV displays.</em></p>
+<h2 id="6-build-a-web-and-webassembly-wasm-app">6. Build a Web and WebAssembly (WASM) App</h2>
+<p>Compile pure PRPL logic directly to WebAssembly and drive browser DOM views with <code>std/ui</code> CSS variables.</p>
+<h3 id="step-1-create-pkg-toml-5">Step 1: Create <code>pkg.toml</code></h3>
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre tabindex="0"><code class="lang-toml">[package]
+name = &quot;my_wasm_app&quot;
+version = &quot;0.1.0&quot;
+level = 2
+license = &quot;MIT&quot;
+
+[capabilities]
+fs = &quot;none&quot;
+net = false
+exec = false
+env = false
+ffi = false
+gpu = false</code></pre></div>
+<h3 id="step-2-write-main-prpl-for-browser-webassembly-state-and-css-output">Step 2: Write <code>main.prpl</code> for browser WebAssembly state and CSS output</h3>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvanNvbmAKdXNlIGBzdGQvdWlgCgpleHBvcnQgZm4gbmV4dF9jb3VudGVyKHZhbHVlOiBpbnQsIGRlbHRhOiBpbnQpOiBpbnQgewogICAgbGV0IHVwZGF0ZWQgPSB2YWx1ZSArIGRlbHRhCiAgICBpZiB1cGRhdGVkIDwgMCB7CiAgICAgICAgcmV0dXJuIDAKICAgIH0KICAgIHJldHVybiB1cGRhdGVkCn0KCmZuIG1haW4oKSB7CiAgICBsZXQgcmF3ID0ganNvbi5mb3JtYXQoeyByb2xlOiB7IGFjY2VudDogeyBkYXJrOiBgI2Y4YmI1Y2AgfSB9IH0pCiAgICBsZXQgdG9rZW5zID0gdWkudG9rZW5zX2xvYWQocmF3KQogICAgcHJpbnQodWkudG9rZW5zX2Nzc192YXJzKHRva2VucykpCiAgICBwcmludChgY291bnRlcj17bmV4dF9jb3VudGVyKDQsIDEpfWApCn0KCkB1bml0CnRlc3QgYFdBU00gY291bnRlciBuZXZlciBkcm9wcyBiZWxvdyB6ZXJvYCB7CiAgICBhc3NlcnQobmV4dF9jb3VudGVyKDAsIC0xKSA9PSAwLCBgY291bnRlciBjbGFtcHMgYXQgemVyb2ApCiAgICBhc3NlcnQobmV4dF9jb3VudGVyKDQsIDMpID09IDcsIGBjb3VudGVyIGFkZHMgcG9zaXRpdmUgZGVsdGFgKQp9">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/json`</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/ui`</span>
+
+<span class="tok-kw">export</span> <span class="tok-kw">fn</span> next_counter(value: <span class="tok-ty">int</span>, delta: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+    <span class="tok-kw">let</span> updated <span class="tok-op">=</span> value <span class="tok-op">+</span> delta
+    <span class="tok-kw">if</span> updated <span class="tok-op">&lt;</span> <span class="tok-num">0</span> {
+        <span class="tok-kw">return</span> <span class="tok-num">0</span>
+    }
+    <span class="tok-kw">return</span> updated
+}
+
+<span class="tok-kw">fn</span> main() {
+    <span class="tok-kw">let</span> raw <span class="tok-op">=</span> json.format({ role: { accent: { dark: <span class="tok-str">`#f8bb5c`</span> } } })
+    <span class="tok-kw">let</span> tokens <span class="tok-op">=</span> ui.tokens_load(raw)
+    <span class="tok-bi">print</span>(ui.tokens_css_vars(tokens))
+    <span class="tok-bi">print</span>(<span class="tok-str">`counter=<span class="tok-interp">{next_counter(4, 1)}</span>`</span>)
+}
+
+<span class="tok-dec">@unit</span>
+<span class="tok-kw">test</span> <span class="tok-str">`WASM counter never drops below zero`</span> {
+    <span class="tok-bi">assert</span>(next_counter(<span class="tok-num">0</span>, <span class="tok-op">-</span><span class="tok-num">1</span>) <span class="tok-op">==</span> <span class="tok-num">0</span>, <span class="tok-str">`counter clamps at zero`</span>)
+    <span class="tok-bi">assert</span>(next_counter(<span class="tok-num">4</span>, <span class="tok-num">3</span>) <span class="tok-op">==</span> <span class="tok-num">7</span>, <span class="tok-str">`counter adds positive delta`</span>)
+}</code></pre></div>
+<h3 id="step-3-check-test-and-build-webassembly">Step 3: Check, test, and build WebAssembly</h3>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span> check main.prpl
+<span class="tok-kw">prpl</span> test main.prpl
+<span class="tok-kw">prpl</span> build <span class="tok-op">--target</span> wasm32-unknown-unknown main.prpl <span class="tok-op">-o</span> my_wasm_app.wasm</code></pre></div>
+<h3 id="step-4-run-in-the-browser-or-launch-the-prpl-browser-ide">Step 4: Run in the browser or launch the PRPL Browser IDE</h3>
+<p>Instantiate <code>my_wasm_app.wasm</code> in JavaScript or edit and run directly in the <a href="../ide/index.html">Browser IDE</a>.</p>
+<figure class="guide-figure"><img src="../assets/design-system/web-wasm-app.webp" alt="PRPL Browser IDE running the compiled Rust WebAssembly VM and interactive Tour of PRPL in Chrome" loading="lazy" style="width:100%;height:auto;border-radius:8px;display:block;"><figcaption>PRPL Browser IDE running the compiled Rust WebAssembly VM and interactive Tour of PRPL in Chrome</figcaption></figure>
+<p><em>Browser IDE (<code>site/ide/</code>) runs PRPL programs and Tour chapters live inside the compiled Rust WebAssembly runtime.</em></p>
+<h2 id="7-build-an-embedded-microcontroller-mcu-app">7. Build an Embedded Microcontroller (MCU) App</h2>
+<p>Target STM32F4/H7, ESP32-C3/C6/C61, RP2040/RP2350, nRF52840, and CH32V003 with zero heap allocations and bounded static arenas.</p>
+<h3 id="step-1-create-pkg-toml-and-select-a-board-manifest">Step 1: Create <code>pkg.toml</code> and select a board manifest</h3>
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre tabindex="0"><code class="lang-toml">[package]
+name = &quot;stm32_sensor_node&quot;
+version = &quot;0.1.0&quot;
+level = 2
+license = &quot;MIT&quot;
+
+[capabilities]
+fs = &quot;none&quot;
+net = false
+exec = false
+env = false
+ffi = false
+gpu = false</code></pre></div>
+<p>Use a shipped board manifest such as <code>boards/st/stm32f4.toml</code> or <code>boards/espressif/esp32c6.toml</code>.</p>
+<h3 id="step-2-write-main-prpl-for-a-zero-heap-fixed-point-imu-filter">Step 2: Write <code>main.prpl</code> for a zero-heap fixed-point IMU filter</h3>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gQmFyZS1tZXRhbCBTVE0zMkY0IC8gRVNQMzItQzYgZml4ZWQtcG9pbnQgbG93LXBhc3MgSU1VIHNlbnNvciBmaWx0ZXIuCmZuIGVtYV91cGRhdGUocHJldl9xODogaW50LCBzYW1wbGVfcTg6IGludCk6IGludCB7CiAgICBsZXQgYm91bmRlZCA9IHNhbXBsZV9xOC5jbGFtcCgwLCAyNTUpCiAgICByZXR1cm4gZGl2KHByZXZfcTggKiAzICsgYm91bmRlZCwgNCkKfQoKZm4gbWFpbigpIHsKICAgIGxldCBzYW1wbGVzID0gWzEwMCwgMTIwLCAxNDAsIDE2MCwgMTgwLCAyMDBdCiAgICBsZXQgbXV0IGZpbHRlcmVkID0gMTAwCiAgICBmb3IgcyBpbiBzYW1wbGVzIHsKICAgICAgICBmaWx0ZXJlZCA9IGVtYV91cGRhdGUoZmlsdGVyZWQsIHMpCiAgICB9CiAgICBwcmludChgc3RtMzJmNF9maWx0ZXJlZD17ZmlsdGVyZWR9YCkKfQoKQHVuaXQKdGVzdCBgSU1VIEVNQSBmaWx0ZXIgY2xhbXBzIG91dC1vZi1yYW5nZSBzcGlrZXNgIHsKICAgIGFzc2VydChlbWFfdXBkYXRlKDEwMCwgOTk5KSA9PSAxMzgsIGBpbnB1dCBjbGFtcHMgYXQgMjU1YCkKICAgIGFzc2VydChlbWFfdXBkYXRlKDEwMCwgLTUwKSA9PSA3NSwgYG5lZ2F0aXZlIGlucHV0IGNsYW1wcyBhdCAwYCkKfQ">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-com">// Bare-metal STM32F4 / ESP32-C6 fixed-point low-pass IMU sensor filter.</span>
+<span class="tok-kw">fn</span> ema_update(prev_q8: <span class="tok-ty">int</span>, sample_q8: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+    <span class="tok-kw">let</span> bounded <span class="tok-op">=</span> sample_q8.clamp(<span class="tok-num">0</span>, <span class="tok-num">255</span>)
+    <span class="tok-kw">return</span> <span class="tok-bi">div</span>(prev_q8 <span class="tok-op">*</span> <span class="tok-num">3</span> <span class="tok-op">+</span> bounded, <span class="tok-num">4</span>)
+}
+
+<span class="tok-kw">fn</span> main() {
+    <span class="tok-kw">let</span> samples <span class="tok-op">=</span> [<span class="tok-num">100</span>, <span class="tok-num">120</span>, <span class="tok-num">140</span>, <span class="tok-num">160</span>, <span class="tok-num">180</span>, <span class="tok-num">200</span>]
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> filtered <span class="tok-op">=</span> <span class="tok-num">100</span>
+    <span class="tok-kw">for</span> s <span class="tok-kw">in</span> samples {
+        filtered <span class="tok-op">=</span> ema_update(filtered, s)
+    }
+    <span class="tok-bi">print</span>(<span class="tok-str">`stm32f4_filtered=<span class="tok-interp">{filtered}</span>`</span>)
+}
+
+<span class="tok-dec">@unit</span>
+<span class="tok-kw">test</span> <span class="tok-str">`IMU EMA filter clamps out-of-range spikes`</span> {
+    <span class="tok-bi">assert</span>(ema_update(<span class="tok-num">100</span>, <span class="tok-num">999</span>) <span class="tok-op">==</span> <span class="tok-num">138</span>, <span class="tok-str">`input clamps at 255`</span>)
+    <span class="tok-bi">assert</span>(ema_update(<span class="tok-num">100</span>, <span class="tok-op">-</span><span class="tok-num">50</span>) <span class="tok-op">==</span> <span class="tok-num">75</span>, <span class="tok-str">`negative input clamps at 0`</span>)
+}</code></pre></div>
+<h3 id="step-3-check-test-and-build-bare-metal-firmware">Step 3: Check, test, and build bare-metal firmware</h3>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span> check main.prpl
+<span class="tok-kw">prpl</span> test main.prpl
+<span class="tok-kw">prpl</span> build <span class="tok-op">--profile</span> embedded <span class="tok-op">--board</span> boards/st/stm32f4.toml main.prpl <span class="tok-op">-o</span> firmware_stm32f4.elf
+<span class="tok-kw">prpl</span> build <span class="tok-op">--profile</span> embedded <span class="tok-op">--board</span> boards/espressif/esp32c6.toml main.prpl <span class="tok-op">-o</span> firmware_esp32c6.elf</code></pre></div>
+<h3 id="step-4-simulate-in-qemu-or-flash-to-hardware">Step 4: Simulate in QEMU or flash to hardware</h3>
+<p>Run <code>firmware_stm32f4.elf</code> under QEMU (<code>netduinoplus2</code>) or flash over ST-LINK or <code>espflash</code>.</p>
+<p>Read <a href="../language/14-embedded-mcus.html">Chapter 14: Embedded MCUs</a> and the <a href="embedded-and-boards.html">Embedded and Boards Guide</a> for GPIO, SPI, I2C, and UART setup.</p>
+<h2 id="8-build-an-fpga-and-hardware-description-hdl-module">8. Build an FPGA and Hardware Description (HDL) Module</h2>
+<p>Write decorator-free combinational logic and finite state machines in pure PRPL.</p>
+<p>Compile directly to IEEE 1800-2017 SystemVerilog with SVA assertions for SymbiYosys formal verification and FPGA synthesis.</p>
+<h3 id="step-1-create-pkg-toml-6">Step 1: Create <code>pkg.toml</code></h3>
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre tabindex="0"><code class="lang-toml">[package]
+name = &quot;fpga_hdl&quot;
+version = &quot;1.0.0&quot;
+level = 3
+license = &quot;MIT&quot;
+
+[capabilities]
+fs = &quot;none&quot;
+net = false
+exec = false
+env = false
+ffi = false
+gpu = false</code></pre></div>
+<h3 id="step-2-write-main-prpl-with-a-4-state-hardware-fsm-and-bounded-counter-proof">Step 2: Write <code>main.prpl</code> with a 4-state hardware FSM and bounded counter proof</h3>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=ZXhwb3J0IGVudW0gQ29udHJvbGxlclN0YXRlIHsKICAgIElkbGUKICAgIEFybWVkCiAgICBBY3RpdmUKICAgIEZhdWx0Cn0KCmV4cG9ydCBmbiBuZXh0X2NvdW50KGNvdW50OiBpbnQsIGVuYWJsZTogYm9vbCwgbGltaXQ6IGludCk6IGludCB7CiAgICBpZiBsaW1pdCA8PSAwIHx8IGNvdW50IDwgMCB7CiAgICAgICAgcmV0dXJuIDAKICAgIH0KICAgIGlmICFlbmFibGUgewogICAgICAgIGlmIGNvdW50ID4gbGltaXQgewogICAgICAgICAgICByZXR1cm4gbGltaXQKICAgICAgICB9CiAgICAgICAgcmV0dXJuIGNvdW50CiAgICB9CiAgICBpZiBjb3VudCA-PSBsaW1pdCB7CiAgICAgICAgcmV0dXJuIGxpbWl0CiAgICB9CiAgICByZXR1cm4gY291bnQgKyAxCn0KCmV4cG9ydCBmbiBjb250cm9sbGVyX3N0ZXAoc3RhdGU6IENvbnRyb2xsZXJTdGF0ZSwgZW5hYmxlOiBib29sLCBjbGVhcjogYm9vbCwgZmF1bHQ6IGJvb2wpOiBDb250cm9sbGVyU3RhdGUgewogICAgaWYgZmF1bHQgewogICAgICAgIHJldHVybiBDb250cm9sbGVyU3RhdGUuRmF1bHQKICAgIH0KICAgIGlmIHN0YXRlIGlzIENvbnRyb2xsZXJTdGF0ZS5GYXVsdCB7CiAgICAgICAgcmV0dXJuIGNsZWFyID8gQ29udHJvbGxlclN0YXRlLklkbGUgOiBDb250cm9sbGVyU3RhdGUuRmF1bHQKICAgIH0KICAgIGlmIHN0YXRlIGlzIENvbnRyb2xsZXJTdGF0ZS5JZGxlIHsKICAgICAgICByZXR1cm4gZW5hYmxlID8gQ29udHJvbGxlclN0YXRlLkFybWVkIDogQ29udHJvbGxlclN0YXRlLklkbGUKICAgIH0KICAgIGlmIHN0YXRlIGlzIENvbnRyb2xsZXJTdGF0ZS5Bcm1lZCB7CiAgICAgICAgcmV0dXJuIGVuYWJsZSA_IENvbnRyb2xsZXJTdGF0ZS5BY3RpdmUgOiBDb250cm9sbGVyU3RhdGUuSWRsZQogICAgfQogICAgcmV0dXJuIGNsZWFyID8gQ29udHJvbGxlclN0YXRlLklkbGUgOiBDb250cm9sbGVyU3RhdGUuQWN0aXZlCn0KCnByb3ZlIGBjb3VudGVyX25ldmVyX2V4Y2VlZHNfbGltaXRgIHsKICAgIGxldCBjOiBpbnQgPSBhbnkoKQogICAgbGV0IGxpbTogaW50ID0gYW55KCkKICAgIGlmIGMgPj0gMCAmJiBsaW0gPj0gMSAmJiBjIDw9IGxpbSB7CiAgICAgICAgbGV0IG54dF9lbiA9IG5leHRfY291bnQoYywgdHJ1ZSwgbGltKQogICAgICAgIGxldCBueHRfaG9sZCA9IG5leHRfY291bnQoYywgZmFsc2UsIGxpbSkKICAgICAgICBhc3NlcnQobnh0X2VuID49IGMgJiYgbnh0X2VuIDw9IGxpbSwgYGVuYWJsZWQgc3RlcCBzdGF5cyBib3VuZGVkYCkKICAgICAgICBhc3NlcnQobnh0X2hvbGQgPT0gYywgYGRpc2FibGVkIHN0ZXAgaG9sZHMgdmFsdWVgKQogICAgfQp9CgpleHBvcnQgZm4gbWFpbigpIHsKICAgIGxldCBjID0gbmV4dF9jb3VudCgzLCB0cnVlLCAxMCkKICAgIHByaW50KGBoZGxfY291bnQ9e2N9YCkKfQ">Try in Browser IDE →</a></div><pre tabindex="0"><code class="lang-prpl"><span class="tok-kw">export</span> <span class="tok-kw">enum</span> <span class="tok-tyid">ControllerState</span> {
+    <span class="tok-tyid">Idle</span>
+    <span class="tok-tyid">Armed</span>
+    <span class="tok-tyid">Active</span>
+    <span class="tok-tyid">Fault</span>
+}
+
+<span class="tok-kw">export</span> <span class="tok-kw">fn</span> next_count(count: <span class="tok-ty">int</span>, enable: <span class="tok-ty">bool</span>, limit: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+    <span class="tok-kw">if</span> limit <span class="tok-op">&lt;=</span> <span class="tok-num">0</span> <span class="tok-op">||</span> count <span class="tok-op">&lt;</span> <span class="tok-num">0</span> {
+        <span class="tok-kw">return</span> <span class="tok-num">0</span>
+    }
+    <span class="tok-kw">if</span> <span class="tok-op">!</span>enable {
+        <span class="tok-kw">if</span> count <span class="tok-op">&gt;</span> limit {
+            <span class="tok-kw">return</span> limit
+        }
+        <span class="tok-kw">return</span> count
+    }
+    <span class="tok-kw">if</span> count <span class="tok-op">&gt;=</span> limit {
+        <span class="tok-kw">return</span> limit
+    }
+    <span class="tok-kw">return</span> count <span class="tok-op">+</span> <span class="tok-num">1</span>
+}
+
+<span class="tok-kw">export</span> <span class="tok-kw">fn</span> controller_step(state: <span class="tok-tyid">ControllerState</span>, enable: <span class="tok-ty">bool</span>, clear: <span class="tok-ty">bool</span>, fault: <span class="tok-ty">bool</span>): <span class="tok-tyid">ControllerState</span> {
+    <span class="tok-kw">if</span> fault {
+        <span class="tok-kw">return</span> <span class="tok-tyid">ControllerState</span>.<span class="tok-tyid">Fault</span>
+    }
+    <span class="tok-kw">if</span> state <span class="tok-kw">is</span> <span class="tok-tyid">ControllerState</span>.<span class="tok-tyid">Fault</span> {
+        <span class="tok-kw">return</span> clear <span class="tok-op">?</span> <span class="tok-tyid">ControllerState</span>.<span class="tok-tyid">Idle</span> : <span class="tok-tyid">ControllerState</span>.<span class="tok-tyid">Fault</span>
+    }
+    <span class="tok-kw">if</span> state <span class="tok-kw">is</span> <span class="tok-tyid">ControllerState</span>.<span class="tok-tyid">Idle</span> {
+        <span class="tok-kw">return</span> enable <span class="tok-op">?</span> <span class="tok-tyid">ControllerState</span>.<span class="tok-tyid">Armed</span> : <span class="tok-tyid">ControllerState</span>.<span class="tok-tyid">Idle</span>
+    }
+    <span class="tok-kw">if</span> state <span class="tok-kw">is</span> <span class="tok-tyid">ControllerState</span>.<span class="tok-tyid">Armed</span> {
+        <span class="tok-kw">return</span> enable <span class="tok-op">?</span> <span class="tok-tyid">ControllerState</span>.<span class="tok-tyid">Active</span> : <span class="tok-tyid">ControllerState</span>.<span class="tok-tyid">Idle</span>
+    }
+    <span class="tok-kw">return</span> clear <span class="tok-op">?</span> <span class="tok-tyid">ControllerState</span>.<span class="tok-tyid">Idle</span> : <span class="tok-tyid">ControllerState</span>.<span class="tok-tyid">Active</span>
+}
+
+<span class="tok-kw">prove</span> <span class="tok-str">`counter_never_exceeds_limit`</span> {
+    <span class="tok-kw">let</span> c: <span class="tok-ty">int</span> <span class="tok-op">=</span> <span class="tok-bi">any</span>()
+    <span class="tok-kw">let</span> lim: <span class="tok-ty">int</span> <span class="tok-op">=</span> <span class="tok-bi">any</span>()
+    <span class="tok-kw">if</span> c <span class="tok-op">&gt;=</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> lim <span class="tok-op">&gt;=</span> <span class="tok-num">1</span> <span class="tok-op">&amp;&amp;</span> c <span class="tok-op">&lt;=</span> lim {
+        <span class="tok-kw">let</span> nxt_en <span class="tok-op">=</span> next_count(c, <span class="tok-kw">true</span>, lim)
+        <span class="tok-kw">let</span> nxt_hold <span class="tok-op">=</span> next_count(c, <span class="tok-kw">false</span>, lim)
+        <span class="tok-bi">assert</span>(nxt_en <span class="tok-op">&gt;=</span> c <span class="tok-op">&amp;&amp;</span> nxt_en <span class="tok-op">&lt;=</span> lim, <span class="tok-str">`enabled step stays bounded`</span>)
+        <span class="tok-bi">assert</span>(nxt_hold <span class="tok-op">==</span> c, <span class="tok-str">`disabled step holds value`</span>)
+    }
+}
+
+<span class="tok-kw">export</span> <span class="tok-kw">fn</span> main() {
+    <span class="tok-kw">let</span> c <span class="tok-op">=</span> next_count(<span class="tok-num">3</span>, <span class="tok-kw">true</span>, <span class="tok-num">10</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`hdl_count=<span class="tok-interp">{c}</span>`</span>)
+}</code></pre></div>
+<h3 id="step-3-simulate-prove-and-lower-to-systemverilog">Step 3: Simulate, prove, and lower to SystemVerilog</h3>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre tabindex="0"><code class="lang-bash"><span class="tok-kw">prpl</span> check main.prpl
+<span class="tok-kw">prpl</span> prove main.prpl
+<span class="tok-kw">prpl</span> test examples/fpga_hdl/
+<span class="tok-kw">prpl</span> build <span class="tok-op">--backend</span> hdl main.prpl <span class="tok-op">-o</span> controller.sv</code></pre></div>
+<h3 id="step-4-verify-with-symbiyosys-and-synthesize-for-fpga-or-asic">Step 4: Verify with SymbiYosys and synthesize for FPGA or ASIC</h3>
+<p>Run SymbiYosys (<code>sby</code>) on the emitted SystemVerilog and SVA assertions, then synthesize with <code>hw/boards/ice40_hx8k.toml</code> or <code>hw/pdks/sky130.toml</code>.</p>
+<p>Inspect the full hardware package in <code>examples/fpga_hdl/</code> and the <a href="gpu-and-embedded.html">GPU and Embedded Hardware Guide</a>.</p>
 <p>See also <a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a> and <a href="../std/ui.html"><code>std/ui</code></a>.</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/decorators-and-quality.html"><span class="dir">← Previous</span><span class="title">Decorators, Code Quality, Spell Check &amp; Profiling</span></a><a class="next" href="../guides/distributed-stages.html"><span class="dir">Next →</span><span class="title">Distributed @stage &amp; Checkpoints</span></a></nav>
       <footer class="site-footer">
-        <div>PRPL v1.0.0-alpha.8.8 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.8" target="_blank" rel="noopener">Releases</a> · MIT License</div>
-        <p class="site-disclaimer"><strong>Alpha Software Notice:</strong> PRPL is active alpha software under development; syntax, APIs, and binary formats may evolve before v1.0.0. Provided &ldquo;as is&rdquo; under the MIT License without warranty. <strong>Independent Project &amp; Trademark Disclaimer:</strong> PRPL is an independent open-source programming language by Radoslav Sandov and is not affiliated with, endorsed by, or sponsored by the prpl Foundation, Purple Innovation, or any other third-party organization, product, or brand using &ldquo;PRPL&rdquo; or &ldquo;prpl&rdquo;. All third-party trademarks belong to their respective owners.</p>
+        <div>PRPL v1.0.0-alpha.8.9 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8.9" target="_blank" rel="noopener">Releases</a> · MIT License</div>
+        <p class="site-disclaimer"><strong>Alpha Software Notice:</strong> PRPL is active alpha software under development. Syntax, APIs, and binary formats may change before v1.0.0. Provided &ldquo;as is&rdquo; under the MIT License without warranty. <strong>Independent Project &amp; Trademark Disclaimer:</strong> PRPL is an independent open-source language by Radoslav Sandov. It is not affiliated with or endorsed by the prpl Foundation, Purple Innovation, or any other organization using &ldquo;PRPL&rdquo;. All third-party trademarks belong to their respective owners.</p>
       </footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#why-one-unified-design-system">Why one unified design system</a></li><li class="lvl2"><a href="#core-std-ui-apis">Core std/ui APIs</a></li><li class="lvl2"><a href="#quick-runnable-tui-styling-example">Quick runnable TUI styling example</a></li><li class="lvl2"><a href="#build-a-thermostat-with-two-views">Build a thermostat with two views</a></li><li class="lvl3"><a href="#cancel-a-reset">Cancel a reset</a></li><li class="lvl3"><a href="#replay-the-same-choices-in-the-terminal">Replay the same choices in the terminal</a></li><li class="lvl2"><a href="#themes-contrast-locales-and-motion">Themes, contrast, locales, and motion</a></li><li class="lvl2"><a href="#keep-all-showcase-apps-unified">Keep all showcase apps unified</a></li><li class="lvl2"><a href="#source-previews-and-formal-limits">Source previews and formal limits</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-design-system-and-w3c-dtcg-tokens">1. Design System and W3C DTCG Tokens</a></li><li class="lvl3"><a href="#step-1-create-pkg-toml">Step 1: Create pkg.toml</a></li><li class="lvl3"><a href="#step-2-write-main-prpl-with-std-ui-tokens-and-z3-contrast-proofs">Step 2: Write main.prpl with std/ui tokens and Z3 contrast proofs</a></li><li class="lvl3"><a href="#step-3-check-prove-and-run">Step 3: Check, prove, and run</a></li><li class="lvl3"><a href="#step-4-inspect-the-live-design-system-studio">Step 4: Inspect the live Design System Studio</a></li><li class="lvl2"><a href="#2-build-a-terminal-ui-tui-app">2. Build a Terminal UI (TUI) App</a></li><li class="lvl3"><a href="#step-1-create-pkg-toml-1">Step 1: Create pkg.toml</a></li><li class="lvl3"><a href="#step-2-write-main-prpl-with-ansi-components-and-state-updates">Step 2: Write main.prpl with ANSI components and state updates</a></li><li class="lvl3"><a href="#step-3-check-test-and-build-the-native-binary">Step 3: Check, test, and build the native binary</a></li><li class="lvl3"><a href="#step-4-run-in-your-terminal-and-inspect-the-live-capture">Step 4: Run in your terminal and inspect the live capture</a></li><li class="lvl2"><a href="#3-build-a-native-desktop-app-linux-macos-windows">3. Build a Native Desktop App (Linux, macOS, Windows)</a></li><li class="lvl3"><a href="#step-1-create-pkg-toml-2">Step 1: Create pkg.toml</a></li><li class="lvl3"><a href="#step-2-write-main-prpl-exporting-a-verified-desktop-layout-solver">Step 2: Write main.prpl exporting a verified desktop layout solver</a></li><li class="lvl3"><a href="#step-3-prove-and-compile-the-shared-native-library">Step 3: Prove and compile the shared native library</a></li><li class="lvl3"><a href="#step-4-link-the-native-host-window-and-verify-the-visual-capture">Step 4: Link the native host window and verify the visual capture</a></li><li class="lvl2"><a href="#4-build-a-mobile-app-android-15-and-ios-ffi">4. Build a Mobile App (Android 15 and iOS FFI)</a></li><li class="lvl3"><a href="#step-1-create-pkg-toml-3">Step 1: Create pkg.toml</a></li><li class="lvl3"><a href="#step-2-write-main-prpl-with-checked-safe-area-layout-and-buffer-spans">Step 2: Write main.prpl with checked safe-area layout and buffer spans</a></li><li class="lvl3"><a href="#step-3-prove-and-cross-compile-for-android-and-ios">Step 3: Prove and cross-compile for Android and iOS</a></li><li class="lvl3"><a href="#step-4-package-into-an-android-apk-or-xcode-app">Step 4: Package into an Android APK or Xcode app</a></li><li class="lvl2"><a href="#5-build-a-tv-10-foot-living-room-app">5. Build a TV (10-Foot Living-Room) App</a></li><li class="lvl3"><a href="#step-1-create-pkg-toml-4">Step 1: Create pkg.toml</a></li><li class="lvl3"><a href="#step-2-write-main-prpl-with-a-z3-verified-d-pad-focus-graph">Step 2: Write main.prpl with a Z3-verified D-pad focus graph</a></li><li class="lvl3"><a href="#step-3-prove-and-compile-for-android-tv-or-linux-tv-hosts">Step 3: Prove and compile for Android TV or Linux TV hosts</a></li><li class="lvl3"><a href="#step-4-bind-remote-control-d-pad-events-and-inspect-the-10-foot-capture">Step 4: Bind remote control D-pad events and inspect the 10-foot capture</a></li><li class="lvl2"><a href="#6-build-a-web-and-webassembly-wasm-app">6. Build a Web and WebAssembly (WASM) App</a></li><li class="lvl3"><a href="#step-1-create-pkg-toml-5">Step 1: Create pkg.toml</a></li><li class="lvl3"><a href="#step-2-write-main-prpl-for-browser-webassembly-state-and-css-output">Step 2: Write main.prpl for browser WebAssembly state and CSS output</a></li><li class="lvl3"><a href="#step-3-check-test-and-build-webassembly">Step 3: Check, test, and build WebAssembly</a></li><li class="lvl3"><a href="#step-4-run-in-the-browser-or-launch-the-prpl-browser-ide">Step 4: Run in the browser or launch the PRPL Browser IDE</a></li><li class="lvl2"><a href="#7-build-an-embedded-microcontroller-mcu-app">7. Build an Embedded Microcontroller (MCU) App</a></li><li class="lvl3"><a href="#step-1-create-pkg-toml-and-select-a-board-manifest">Step 1: Create pkg.toml and select a board manifest</a></li><li class="lvl3"><a href="#step-2-write-main-prpl-for-a-zero-heap-fixed-point-imu-filter">Step 2: Write main.prpl for a zero-heap fixed-point IMU filter</a></li><li class="lvl3"><a href="#step-3-check-test-and-build-bare-metal-firmware">Step 3: Check, test, and build bare-metal firmware</a></li><li class="lvl3"><a href="#step-4-simulate-in-qemu-or-flash-to-hardware">Step 4: Simulate in QEMU or flash to hardware</a></li><li class="lvl2"><a href="#8-build-an-fpga-and-hardware-description-hdl-module">8. Build an FPGA and Hardware Description (HDL) Module</a></li><li class="lvl3"><a href="#step-1-create-pkg-toml-6">Step 1: Create pkg.toml</a></li><li class="lvl3"><a href="#step-2-write-main-prpl-with-a-4-state-hardware-fsm-and-bounded-counter-proof">Step 2: Write main.prpl with a 4-state hardware FSM and bounded counter proof</a></li><li class="lvl3"><a href="#step-3-simulate-prove-and-lower-to-systemverilog">Step 3: Simulate, prove, and lower to SystemVerilog</a></li><li class="lvl3"><a href="#step-4-verify-with-symbiyosys-and-synthesize-for-fpga-or-asic">Step 4: Verify with SymbiYosys and synthesize for FPGA or ASIC</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
   <script src="../assets/explore.js" defer></script>

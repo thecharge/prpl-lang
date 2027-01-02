@@ -1,0 +1,34 @@
+@unit
+test `controller fsm transitions cleanly across cycles` {
+    let s0 = ControllerState.Idle
+    let s1 = controller_step(s0, true, false, false)
+    assert(s1 is ControllerState.Armed, `idle to armed`)
+    let s2 = controller_step(s1, true, false, false)
+    assert(s2 is ControllerState.Active, `armed to active`)
+    let s3 = controller_step(s2, true, false, true)
+    assert(s3 is ControllerState.Fault, `fault latches immediately`)
+    let s4 = controller_step(s3, true, false, false)
+    assert(s4 is ControllerState.Fault, `fault stays latched without clear`)
+    let s5 = controller_step(s4, false, true, false)
+    assert(s5 is ControllerState.Idle, `clear resets fault to idle`)
+}
+
+@unit
+test `counter saturates at limit and holds when disabled` {
+    let c1 = next_count(0, true, 4)
+    let c2 = next_count(c1, true, 4)
+    let c3 = next_count(c2, true, 4)
+    let c4 = next_count(c3, true, 4)
+    let c5 = next_count(c4, true, 4)
+    assert(c5 == 4, `saturates at limit 4`)
+    assert(next_count(c5, false, 4) == 4, `holds when disabled`)
+    assert(next_count(0, true, 0) == 0, `zero limit stays zero`)
+    assert(next_count(-1, true, 5) == 0, `negative count resets to zero`)
+    assert(next_count(3, true, -1) == 0, `negative limit resets to zero`)
+}
+
+@unit
+test `lane_mix unrolls four hardware lanes deterministically` {
+    assert(lane_mix(0) == 18, `base seed`)
+    assert(lane_mix(4) == 22, `offset seed`)
+}

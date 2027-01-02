@@ -1,0 +1,102 @@
+// Independent falsifier/verifier loop (/verify & post-edit gate) with SHA-256-authenticated receipts.
+use `std/crypto`
+use `std/fs`
+use `std/json`
+use `std/map`
+use `std/os`
+use `std/time`
+
+export type VerifyCheck = { name: text, command: text, ok: bool, exit: int, output: text }
+
+export type VerifyReceipt = {
+    id: text, timestamp_ms: int, root: text, passed: bool,
+    checks: VerifyCheck[], diagnostics: text[], payload_sha256: text,
+}
+
+fn canonical_payload(id: text, ts: int, root: text, passed: bool, checks: VerifyCheck[], diagnostics: text[]): text {
+    return json.format({
+            id: id, timestamp_ms: ts, root: root, passed: passed,
+            checks: checks, diagnostics: diagnostics,
+        })
+}
+
+/// Run a single deterministic allowlisted verification command in `root` without invoking a shell.
+fn run_verify_cmd(root: text, name: text, command: text, timeout_ms: int): VerifyCheck {
+    let argv = tokenize_argv(command)
+    if len(argv) == 0 { return { name: name, command: command, ok: false, exit: 2, output: `empty command` } }
+    let res = run_util_tool_cmd(argv[0], argv[1..len(argv)], { cwd: root, timeout_ms: timeout_ms })
+    let out = (res.stdout + res.stderr).trim()
+    let capped = len(out) > 8000? out.slice(0, 8000): out
+    return { name: name, command: command, ok: res.exit == 0, exit: res.exit, output: capped }
+}
+
+/// Run all verification commands, attach any LSP diagnostics, and write a SHA-256 receipt under `.titan/receipts/`.
+export fn run_verifier_suite(root: text, commands: text[], lsp_diags: text[]): VerifyReceipt {
+    let ts = time.utc_now_ms()
+    let id = `rcpt_{ts}`
+    let mut checks: VerifyCheck[] = []
+    let mut all_ok = len(lsp_diags) == 0
+    for i in 0..len(commands) {
+        let chk = run_verify_cmd(root, `check_{i + 1}`, commands[i], 120000)
+        if !chk.ok { all_ok = false }
+        checks = checks.push(chk)
+    }
+    let body = canonical_payload(id, ts, root, all_ok, checks, lsp_diags)
+    let digest = crypto.sha256(body)
+    let receipt: VerifyReceipt = {
+        id: id, timestamp_ms: ts, root: root, passed: all_ok,
+        checks: checks, diagnostics: lsp_diags, payload_sha256: digest,
+    }
+    let dir = `{root}/.titan/receipts`
+    let _ = fs.mkdir_all(dir)
+    let path = `{dir}/{id}.json`
+    let tmp = `{path}.tmp`
+    let _ = write(tmp, json.format(receipt))
+    let _ = fs.rename(tmp, path)
+    return receipt
+}
+
+fn decode_verify_checks(doc: any): VerifyCheck[] {
+    let raw_checks = map.get(doc, `checks`) or []
+    return for c in raw_checks {
+        yield {
+            name: `{map.get(c, `name`) or ``}`,
+            command: `{map.get(c, `command`) or ``}`,
+            ok: `{map.get(c, `ok`) or `false`}` == `true`,
+            exit: int(`{map.get(c, `exit`) or 0}`) or 0,
+            output: `{map.get(c, `output`) or ``}`,
+        }
+    }
+}
+
+/// Verify the cryptographic SHA-256 integrity of a stored receipt file.
+fn verify_receipt_file(path: text): bool {
+    let parts = path.split(`/`)
+    if len(parts) < 2 { return false }
+    let base_dir = parts[0..len(parts) - 1].join(`/`)
+    let file_name = parts[len(parts) - 1]
+    let safe_path = fs.safe_path(base_dir, file_name) or return false
+    if !fs.is_file(safe_path) { return false }
+    let raw = text(fs.read(safe_path) or return false)
+    let doc = json.decode(raw) or return false
+    let id = `{map.get(doc, `id`) or ``}`
+    let ts = int(`{map.get(doc, `timestamp_ms`) or 0}`) or 0
+    let root = `{map.get(doc, `root`) or ``}`
+    let passed = `{map.get(doc, `passed`) or `false`}` == `true`
+    let checks = decode_verify_checks(doc)
+    let diags = for d in map.get(doc, `diagnostics`) or [] { yield `{d}` }
+    let claimed = `{map.get(doc, `payload_sha256`) or ``}`
+    let expected = crypto.sha256(canonical_payload(id, ts, root, passed, checks, diags))
+    return crypto.constant_time_eq(claimed, expected)
+}
+
+/// Format verifier failures as actionable feedback for re-entry into the agent loop.
+export fn verifier_feedback(r: VerifyReceipt): text {
+    if r.passed { return `Verification passed (receipt {r.id}, sha256 {r.payload_sha256.slice(0, 12)}).` }
+    let mut lines: text[] = [`Verification FAILED (receipt {r.id}):`]
+    for c in r.checks {
+        if !c.ok { lines = lines.push(`- {c.command} (exit {c.exit}): {c.output}`) }
+    }
+    for d in r.diagnostics { lines = lines.push(`- diag: {d}`) }
+    return lines.join(`\n`)
+}

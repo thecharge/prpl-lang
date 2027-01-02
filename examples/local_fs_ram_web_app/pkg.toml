@@ -1,0 +1,11 @@
+[package]
+name = "local_fs_ram_web_app"
+version = "0.1.0"
+level = 2
+owner = "Radoslav Sandov"
+license = "MIT"
+description = "Runnable full-stack showcase combining std/fs atomic storage, std/ram cache budgeting, and std/http Web API."
+
+[capabilities]
+fs = "write"
+net = true

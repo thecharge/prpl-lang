@@ -2,9 +2,22 @@ use `std/fs`
 use `std/json`
 use `std/map`
 
+fn safe_env_path(raw: text): text {
+    let cwd = fs.canonicalize(`.`) or `.`
+    if raw.starts_with(`{cwd}/`) {
+        let rel = raw.slice(len(cwd) + 1, len(raw))
+        return fs.safe_path(cwd, rel) or exit `Unsafe path: {raw}`
+    }
+    if raw.starts_with(`/tmp/`) {
+        let rel = raw.slice(5, len(raw))
+        return fs.safe_path(`/tmp`, rel) or exit `Unsafe path: {raw}`
+    }
+    return fs.safe_path(cwd, raw) or exit `Unsafe path: {raw}`
+}
+
 fn fixture(path: text, name: text): text {
     if path != `` {
-        return path
+        return safe_env_path(path)
     }
     let local = `data/{name}`
     if fs.exists(local) {

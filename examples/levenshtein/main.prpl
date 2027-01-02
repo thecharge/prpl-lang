@@ -3,9 +3,23 @@
 // using PRPL's active memory engine (tree, slab, or heap).
 // Set PRPL_LEV_INPUT=/path/to/words.txt to benchmark all unique pairs from a file.
 
+use `std/fs`
 use `std/mem`
 use `std/text`
 use `std/json`
+
+fn safe_env_path(raw: text): text {
+    let cwd = fs.canonicalize(`.`) or `.`
+    if raw.starts_with(`{cwd}/`) {
+        let rel = raw.slice(len(cwd) + 1, len(raw))
+        return fs.safe_path(cwd, rel) or exit `Unsafe path: {raw}`
+    }
+    if raw.starts_with(`/tmp/`) {
+        let rel = raw.slice(5, len(raw))
+        return fs.safe_path(`/tmp`, rel) or exit `Unsafe path: {raw}`
+    }
+    return fs.safe_path(cwd, raw) or exit `Unsafe path: {raw}`
+}
 
 fn min3(a: int, b: int, c: int): int {
     if a <= b && a <= c { return a }
@@ -90,7 +104,8 @@ test `classic edit distance cases` {
 mem.limit(14<MB>) {
     let input_path = env(`PRPL_LEV_INPUT`) or ``
     if len(input_path) > 0 {
-        let raw = text.split(read(input_path), `\n`)
+        let safe_input = safe_env_path(input_path)
+        let raw = text.split(read(safe_input), `\n`)
         let mut words = []
         for line in raw {
             if len(line) > 0 {

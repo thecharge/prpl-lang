@@ -16,13 +16,15 @@ PRPL compiles to zero-GC native binaries via C11 or LLVM with SIMD auto-vectoriz
 
 ## Native Performance Primitives
 
-- Use `sort.topk(xs, k)` (`std/sort`) for bounded selection and `simd_dot` (`std/linalg`) on columnar `SoA` arrays.
+- Use `sort.topk(xs, k)` (`std/sort`) for bounded selection and `dot_i8(a, b)` for SIMD dot products.
 
 ```prpl
 use `std/sort`
 
 let top3 = sort.topk([9, 2, 7, 1, 5], 3)
 assert(top3 == [9, 7, 5], `bounded topk selection`)
+let score = dot_i8([1, 2, 3], [4, 5, 6])
+assert(score == 32, `SIMD i8 dot product`)
 ```
 
 ## Rules

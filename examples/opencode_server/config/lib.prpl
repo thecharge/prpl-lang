@@ -1,8 +1,10 @@
 use `std/board`
 use `std/crypto`
 use `std/encoding`
+use `std/fs`
 use `std/json`
 use `std/map`
+use `std/path`
 
 let runtime_cfg: Board<text> = board.open(`opencode_config`)
 let auth_vault: Board<text> = board.open(`opencode_auth`)
@@ -21,7 +23,8 @@ fn ensure_vault_key(): text? {
 /// Load and validate external opencode.json from OPENCODE_CONFIG or opencode.json.
 export fn load_file(): text {
     let cfg_path = env(`OPENCODE_CONFIG`) or `opencode.json`
-    let raw = read(cfg_path) or exit `failed to read opencode config: {cfg_path}`
+    let safe_cfg = fs.safe_path(path.dirname(cfg_path), path.basename(cfg_path)) or exit `invalid opencode config path: {cfg_path}`
+    let raw = read(safe_cfg) or exit `failed to read opencode config: {cfg_path}`
     let parsed = json.decode(raw) or exit `invalid JSON in opencode config: {cfg_path}`
     if map.get(parsed, `model`) == null || map.get(parsed, `providers`) == null {
         exit `opencode config missing required fields 'model' or 'providers': {cfg_path}`

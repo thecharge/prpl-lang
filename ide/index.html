@@ -12,7 +12,7 @@
 <body>
 <a class="skip-link" href="#layout">Skip to main content</a>
 <header id="top">
-  <h1 class="brand" aria-label="PRPL Browser IDE"><span class="logo">PRPL</span><span class="sub">v1.0.0-alpha.8.8</span></h1>
+  <h1 class="brand" aria-label="PRPL Browser IDE"><span class="logo">PRPL</span><span class="sub">v1.0.0-alpha.8.9</span></h1>
   <button id="toggle-side" type="button" class="mobile-only" aria-controls="side" aria-expanded="false">Files</button>
   <label class="field" title="Choose a starter or sample PRPL project">Project
     <select id="project"></select>
@@ -80,6 +80,7 @@
     </div>
   </div>
   <div class="grow"></div>
+  <button id="toggle-tour" type="button" title="Open interactive 16-chapter Tour of PRPL">Tour (16)</button>
   <button id="share-btn" type="button" title="Copy a shareable link containing the active file and language level">Share</button>
   <button id="toggle-docs" type="button" title="Show or hide the side documentation panel">Docs</button>
   <a class="top-link" id="lesson-return" href="../docs.html" title="Browse PRPL guides and lessons">Guides</a>
@@ -96,17 +97,17 @@
   <aside id="side">
     <section class="projects-sec">
       <h3>Projects &amp; Patterns</h3>
-      <ul id="project-list" class="tree project-tree"></ul>
+      <ul id="project-list" class="tree project-tree" tabindex="0"></ul>
     </section>
     <section>
       <h3>Files <button id="new-file" class="mini" title="Create virtual file">+</button></h3>
-      <ul id="files" class="tree"></ul>
+      <ul id="files" class="tree" role="group" aria-label="Project files"></ul>
     </section>
     <section>
       <h3>Outline</h3>
       <ul id="outline" class="tree"></ul>
     </section>
-    <div class="ide-attr">PRPL v1.0.0-alpha.8.8 · MIT<br>created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a></div>
+    <div class="ide-attr">PRPL v1.0.0-alpha.8.9 · MIT<br>created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a></div>
   </aside>
   <div role="separator" aria-controls="side" aria-label="File pane width" aria-orientation="vertical" tabindex="0"></div>
   <section id="center">
@@ -132,11 +133,34 @@
   <aside id="docs">
     <nav class="ptabs">
       <button data-doc="book" class="on">Book</button>
+      <button data-doc="tour" id="tab-tour">Tour</button>
       <button data-doc="syntax">Syntax</button>
       <button data-doc="internals">Internals</button>
       <button data-doc="llms">llms.txt</button>
     </nav>
     <div id="doc-view" class="markdown"></div>
+    <section id="tour-panel" class="markdown" hidden aria-label="Interactive Tour of PRPL">
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px;">
+        <button id="tour-prev" type="button" class="ds-control">← Prev</button>
+        <select id="tour-select" aria-label="Select Tour chapter" style="flex:1;min-width:160px;"></select>
+        <button id="tour-next" type="button" class="ds-control">Next →</button>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <span id="tour-progress" class="pill off">0 / 16 graded</span>
+        <span id="tour-grade-status" class="pill off">Not graded</span>
+      </div>
+      <h2 id="tour-title" style="margin-top:4px;">01. Hello, Values &amp; Functions</h2>
+      <p id="tour-summary"></p>
+      <p><strong>Exercise:</strong> <span id="tour-exercise"></span></p>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0;">
+        <button id="tour-load-starter" type="button" class="ds-control primary">Load Starter</button>
+        <button id="tour-grade" type="button" class="ds-control">Grade Exercise</button>
+        <button id="tour-load-solution" type="button" class="ds-control">Load Solution</button>
+        <a id="tour-deeplink" class="top-link" href="#code=">#code= link</a>
+        <a id="tour-book-link" class="top-link" href="../language/01-hello-and-install.html">Read Chapter ↗</a>
+      </div>
+      <pre id="tour-grade-output" style="white-space:pre-wrap;min-height:48px;">Click Load Starter, complete the exercise in Monaco, then click Grade Exercise to verify on Browser WASM.</pre>
+    </section>
   </aside>
 </main>
 <footer id="status-bar" class="status-bar" role="status" aria-live="polite">
@@ -153,5 +177,6 @@
 <script src="./vendor/vs/loader.js"></script>
 <script src="./prpl-lang.js"></script>
 <script type="module" src="./app.js"></script>
+<script type="module" src="./tour.js"></script>
 </body>
 </html>

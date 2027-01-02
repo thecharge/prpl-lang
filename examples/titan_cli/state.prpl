@@ -1,31 +1,195 @@
-// What the window knows, and how each message from the worker changes it.
+// Window state, token/cost metering, context compaction, and @file/@symbol fuzzy completion.
 use `std/json`
+use `std/map`
+use `std/text`
 use `std/time`
 
-/// One entry in the conversation. `side` is a small note, such as "31 lines".
-export type Block = { kind: text, words: text, name: text, side: text, mark: text, from: int, took: int }
+/// One entry in the conversation. `collapsed` toggles tool card expansion.
+export type Block = {
+    kind: text, words: text, name: text, side: text, mark: text,
+    from: int, took: int, detail: text, collapsed: bool,
+}
 
 export type Note = { path: text, lines: int }
+
+export type Usage = { prompt: int, completion: int, cached: int, cost_usd: float }
+
+export type Pricing = { prompt_per_1m: float, completion_per_1m: float, cached_per_1m: float }
 
 export type State = {
     talk: Block[], typed: text[], cursor: int, past: text[], at: int, scroll: int,
     busy: bool, since: int, took: int, waits: text, always: bool,
-    tab: int, open: bool, slide: float, path: text, code: text, raw: text, tool: text, begun: bool, above: int, output: text, files: Note[],
-    model: text, folder: text, steps: int, beat: int,
+    tab: int, open: bool, slide: float, path: text, code: text, raw: text,
+    tool: text, begun: bool, above: int, output: text, diff: text, files: Note[],
+    model: text, folder: text, mode: text, session_id: text, theme: text,
+    steps: int, beat: int, usage: Usage, context_window: int, auto_compact_pct: int,
+    subagents: text[],
 }
 
 export type Said = { kind: text, name: text, words: text }
+
+export fn empty_usage(): Usage { return { prompt: 0, completion: 0, cached: 0, cost_usd: 0.0 } }
+
+fn model_pricing(model: text): Pricing {
+    let low = text.lower(model)
+    if low.contains(`claude`) { return { prompt_per_1m: 3.0, completion_per_1m: 15.0, cached_per_1m: 0.3 } }
+    if low.contains(`gemini`) { return { prompt_per_1m: 1.25, completion_per_1m: 5.0, cached_per_1m: 0.3 } }
+    if low.contains(`gpt-4`) || low.contains(`o3`) || low.contains(`o4`) { return { prompt_per_1m: 2.5, completion_per_1m: 10.0, cached_per_1m: 1.25 } }
+    return { prompt_per_1m: 0.0, completion_per_1m: 0.0, cached_per_1m: 0.0 }
+}
+
+/// Compute USD cost for a turn given prompt, completion, and cached tokens.
+fn estimate_cost_usd(model: text, prompt: int, completion: int, cached: int): float {
+    let p = model_pricing(model)
+    let uncached = max([0, prompt - cached])
+    let c1 = float(uncached) * p.prompt_per_1m / 1000000.0
+    let c2 = float(completion) * p.completion_per_1m / 1000000.0
+    let c3 = float(cached) * p.cached_per_1m / 1000000.0
+    return c1 + c2 + c3
+}
+
+/// Add token counts and update cumulative USD cost.
+export fn record_usage(prev: Usage, model: text, prompt: int, completion: int, cached: int): Usage {
+    let delta = estimate_cost_usd(model, prompt, completion, cached)
+    return {
+        prompt: prev.prompt + prompt,
+        completion: prev.completion + completion,
+        cached: prev.cached + cached,
+        cost_usd: prev.cost_usd + delta,
+    }
+}
+
+/// Context window fill percentage (0..100).
+export fn context_fill_pct(u: Usage, window: int): int {
+    if window <= 0 { return 0 }
+    let used = u.prompt + u.completion
+    let pct = div(used * 100, window)
+    return pct > 100? 100: pct
+}
+
+export fn should_auto_compact(u: Usage, window: int, threshold_pct: int): bool {
+    return threshold_pct > 0 && context_fill_pct(u, window) >= threshold_pct
+}
+
+/// Format USD cost to 4 decimal places without scientific notation.
+export fn format_usd(usd: float): text {
+    let ten_k = round(usd * 10000.0)
+    let whole = div(ten_k, 10000)
+    let frac = ten_k % 10000
+    let pad = frac < 10? `000`: frac < 100? `00`: frac < 1000? `0`: ``
+    return `${whole}.{pad}{frac}`
+}
+
+fn msg_role(m: any): text { return `{map.get(m, `role`) or ``}` }
+
+fn safe_split_index(messages: any[], keep_recent: int): int {
+    let total = len(messages)
+    if total <= keep_recent { return 0 }
+    let mut cut = total - keep_recent
+    for cut > 0 && msg_role(messages[cut]) == `tool` { cut -= 1 }
+    if cut > 0 && msg_role(messages[cut - 1]) == `assistant` && map.get(messages[cut - 1], `tool_calls`) != null {
+        cut -= 1
+    }
+    return cut
+}
+
+fn summarize_older(older: any[], active_files: text[]): text {
+    let mut user_notes: text[] = []
+    for m in older {
+        if msg_role(m) == `user` {
+            let txt = `{map.get(m, `content`) or ``}`.trim()
+            if txt != `` { user_notes = user_notes.push(len(txt) > 80? txt.slice(0, 80): txt) }
+        }
+    }
+    let files_str = len(active_files) > 0? `Active files: {active_files.join(`, `)}. `: ``
+    return `[Compacted {len(older)} earlier messages. {files_str}Topics: {user_notes.join(`; `)}]`
+}
+
+/// Compact older messages into a summary while preserving recent turns, active files, and tool-call pairing.
+export fn compact_messages(messages: any[], keep_recent: int, active_files: text[]): any[] {
+    let cut = safe_split_index(messages, keep_recent)
+    if cut <= 0 { return messages }
+    let older = messages[0..cut]
+    let recent = messages[cut..len(messages)]
+    let summary = { role: `system`, content: summarize_older(older, active_files) }
+    return [summary, ...recent]
+}
+
+fn assistant_has_call_id(msg: any, tid: text): bool {
+    let tcs = map.get(msg, `tool_calls`) or []
+    for tc in tcs {
+        if `{map.get(tc, `id`) or ``}` == tid { return true }
+    }
+    return false
+}
+
+fn find_matching_assistant(messages: any[], tool_idx: int, tid: text): bool {
+    let mut j = tool_idx - 1
+    for j >= 0 {
+        let role = msg_role(messages[j])
+        if role == `assistant` { return assistant_has_call_id(messages[j], tid) }
+        if role != `tool` { return false }
+        j -= 1
+    }
+    return false
+}
+
+/// Verify that every `tool` message immediately follows an `assistant` message with matching `tool_calls`.
+fn has_valid_tool_pairing(messages: any[]): bool {
+    for i in 0..len(messages) {
+        if msg_role(messages[i]) == `tool` {
+            let tid = `{map.get(messages[i], `tool_call_id`) or ``}`
+            if tid == `` || !find_matching_assistant(messages, i, tid) { return false }
+        }
+    }
+    return true
+}
+
+/// Fuzzy subsequence match for `@file` and `@symbol` completion.
+fn fuzzy_match(query: text, candidate: text): bool {
+    let q = text.lower(query).chars()
+    if len(q) == 0 { return true }
+    let c = text.lower(candidate).chars()
+    let mut qi = 0
+    for ch in c {
+        if qi < len(q) && ch == q[qi] { qi += 1 }
+    }
+    return qi == len(q)
+}
+
+/// Return up to `limit` fuzzy-matched candidates for an `@prefix` token.
+fn complete_mention(query: text, candidates: text[], limit: int): text[] {
+    let clean = query.starts_with(`@`)? query.slice(1, len(query)): query
+    let mut hits: text[] = []
+    for item in candidates {
+        if len(hits) >= limit { stop }
+        if fuzzy_match(clean, item) { hits = hits.push(item) }
+    }
+    return hits
+}
 
 export fn start(model: text, folder: text): State {
     return {
         talk: [], typed: [], cursor: 0, past: [], at: 0, scroll: 0,
         busy: false, since: 0, took: 0, waits: ``, always: false,
-        tab: 0, open: false, slide: 0.0, path: ``, code: ``, raw: ``, tool: ``, begun: false, above: 0, output: ``, files: [],
-        model: model, folder: folder, steps: 0, beat: 0,
+        tab: 0, open: false, slide: 0.0, path: ``, code: ``, raw: ``,
+        tool: ``, begun: false, above: 0, output: ``, diff: ``, files: [],
+        model: model, folder: folder, mode: `ask`, session_id: `default`, theme: `dark`,
+        steps: 0, beat: 0, usage: empty_usage(), context_window: 128000, auto_compact_pct: 80,
+        subagents: [],
     }
 }
 
-export fn block(kind: text, words: text): Block { return { kind: kind, words: words, name: ``, side: ``, mark: ``, from: time.utc_now_ms(), took: 0 } }
+export fn block(kind: text, words: text): Block {
+    return { kind: kind, words: words, name: ``, side: ``, mark: ``, from: time.utc_now_ms(), took: 0, detail: ``, collapsed: true }
+}
+
+fn toggle_last_card(s: State): State {
+    let n = len(s.talk) - 1
+    if n < 0 { return s }
+    let b = s.talk[n]
+    return { ...s, talk: [...s.talk[0..n], { ...b, collapsed: !b.collapsed }] }
+}
 
 fn title(name: text): text {
     if name == `read_page` { return `Read page` }
@@ -34,10 +198,11 @@ fn title(name: text): text {
     if name == `search` { return `Search` }
     if name == `write_file` { return `Write` }
     if name == `change` { return `Change` }
+    if name.starts_with(`prpl_`) { return `MCP` }
+    if name.starts_with(`lsp_`) { return `LSP` }
     return `Run`
 }
 
-/// The words of a JSON string that may still be arriving.
 fn unquote(raw: text): text {
     let safe = raw.replace(`\\\\`, `\u0001`)
     let end = safe.replace(`\\"`, `\u0002`).split(`"`)[0]
@@ -53,15 +218,14 @@ fn after(raw: text, key: text): text {
     return parts[1..len(parts)].join(`"{key}":"`)
 }
 
-/// More of a file that is being written. Only the last lines stay in memory, `above` counts the rest.
 fn writing(s: State, more: text): State {
     if s.tool != `write_file` { return s }
     let raw = s.raw + more
     if !s.begun {
         let path = after(raw, `path`).split(`"`)[0]
-        let start = after(raw, `content`)
-        if start == `` { return { ...s, raw: raw } }
-        return writing({ ...s, begun: true, raw: ``, path: path, code: ``, above: 0, open: true, tab: 1 }, start)
+        let start_s = after(raw, `content`)
+        if start_s == `` { return { ...s, raw: raw } }
+        return writing({ ...s, begun: true, raw: ``, path: path, code: ``, above: 0, open: true, tab: 1 }, start_s)
     }
     if raw.ends_with(`\\`) { return { ...s, raw: raw } }
     let lines = (s.code + unquote(raw)).split(`\n`)
@@ -84,15 +248,30 @@ fn say(s: State, words: text): State {
     return { ...s, talk: s.talk.push(block(`say`, words)) }
 }
 
-export fn hear_worker(s: State, m: Said): State {
-    if m.kind == `say` { return say(s, m.words) }
-    if m.kind == `call` { return { ...s, tool: m.name, raw: ``, begun: false } }
-    if m.kind == `args` { return writing(s, m.words) }
-    if m.kind == `tool` { return { ...s, talk: s.talk.push({ ...block(title(m.name), m.words), name: m.name }) } }
-    if m.kind == `ask` { return { ...s, waits: m.words } }
+fn apply_usage_event(s: State, raw: text): State {
+    let doc = json.decode(raw) or return s
+    let p = int(`{map.get(doc, `prompt`) or 0}`) or 0
+    let c = int(`{map.get(doc, `completion`) or 0}`) or 0
+    let ca = int(`{map.get(doc, `cached`) or 0}`) or 0
+    return { ...s, usage: record_usage(s.usage, s.model, p, c, ca) }
+}
+
+fn hear_panel_event(s: State, m: Said): State {
     if m.kind == `output` { return { ...s, output: `$ {m.name}\n{m.words}`, open: true, tab: 2 } }
+    if m.kind == `diff` { return { ...s, diff: m.words, open: true, tab: 3 } }
+    if m.kind == `usage` { return apply_usage_event(s, m.words) }
     if m.kind == `done` || m.kind == `failed` { return finish(s, m) }
     if m.kind == `fault` { return { ...s, talk: s.talk.push(block(`fault`, m.words)) } }
     if m.kind == `end` { return { ...s, busy: false, took: time.utc_now_ms() - s.since } }
     return s
+}
+
+export fn hear_worker(s: State, m: Said): State {
+    if m.kind == `say` { return say(s, m.words) }
+    if m.kind == `think_text` { return { ...s, talk: s.talk.push(block(`think`, m.words)) } }
+    if m.kind == `call` { return { ...s, tool: m.name, raw: ``, begun: false } }
+    if m.kind == `args` { return writing(s, m.words) }
+    if m.kind == `tool` { return { ...s, talk: s.talk.push({ ...block(title(m.name), m.words), name: m.name }) } }
+    if m.kind == `ask` { return { ...s, waits: m.words } }
+    return hear_panel_event(s, m)
 }

@@ -51,7 +51,8 @@ fn start_report(path: text, args: text[]): record {
     let id = text.slice(crypto.sha256(`{folder}:{time.utc_now_ns()}`), 0, 32)
     let out_dir = path_dirname(path)
     if out_dir.len > 0 {
-        let _ = os.run(`mkdir`, [`-p`, out_dir])
+        let safe_dir = fs.safe_path(out_dir, `.`) or exit msg_open_report_failed()
+        let _ = fs.mkdir_all(safe_dir)
     }
     let pending = { status: `OPEN`, trace_id: id, directory: folder }
     let safe_path = safe_output_path(path) or exit msg_open_report_failed()
@@ -142,25 +143,36 @@ fn end_task_step(step: record, outcome: text, code: int, meta: TaskMeta) {
     write(target, json.format(row), `atomic`) or exit msg_write_span_failed()
 }
 
+fn read_span_row(f: text, root_id: text, code: int): text {
+    let safe_f = safe_output_path(f) or exit msg_read_span_failed()
+    let body = read(safe_f) as text or exit msg_read_span_failed()
+    let span = json.decode(body) or exit msg_invalid_span()
+    assert(span.trace_id == root_id, `incomplete task trace`)
+    if span.status == `OPEN` {
+        assert(code != 0, `incomplete task trace`)
+        let closed = { ...span, status: `ERROR`, attributes: { outcome: `CANCELLED`, exit_code: code, task_status: `cancelled` } }
+        return json.format(closed)
+    }
+    return body
+}
+
+fn cleanup_span_dir(folder: text) {
+    let safe_folder = fs.safe_path(folder, `.`) or ``
+    if safe_folder.len > 0 {
+        let _ = fs.remove_all(safe_folder)
+    }
+}
+
 fn finish_report_status(path: text, root: record, code: int, outcome: text) {
     end_step(root, outcome, code)
     if path.len == 0 {
         return
     }
     let rows = for f in fs.walk(root.folder, `*.json`, true, true) {
-        let body = read(f) as text or exit msg_read_span_failed()
-        let span = json.decode(body) or exit msg_invalid_span()
-        assert(span.trace_id == root.id, `incomplete task trace`)
-        if span.status == `OPEN` {
-            assert(code != 0, `incomplete task trace`)
-            let closed = { ...span, status: `ERROR`, attributes: { outcome: `CANCELLED`, exit_code: code, task_status: `cancelled` } }
-            yield json.format(closed)
-        } else {
-            yield body
-        }
+        yield read_span_row(f, root.id, code)
     }
-    let cleanup = os.run(`rm`, [`-r`, `--`, root.folder])
-    if cleanup.exit != 0 || rows.len == 0 {
+    cleanup_span_dir(root.folder)
+    if rows.len == 0 {
         exit msg_incomplete_report()
     }
     let safe_path = safe_output_path(path) or exit msg_write_report_failed()
@@ -185,8 +197,8 @@ fn select_report(args: text[], targets: text[]): text {
     }
     for name in targets {
         if name == `verify-all` || name == `release-publish` || name == `release` {
-            let folder = os.run(`mkdir`, [`-p`, `target/delivery`])
-            if folder.exit != 0 {
+            let _ = fs.mkdir_all(`target/delivery`)
+            if !fs.is_dir(`target/delivery`) {
                 exit msg_delivery_dir_failed()
             }
             return `target/delivery/task-{time.utc_now_ns()}.jsonl`
@@ -373,16 +385,21 @@ fn safe_output_path(path: text): text? {
     return fs.safe_path(root_dir, base)
 }
 
-fn write_ui_html_path(path: text, html: text) {
+fn write_ui_html_path(path: text, html: text, use_atomic: bool) {
     if path.len == 0 {
         return
     }
     let dir = path_dirname(path)
     if dir.len > 0 {
-        let _ = os.run(`mkdir`, [`-p`, dir])
+        let safe_dir = fs.safe_path(dir, `.`) or return
+        let _ = fs.mkdir_all(safe_dir)
     }
     let safe_dst = safe_output_path(path) or return
-    let _ = write(safe_dst, html, `atomic`)
+    if use_atomic {
+        let _ = write(safe_dst, html, `atomic`)
+    } else {
+        let _ = write(safe_dst, html)
+    }
 }
 
 fn span_record_to_entry(span: record): DashboardEntry? {
@@ -408,7 +425,8 @@ fn span_record_to_entry(span: record): DashboardEntry? {
 }
 
 fn merge_one_span_file(path: text, merged: Board<text>) {
-    let raw = read(path) as text or ``
+    let safe_p = safe_output_path(path) or return
+    let raw = read(safe_p) as text or ``
     let span = json.decode(raw) or null
     if !is_rec(span) {
         return
@@ -453,12 +471,17 @@ fn flush_ui_dashboard(state: record, opts: CliOptions, trace_id: text, span_dir:
         return
     }
     let entries = collect_dashboard_entries(state.ui_board, span_dir)
+    if entries.len == 0 && opts.ui_path.len == 0 {
+        return
+    }
     let total_ms = div(time.monotonic_ns() - state.started_ns, 1000000)
     let cfg = load_pkg_ui_config(``, opts.self_bin)
     let html = render_dashboard_with_config(opts.taskfile, trace_id, entries, total_ms, cfg)
-    write_ui_html_path(`.task/dashboard.html`, html)
-    if opts.ui_path.len > 0 && opts.ui_path != `.task/dashboard.html` {
-        write_ui_html_path(opts.ui_path, html)
+    if opts.ui_path.len > 0 {
+        write_ui_html_path(opts.ui_path, html, true)
+    }
+    if opts.ui_path != `.task/dashboard.html` {
+        write_ui_html_path(`.task/dashboard.html`, html, false)
     }
 }
 
@@ -473,7 +496,6 @@ fn ui_mark_running(state: record, opts: CliOptions, step: record, task_name: tex
         logs: ``,
     }
     board.put(state.ui_board, task_name, json.format(entry))
-    flush_ui_dashboard(state, opts, step.id, step.folder)
 }
 
 fn ui_mark_outcome(state: record, opts: CliOptions, step: record, outcome: TaskOutcome, method: text) {
@@ -489,5 +511,4 @@ fn ui_mark_outcome(state: record, opts: CliOptions, step: record, outcome: TaskO
         logs: text.trim(logs),
     }
     board.put(state.ui_board, outcome.name, json.format(entry))
-    flush_ui_dashboard(state, opts, step.id, step.folder)
 }

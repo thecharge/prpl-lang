@@ -1,0 +1,114 @@
+// Native `prpl mcp --root <dir>` NDJSON JSON-RPC 2.0 client and workspace context injector.
+use `std/fs`
+use `std/json`
+use `std/map`
+use `std/os`
+
+export type McpResult = { ok: bool, tool: text, output: text, error: text }
+
+/// Return the running executable path if it is a `prpl` binary (Linux `/proc/self/exe`).
+fn self_prpl_exe(): text {
+    let exe = fs.readlink(`/proc/self/exe`) or ``
+    if exe != `` && (exe.ends_with(`/prpl`) || exe == `prpl`) && fs.is_file(exe) {
+        return exe
+    }
+    return ``
+}
+
+/// Resolve the `prpl` binary path (respecting `PRPL_BIN`, running exe, workspace build, or `PATH`).
+export fn resolve_prpl_bin(): text {
+    let env_bin = os.env(`PRPL_BIN`)
+    if env_bin != null && env_bin != `` && fs.is_file(env_bin) { return env_bin }
+    let self_bin = self_prpl_exe()
+    if self_bin != `` { return self_bin }
+    if fs.is_file(`./target/release/prpl`) { return `./target/release/prpl` }
+    if fs.is_file(`../../target/release/prpl`) { return `../../target/release/prpl` }
+    if fs.is_file(`./target/debug/prpl`) { return `./target/debug/prpl` }
+    if fs.is_file(`../../target/debug/prpl`) { return `../../target/debug/prpl` }
+    return `prpl`
+}
+
+/// Build an NDJSON JSON-RPC 2.0 `tools/call` request line.
+fn mcp_build_request(id: int, tool_name: text, arguments: record): text {
+    return json.format({
+            jsonrpc: `2.0`,
+            id: id,
+            method: `tools/call`,
+            params: { name: tool_name, arguments: arguments },
+        })
+}
+
+/// Parse the first JSON-RPC 2.0 response line from `prpl mcp` stdout.
+export fn mcp_parse_response(tool_name: text, stdout: text): McpResult {
+    let lines = stdout.trim().split(`\n`)
+    for raw in lines {
+        let line = raw.trim()
+        if !line.starts_with(`\{`) { skip }
+        let doc = json.decode(line) or skip
+        let err = map.get(doc, `error`)
+        if err != null {
+            let msg = `{map.get(err, `message`) or err}`
+            return { ok: false, tool: tool_name, output: ``, error: msg }
+        }
+        let res = map.get(doc, `result`)
+        if res != null {
+            return { ok: true, tool: tool_name, output: json.format(res), error: `` }
+        }
+    }
+    return { ok: false, tool: tool_name, output: ``, error: `empty MCP response` }
+}
+
+fn run_prpl_mcp(bin: text, root: text, req: text, timeout_ms: int): record {
+    let args = [`mcp`, `--root`, root]
+    let opts = { stdin: req, timeout_ms: timeout_ms }
+    let target = bin != ``? bin: resolve_prpl_bin()
+    if target != `prpl` && fs.is_file(target) {
+        return os.run_opts(`env`, [target, ...args], opts)
+    }
+    return os.run_opts(`prpl`, args, opts)
+}
+
+/// Invoke a tool on `prpl mcp --root <dir>` over NDJSON stdio.
+fn mcp_call(prpl_bin: text, root: text, tool_name: text, arguments: record, timeout_ms: int): McpResult {
+    let req = `{mcp_build_request(1, tool_name, arguments)}\n`
+    let bin = prpl_bin == ``? resolve_prpl_bin(): prpl_bin
+    let res = run_prpl_mcp(bin, root, req, timeout_ms)
+    if res.stdout.trim() == `` {
+        let msg = res.stderr.trim() == ``? `mcp exit {res.exit}`: res.stderr.trim()
+        return { ok: false, tool: tool_name, output: ``, error: msg }
+    }
+    return mcp_parse_response(tool_name, res.stdout)
+}
+
+/// List available tools from `prpl mcp --root <dir>`.
+export fn mcp_list_tools(prpl_bin: text, root: text): text[] {
+    let req = `{json.format({ jsonrpc: `2.0`, id: 1, method: `tools/list`, params: {} })}\n`
+    let bin = prpl_bin == ``? resolve_prpl_bin(): prpl_bin
+    let res = run_prpl_mcp(bin, root, req, 15000)
+    let parsed = mcp_parse_response(`tools/list`, res.stdout)
+    if !parsed.ok { return [] }
+    let doc = json.decode(parsed.output) or return []
+    let tools = map.get(doc, `tools`) or []
+    return for t in tools { yield `{map.get(t, `name`) or ``}` }
+}
+
+/// Auto-inject workspace manifest (`pkg.toml`) and compact repo-map context.
+export fn mcp_workspace_context(root: text): text {
+    let manifest_path = `{root}/pkg.toml`
+    let manifest = fs.is_file(manifest_path)? text(fs.read(manifest_path) or ``).trim(): ``
+    let files = fs.walk_opts(root, { max_depth: 3 })
+    let lim = min([len(files), 40])
+    let listing = files[0..lim].join(`\n`)
+    let head = manifest != ``? `Workspace pkg.toml:\n{manifest}\n\n`: ``
+    return `{head}Repo map ({len(files)} files, showing {lim}):\n{listing}`
+}
+
+/// Dispatch native `prpl_*` MCP tools (`prpl_check`, `prpl_test_cached`, `prpl_prove`, `prpl_graph_*`, `prpl_lsp_query`).
+export fn mcp_dispatch_tool(root: text, tool_name: text, args: any): McpResult {
+    let mut params = {}
+    for k in [`path`, `line`, `character`, `limit`, `mode`] {
+        let v = map.get(args, k)
+        if v != null { params = map.set(params, k, v) }
+    }
+    return mcp_call(resolve_prpl_bin(), root, tool_name, params, 30000)
+}

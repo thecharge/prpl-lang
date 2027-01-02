@@ -129,12 +129,31 @@ fn is_allowed_cmd(cmd: text): bool {
     return false
 }
 
+fn dispatch_allowed_cmd(cmd: text, args: list < text >): record? {
+    if cmd == `echo` {
+        return os.run(`echo`, args)
+    }
+    if cmd == `git` {
+        return os.run(`git`, args)
+    }
+    if cmd == `ls` {
+        return os.run(`ls`, args)
+    }
+    if cmd == `wc` {
+        return os.run(`wc`, args)
+    }
+    if cmd == `pwd` {
+        return os.run(`pwd`, args)
+    }
+    if cmd == `prpl` {
+        return os.run(`prpl`, args)
+    }
+    return null
+}
+
 /// Run an allowlisted command directly without a shell (`os.run`, zero shell injection).
 export fn run_command_safe(cmd: text, args: list < text >): record {
-    if !is_allowed_cmd(cmd) {
-        return { ok: false, exit: -1, stdout: ``, error: `command '{cmd}' is not in the sandbox allowlist` }
-    }
-    let res = os.run(cmd, args)
+    let res = dispatch_allowed_cmd(cmd, args) or return { ok: false, exit: -1, stdout: ``, error: `command '{cmd}' is not in the sandbox allowlist` }
     return { ok: res.exit == 0, exit: res.exit, stdout: res.stdout }
 }
 
@@ -156,7 +175,10 @@ export fn file_status(max_entries: int): list < record > {
 }
 
 fn search_one_file(f: text, pattern: text, limit: int): list < record > {
-    let raw = read(f) or return []
+    let root = root_dir()
+    let rel = text.replace(f, `{root}/`, ``)
+    let safe = fs.safe_path(root, rel) or return []
+    let raw = read(safe) or return []
     let body = `{raw}`
     if len(body) == 0 || !regex.is_match(pattern, body) {
         return []

@@ -197,7 +197,8 @@ fn read_optional_file(path: text): text {
     if path.len == 0 || !fs.is_file(path) {
         return ``
     }
-    return read(path) as text or ``
+    let safe_p = safe_output_path(path) or return ``
+    return read(safe_p) as text or ``
 }
 
 fn load_pkg_ui_config(pkg_path: text, self_bin: text): UiConfig {
@@ -271,13 +272,13 @@ fn dtcg_dim(root: any, path: text, fallback: text): text {
 
 fn load_dtcg_doc(tokens_path: text): any {
     if tokens_path.len > 0 && fs.is_file(tokens_path) {
-        let raw = read(tokens_path) as text or ``
+        let raw = read_optional_file(tokens_path)
         let parsed = json.decode(raw) or null
         if parsed != null {
             return parsed
         }
     }
-    return {}
+    return json.decode(default_ui_tokens_json()) or {}
 }
 
 fn load_design_tokens(tokens_path: text, theme: Theme, contrast: Contrast): DesignTokens {
@@ -286,18 +287,18 @@ fn load_design_tokens(tokens_path: text, theme: Theme, contrast: Contrast): Desi
     let is_more = contrast is Contrast.More
     let tk = is_dark? `dark`: `light`
     let text_role = is_more? `role.highlight.{tk}`: `role.text.{tk}`
-    let surf_c = dtcg_hex(doc, `role.surface.{tk}`, `Canvas`)
+    let surface_color = dtcg_hex(doc, `role.surface.{tk}`, `Canvas`)
     let tokens: DesignTokens = {
         theme: tk,
         contrast: is_more? `more`: `standard`,
         bg: dtcg_hex(doc, `role.bg.{tk}`, `Canvas`),
-        surface: surf_c,
-        panel: dtcg_hex(doc, `role.panel.{tk}`, surf_c),
+        surface: surface_color,
+        panel: dtcg_hex(doc, `role.panel.{tk}`, surface_color),
         border: dtcg_hex(doc, `role.border.{tk}`, `GrayText`),
         text: dtcg_hex(doc, text_role, `CanvasText`),
         muted: dtcg_hex(doc, `role.muted.{tk}`, `GrayText`),
         accent: dtcg_hex(doc, `role.accent.{tk}`, `Highlight`),
-        accent_fg: surf_c,
+        accent_fg: surface_color,
         ok: dtcg_hex(doc, `role.ok.{tk}`, `LinkText`),
         warn: dtcg_hex(doc, `role.warn.{tk}`, `Highlight`),
         err: dtcg_hex(doc, `role.err.{tk}`, `Mark`),
@@ -361,23 +362,23 @@ fn ui_kpi_grid(cards: UiCard[]): UiNode {
 }
 
 fn ui_table_row(cells: UiNode[]): UiNode {
-    let tds: UiNode[] = for cell in cells {
+    let cell_nodes: UiNode[] = for cell in cells {
         yield ui_el(`td`, [], [cell])
     }
-    return ui_el(`tr`, [], tds)
+    return ui_el(`tr`, [], cell_nodes)
 }
 
-fn ui_table(tbl: UiTable): UiNode {
-    let ths: UiNode[] = for h in tbl.headers {
+fn ui_table(table: UiTable): UiNode {
+    let headers: UiNode[] = for h in table.headers {
         yield ui_el(`th`, [], [ui_text(h)])
     }
-    let trs: UiNode[] = for row in tbl.rows {
+    let rows: UiNode[] = for row in table.rows {
         yield ui_table_row(row)
     }
     return ui_el(`div`, [ui_attr(`class`, `ds-table-wrap`)], [
             ui_el(`table`, [ui_attr(`class`, `ds-table`)], [
-                    ui_el(`thead`, [], [ui_el(`tr`, [], ths)]),
-                    ui_el(`tbody`, [], trs),
+                    ui_el(`thead`, [], [ui_el(`tr`, [], headers)]),
+                    ui_el(`tbody`, [], rows),
                 ]),
         ])
 }
@@ -415,7 +416,7 @@ fn ui_details(summary: text, content: text): UiNode {
 
 // --- CSS Custom Property Emission & External Template Rendering ---
 
-fn ui_root_vars_css(t: DesignTokens): text {
+fn ui_root_vars_style_sheet(t: DesignTokens): text {
     return `:root\{--bg:{t.bg};--surface:{t.surface};--panel:{t.panel};--border:{t.border};--text:{t.text};--muted:{t.muted};--accent:{t.accent};--accent-fg:{t.accent_fg};--ok:{t.ok};--warn:{t.warn};--err:{t.err};--violet:{t.violet};--font-sans:{t.font_sans};--font-mono:{t.font_mono};--radius:{t.radius};--space-sm:{t.space_sm};--space-md:{t.space_md};--space-lg:{t.space_lg};color-scheme:{t.theme};}`
 }
 
@@ -446,9 +447,18 @@ fn render_ui_node(node: UiNode): text {
 }
 
 fn load_ui_asset_text(assets_dir: text, filename: text): text {
-    let path = `{assets_dir}/{filename}`
-    if fs.is_file(path) {
-        return read(path) as text or ``
+    let path = fs.safe_path(assets_dir, filename) or ``
+    if path.len > 0 && fs.is_file(path) {
+        let content = read(path) as text or ``
+        if content.len > 0 {
+            return content
+        }
+    }
+    if filename == `shell.html` {
+        return default_ui_shell_html()
+    }
+    if filename == `dashboard.css` {
+        return default_ui_dashboard_style_sheet()
     }
     return ``
 }
@@ -457,19 +467,19 @@ fn render_ui_page(page: UiPage): text {
     let refresh = page.refresh_sec > 0? `{page.refresh_sec}`: `0`
     let body_parts = for n in page.body { yield render_ui_node(n) }
     let body_html = text.join(body_parts, `\n`)
-    let tokens_css = ui_root_vars_css(page.tokens)
+    let tokens_style_sheet = ui_root_vars_style_sheet(page.tokens)
     let stylesheet = load_ui_asset_text(page.assets_dir, `dashboard.css`)
-    let shell_tmpl = load_ui_asset_text(page.assets_dir, `shell.html`)
+    let shell_template = load_ui_asset_text(page.assets_dir, `shell.html`)
     let vars = {
         THEME: ui_escape(page.tokens.theme),
         CONTRAST: ui_escape(page.tokens.contrast),
         REFRESH: refresh,
         TITLE: ui_escape(page.title),
-        TOKENS_CSS: tokens_css,
+        TOKENS_CSS: tokens_style_sheet,
         STYLESHEET: stylesheet,
         BODY: body_html,
     }
-    let s1 = text.replace(shell_tmpl, `\{\{THEME}}`, vars.THEME)
+    let s1 = text.replace(shell_template, `\{\{THEME}}`, vars.THEME)
     let s2 = text.replace(s1, `\{\{CONTRAST}}`, vars.CONTRAST)
     let s3 = text.replace(s2, `\{\{REFRESH}}`, vars.REFRESH)
     let s4 = text.replace(s3, `\{\{TITLE}}`, vars.TITLE)

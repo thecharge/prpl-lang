@@ -1,6 +1,7 @@
-// Titan: a coding assistant for the terminal. `titan [folder]` opens it.
+// Titan CLI: interactive T3-Code-inspired TUI and non-interactive headless/CI JSON/NDJSON harness.
 use `std/fs`
 use `std/json`
+use `std/map`
 use `std/mem`
 use `std/os`
 use `std/time`
@@ -10,28 +11,21 @@ fn smooth(u: float): float {
     return v * v * (3.0 - 2.0 * v)
 }
 
-/// One picture of the splash. Its memory is gone before the next one.
 fn flash(size: Size, step: text, u: float, v: float, glow: float): int {
     return mem.limit(8<MB>) { return len(show(splash(size, step, u, v, glow), [])) } or 0
 }
 
-/// Do the real start-up work and show it: count files, find the compiler, look for the model.
 fn load(size: Size, url: text): text {
     let steps = [`counting files`, `finding the compiler`, `calling the model`]
     let mut found: text[] = []
     for i in 0..3 {
-        for f in 0..14 {
-            let _ = flash(size, steps[i], (float(i) + smooth(float(f) / 13.0)) / 3.0, 0.0, min([1.0, float(i * 14 + f) / 8.0]))
+        for f in 0..10 {
+            let _ = flash(size, steps[i], (float(i) + smooth(float(f) / 9.0)) / 3.0, 0.0, min([1.0, float(i * 10 + f) / 8.0]))
             sleep(16)
         }
         if i == 0 { found = found.push(`{len(fs.walk(`.`))} files`) }
-        if i == 1 { found = found.push(os.run(`prpl`, [`--version`]).stdout.trim()) }
+        if i == 1 { found = found.push(os.run(resolve_prpl_bin(), [`--version`]).stdout.trim()) }
         if i == 2 { found = found.push(url) }
-    }
-    for f in 0..150 {
-        let v = smooth(float(f) / 45.0)
-        let _ = flash(size, ``, 1.0, max([0.001, v]), 1.0 - smooth((float(f) - 122.0) / 26.0))
-        sleep(16)
     }
     return found.join(` · `)
 }
@@ -48,21 +42,20 @@ fn recall(s: State, by: int): State {
 }
 
 fn special(s: State, key: text): State {
-    if key == `[A` { return recall(s, -1) }
-    if key == `[B` { return recall(s, 1) }
-    if key == `[C` { return { ...s, cursor: min([len(s.typed), s.cursor + 1]) } }
-    if key == `[D` { return { ...s, cursor: max([0, s.cursor - 1]) } }
-    if key == `[H` { return { ...s, cursor: 0 } }
-    if key == `[F` { return { ...s, cursor: len(s.typed) } }
-    if key == `[5~` { return { ...s, scroll: s.scroll + 8 } }
-    if key == `[6~` { return { ...s, scroll: max([0, s.scroll - 8]) } }
+    if key == `\u001b[A` { return recall(s, -1) }
+    if key == `\u001b[B` { return recall(s, 1) }
+    if key == `\u001b[C` { return { ...s, cursor: min([len(s.typed), s.cursor + 1]) } }
+    if key == `\u001b[D` { return { ...s, cursor: max([0, s.cursor - 1]) } }
+    if key == `\u001b[H` { return { ...s, cursor: 0 } }
+    if key == `\u001b[F` { return { ...s, cursor: len(s.typed) } }
+    if key == `\u001b[5~` { return { ...s, scroll: s.scroll + 8 } }
+    if key == `\u001b[6~` { return { ...s, scroll: max([0, s.scroll - 8]) } }
     return s
 }
 
-/// Tab opens the panel, then walks through its pages, then closes it.
 fn next_page(s: State): State {
     if !s.open { return { ...s, open: true } }
-    return s.tab == 2? { ...s, open: false, tab: 0 }: { ...s, tab: s.tab + 1 }
+    return s.tab == 3? { ...s, open: false, tab: 0 }: { ...s, tab: s.tab + 1 }
 }
 
 fn letter(s: State, ch: text): State {
@@ -72,15 +65,54 @@ fn letter(s: State, ch: text): State {
     return ch >= ` ` && ch != `\u007f`? insert(s, ch): s
 }
 
-/// Forget the last run's messages.
 fn sweep() { for name in [`events.ndjson`, `reply`, `stop`] { let _ = fs.remove(`.titan/{name}`) } }
 
-/// Start the worker: the same program, as a second process.
-fn launch(s: State, words: text, url: text): State {
+fn handle_slash_tools(base: State, cmd: SlashCmd, cfg_res: ConfigResult): State {
+    if cmd.name == `config` { return { ...base, talk: base.talk.push(block(`say`, format_config_report(cfg_res))) } }
+    if cmd.name == `sessions` { return { ...base, talk: base.talk.push(block(`say`, format_sessions_list(session_list(`.`), base.session_id))) } }
+    if cmd.name == `new` {
+        let sess = session_create(`.`, ``, cmd.arg, ``, ``)
+        return { ...base, session_id: sess.meta.id, talk: [block(`say`, `Started session {sess.meta.id}`)] }
+    }
+    if cmd.name == `verify` {
+        let rcpt = run_verifier_suite(`.`, [cfg_res.config.verify_cmd], [])
+        return { ...base, talk: base.talk.push(block(`say`, verifier_feedback(rcpt))) }
+    }
+    if cmd.name == `mcp` {
+        let names = mcp_list_tools(resolve_prpl_bin(), `.`)
+        return { ...base, talk: base.talk.push(block(`say`, `MCP tools: {names.join(`, `)}`)) }
+    }
+    if cmd.name == `skill` {
+        let sk = resolve_skill(`.`, cmd.arg)
+        let msg = sk == null? `Skill not found: {cmd.arg}`: `Loaded skill {sk.name}: {sk.description}`
+        return { ...base, talk: base.talk.push(block(`say`, msg)) }
+    }
+    return { ...base, talk: base.talk.push(block(`say`, `Unknown command /{cmd.name}. Try /help.`)) }
+}
+
+fn handle_slash_command(s: State, cmd: SlashCmd, cfg_res: ConfigResult): State {
+    let base = { ...s, typed: [], cursor: 0 }
+    if cmd.name == `help` { return { ...base, talk: base.talk.push(block(`say`, slash_help_text())) } }
+    if cmd.name == `clear` { return { ...base, talk: [] } }
+    if cmd.name == `model` && cmd.arg != `` { return { ...base, model: cmd.arg, talk: base.talk.push(block(`say`, `Model set to {cmd.arg}`)) } }
+    if cmd.name == `mode` && cmd.arg != `` { return { ...base, mode: cmd.arg, talk: base.talk.push(block(`say`, `Mode set to {cmd.arg}`)) } }
+    if cmd.name == `diff` { return { ...base, open: true, tab: 3 } }
+    if cmd.name == `undo` { return { ...base, talk: base.talk.push(block(`say`, `Undo: {undo_last_turn(`.`).note}`)) } }
+    if cmd.name == `rewind` {
+        let t = int(cmd.arg) or 1
+        return { ...base, talk: base.talk.push(block(`say`, `Rewind to turn {t}: {rewind_to_turn(`.`, t).note}`)) }
+    }
+    return handle_slash_tools(base, cmd, cfg_res)
+}
+
+fn launch(s: State, words: text, cfg_res: ConfigResult): State {
+    let sl = parse_slash(words)
+    if sl != null { return handle_slash_command(s, sl, cfg_res) }
     sweep()
     let old = json.decode(text(fs.read(`.titan/session.json`) or `[]`)) or []
     let _ = write(`.titan/session.json`, json.format([...old, { role: `user`, content: words }]))
-    let _ = os.run(`sh`, [`-c`, `setsid "$0" "$@" </dev/null >/dev/null 2>&1 &`, fs.readlink(`/proc/self/exe`) or `titan`, `work`, url, s.model, `{os.pid()}`])
+    let _ = write(`.titan/worker_args.json`, json.format({ url: cfg_res.config.url, model: s.model }))
+    let _ = os.run(`sh`, [`-c`, `setsid "$0" "$@" </dev/null >/dev/null 2>&1 &`, fs.readlink(`/proc/self/exe`) or `titan`, `work`, `{os.pid()}`])
     return { ...s, talk: s.talk.push(block(`you`, words)), typed: [], cursor: 0, past: s.past.push(words), at: len(s.past) + 1, busy: true, since: time.utc_now_ms(), scroll: 0, steps: 0 }
 }
 
@@ -95,26 +127,26 @@ fn stop_work(s: State): State {
     return { ...s, busy: false, waits: ``, talk: s.talk.push(block(`say`, `Stopped.`)) }
 }
 
-fn press(s: State, ch: text, url: text): State {
+fn press(s: State, ch: text, cfg_res: ConfigResult): State {
     if s.waits != `` { return answer(s, ch) }
     let send_it = (ch == `\r` || ch == `\n`) && !s.busy && len(s.typed) > 0
-    return send_it? launch(s, s.typed.join(``), url): letter(s, ch)
+    return send_it? launch(s, s.typed.join(``), cfg_res): letter(s, ch)
 }
 
-fn on_keys(before: State, keys: text, url: text): State {
-    if keys == `` { return before.busy? stop_work(before): before }
-    if keys.starts_with(`[`) { return special(before, keys) }
+fn on_keys(before: State, keys: text, cfg_res: ConfigResult): State {
+    let pasted = decode_paste(keys)
+    if pasted.is_paste { return insert(before, pasted.text) }
+    if keys == `\u001b` { return before.busy? stop_work(before): before }
+    if keys.starts_with(`\u001b[`) { return special(before, keys) }
     let mut s = before
-    for ch in keys.chars() { s = press(s, ch, url) }
+    for ch in keys.chars() { s = press(s, ch, cfg_res) }
     return s
 }
 
-/// The worker's messages file, and how much of it was read.
 type Post = { size: int, lines: int }
 
 type Heard = { s: State, lines: int }
 
-/// Take whatever the worker wrote since the last look.
 fn on_post(before: State, p: Post): Heard {
     let lines = text(fs.read(`.titan/events.ndjson`) or ``).split(`\n`)
     let mut s = before
@@ -126,57 +158,122 @@ fn on_post(before: State, p: Post): Heard {
     return { s: s, lines: len(lines) - 1 }
 }
 
-/// Draw the window and send what changed. Returns only the rows that did.
 fn draw(s: State, now: Size, glow: float, before: text[]): Row[] { return show(window(s, now, glow), before) }
 
-fn run_app(size: Size, url: text, model: text) {
+fn near(a: float, b: float): float { return max([a - b, b - a]) < 0.02? b: a + (b - a) * 0.2 }
+
+fn init_app_state(cfg_res: ConfigResult, session_id: text): State {
     let place = (os.cwd() or `.`).split(`/`)
-    let mut s = start(model, place[len(place) - 1])
+    let mut s = start(cfg_res.config.model, place[len(place) - 1])
+    s.mode = cfg_res.config.mode
+    s.theme = cfg_res.config.theme
+    s.session_id = session_id
+    s.context_window = cfg_res.config.context_window
+    s.auto_compact_pct = cfg_res.config.auto_compact_pct
+    return s
+}
+
+fn render_app_frame(s: State, now: Size, before: text[]): text[] {
+    let mut buf = now.tall != len(before)? fill(now.tall, ``): before
+    let changed = mem.limit(24<MB>) { return draw(s, now, smooth(float(s.beat) / 24.0), buf) } or exit `frame exceeded 24 MB`
+    for c in changed { buf[c.row] = c.line }
+    return buf
+}
+
+type AppPost = { s: State, size: int, lines: int }
+
+fn poll_app_events(s: State, post_size: int, post_lines: int): AppPost {
+    let size_now = s.busy? fs.file_size(`.titan/events.ndjson`): -1
+    if size_now <= post_size { return { s: s, size: post_size, lines: post_lines } }
+    let heard = on_post(s, { size: post_size, lines: post_lines })
+    return { s: heard.s, size: size_now, lines: heard.lines }
+}
+
+fn handle_app_keys(s: State, keys: text, cfg_res: ConfigResult, post_size: int, post_lines: int): AppPost {
+    if keys == `` { return { s: s, size: post_size, lines: post_lines } }
+    let idle = !s.busy
+    let next = on_keys(s, keys, cfg_res)
+    if idle && next.busy { return { s: next, size: 0, lines: 0 } }
+    return { s: next, size: post_size, lines: post_lines }
+}
+
+fn run_app(size: Size, cfg_res: ConfigResult, session_id: text) {
+    let mut s = init_app_state(cfg_res, session_id)
     let mut now = size
-    let mut post: Post = { size: 0, lines: 0 }
+    let mut post_size = 0
+    let mut post_lines = 0
     let mut before: text[] = []
     for true {
         let keys = typed()
         if keys.contains(`\u0003`) { stop }
-        if keys != `` {
-            let idle = !s.busy
-            s = on_keys(s, keys, url)
-            if idle && s.busy { post = { size: 0, lines: 0 } }
-        }
-        let size_now = s.busy? fs.file_size(`.titan/events.ndjson`): -1
-        if size_now > post.size {
-            let heard = on_post(s, post)
-            s = heard.s
-            post = { size: size_now, lines: heard.lines }
-        }
+        let k = handle_app_keys(s, keys, cfg_res, post_size, post_lines)
+        let ev = poll_app_events(k.s, k.size, k.lines)
+        s = ev.s
+        post_size = ev.size
+        post_lines = ev.lines
         s.beat += 1
         s.slide = near(s.slide, s.open? 1.0: 0.0)
         if s.beat % 60 == 0 { now = screen_size() }
-        if now.tall != len(before) { before = fill(now.tall, ``) }
-        let changed = mem.limit(24<MB>) { return draw(s, now, smooth(float(s.beat) / 24.0), before) } or exit `one picture took more than 24 MB`
-        for c in changed { before[c.row] = c.line }
+        before = render_app_frame(s, now, before)
         sleep(16)
     }
     if s.busy { let _ = stop_work(s) }
 }
 
-/// A fifth of the way closer, and there when it is close enough.
-fn near(a: float, b: float): float { return max([a - b, b - a]) < 0.02? b: a + (b - a) * 0.2 }
+fn run_worker_subcommand(args: text[]) {
+    let wa = json.decode(text(fs.read(`.titan/worker_args.json`) or `\{}`)) or {}
+    let url = `{map.get(wa, `url`) or args.get(1) or ``}`
+    let model = `{map.get(wa, `model`) or args.get(2) or ``}`
+    let win = args.get(3) or args.get(1) or `0`
+    work(url, model, win)
+}
+
+fn run_headless_mode(opts: CliOpts, cfg: Config) {
+    let prompt = opts.prompt != ``? opts.prompt: os.stdin_read_all().trim()
+    let stream = opts.output_format == `stream-json`
+    let res = run_headless_agent(`.`, prompt, cfg, stream)
+    if opts.output_format == `json` {
+        let out = json.format({
+                exit_code: res.exit_code, turns: res.turns, cost_usd: res.cost_usd,
+                answer: res.answer, reason: res.reason,
+            })
+        os.stdout_write(`{out}\n`)
+    } else if !stream {
+        os.stdout_write(`{res.answer}\n`)
+    }
+    os.exit (res.exit_code)
+}
+
+fn resolve_session_id(resume_id: text): text {
+    if resume_id == `latest` {
+        let latest = session_latest_id(`.`)
+        return latest != ``? latest: session_create(`.`, ``, `default`, ``, ``).meta.id
+    }
+    if resume_id != `` { return resume_id }
+    return session_create(`.`, ``, `default`, ``, ``).meta.id
+}
 
 fn main(args: text[]) {
-    let first = args.get(0) or `.`
-    if first == `work` {
-        work(args[1], args[2], args[3])
+    if (args.get(0) or ``) == `work` {
+        run_worker_subcommand(args)
         return
     }
-    os.chdir(first) or exit `there is no folder called {first}`
+    let opts = parse_cli_args(args)
+    os.chdir(opts.folder) or exit `there is no folder called {opts.folder}`
     let _ = fs.mkdir_all(`.titan`)
-    let url = os.env(`TITAN_URL`) or `http://127.0.0.1:11434/v1/chat/completions`
-    let model = os.env(`TITAN_MODEL`) or `qwen3-coder`
-    let _ = write(`.titan/session.json`, `[]`)
+    let cfg_res = load_effective_config(`.`, cli_overrides_record(opts))
+    if !cfg_res.ok {
+        os.stderr_write(`Config error: {cfg_res.errors.join(`; `)}\n`)
+        os.exit (1)
+    }
+    if opts.headless || !is_interactive_tty() {
+        run_headless_mode(opts, cfg_res.config)
+        return
+    }
+    let sid = resolve_session_id(opts.resume_id)
     let size = screen_size()
     enter()
     defer leave()
-    let _ = load(size, url)
-    run_app(size, url, model)
+    let _ = load(size, cfg_res.config.url)
+    run_app(size, cfg_res, sid)
 }

@@ -1,0 +1,115 @@
+// Local FS atomic JSON store + RAM KV cache with std/ram slab alignment and CRC-32 checksums.
+use `std/board`
+use `std/fs`
+use `std/json`
+use `std/ram`
+
+let ram_kv: Board<text> = board.open()
+let ram_meta: Board<int> = board.open()
+let ram_keys: Board<text> = board.open()
+
+fn bump_metric(name: text, delta: int) {
+    let cur = board.get(ram_meta, name) or 0
+    board.put(ram_meta, name, cur + delta)
+}
+
+export fn ram_reset() {
+    let keys = board.keys(ram_kv)
+    for k in keys {
+        board.delete(ram_kv, k)
+        board.delete(ram_keys, k)
+    }
+    board.put(ram_meta, `hits`, 0)
+    board.put(ram_meta, `misses`, 0)
+    board.put(ram_meta, `writes`, 0)
+    board.put(ram_meta, `flushes`, 0)
+    board.put(ram_meta, `aligned_bytes`, 0)
+}
+
+export fn ram_pool_info(): record {
+    let layout = ram.pool_layout(256, 64, 32) or { stride: 256, total_bytes: 16384, waste_per_block: 0 }
+    return layout
+}
+
+export fn ram_payload_checksum(hex_bytes: text): int {
+    return ram.dma_checksum(hex_bytes) or 0
+}
+
+export fn ram_put(key: text, value: text): record {
+    let payload_len = key.len + value.len
+    let aligned = ram.align_up(payload_len > 0? payload_len: 1, 32) or 32
+    board.put(ram_kv, key, value)
+    board.put(ram_keys, key, key)
+    bump_metric(`writes`, 1)
+    bump_metric(`aligned_bytes`, aligned)
+    return { key: key, value: value, aligned_bytes: aligned }
+}
+
+export fn ram_get(key: text): text? {
+    let hit = board.get(ram_kv, key)
+    if hit != null {
+        bump_metric(`hits`, 1)
+        return hit
+    }
+    bump_metric(`misses`, 1)
+    return null
+}
+
+export fn ram_all_keys(): text[] {
+    return board.keys(ram_kv)
+}
+
+export fn ram_stats(): record {
+    let pool = ram_pool_info()
+    return {
+        entries: board.len(ram_kv),
+        hits: board.get(ram_meta, `hits`) or 0,
+        misses: board.get(ram_meta, `misses`) or 0,
+        writes: board.get(ram_meta, `writes`) or 0,
+        flushes: board.get(ram_meta, `flushes`) or 0,
+        aligned_bytes: board.get(ram_meta, `aligned_bytes`) or 0,
+        pool_stride: pool.stride,
+        pool_total_bytes: pool.total_bytes,
+    }
+}
+
+export fn store_flush(data_dir: text): record {
+    fs.mkdir_all(data_dir) or return { ok: false, error: `mkdir_failed`, sha256: `` }
+    let target = fs.safe_path(data_dir, `state.json`) or return { ok: false, error: `invalid_path`, sha256: `` }
+    let tmp = fs.safe_path(data_dir, `state.json.tmp`) or return { ok: false, error: `invalid_tmp`, sha256: `` }
+    let keys = board.keys(ram_kv)
+    let mut items: record[] = []
+    for k in keys {
+        let v = board.get(ram_kv, k) or ``
+        items = items.push({ key: k, value: v })
+    }
+    let snapshot = json.format({
+            version: 1,
+            count: items.len,
+            items: items,
+        })
+    fs.write(tmp, snapshot) or return { ok: false, error: `write_failed`, sha256: `` }
+    fs.rename(tmp, target) or return { ok: false, error: `rename_failed`, sha256: `` }
+    let digest = fs.sha256(target) or ``
+    bump_metric(`flushes`, 1)
+    return { ok: true, count: items.len, path: target, sha256: digest }
+}
+
+export fn store_reload(data_dir: text): record {
+    let target = fs.safe_path(data_dir, `state.json`) or return { ok: false, loaded: 0, error: `invalid_path` }
+    if !fs.exists(target) {
+        return { ok: true, loaded: 0, error: `` }
+    }
+    let raw = text(fs.read(target) or return { ok: false, loaded: 0, error: `read_failed` })
+    let doc = json.decode(raw) or return { ok: false, loaded: 0, error: `decode_failed` }
+    ram_reset()
+    let mut loaded: int = 0
+    for item in doc.items {
+        let k = `{item.key}`
+        let v = `{item.value}`
+        let _ = ram_put(k, v)
+        loaded = loaded + 1
+    }
+    let digest = fs.sha256(target) or ``
+    return { ok: true, loaded: loaded, sha256: digest }
+}
