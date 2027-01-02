@@ -1,6 +1,5 @@
 // Source hashing, checksum, timestamp, typed EvidenceReceipt, and SQLite hypergraph caching for prpl-task.
 use `std/board`
-use `std/bytes`
 use `std/crypto`
 use `std/fs`
 use `std/json`
@@ -140,10 +139,10 @@ fn first_existing_file(paths: text[]): text {
     return ``
 }
 
-fn self_prpl_exe(): text {
-    let exe = fs.readlink(`/proc/self/exe`) or ``
-    if exe.len > 0 && (exe.ends_with(`/prpl`) || exe == `prpl`) && fs.is_file(exe) {
-        return exe
+fn self_prpl_binary(): text {
+    let exec_path = fs.readlink(`/proc/self/exe`) or ``
+    if exec_path.len > 0 && (exec_path.ends_with(`/prpl`) || exec_path == `prpl`) && fs.is_file(exec_path) {
+        return exec_path
     }
     return ``
 }
@@ -153,7 +152,7 @@ fn resolve_prpl_bin(): text {
     if custom.len > 0 && fs.is_file(custom) {
         return custom
     }
-    let self_bin = self_prpl_exe()
+    let self_bin = self_prpl_binary()
     if self_bin.len > 0 {
         return self_bin
     }
@@ -311,8 +310,8 @@ fn render_for_spec(spec: ForSpec, vars: any): text {
         let val = str_or(any_get(vars, fv.for_var), ``)
         return `var:{fv.for_var}:{fv.split}:{fv.as_var}:{val}`
     }
-    if spec is ForSpec.Sources(fsrc) {
-        return `sources:{fsrc.for_source_kind}:{fsrc.as_var}`
+    if spec is ForSpec.Sources(file_src) {
+        return `sources:{file_src.for_source_kind}:{file_src.as_var}`
     }
     return ``
 }
@@ -459,55 +458,8 @@ fn save_checksum(task_name: text, sum: text) {
     write_atomic_file(`.task/checksum`, checksum_file_name(task_name), sum)
 }
 
-fn first_rec_str(r: record, keys: text[]): text {
-    for k in keys {
-        let v = text.trim(str_or(rec_get(r, k), ``))
-        if v.len > 0 {
-            return v
-        }
-    }
-    return ``
-}
-
-fn compute_receipt_v2_local(r: record): text {
-    let kind = first_rec_str(r, [`kind`, `task`, `purpose`])
-    let ev = text.lower(first_rec_str(r, [`evidence`]))
-    let input_d = first_rec_str(r, [`input_digest`, `closure_digest`, `input_closure_sha256`, `inputs`])
-    if kind.len == 0 || ev.len == 0 || input_d.len == 0 {
-        return ``
-    }
-    let tc = first_rec_str(r, [`toolchain_digest`])
-    let comp = first_rec_str(r, [`compiler_digest`, `compiler_sha256`, `toolchain_digest`])
-    let parts = [
-        kind,
-        ev,
-        input_d,
-        first_rec_str(r, [`verifier_digest`, `archive`]),
-        first_rec_str(r, [`policy_digest`, `method`]),
-        comp.len > 0? comp: tc,
-        first_rec_str(r, [`target_triple`, `target`]),
-        tc,
-        first_rec_str(r, [`env_digest`]),
-    ]
-    let z = bytes.from_char_code(0)
-    let z7 = `{z}{z}{z}{z}{z}{z}{z}`
-    for p in parts {
-        if text.byte_len(p) >= 128 {
-            return ``
-        }
-    }
-    let chunks = for p in parts {
-        let blen = text.byte_len(p)
-        yield `{bytes.from_char_code(blen)}{z7}{p}`
-    }
-    return crypto.sha256(`receipt:v2:` + text.join(chunks, ``))
-}
-
+// Use the planner's canonical byte encoding. Native text can truncate binary length prefixes.
 fn receipt_canonical_digest(r: record): text {
-    let local = compute_receipt_v2_local(r)
-    if local.len == 64 {
-        return local
-    }
     let payload = json.format(r)
     let res = run_prpl_bin([`graph`, `receipt`, `compute-key`, payload])
     if res.exit == 0 {
@@ -523,7 +475,8 @@ fn verify_receipt_authority(path: text, expected_digest: text): bool {
     if expected_digest.len != 64 {
         return false
     }
-    let res = run_prpl_bin([`graph`, `receipt`, `verify`, path, expected_digest])
+    let absolute = fs.canonicalize(path) or return false
+    let res = run_prpl_bin([`graph`, `receipt`, `verify`, absolute, expected_digest])
     return res.exit == 0
 }
 
@@ -541,10 +494,6 @@ fn verify_receipt_integrity(r: record, path: text, task_name: text): bool {
     let digest = str_or(rec_get(r, `receipt_digest`), ``)
     if digest.len != 64 {
         return false
-    }
-    let local = compute_receipt_v2_local(r)
-    if local.len == 64 {
-        return crypto.constant_time_eq(local, digest)
     }
     return verify_receipt_authority(path, digest)
 }
@@ -591,8 +540,8 @@ fn save_task_receipt(state: record, final_sum: text) {
         env_digest: state.env_digest,
         toolchain_digest: state.toolchain_digest,
         cache_reason: `recorded`,
-        closure_inventory: state.inventory,
     }
+    // Keep the unbounded inventory out of the command argument. The closure digest binds the inputs.
     let digest = receipt_canonical_digest(base)
     if digest.len != 64 {
         return
@@ -606,7 +555,7 @@ fn save_task_receipt(state: record, final_sum: text) {
         env_digest: base.env_digest,
         toolchain_digest: base.toolchain_digest,
         cache_reason: base.cache_reason,
-        closure_inventory: base.closure_inventory,
+        closure_inventory: state.inventory,
         receipt_digest: digest,
     }
     write_atomic_file(`.task/receipts`, `{checksum_file_name(state.name)}.json`, json.format(full))

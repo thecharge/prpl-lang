@@ -26,6 +26,9 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
 import release_budget  # noqa: E402
+import release_cleanup  # noqa: E402
+import release_schedule  # noqa: E402
+from release_schedule import GATE_EXECUTION_WAVES, apply_cold_mode, partition_dirty_waves  # noqa: E402,F401
 import release_receipts  # noqa: E402
 
 _ACTIVE_BUDGET: release_budget.ReleaseBudgetTracker | None = None
@@ -48,36 +51,6 @@ MANDATORY_GATE_POLICY: dict[str, str] = {
 }
 MANDATORY_GATES = frozenset(MANDATORY_GATE_POLICY)
 REQUIRED_PROVED_GATES = frozenset(k for k, v in MANDATORY_GATE_POLICY.items() if v == "proved")
-EVIDENCE_PRODUCER_GATES = frozenset({
-    "gate-rust",
-    "gate-coverage",
-    "gate-mutations",
-    "gate-perf",
-})
-GATE_EXECUTION_WAVES: tuple[tuple[tuple[str, ...], bool], ...] = (
-    (
-        (
-            "gate-standards",
-            "gate-security",
-            "gate-formal",
-            "gate-docs-site",
-            "gate-wasm-browser",
-            "gate-agent-skills",
-        ),
-        True,
-    ),
-    (("gate-coverage", "gate-mutations"), True),
-    (
-        (
-            "gate-rust",
-            "gate-runtime-c11",
-            "gate-conformance-examples",
-            "gate-embedded-gpu-cluster",
-        ),
-        True,
-    ),
-    (("gate-perf",), False),
-)
 EVIDENCE_RANK: dict[str, int] = {
     "failed": 0,
     "unknown": 1,
@@ -281,7 +254,7 @@ def compute_canonical_receipt_key(receipt: dict, prpl_bin: str | None = None) ->
     cli = prpl_bin or _existing_prpl_bin()
     if cli:
         payload = json.dumps(receipt, sort_keys=True, separators=(",", ":"))
-        proc = subprocess.run(
+        proc = _command(
             [cli, "graph", "receipt", "compute-key", payload],
             cwd=ROOT,
             capture_output=True,
@@ -301,7 +274,7 @@ def verify_canonical_receipt(receipt: dict, prpl_bin: str | None = None) -> bool
     cli = prpl_bin or _existing_prpl_bin()
     if cli:
         payload = json.dumps(receipt, sort_keys=True, separators=(",", ":"))
-        proc = subprocess.run(
+        proc = _command(
             [cli, "graph", "receipt", "verify", payload, claimed],
             cwd=ROOT,
             capture_output=True,
@@ -624,28 +597,17 @@ def collect_target_artifacts(
     return collected
 
 
-def apply_cold_mode(plan: dict) -> dict:
-    updated = dict(plan)
-    gate_plans = []
-    all_tasks = []
-    for gate in plan.get("gate_plans", []):
-        entry = dict(gate)
-        entry["status"] = "forced_cold"
-        entry["cache_bypass"] = True
-        gate_plans.append(entry)
-        all_tasks.append(entry["task"])
-    updated["cold"] = True
-    updated["gate_plans"] = gate_plans
-    updated["cached_tasks"] = []
-    updated["dirty_tasks"] = all_tasks
-    updated["requires_package_rebuild"] = True
-    updated["ready_to_release"] = False
-    return updated
+def _command(cmd, **kwargs):
+    return release_budget.run_bounded(_ACTIVE_BUDGET, cmd, **kwargs)
+
+
+def _stage(name):
+    return release_budget.stage(_ACTIVE_BUDGET, name)
 
 
 def run(cmd: list[str], env: dict[str, str] | None = None, check: bool = True) -> subprocess.CompletedProcess:
     print(f"+ {' '.join(cmd)}", flush=True)
-    return subprocess.run(cmd, cwd=ROOT, env=env, check=check)
+    return _command(cmd, cwd=ROOT, env=env, check=check)
 
 
 def read_version() -> str:
@@ -663,7 +625,8 @@ def resolve_prpl_bin() -> str:
 
 def resolve_task_bin(prpl_bin: str) -> str:
     task_bin = ROOT / "target/bin/prpl-task"
-    if not task_bin.is_file():
+    inputs = [Path(prpl_bin), *(ROOT / "examples/prpl_task").glob("*.prpl")]
+    if not task_bin.is_file() or any(p.stat().st_mtime_ns > task_bin.stat().st_mtime_ns for p in inputs):
         run([prpl_bin, "build", "--level", "3", "examples/prpl_task/main.prpl", "-o", str(task_bin)])
     return str(task_bin)
 
@@ -672,14 +635,16 @@ def query_release_plan(prpl_bin: str, base_ref: str | None) -> dict:
     cmd = [prpl_bin, "graph", "release-plan", "--json"]
     if base_ref:
         cmd.extend(["--base", base_ref])
-    proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    proc = _command(cmd, cwd=ROOT, capture_output=True, text=True)
     if not proc.stdout.strip():
         raise SystemExit(f"prpl graph release-plan failed ({proc.returncode}): {proc.stderr.strip()}")
-    return json.loads(proc.stdout)
+    plan = json.loads(proc.stdout)
+    release_schedule.validate_plan(plan, proc.returncode, MANDATORY_GATES)
+    return plan
 
 
 def maybe_commit(message: str | None) -> None:
-    status = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True, check=True)
+    status = _command(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True, check=True)
     if not status.stdout.strip():
         return
     if not message:
@@ -689,10 +654,10 @@ def maybe_commit(message: str | None) -> None:
 
 
 def ensure_tag(tag: str, root: Path = ROOT) -> None:
-    head = subprocess.run(
+    head = _command(
         ["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, check=True
     ).stdout.strip()
-    existing = subprocess.run(
+    existing = _command(
         ["git", "rev-parse", "-q", "--verify", f"refs/tags/{tag}^{{commit}}"],
         cwd=root,
         capture_output=True,
@@ -706,11 +671,11 @@ def ensure_tag(tag: str, root: Path = ROOT) -> None:
                 "Bump VERSION for any binary hotfix instead of moving an existing tag."
             )
         return
-    subprocess.run(["git", "tag", tag], cwd=root, check=True)
+    _command(["git", "tag", tag], cwd=root, check=True)
 
 
 def verify_tag_matches_slsa(tag: str, slsa_path: Path, root: Path = ROOT) -> str:
-    tag_commit = subprocess.run(
+    tag_commit = _command(
         ["git", "rev-parse", "-q", "--verify", f"refs/tags/{tag}^{{commit}}"],
         cwd=root,
         capture_output=True,
@@ -743,7 +708,8 @@ def verify_live_urls(tag: str) -> None:
     ]
     for url in urls:
         req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "prpl-release-pipeline"})
-        with urllib.request.urlopen(req, timeout=30) as resp:
+        timeout = min(30, _ACTIVE_BUDGET.timeout()) if _ACTIVE_BUDGET else 30
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
             if resp.status >= 400:
                 raise SystemExit(f"Live verification failed for {url}: HTTP {resp.status}")
             print(f"LIVE OK ({resp.status}): {url}")
@@ -764,45 +730,13 @@ def publish_zenodo_if_requested(plan: dict, force_zenodo: bool) -> None:
     run(cmd)
 
 
-def partition_dirty_waves(dirty_tasks: list[str]) -> list[tuple[list[str], bool]]:
-    """Group dirty gates into Taskfile-aligned parallel waves with exclusive gate-perf."""
-    pending = [t for t in dirty_tasks if t != "package"]
-    pending_set = set(pending)
-    waves: list[tuple[list[str], bool]] = []
-    assigned: set[str] = set()
-    for wave_tasks, parallel in GATE_EXECUTION_WAVES:
-        selected = [t for t in wave_tasks if t in pending_set]
-        if selected:
-            waves.append((selected, parallel and len(selected) > 1))
-            assigned.update(selected)
-    extras = [t for t in pending if t not in assigned]
-    if extras:
-        waves.insert(max(0, len(waves) - (1 if waves and waves[-1][0] == ["gate-perf"] else 0)), (extras, False))
-    return waves
-
-
-def run_dirty_gates(task_bin: str, plan: dict, sla: int, cold: bool = False, budget: release_budget.ReleaseBudgetTracker | None = None) -> None:
-    waves = partition_dirty_waves(list(plan.get("dirty_tasks") or []))
-    if not waves:
-        print("Hypergraph cache hit: 0 dirty verification gates.")
-        return
-    total = sum(len(w) for w, _ in waves)
-    mode = "cold (PRPL_NO_CACHE=1)" if cold else "hypergraph"
-    print(f"Executing {total} dirty gate(s) across {len(waves)} wave(s) [{mode}].")
-    env = dict(os.environ, PRPL_NO_CACHE="1") if cold else None
-    extra = ["-f"] if cold else []
-    for wave, parallel in waves:
-        stage = "perf_policy_seal" if wave == ["gate-perf"] else "mutations_and_tests"
-        wave_sla = budget.effective_stage_sla(stage, sla) if budget is not None else sla
-        if parallel:
-            run([task_bin, *extra, "-p", "-t", "Taskfile.yml", *wave, "--sla", str(wave_sla)], env=env)
-        else:
-            for task in wave:
-                run([task_bin, *extra, "-t", "Taskfile.yml", task, "--sla", str(wave_sla)], env=env)
+def run_dirty_gates(task_bin: str, plan: dict, sla: int, cold: bool = False, budget=None) -> None:
+    release_schedule.run_waves(run, task_bin, plan["dirty_tasks"], sla, cold, budget)
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--verify-seal", action="store_true", help="Only verify HEAD, candidate and sealed receipts.")
     parser.add_argument("--bump", metavar="VER", help="Set root VERSION and sync all managed files first.")
     parser.add_argument("--base", help="Git base ref for hypergraph diff/affected closure.")
     parser.add_argument("--commit", metavar="MSG", help="Stage and commit working tree changes before tagging/pushing.")
@@ -819,7 +753,11 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--allow-pages-worktree", action="store_true", help="Authorize temporary gh-pages publish worktree.")
     parser.add_argument("--dry-run", action="store_true", help="Compute and print hypergraph release plan without publishing.")
     parser.add_argument("--sla", type=int, default=1200, help="Per-gate SLA seconds for prpl-task (default 1200).")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.verify_seal and any((args.bump, args.commit, args.direct, args.force_package, args.force_site,
+                                 args.zenodo, args.allow_pages_worktree, args.dry_run, args.base)):
+        parser.error("--verify-seal cannot be combined with planning or publication flags")
+    return args
 
 
 def refresh_derived_artifacts(args: argparse.Namespace, prpl_bin: str, plan: dict) -> None:
@@ -848,40 +786,31 @@ def refresh_derived_artifacts(args: argparse.Namespace, prpl_bin: str, plan: dic
         run(["python3", "-B", "scripts/build_pages.py"])
 
 
-def _can_produce_missing_evidence(plan: dict) -> bool:
-    if int(plan.get("hard_violations") or 0) > 0:
-        return False
-    dirty = set(plan.get("dirty_tasks") or [])
-    return bool(dirty & EVIDENCE_PRODUCER_GATES)
-
-
 def enforce_strict_gates(prpl_bin: str) -> None:
     """Fail-closed strict hypergraph gate verification after producer waves finish."""
-    proc = subprocess.run([prpl_bin, "graph", "gates", "--strict"], cwd=ROOT, capture_output=True, text=True)
+    proc = _command([prpl_bin, "graph", "gates", "--strict"], cwd=ROOT, capture_output=True, text=True)
     if proc.returncode != 0:
         detail = (proc.stderr or proc.stdout).strip() or f"exit {proc.returncode}"
         raise SystemExit(f"Hypergraph gates failed strict post-wave check: {detail}")
 
 
-def prepare_artifacts(args: argparse.Namespace, prpl_bin: str, plan: dict, tag: str, cold: bool = False) -> None:
-    budget = _ACTIVE_BUDGET
-    deferred_strict = not plan["gates_passed"]
-    if deferred_strict and not _can_produce_missing_evidence(plan):
-        raise SystemExit(
-            f"Hypergraph gates failed with {plan['gate_violations']} violation(s). "
-            "Fix all violations before releasing."
-        )
-    task_bin = resolve_task_bin(prpl_bin)
-    env = dict(os.environ, PRPL_NO_CACHE="1") if cold else None
-    extra = ["-f"] if cold else []
+def prepare_artifacts(args: argparse.Namespace, prpl_bin: str, plan: dict, tag: str, cold: bool = False) -> str:
+    release_schedule.check_blockers(plan)
+    with _stage("preflight"):
+        task_bin = resolve_task_bin(prpl_bin)
+    needs_package = cold or args.force_package or plan["requires_package_rebuild"] or "package" in plan.get("dirty_tasks", [])
+    if needs_package:
+        with _stage("package_and_rehearsal"):
+            release_cleanup.run_source_preflight(ROOT, runner=run)
+    release_schedule.execute(run, task_bin, plan, args, cold, _ACTIVE_BUDGET)
     if cold or args.force_package or plan["requires_package_rebuild"]:
-        pkg_sla = budget.effective_stage_sla("package_and_rehearsal", args.sla) if budget is not None else args.sla
-        run([task_bin, *extra, "-t", "Taskfile.yml", "package", "--sla", str(pkg_sla)], env=env)
-    run([prpl_bin, "graph", "index"])
-    run_dirty_gates(task_bin, plan, args.sla, cold=cold, budget=budget)
-    refresh_derived_artifacts(args, prpl_bin, plan)
-    if deferred_strict:
+        prpl_bin = str(ROOT / "target/release/prpl")
+    with _stage("package_and_rehearsal"):
+        refresh_derived_artifacts(args, prpl_bin, plan)
+    with _stage("perf_policy_seal"):
+        run([prpl_bin, "graph", "index"])
         enforce_strict_gates(prpl_bin)
+    return prpl_bin
 
 
 def seal_local_qualification(receipts_arg: str | None = None) -> None:
@@ -890,7 +819,7 @@ def seal_local_qualification(receipts_arg: str | None = None) -> None:
         raise SystemExit(
             f"Cannot seal local qualification: release candidate binary missing at {candidate}"
         )
-    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+    head = _command(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
     cmd = [
         "python3",
         "-B",
@@ -915,8 +844,16 @@ def push_release_refs(tag: str, direct: bool = False) -> None:
 
 
 def publish_artifacts(args: argparse.Namespace, prpl_bin: str, plan: dict, tag: str) -> None:
-    maybe_commit(args.commit)
-    seal_local_qualification(args.receipts)
+    with _stage("perf_policy_seal"):
+        maybe_commit(args.commit)
+        seal_local_qualification(args.receipts)
+    with _stage("publish"):
+        _publish(args, prpl_bin, plan, tag)
+    with _stage("live_verify"):
+        verify_live_urls(tag)
+
+
+def _publish(args, prpl_bin, plan, tag):
     ensure_tag(tag)
     run([prpl_bin, "graph", "snapshot", tag], check=False)
     push_release_refs(tag)
@@ -931,12 +868,11 @@ def publish_artifacts(args: argparse.Namespace, prpl_bin: str, plan: dict, tag: 
             print("Note: skipping gh-pages push (pass --allow-pages-worktree or PRPL_ALLOW_PAGES_WORKTREE=1).")
 
     publish_zenodo_if_requested(plan, args.zenodo)
-    verify_live_urls(tag)
 
 
 def enforce_hypergraph_policies(prpl_bin: str) -> dict:
     """Fail-closed monotonic performance, memory, security, and mutation policy gate."""
-    proc = subprocess.run(
+    proc = _command(
         [prpl_bin, "graph", "policy", "check", "--json"],
         cwd=ROOT,
         capture_output=True,
@@ -959,40 +895,88 @@ def enforce_hypergraph_policies(prpl_bin: str) -> dict:
     return report
 
 
+def _require_candidate_digest():
+    digest = _candidate_sha256(ROOT / "target/release/prpl")
+    if not digest:
+        raise SystemExit("Missing or unsafe release candidate")
+    return digest
+
+
+def _verify_seal(args, cold):
+    candidate = ROOT / "target/release/prpl"
+    head = _command(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True)
+    enforce_release_receipts(args.receipts, cold=cold, candidate_sha256=_require_candidate_digest())
+    cmd = ["python3", "-B", str(Path(release_receipts.__file__).resolve()), "verify", "--commit", head.stdout.strip(),
+           "--root", str(ROOT), "--candidate", str(candidate)]
+    if args.receipts:
+        cmd.extend(["--receipts", args.receipts])
+    return run(cmd, check=False).returncode
+
+
+def _drive(args):
+    cold = bool(args.cold or os.environ.get("PRPL_NO_CACHE") == "1")
+    with _stage("preflight"):
+        if args.verify_seal:
+            return _verify_seal(args, cold)
+        if not args.dry_run:
+            release_cleanup.preflight_resources(ROOT, runner=run, strict=True)
+        if args.bump:
+            run(["python3", "-B", "scripts/sync_version.py", "--set", args.bump])
+        run(["python3", "-B", "scripts/sync_version.py", "--check"])
+        run(["python3", "-B", "scripts/render_package_manifests.py", "--check"])
+        tag = f"v{read_version()}"
+        prpl_bin = resolve_prpl_bin()
+        plan = query_release_plan(prpl_bin, args.base)
+        if cold:
+            plan = apply_cold_mode(plan)
+        print(json.dumps(plan, indent=2))
+        if args.dry_run:
+            if args.receipts:
+                enforce_release_receipts(args.receipts, cold=cold)
+            return 0 if plan["gates_passed"] else 1
+
+    prpl_bin = prepare_artifacts(args, prpl_bin, plan, tag, cold=cold)
+    with _stage("perf_policy_seal"):
+        candidate_sha = _require_candidate_digest()
+        enforce_release_receipts(args.receipts, cold=cold, candidate_sha256=candidate_sha)
+        enforce_hypergraph_policies(prpl_bin)
+    publish_artifacts(args, prpl_bin, plan, tag)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     global _ACTIVE_BUDGET
     budget = release_budget.ReleaseBudgetTracker()
     args = parse_args(argv)
-    cold = bool(args.cold or os.environ.get("PRPL_NO_CACHE") == "1")
-    if args.bump:
-        run(["python3", "-B", "scripts/sync_version.py", "--set", args.bump])
-    run(["python3", "-B", "scripts/sync_version.py", "--check"])
-
-    ver = read_version()
-    tag = f"v{ver}"
-    prpl_bin = resolve_prpl_bin()
-    plan = query_release_plan(prpl_bin, args.base)
-    if cold:
-        plan = apply_cold_mode(plan)
-    print(json.dumps(plan, indent=2))
-    if args.dry_run:
-        if args.receipts:
-            enforce_release_receipts(args.receipts, cold=cold)
-        return 0 if plan["gates_passed"] else 1
-
-    # Build candidate and run dirty/cold gates FIRST, then verify evidence receipts
-    # and fail-closed monotonic hypergraph policies before publishing and sealing.
     _ACTIVE_BUDGET = budget
+    ownership = None if (args.dry_run or args.verify_seal) else release_cleanup.ReleaseRunOwnership(ROOT)
+    outcome = "success"
     try:
-        prepare_artifacts(args, prpl_bin, plan, tag, cold=cold)
+        result = _drive(args)
+        budget.timeout()
+        if ownership is not None:
+            with budget.stage("final_cleanup"):
+                ownership.cleanup("success")
+                run(["bash", "scripts/clean.sh", "--verify"])
+        return result
+    except KeyboardInterrupt:
+        outcome = "cancelled"
+        raise
+    except TimeoutError:
+        outcome = "timeout"
+        raise
+    except SystemExit as exc:
+        msg = str(exc).lower()
+        outcome = "timeout" if ("budget" in msg or "timeout" in msg) else "failure"
+        raise
+    except BaseException:
+        outcome = "failure"
+        raise
     finally:
+        if ownership is not None and not ownership._cleaned:
+            ownership.cleanup(outcome)
         _ACTIVE_BUDGET = None
-    candidate_sha = _candidate_sha256(ROOT / "target" / "release" / "prpl")
-    enforce_release_receipts(args.receipts, cold=cold, candidate_sha256=candidate_sha)
-    enforce_hypergraph_policies(prpl_bin)
-    publish_artifacts(args, prpl_bin, plan, tag)
-    print(f"Release {tag} completed cleanly ({budget.decision()}).")
-    return 0
+        print("Release stage seconds:", json.dumps(budget.summary()["stage_elapsed_s"], sort_keys=True), file=sys.stderr)
 
 
 if __name__ == "__main__":

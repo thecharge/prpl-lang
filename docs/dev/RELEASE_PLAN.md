@@ -76,9 +76,27 @@ Audit the published binaries from a clean environment.
 
 ### 1.1 Twenty-Minute End-to-End Release Budget
 
-Every full release run tracks a single monotonic clock from candidate acceptance through final cleanup.
-`scripts/release_budget.py` enforces this 1,200-second parent deadline and reserves 60 seconds for final cleanup.
-The controller fails closed before starting any stage that exceeds the remaining budget.
+The full release target includes every stage below.
+`scripts/release_pipeline.py` uses one monotonic clock and reserves 60 seconds for cleanup.
+It charges repeated waves against the same stage and reports elapsed seconds on standard error.
+It stops overdue commands and checks the remaining budget before publication and live checks.
+Remote verification, post-tag audit and final cleanup still need separate timing evidence.
+The driver alone cannot certify the full target.
+
+The planner checks authenticated task receipts against SQLite before selecting work.
+The runner uses `prpl graph receipt` to compute and verify the same digest as the planner.
+It checks cached commands and environment variables again before skipping tasks.
+An old receipt with a different digest triggers a fresh run.
+Missing renewable evidence can start producer tasks. Structural violations block them.
+The driver runs dirty Rust and web mutations before either package build.
+It checks the workspace inventory and runs the locked `MUT-001` query even on cache hits.
+Use `python3 -B scripts/check_mutation_evidence.py --db PATH` to inspect a separate indexed database.
+Always check final strict gates and candidate-bound evidence.
+
+The cryptographic inventory records hashes for the four staged tools.
+It lists selected compiler dependencies and cryptographic assets from the task runner source.
+The staged compiler separately builds an HTTPS fixture and reports its TLS capabilities.
+This compile check makes no network request. Live TLS behavior needs separate tests.
 
 | Elapsed Window | Seconds | Stage | Required Outcome |
 |---|---:|---|---|

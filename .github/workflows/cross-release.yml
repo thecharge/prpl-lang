@@ -309,6 +309,7 @@ jobs:
 
       - name: Generate CycloneDX 1.6 CBOM
         env:
+          RUST_TARGET: ${{ matrix.target }}
           TAG: ${{ steps.package.outputs.tag }}
           ASSET_TARGET: ${{ matrix.asset_target }}
           BIN_EXT: ${{ matrix.ext }}
@@ -317,13 +318,7 @@ jobs:
           STAGE="dist-stage/prpl-${TAG}-${ASSET_TARGET}"
           CBOM_OUT="prpl-${ASSET_TARGET}.cbom.cdx.json"
           "$STAGE/prpl${BIN_EXT}" audit --cbom "$CBOM_OUT" examples/prpl_task
-          python3 - "$CBOM_OUT" <<'PY'
-          import json, pathlib, sys
-          doc = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
-          assert doc.get("bomFormat") == "CycloneDX" and doc.get("specVersion") == "1.6", doc
-          components = doc.get("components")
-          assert isinstance(components, list) and len(components) > 0, doc
-          PY
+          python3 -B scripts/release_cbom.py "$CBOM_OUT" "$STAGE/prpl${BIN_EXT}" "$ASSET_TARGET" "$RUST_TARGET" "$TAG"
 
       - name: Emit per-platform verification evidence
         env:
@@ -352,8 +347,8 @@ jobs:
           cand_sha = hashlib.sha256(pathlib.Path(prpl_bin).read_bytes()).hexdigest()
           art_sha = hashlib.sha256(pathlib.Path(archive_path).read_bytes()).hexdigest()
           cbom = json.loads(pathlib.Path(cbom_path).read_text(encoding="utf-8"))
-          cbom_refs = [c.get("bom-ref", "") for c in cbom.get("components", [])]
-          tls_ok = "protocol/tls" in cbom_refs or len(cbom_refs) > 0
+          import release_cbom
+          tls_probe = release_cbom.verify_platform(cbom, pathlib.Path(prpl_bin), target)
           ev = {
               "target": target,
               "candidate_sha256": cand_sha,
@@ -364,7 +359,8 @@ jobs:
               "unit_tests_executed": 2,
               "tool_smoke_passed": True,
               "vm_native_parity_passed": True,
-              "tls_capability_probe_passed": bool(tls_ok),
+              "tls_capability_probe_passed": True,
+              "tls_capability_receipt": tls_probe,
           }
           errs = release_pipeline.validate_platform_evidence(ev, target, cand_sha)
           assert not errs, f"invalid platform evidence: {errs}"

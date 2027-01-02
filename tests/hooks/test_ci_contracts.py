@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -44,23 +45,75 @@ def _build_fresh_prpl_task(out_path: Path) -> Path:
 
 
 class CiAuditContractTests(unittest.TestCase):
+    @classmethod
+    def fresh_runner(cls):
+        if not hasattr(cls, "_runner"):
+            directory = cls.enterClassContext(tempfile.TemporaryDirectory())
+            cls._runner = _build_fresh_prpl_task(Path(directory) / "prpl-task")
+        return cls._runner
+
     def test_ci01_taskfile_valid_yaml_and_prpl_task_list(self):
         doc = yaml.safe_load((ROOT / "Taskfile.yml").read_text(encoding="utf-8"))
         self.assertIsInstance(doc, dict)
         tasks = doc.get("tasks") or {}
         for name in ("gate-perf", "graph-gates-final", "verify-gates", "verify-all"):
             self.assertIn(name, tasks)
-        with tempfile.TemporaryDirectory() as td:
-            runner = _build_fresh_prpl_task(Path(td) / "prpl-task")
-            proc = subprocess.run(
-                [str(runner), "--list", "-t", str(ROOT / "Taskfile.yml")],
-                cwd=ROOT,
-                capture_output=True,
-                text=True,
-            )
-            self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
-            listed = [ln for ln in proc.stdout.splitlines() if ln.strip().startswith("*")]
-            self.assertGreaterEqual(len(listed), 35)
+        runner = self.fresh_runner()
+        proc = subprocess.run(
+            [str(runner), "--list", "-t", str(ROOT / "Taskfile.yml")],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
+        listed = [ln for ln in proc.stdout.splitlines() if ln.strip().startswith("*")]
+        self.assertGreaterEqual(len(listed), 35)
+
+    def test_sqlite_planner_and_native_runner_agree_on_task_receipts(self):
+        runner = self.fresh_runner()
+        cli = _prpl_bin()
+        work = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        env = dict(os.environ, HOME=str(work), PRPL_BIN=str(cli), PRPL_NO_CACHE="0")
+        (work / "Cargo.toml").write_text('[workspace]\nmembers = []\n[workspace.package]\nversion = "0.0.0"\n')
+        (work / "VERSION").write_text("0.0.0\n")
+        source = work / "src.txt"
+        source.write_text("first")
+        (work / "Taskfile.yml").write_text(
+            "version: '3'\nmethod: hypergraph\ntasks:\n  gate-mutations:\n"
+            "    sources:\n      - src.txt\n    cmds:\n      - echo ran >> runs\n")
+
+        def execute(cold="0"):
+            subprocess.run([runner, "gate-mutations"], cwd=work, env=dict(env, PRPL_NO_CACHE=cold),
+                           capture_output=True, check=True, timeout=30)
+            return (work / "runs").read_text().splitlines()
+
+        def planner_hit():
+            plan = subprocess.run([cli, "graph", "release-plan", "--json"], cwd=work, env=env,
+                                  capture_output=True, text=True, timeout=30)
+            self.assertIn(plan.returncode, (0, 1), plan.stderr)
+            return "gate-mutations" in json.loads(plan.stdout)["cached_tasks"]
+
+        self.assertEqual(len(execute()), 1)
+        self.assertTrue(planner_hit())
+        self.assertEqual(len(execute()), 1)
+        self.assertEqual(len(execute("1")), 2)
+        source.write_text("second")
+        self.assertFalse(planner_hit())
+        self.assertEqual(len(execute()), 3)
+        self.assertTrue(planner_hit())
+        receipt, = (work / ".task/receipts").glob("*.json")
+        payload = json.loads(receipt.read_text())
+        payload["receipt_digest"] = "0" * 64
+        receipt.write_text(json.dumps(payload))
+        self.assertFalse(planner_hit())
+        self.assertEqual(len(execute()), 4)
+        self.assertTrue(planner_hit())
+        taskfile = work / "Taskfile.yml"
+        taskfile.write_text(taskfile.read_text().replace("echo ran", "echo updated"))
+        status = subprocess.run([runner, "--status", "-t", "Taskfile.yml", "gate-mutations"],
+                                cwd=work, env=env, capture_output=True, timeout=30)
+        self.assertNotEqual(status.returncode, 0)
+        self.assertEqual(execute(), ["ran"] * 4 + ["updated"])
 
     def test_ci02_clean_checkout_orchestration_and_final_strict_gate(self):
         doc = yaml.safe_load((ROOT / "Taskfile.yml").read_text(encoding="utf-8"))
@@ -105,6 +158,10 @@ class CiAuditContractTests(unittest.TestCase):
         steps = wf["jobs"]["build-matrix"]["steps"]
         cbom_step = next(s for s in steps if s.get("name") == "Generate CycloneDX 1.6 CBOM")
         run_script = cbom_step["run"]
+        self.assertIn("scripts/release_cbom.py", run_script)
+        evidence = next(s for s in steps if s.get("name") == "Emit per-platform verification evidence")
+        self.assertIn("release_cbom.verify_platform(", evidence["run"])
+        self.assertNotIn("len(cbom_refs) > 0", evidence["run"])
         match = re.search(r'audit --cbom "\$CBOM_OUT"\s+(\S+)', run_script)
         self.assertIsNotNone(match, f"missing audit --cbom command in:\n{run_script}")
         target_pkg = match.group(1)
@@ -144,7 +201,7 @@ class CiAuditContractTests(unittest.TestCase):
     def test_ci07_prpl_task_shared_deadline_enforcement(self):
         with tempfile.TemporaryDirectory() as td:
             work = Path(td)
-            runner = _build_fresh_prpl_task(work / "prpl-task")
+            runner = self.fresh_runner()
             (work / "input.txt").write_text("seed\n", encoding="utf-8")
             marker = work / "after_timeout.txt"
             taskfile = work / "Taskfile.yml"

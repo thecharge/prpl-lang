@@ -7,16 +7,25 @@ fn default_ui_shell_html(): text {
     let head = ui_el(`head`, [], [meta_el, title_el, style_el])
     let main_attrs = [ui_attr(`class`, `ds-shell`), ui_attr(`id`, `ds-shell`)]
     let main_el = ui_el(`main`, main_attrs, [ui_text(`\{\{BODY}}`)])
-    let body = ui_el(`body`, [], [main_el])
+    let refresh_el = ui_el(`script`, [], [ui_text(`\{\{LIVE_REFRESH}}`)])
+    let body = ui_el(`body`, [], [main_el, refresh_el])
     let a_lang = ui_attr(`lang`, `en`)
     let a_theme = ui_attr(`data-ds-theme`, `\{\{THEME}}`)
     let a_contrast = ui_attr(`data-ds-contrast`, `\{\{CONTRAST}}`)
     let a_refresh = ui_attr(`data-refresh-sec`, `\{\{REFRESH}}`)
     let doc = ui_el(`html`, [a_lang, a_theme, a_contrast, a_refresh], [head, body])
-    return text.join([`<`, `!doctype html>\n`, render_ui_node(doc)], ``)
+    let refresh = `(function () \{
+  const sec = Number(document.documentElement.dataset.refreshSec);
+  if (!(sec > 0) || location.protocol === "file:") return;
+  setInterval(function () \{
+    if (!document.querySelector("details[open]")) location.reload();
+  }, sec * 1000);
+})();`
+    let shell = text.replace(render_ui_node(doc), `\{\{LIVE_REFRESH}}`, refresh)
+    return text.join([`<`, `!doctype html>\n`, shell], ``)
 }
 
-fn default_ui_dashboard_css(): text {
+fn default_ui_dashboard_style_sheet(): text {
     return `* \{ box-sizing: border-box; }
 body \{ margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-sans); font-size: 14px; line-height: 1.5; }
 .ds-shell \{ max-width: 1200px; margin: 0 auto; padding: var(--space-lg); }

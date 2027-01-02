@@ -283,7 +283,10 @@ The release keeps this report and rejects a different compiler or changed report
 Mull still checks the runtime separately. It must exit successfully with one score of at least 80 percent.
 Rust bundle diagnostics cannot authorize a release. Both Rust mutation gates need complete evidence.
 
-The mutation campaign has a 20-minute limit. The rehearsal has a separate one-hour limit and never publishes.
+Standalone mutation campaigns have a 20-minute limit. Standalone rehearsals have a one-hour limit and never publish.
+The release driver shares 300 seconds across mutation and test waves.
+It checks mutation evidence before starting the two reproducible builds.
+See the [full release budget](RELEASE_PLAN.md#11-twenty-minute-end-to-end-release-budget) for the other stage limits.
 Report full test time separately. Keep every check. A timeout blocks publication.
 
 Keep the rehearsal files under `dist/rehearsals/`, `target/delivery/` and `target/qualification/` together.

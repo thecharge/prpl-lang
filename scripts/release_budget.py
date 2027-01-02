@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """Twenty-minute (1,200 s) end-to-end release budget clock and stage accounting.
 
-Enforces a single monotonic parent deadline across preflight, local qualification,
-remote verification, publication, live checks, post-tag audit, and final cleanup.
+Tracks a single monotonic parent deadline across the stages the driver executes.
+Allocations for external steps do not count as evidence that those steps ran.
 """
 
 from __future__ import annotations
 
+import os
+import signal
+import subprocess
 import time
+from contextlib import contextmanager, nullcontext
 
 TOTAL_RELEASE_BUDGET_SECONDS = 1200
 CLEANUP_RESERVE_SECONDS = 60
@@ -43,6 +47,39 @@ class ReleaseBudgetTracker:
         self.total_budget_s = total_budget_s
         self.started_at = time.monotonic() if started_at is None else started_at
         self.stages: dict[str, float] = {}
+        self.active: tuple[str, float] | None = None
+
+    def allowance(self, stage: str, now: float, reserve_cleanup: bool = True) -> float:
+        spent = self.stages.get(stage, 0.0)
+        if self.active and self.active[0] == stage:
+            spent += max(0.0, now - self.active[1])
+        remaining = self.remaining_seconds(now, reserve_cleanup=reserve_cleanup)
+        return min(remaining, STAGE_BUDGET_MAP[stage] - spent)
+
+    def timeout(self) -> float:
+        if self.active is None:
+            remaining = self.remaining_seconds()
+            name = "release"
+        else:
+            name, _ = self.active
+            remaining = self.allowance(name, time.monotonic(), name != "final_cleanup")
+        if remaining <= 0:
+            raise SystemExit(f"Release budget exhausted during {name}")
+        return remaining
+
+    @contextmanager
+    def stage(self, name: str):
+        if self.active:
+            raise RuntimeError(f"Overlapping release stages: {self.active[0]} and {name}")
+        start = time.monotonic()
+        self.active = (name, start)
+        try:
+            self.timeout()
+            yield
+            self.timeout()
+        finally:
+            self.active = None
+            self.record_stage(name, time.monotonic() - start)
 
     def elapsed_seconds(self, now: float | None = None) -> float:
         current = time.monotonic() if now is None else now
@@ -61,6 +98,7 @@ class ReleaseBudgetTracker:
         reserve_cleanup: bool = True,
     ) -> int:
         """Compute fail-closed integer SLA seconds for a stage under the parent deadline."""
+        now = time.monotonic() if now is None else now
         rem = self.remaining_seconds(now, reserve_cleanup=reserve_cleanup)
         if rem <= 0:
             elapsed = self.elapsed_seconds(now)
@@ -68,14 +106,14 @@ class ReleaseBudgetTracker:
                 f"Release 20-minute budget exceeded before stage '{stage}': "
                 f"{elapsed:.1f}s elapsed (limit {self.total_budget_s}s, cleanup reserve {CLEANUP_RESERVE_SECONDS}s)."
             )
-        stage_cap = STAGE_BUDGET_MAP.get(stage, self.total_budget_s)
+        stage_cap = self.allowance(stage, now, reserve_cleanup)
         allowed = min(int(requested_sla), int(stage_cap), int(rem))
         if allowed <= 0:
             raise SystemExit(f"Release 20-minute budget exhausted for stage '{stage}' ({rem:.2f}s left).")
         return allowed
 
     def record_stage(self, stage: str, elapsed_s: float) -> None:
-        self.stages[stage] = round(max(0.0, elapsed_s), 3)
+        self.stages[stage] = self.stages.get(stage, 0.0) + max(0.0, elapsed_s)
 
     def decision(self, now: float | None = None) -> str:
         return "qualified_within_target" if self.elapsed_seconds(now) < self.total_budget_s else "complete_but_late"
@@ -89,5 +127,40 @@ class ReleaseBudgetTracker:
             "decision": self.decision(now),
             "milestones_s": dict(MILESTONE_TARGETS),
             "stage_budgets_s": dict(STAGE_BUDGET_MAP),
-            "stage_elapsed_s": dict(self.stages),
+            "stage_elapsed_s": {k: round(v, 3) for k, v in self.stages.items()},
         }
+
+
+def stage(budget: ReleaseBudgetTracker | None, name: str):
+    return budget.stage(name) if budget else nullcontext()
+
+
+def run_bounded(budget: ReleaseBudgetTracker | None, cmd: list[str], **kwargs):
+    """Give each owned child the remainder of its stage, including process startup."""
+    if budget is None:
+        return subprocess.run(cmd, **kwargs)
+    budget.timeout()
+    check = kwargs.pop("check", False)
+    if kwargs.pop("capture_output", False):
+        kwargs.update(stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    with subprocess.Popen(cmd, start_new_session=os.name == "posix", **kwargs) as proc:
+        try:
+            out, err = proc.communicate(timeout=budget.timeout())
+        except BaseException as exc:
+            # Only this invocation's new session is ours to terminate.
+            if os.name == "posix":
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            else:
+                proc.kill()
+            proc.wait()
+            if isinstance(exc, subprocess.TimeoutExpired):
+                raise SystemExit(f"Release budget expired running {cmd[0]}") from exc
+            raise
+        budget.timeout()
+        result = subprocess.CompletedProcess(cmd, proc.returncode, out, err)
+        if check:
+            result.check_returncode()
+        return result

@@ -250,6 +250,7 @@ class ReleasePipelineEvidenceTests(unittest.TestCase):
                 release_pipeline.main(["--cold", "--receipts", str(bad_path)])
         self.assertEqual(published, [])
 
+    @patch.dict(os.environ, {"PRPL_NO_CACHE": "0"})
     def test_main_warm_flow_accepts_cached_up_to_date_receipts(self):
         receipts_path = self.work / "warm-receipts.jsonl"
         events: list[str] = []
@@ -342,6 +343,22 @@ class ReleaseReceiptsSealBindingTests(unittest.TestCase):
         candidate.parent.mkdir(parents=True)
         candidate.write_bytes(b"candidate-binary-v1")
         return head, candidate
+
+    def test_driver_verifies_real_seal_and_rejects_replaced_candidate(self):
+        head, candidate = self._init_repo()
+        receipts = self.repo / "target/delivery/release-receipts.jsonl"
+        receipts.parent.mkdir()
+        rows = make_full_receipts(cold=True, candidate_sha=hashlib.sha256(candidate.read_bytes()).hexdigest())
+        receipts.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+        seal = release_receipts.write_qualification_seal(self.repo, head, candidate, receipts_path=receipts)
+        original = seal.read_bytes()
+        args = ["--verify-seal", "--cold", "--receipts", str(receipts)]
+        with patch.object(release_pipeline, "ROOT", self.repo):
+            self.assertEqual(release_pipeline.main(args), 0)
+            candidate.write_bytes(b"replacement")
+            with self.assertRaisesRegex(SystemExit, "compiler_sha256"):
+                release_pipeline.main(args)
+        self.assertEqual(seal.read_bytes(), original)
 
     def test_evidence_root_is_deterministic_and_order_independent(self):
         rows = make_full_receipts(cold=True, candidate_sha=CANDIDATE_SHA)
@@ -868,7 +885,7 @@ class ReleasePipelineDirectNoBypassTests(unittest.TestCase):
 
     def test_direct_enforces_seal_and_blocks_tag_and_push_on_seal_failure(self):
         receipts_path = self.work / "direct-receipts.jsonl"
-        rows = make_full_receipts(cold=False, candidate_sha=CANDIDATE_SHA)
+        rows = make_full_receipts(cold=True, candidate_sha=CANDIDATE_SHA)
         receipts_path.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
         plan = {
             "gates_passed": True,
@@ -887,6 +904,7 @@ class ReleasePipelineDirectNoBypassTests(unittest.TestCase):
             patch.object(release_pipeline, "resolve_prpl_bin", return_value="/fake/prpl"),
             patch.object(release_pipeline, "resolve_task_bin", return_value="/fake/prpl-task"),
             patch.object(release_pipeline, "query_release_plan", return_value=plan),
+            patch.object(release_pipeline, "enforce_strict_gates") as mock_strict,
             patch.object(release_pipeline, "_candidate_sha256", return_value=CANDIDATE_SHA),
             patch.object(release_pipeline, "enforce_hypergraph_policies", return_value={"passed": True, "decision": "allow"}),
             patch.object(release_pipeline, "maybe_commit"),
@@ -897,6 +915,8 @@ class ReleasePipelineDirectNoBypassTests(unittest.TestCase):
             with self.assertRaises(SystemExit) as ctx:
                 release_pipeline.main(["--direct", "--receipts", str(receipts_path)])
         self.assertIn("seal rejected", str(ctx.exception))
+        expected_cli = str(ROOT / "target/release/prpl") if os.environ.get("PRPL_NO_CACHE") == "1" else "/fake/prpl"
+        mock_strict.assert_called_once_with(expected_cli)
         mock_seal.assert_called_once_with(str(receipts_path))
         mock_tag.assert_not_called()
         mock_push.assert_not_called()
